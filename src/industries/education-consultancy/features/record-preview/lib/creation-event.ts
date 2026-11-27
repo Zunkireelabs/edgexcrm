@@ -22,6 +22,16 @@ export interface CreationDetail {
   source?: string | null;
   channel?: string | null;
   campaign?: string | null;
+  /** The affiliate the lead came through, already worded: "Name (CODE)", or just the code when the register has no name for it. */
+  affiliate?: string | null;
+}
+
+/** "Name (CODE)" when the affiliate register knows the code, else the bare code, else null (the lead has no affiliate code). */
+export function affiliateLabel(name: string | null | undefined, refCode: string | null | undefined): string | null {
+  const code = refCode?.trim();
+  if (!code) return null;
+  const n = name?.trim();
+  return n ? `${n} (${code})` : code;
 }
 
 /** How a lead was created, from its creation audit row's changes: "manually", "via the <form> form", "via the API"… */
@@ -36,12 +46,13 @@ export function creationHow(changes: Record<string, { old: unknown; new: unknown
   return null;
 }
 
-/** "via the X form · Source: Facebook · Channel: Paid · Campaign: UK" (each part only when known). null when nothing is known. */
+/** "via the X form · Source: Facebook · Affiliate: Name (CODE) · Channel: Paid · Campaign: UK" (each part only when known). null when nothing is known. */
 export function creationDetailText(d: CreationDetail | undefined, includeSource: boolean): string | null {
   if (!d) return null;
   const clean = (v: string | null | undefined) => (v && v.trim() ? v.trim() : null);
   const rest = [
     includeSource && clean(d.source) ? `Source: ${clean(d.source)}` : null,
+    clean(d.affiliate) ? `Affiliate: ${clean(d.affiliate)}` : null,
     clean(d.channel) ? `Channel: ${clean(d.channel)}` : null,
     clean(d.campaign) ? `Campaign: ${clean(d.campaign)}` : null,
   ].filter(Boolean).join(" · ");

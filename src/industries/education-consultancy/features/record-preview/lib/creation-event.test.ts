@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { creationDetailText, creationHow, ensureCreationEvent, isCreationAudit } from "./creation-event";
+import { affiliateLabel, creationDetailText, creationHow, ensureCreationEvent, isCreationAudit } from "./creation-event";
 import type { PreviewActivity } from "../use-preview-data";
 
 const ev = (o: Partial<PreviewActivity>): PreviewActivity => ({
@@ -89,5 +89,37 @@ describe("ensureCreationEvent detail line", () => {
   });
   it("no detail: nothing extra (as before)", () => {
     expect(ensureCreationEvent([], OPTS)[0].object).toBeNull();
+  });
+});
+
+describe("affiliate on the creation line", () => {
+  it("affiliateLabel: name and code, or the bare code when the register has no name, or nothing", () => {
+    expect(affiliateLabel("Ram Traders", "RAM01")).toBe("Ram Traders (RAM01)");
+    expect(affiliateLabel("  Ram Traders ", " RAM01 ")).toBe("Ram Traders (RAM01)");
+    expect(affiliateLabel(null, "RAM01")).toBe("RAM01");
+    expect(affiliateLabel("", "RAM01")).toBe("RAM01");
+    expect(affiliateLabel("Ram Traders", null)).toBeNull();
+    expect(affiliateLabel("Ram Traders", "  ")).toBeNull();
+    expect(affiliateLabel(undefined, undefined)).toBeNull();
+  });
+
+  it("is said after the source and before channel and campaign", () => {
+    expect(creationDetailText({ how: "via the Registration Form form", source: "Registration Form", affiliate: "Ram Traders (RAM01)", channel: "Paid", campaign: "UK" }, true))
+      .toBe("via the Registration Form form · Source: Registration Form · Affiliate: Ram Traders (RAM01) · Channel: Paid · Campaign: UK");
+  });
+
+  it("is still said when the source is left out (the source is already the actor), and alone it still shows", () => {
+    expect(creationDetailText({ how: "via a form", source: "Facebook", affiliate: "RAM01" }, false)).toBe("via a form · Affiliate: RAM01");
+    expect(creationDetailText({ affiliate: "RAM01" }, false)).toBe("· Affiliate: RAM01");
+  });
+
+  it("a lead with no affiliate gets exactly the line it had before", () => {
+    expect(creationDetailText({ how: "via the UK form", source: "Facebook", affiliate: null }, true)).toBe("via the UK form · Source: Facebook");
+    expect(creationDetailText({ how: "manually", affiliate: " " }, true)).toBe("manually");
+  });
+
+  it("ensureCreationEvent carries it onto the creation row", () => {
+    const out = ensureCreationEvent([], { ...OPTS, detail: { affiliate: "Ram Traders (RAM01)" } });
+    expect(out[0].object).toBe("· Affiliate: Ram Traders (RAM01)");
   });
 });

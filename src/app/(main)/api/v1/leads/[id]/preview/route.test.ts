@@ -102,4 +102,35 @@ describe("GET /api/v1/leads/:id/preview", () => {
     expect(data).toHaveProperty("source_name");
     expect(data).toHaveProperty("branch_name");
   });
+
+  describe("affiliate", () => {
+    it("names the affiliate from the register on the payload and on the creation line", async () => {
+      state.lead = { ...(state.lead as Record<string, unknown>), ref_code: "RAM01" };
+      state.tables.affiliates = { data: { name: "Ram Traders" } };
+      const { data } = await (await call()).json();
+      expect(data.affiliate).toBe("Ram Traders (RAM01)");
+      expect(data.activity.find((a: { kind: string }) => a.kind === "created").object).toContain("Affiliate: Ram Traders (RAM01)");
+    });
+
+    it("shows the bare code when the register does not know it", async () => {
+      state.lead = { ...(state.lead as Record<string, unknown>), ref_code: "ZZZ99" };
+      state.tables.affiliates = { data: null };
+      const { data } = await (await call()).json();
+      expect(data.affiliate).toBe("ZZZ99");
+      expect(data.activity.find((a: { kind: string }) => a.kind === "created").object).toContain("Affiliate: ZZZ99");
+    });
+
+    it("a lead with no ref code has no affiliate and an unchanged creation line", async () => {
+      state.tables.affiliates = { data: { name: "Ram Traders" } };
+      const { data } = await (await call()).json();
+      expect(data.affiliate).toBeNull();
+      expect(JSON.stringify(data.activity)).not.toContain("Affiliate");
+    });
+
+    it("a blank ref code counts as none", async () => {
+      state.lead = { ...(state.lead as Record<string, unknown>), ref_code: "   " };
+      const { data } = await (await call()).json();
+      expect(data.affiliate).toBeNull();
+    });
+  });
 });

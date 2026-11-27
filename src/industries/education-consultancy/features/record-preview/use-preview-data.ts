@@ -27,6 +27,8 @@ export interface PreviewPayload {
   intake: string | null;
   branch_name: string | null;
   source_name: string | null;
+  /** The affiliate the lead came through, "Name (CODE)" (or the bare code); null for a lead with no affiliate code. */
+  affiliate: string | null;
   assignee_name: string | null;
 }
 
