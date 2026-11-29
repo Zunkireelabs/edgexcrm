@@ -124,7 +124,7 @@ describe("buildAudienceOptionOverrides — F-11 fix", () => {
   });
 
   it("resolves a non-empty option list for heard_from (the select has no static registry options)", () => {
-    expect(overrides.heard_from?.map((o) => o.value)).toEqual(["Student referral", "Social media", "Seminar / Event", "Direct / Google", "affiliate"]);
+    expect(overrides.heard_from?.map((o) => o.value)).toEqual(["Student referral", "Social media", "Seminar / Event", "Direct / Google", "Promoter", "Branch", "Employee", "affiliate"]);
     expect(overrides.heard_from?.at(-1)?.label).toBe("Affiliate link");
     const registry = leadFields({ tz: "UTC", now: new Date(0), industryId: "education_consultancy", permissions: {} } satisfies CompileCtx);
     expect(registry.heard_from?.options ?? []).toHaveLength(0);

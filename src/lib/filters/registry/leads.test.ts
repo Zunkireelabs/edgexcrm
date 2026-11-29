@@ -526,6 +526,23 @@ describe("heard_from — the Admizz registration form's 'hear about' answer (edu
     expect(out("is", "Direct / Google")).toBe(`or(${HEAR}.eq."Direct / Google",${HEAR}.ilike."Direct / Google:%")`);
   });
 
+  it("Promoter / Branch / Employee use the same bare-or-'X:' shape", () => {
+    for (const v of ["Promoter", "Branch", "Employee"]) {
+      expect(out("is", v)).toBe(`or(${HEAR}.eq.${v},${HEAR}.ilike."${v}:%")`);
+      expect(out("is_not", v)).toBe(missOf(v));
+    }
+    expect(out("is_any_of", ["Promoter", "Employee"])).toBe(`or(or(${HEAR}.eq.Promoter,${HEAR}.ilike."Promoter:%"),or(${HEAR}.eq.Employee,${HEAR}.ilike."Employee:%"))`);
+  });
+
+  it("the colon rule: 'Branch' matches 'Branch' and 'Branch: Pokhara' but never other text that merely starts with it", () => {
+    const sql = out("is", "Branch");
+    expect(sql).toContain(`${HEAR}.eq.Branch`);
+    expect(sql).toContain(`${HEAR}.ilike."Branch:%"`);
+    // No bare prefix pattern (which would also match "Branches" or "Branch office"):
+    expect(sql).not.toMatch(/ilike\.?"?Branch%/);
+    expect(sql).not.toContain('ilike."Branch%');
+  });
+
   it("'affiliate' matches a non-blank ref code on the column or in custom_fields", () => {
     expect(out("is", "affiliate")).toBe(REF_SET);
   });

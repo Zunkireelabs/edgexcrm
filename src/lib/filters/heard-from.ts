@@ -7,7 +7,8 @@
 // value OR that value followed by a colon. "affiliate" is not a hear_about value at all: it means the lead came through an
 // affiliate link (a ref code, on the column or in custom_fields).
 //
-// Promoter / Branch / Employee get added here once the website form sends them.
+// Promoter / Branch / Employee come from the Admizz website form too: it sends "Promoter: <name>", "Branch: <name>" and
+// "Employee: <name>" (or the bare word), so they follow the same bare-or-"X:" rule as the other categories.
 
 export const HEARD_FROM_AFFILIATE = "affiliate";
 
@@ -23,5 +24,8 @@ export const HEARD_FROM_OPTIONS: readonly HeardFromOption[] = [
   { value: "Social media", label: "Social media" },
   { value: "Seminar / Event", label: "Seminar / Event" },
   { value: "Direct / Google", label: "Direct / Google" },
+  { value: "Promoter", label: "Promoter" },
+  { value: "Branch", label: "Branch" },
+  { value: "Employee", label: "Employee" },
   { value: HEARD_FROM_AFFILIATE, label: "Affiliate link" },
 ];
