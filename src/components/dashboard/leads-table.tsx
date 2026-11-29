@@ -36,6 +36,7 @@ import { newConditionId, addOrMergeCondition } from "@/components/filters/condit
 import type { FilterCondition, FilterTree } from "@/lib/filters/types";
 import type { FilterOption } from "@/components/filters/types";
 import { useAdvancedFilters } from "@/lib/filters/use-advanced-filters";
+import { HEARD_FROM_OPTIONS } from "@/lib/filters/heard-from";
 import { leadFields } from "@/lib/filters/registry/leads";
 import { encodeFilterTree, isEmptyTree } from "@/lib/filters/serialize";
 import type { CompileCtx } from "@/lib/filters/types";
@@ -2927,6 +2928,8 @@ export function LeadsTable({
       // "Add filter" picker for those tenants — see registry/leads.ts's
       // `industries` array. Don't read these overrides directly outside that
       // gate; they carry education-only values regardless of tenant.
+      // Heard from: a fixed list (src/lib/filters/heard-from.ts), no counts. Education-only like the fields above (industries-gated in the registry).
+      heard_from: HEARD_FROM_OPTIONS.map((o) => ({ value: o.value, label: o.label })),
       field_of_study: eduFieldsOfStudy.map((name) => ({ value: name, label: name })),
       degree_level: eduStudyLevels.map((name) => ({ value: name, label: name })),
       // Intake: same fixed-dropdown reasoning as field_of_study/degree_level

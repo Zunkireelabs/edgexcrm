@@ -493,3 +493,69 @@ describe("embed-kind fields must have a standing GRANT (see migration 212 + the 
     }
   });
 });
+
+describe("heard_from — the Admizz registration form's 'hear about' answer (education only)", () => {
+  const src = registry.heard_from.source;
+  if (src.kind !== "virtual") throw new Error("expected virtual source");
+  const out = (op: FilterCondition["op"], value?: FilterCondition["value"]) => src.compile(cond("c1", "heard_from", op, value), ctx);
+  const HEAR = "custom_fields->>hear_about";
+  const CF_REF = "custom_fields->>ref_code";
+  const REF_SET = `or(and(ref_code.not.is.null,ref_code.neq.""),and(${CF_REF}.not.is.null,${CF_REF}.neq.""))`;
+  const REF_UNSET = `and(or(ref_code.is.null,ref_code.eq.""),or(${CF_REF}.is.null,${CF_REF}.eq.""))`;
+  const missOf = (v: string) => `or(${HEAR}.is.null,and(${HEAR}.neq.${v},${HEAR}.not.ilike."${v.replace(/"/g, "")}:%"))`;
+
+  it("is education-only, a Basic-group select, filterable and not sortable, with the six operators", () => {
+    const f = registry.heard_from;
+    expect(f.industries).toEqual(["education_consultancy"]);
+    expect(f.type).toBe("select");
+    expect(f.group).toBe("Basic");
+    expect(f.filterable).toBe(true);
+    expect(f.sortable).toBe(false);
+    expect(f.operators).toEqual(["is", "is_not", "is_any_of", "is_none_of", "is_empty", "is_not_empty"]);
+    const plan = (industryId: string | null) => planFilter(andTree(cond("c1", "heard_from", "is", "Social media")), registry, { ...ctx, industryId });
+    expect(plan("education_consultancy").ok).toBe(true);
+    expect(plan("it_agency").ok).toBe(false);
+    expect(plan("travel_agency").ok).toBe(false);
+    expect(plan(null).ok).toBe(false);
+  });
+
+  it("a category matches the bare value OR the value followed by a colon", () => {
+    expect(out("is", "Student referral")).toBe(`or(${HEAR}.eq."Student referral",${HEAR}.ilike."Student referral:%")`);
+    expect(out("is", "Social media")).toBe(`or(${HEAR}.eq."Social media",${HEAR}.ilike."Social media:%")`);
+    expect(out("is", "Seminar / Event")).toBe(`or(${HEAR}.eq."Seminar / Event",${HEAR}.ilike."Seminar / Event:%")`);
+    expect(out("is", "Direct / Google")).toBe(`or(${HEAR}.eq."Direct / Google",${HEAR}.ilike."Direct / Google:%")`);
+  });
+
+  it("'affiliate' matches a non-blank ref code on the column or in custom_fields", () => {
+    expect(out("is", "affiliate")).toBe(REF_SET);
+  });
+
+  it("is_any_of ORs the values together", () => {
+    expect(out("is_any_of", ["Social media", "affiliate"])).toBe(
+      `or(or(${HEAR}.eq."Social media",${HEAR}.ilike."Social media:%"),${REF_SET})`,
+    );
+  });
+
+  it("is_empty: no answer (null or blank) AND not an affiliate; is_not_empty is its inverse", () => {
+    expect(out("is_empty")).toBe(`and(or(${HEAR}.is.null,${HEAR}.eq.""),${REF_UNSET})`);
+    expect(out("is_not_empty")).toBe(`or(and(${HEAR}.not.is.null,${HEAR}.neq.""),${REF_SET})`);
+  });
+
+  it("is_not / is_none_of are NULL-inclusive (a lead with no answer is 'not' any category)", () => {
+    expect(out("is_not", "Social media")).toBe(missOf('"Social media"'));
+    expect(out("is_not", "affiliate")).toBe(REF_UNSET);
+    expect(out("is_none_of", ["Social media", "affiliate"])).toBe(`and(${missOf('"Social media"')},${REF_UNSET})`);
+  });
+
+  it("an unknown value throws invalid_value (fail-closed), as does an empty list", () => {
+    expect(() => out("is", "Newspaper")).toThrow(FilterCompileError);
+    expect(() => out("is_any_of", ["Social media", "Newspaper"])).toThrow(FilterCompileError);
+    expect(() => out("is_none_of", [])).toThrow(FilterCompileError);
+    try { out("is", "Newspaper"); } catch (e) { expect((e as FilterCompileError).code).toBe("invalid_value"); }
+  });
+
+  it("compiles through compileFilter as a single OR clause", () => {
+    const b = compile(andTree(cond("c1", "heard_from", "is", "Social media")));
+    expect(b.calls).toEqual([`or(${out("is", "Social media")})`]);
+  });
+});

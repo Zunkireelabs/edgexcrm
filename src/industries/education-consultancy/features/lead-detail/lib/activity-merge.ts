@@ -63,6 +63,8 @@ export interface FeedInputs {
   intakeCampaign?: string | null;
   /** The affiliate the lead came through, worded "Name (CODE)"; shown on the "created the lead" entry. */
   affiliate?: string | null;
+  /** How the lead said they heard of us (already worded, see heardFromLabel); shown on the "created the lead" entry after the source. */
+  heardFrom?: string | null;
   /** Display name for a user id (real name, else null). The renderer swaps the current user for "You". */
   nameOf: (id: string | null | undefined, fallback?: string | null) => string | null;
 }
@@ -155,7 +157,7 @@ export function mergeFeed(i: FeedInputs): FeedItem[] {
   const creationAudit = i.audits
     .filter((a) => isCreationAudit(describeAuditEvent(a, (id) => i.nameOf(id)).kind, a.changes))
     .sort((a, b) => a.created_at.localeCompare(b.created_at))[0];
-  const detail = { how: creationAudit ? creationHow(creationAudit.changes) : null, source: i.sourceLabel, channel: i.intakeChannel, campaign: i.intakeCampaign, affiliate: i.affiliate };
+  const detail = { how: creationAudit ? creationHow(creationAudit.changes) : null, source: i.sourceLabel, channel: i.intakeChannel, campaign: i.intakeCampaign, affiliate: i.affiliate, heardFrom: i.heardFrom };
   return ensureCreationEvent(items, { createdAt: i.leadCreatedAt, sourceLabel: i.sourceLabel, detail })
     .sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime() || (a.id < b.id ? 1 : -1));
 }

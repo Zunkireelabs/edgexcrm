@@ -10,6 +10,7 @@ const state = vi.hoisted(() => ({
   restricted: false,
   collaborator: false,
   tables: {} as Record<string, { data: unknown; count?: number }>,
+  eqCalls: [] as Array<[string, string, unknown]>,
 }));
 
 vi.mock("@/lib/api/auth", () => ({
@@ -32,7 +33,8 @@ vi.mock("@/lib/supabase/scoped", () => ({
 }));
 scoped.from = (table: string) => {
       const b: Record<string, unknown> = {};
-      for (const m of ["select", "eq", "neq", "is", "in", "order", "limit"]) b[m] = () => b;
+      for (const m of ["select", "neq", "is", "in", "order", "limit"]) b[m] = () => b;
+      b.eq = (col: string, val: unknown) => { state.eqCalls.push([table, col, val]); return b; };
       const result = () => (table === "leads" ? { data: state.lead, error: null } : { data: state.tables[table]?.data ?? null, count: state.tables[table]?.count, error: null });
       b.maybeSingle = async () => result();
       b.then = (res: (v: unknown) => unknown) => Promise.resolve(result()).then(res);
@@ -50,6 +52,7 @@ describe("GET /api/v1/leads/:id/preview", () => {
     state.industry = "education_consultancy";
     state.restricted = false;
     state.collaborator = false;
+    state.eqCalls = [];
     state.lead = { id: "lead-1", assigned_to: "someone-else", branch_id: null, form_config_id: null, intake_source: "manual_entry", city: "Kathmandu", created_at: "2026-10-10T00:00:00Z", pre_app_fee_status: "paid", intake_term: null, custom_fields: {} };
     state.tables = {
       tasks: { data: [{ id: "t1", title: "Call", due_date: "2026-11-12", assignee_id: "user-1" }], count: 2 },
@@ -131,6 +134,89 @@ describe("GET /api/v1/leads/:id/preview", () => {
       state.lead = { ...(state.lead as Record<string, unknown>), ref_code: "   " };
       const { data } = await (await call()).json();
       expect(data.affiliate).toBeNull();
+    });
+  });
+
+  describe("affiliate from custom_fields (website leads)", () => {
+    const withCf = (cf: Record<string, unknown>, ref_code: unknown = null) => {
+      state.lead = { ...(state.lead as Record<string, unknown>), ref_code, custom_fields: cf };
+    };
+
+    it("falls back to custom_fields.ref_code when the column is empty", async () => {
+      withCf({ ref_code: "RAM01" });
+      state.tables.affiliates = { data: null };
+      const { data } = await (await call()).json();
+      expect(data.affiliate).toBe("RAM01");
+    });
+
+    it("the column wins over custom_fields.ref_code", async () => {
+      withCf({ ref_code: "FROMCF" }, "FROMCOL");
+      state.tables.affiliates = { data: null };
+      const { data } = await (await call()).json();
+      expect(data.affiliate).toBe("FROMCOL");
+    });
+
+    it("name precedence: the register first", async () => {
+      withCf({ ref_code: "RAM01", affiliate_name: "Name From Website" });
+      state.tables.affiliates = { data: { name: "Ram Traders" } };
+      expect((await (await call()).json()).data.affiliate).toBe("Ram Traders (RAM01)");
+    });
+
+    it("name precedence: then custom_fields.affiliate_name when the register does not know the code", async () => {
+      withCf({ ref_code: "RAM01", affiliate_name: "Name From Website" });
+      state.tables.affiliates = { data: null };
+      expect((await (await call()).json()).data.affiliate).toBe("Name From Website (RAM01)");
+    });
+
+    it("name precedence: then the bare code", async () => {
+      withCf({ ref_code: "RAM01", affiliate_name: "  " });
+      state.tables.affiliates = { data: null };
+      expect((await (await call()).json()).data.affiliate).toBe("RAM01");
+    });
+
+    it("non-string ref_code / affiliate_name in custom_fields are ignored", async () => {
+      withCf({ ref_code: 123, affiliate_name: { x: 1 } });
+      state.tables.affiliates = { data: { name: "Ram Traders" } };
+      expect((await (await call()).json()).data.affiliate).toBeNull();
+    });
+
+    it("looks the code up uppercased, so a lowercase code on the lead finds the register's uppercase one", async () => {
+      withCf({ ref_code: "ram01" });
+      state.tables.affiliates = { data: { name: "Ram Traders" } };
+      const { data } = await (await call()).json();
+      expect(state.eqCalls).toContainEqual(["affiliates", "ref_code", "RAM01"]);
+      expect(data.affiliate).toBe("Ram Traders (ram01)");
+    });
+  });
+
+  describe("heard from", () => {
+    const withCf = (cf: Record<string, unknown>) => { state.lead = { ...(state.lead as Record<string, unknown>), custom_fields: cf }; };
+    const creationLine = (data: { activity: Array<{ kind: string; object: string | null }> }) => data.activity.find((a) => a.kind === "created")?.object ?? "";
+
+    it("passes the website's hear_about answer through, worded, on the payload and the creation line (after Source, before Affiliate)", async () => {
+      withCf({ hear_about: "Student referral: Ram Sharma", ref_code: "RAM01" });
+      state.tables.affiliates = { data: { name: "Ram Traders" } };
+      const { data } = await (await call()).json();
+      expect(data.heard_from).toBe("Student referral (Ram Sharma)");
+      const line = creationLine(data);
+      expect(line).toContain("Heard from: Student referral (Ram Sharma) · Affiliate: Ram Traders (RAM01)");
+      expect(line.indexOf("Heard from")).toBeLessThan(line.indexOf("Affiliate"));
+    });
+
+    it("a bare answer stays bare", async () => {
+      withCf({ hear_about: "Seminar / Event" });
+      const { data } = await (await call()).json();
+      expect(data.heard_from).toBe("Seminar / Event");
+      expect(creationLine(data)).toContain("Heard from: Seminar / Event");
+    });
+
+    it("no hear_about (missing, blank or not a string): heard_from is null and the line has no 'Heard from'", async () => {
+      for (const cf of [{}, { hear_about: "  " }, { hear_about: 5 }]) {
+        withCf(cf);
+        const { data } = await (await call()).json();
+        expect(data.heard_from).toBeNull();
+        expect(JSON.stringify(data.activity)).not.toContain("Heard from");
+      }
     });
   });
 });

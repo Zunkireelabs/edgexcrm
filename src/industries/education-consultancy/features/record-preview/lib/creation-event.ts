@@ -22,6 +22,8 @@ export interface CreationDetail {
   source?: string | null;
   channel?: string | null;
   campaign?: string | null;
+  /** What the lead said when asked how they heard of us, already worded (see heardFromLabel). */
+  heardFrom?: string | null;
   /** The affiliate the lead came through, already worded: "Name (CODE)", or just the code when the register has no name for it. */
   affiliate?: string | null;
 }
@@ -32,6 +34,18 @@ export function affiliateLabel(name: string | null | undefined, refCode: string 
   if (!code) return null;
   const n = name?.trim();
   return n ? `${n} (${code})` : code;
+}
+
+/** The website's "hear about" answer, worded for the timeline: "Student referral: Ram Sharma" -> "Student referral (Ram Sharma)", a bare "Seminar / Event" stays, blank -> null. Splits on the FIRST ": " only. */
+export function heardFromLabel(raw: string | null | undefined): string | null {
+  const v = raw?.trim();
+  if (!v) return null;
+  const i = v.indexOf(": ");
+  if (i < 0) return v;
+  const head = v.slice(0, i).trim();
+  const tail = v.slice(i + 2).trim();
+  if (!head) return tail || null;
+  return tail ? `${head} (${tail})` : head;
 }
 
 /** How a lead was created, from its creation audit row's changes: "manually", "via the <form> form", "via the API"… */
@@ -46,12 +60,13 @@ export function creationHow(changes: Record<string, { old: unknown; new: unknown
   return null;
 }
 
-/** "via the X form · Source: Facebook · Affiliate: Name (CODE) · Channel: Paid · Campaign: UK" (each part only when known). null when nothing is known. */
+/** "via the X form · Source: Facebook · Heard from: Social media (Instagram) · Affiliate: Name (CODE) · Channel: Paid · Campaign: UK" (each part only when known). null when nothing is known. */
 export function creationDetailText(d: CreationDetail | undefined, includeSource: boolean): string | null {
   if (!d) return null;
   const clean = (v: string | null | undefined) => (v && v.trim() ? v.trim() : null);
   const rest = [
     includeSource && clean(d.source) ? `Source: ${clean(d.source)}` : null,
+    clean(d.heardFrom) ? `Heard from: ${clean(d.heardFrom)}` : null,
     clean(d.affiliate) ? `Affiliate: ${clean(d.affiliate)}` : null,
     clean(d.channel) ? `Channel: ${clean(d.channel)}` : null,
     clean(d.campaign) ? `Campaign: ${clean(d.campaign)}` : null,

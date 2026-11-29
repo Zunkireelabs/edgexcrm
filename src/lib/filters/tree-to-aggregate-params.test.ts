@@ -114,6 +114,13 @@ describe("treeToAggregateParams", () => {
     expect(result.ok).toBe(false);
   });
 
+  it("a heard_from condition has no lead_aggregates() equivalent — the aggregate facets say 'no number' instead of guessing", () => {
+    const result = treeToAggregateParams(tree([cond("heard_from", "is", "Social media")]), registry, NOW);
+    expect(result.ok).toBe(false);
+    // …and it must not take a valid sibling condition down a wrong path: the whole tree is rejected, never partially translated.
+    expect(treeToAggregateParams(tree([cond("status", "is", "new"), cond("heard_from", "is_none_of", ["affiliate"])]), registry, NOW).ok).toBe(false);
+  });
+
   it("returns ok:true with empty params for an empty tree", () => {
     const result = treeToAggregateParams(tree([]), registry, NOW);
     expect(result).toEqual({ ok: true, params: {} });

@@ -26,6 +26,7 @@ import { isOffFunnelLeadList } from "@/lib/leads/list-funnel";
 import { useEduTaxonomy } from "@/hooks/use-edu-taxonomy";
 import { EMPTY_TREE, type CompileCtx, type FilterCondition, type FilterTree } from "@/lib/filters/types";
 import { conditionSchema } from "@/lib/filters/schema";
+import { HEARD_FROM_OPTIONS } from "@/lib/filters/heard-from";
 import { PROSPECT_INDUSTRIES } from "@/industries/it-agency/leads/prospect-industries";
 import { RecipientsPreviewDialog } from "./recipients-preview-dialog";
 import { SendConfirmDialog } from "./send-confirm-dialog";
@@ -101,6 +102,8 @@ export function buildAudienceOptionOverrides(input: {
     // catalog source as leads-table.tsx, fetched via useEduTaxonomy() below.
     field_of_study: input.fieldsOfStudy.map((name) => ({ value: name, label: name })),
     degree_level: input.studyLevels.map((name) => ({ value: name, label: name })),
+    // heard_from: fixed list (src/lib/filters/heard-from.ts); without it the select shows an empty dropdown (same F-11 class).
+    heard_from: HEARD_FROM_OPTIONS.map((o) => ({ value: o.value, label: o.label })),
     source: input.sourceFacet.map((o) => ({ value: o.name, label: o.name })),
     assignees: input.assigneeFacet
       .filter((o) => o.name !== "unassigned")

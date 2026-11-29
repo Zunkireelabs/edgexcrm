@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { affiliateLabel, creationDetailText, creationHow, ensureCreationEvent, isCreationAudit } from "./creation-event";
+import { affiliateLabel, heardFromLabel, creationDetailText, creationHow, ensureCreationEvent, isCreationAudit } from "./creation-event";
 import type { PreviewActivity } from "../use-preview-data";
 
 const ev = (o: Partial<PreviewActivity>): PreviewActivity => ({
@@ -121,5 +121,35 @@ describe("affiliate on the creation line", () => {
   it("ensureCreationEvent carries it onto the creation row", () => {
     const out = ensureCreationEvent([], { ...OPTS, detail: { affiliate: "Ram Traders (RAM01)" } });
     expect(out[0].object).toBe("· Affiliate: Ram Traders (RAM01)");
+  });
+});
+
+describe("heard from on the creation line", () => {
+  it("heardFromLabel: 'X: Y' becomes 'X (Y)', a bare X stays, blank is nothing, only the first ': ' splits", () => {
+    expect(heardFromLabel("Student referral: Ram Sharma")).toBe("Student referral (Ram Sharma)");
+    expect(heardFromLabel("Social media: Instagram")).toBe("Social media (Instagram)");
+    expect(heardFromLabel("Seminar / Event")).toBe("Seminar / Event");
+    expect(heardFromLabel("  Direct / Google  ")).toBe("Direct / Google");
+    expect(heardFromLabel("")).toBeNull();
+    expect(heardFromLabel("   ")).toBeNull();
+    expect(heardFromLabel(null)).toBeNull();
+    expect(heardFromLabel(undefined)).toBeNull();
+    expect(heardFromLabel("Student referral: Ram: Sharma")).toBe("Student referral (Ram: Sharma)");
+    expect(heardFromLabel("Student referral:")).toBe("Student referral:");
+  });
+
+  it("order: via form · Source · Heard from · Affiliate · Channel · Campaign", () => {
+    expect(creationDetailText({ how: "via the Registration Form form", source: "Registration Form", heardFrom: "Social media (Instagram)", affiliate: "Ram Traders (RAM01)", channel: "Paid", campaign: "UK" }, true))
+      .toBe("via the Registration Form form · Source: Registration Form · Heard from: Social media (Instagram) · Affiliate: Ram Traders (RAM01) · Channel: Paid · Campaign: UK");
+  });
+
+  it("is still said when the source is left out, and alone it still shows", () => {
+    expect(creationDetailText({ how: "via a form", source: "Facebook", heardFrom: "Seminar / Event" }, false)).toBe("via a form · Heard from: Seminar / Event");
+    expect(creationDetailText({ heardFrom: "Seminar / Event" }, false)).toBe("· Heard from: Seminar / Event");
+  });
+
+  it("a lead with no heard-from gets exactly the line it had before", () => {
+    expect(creationDetailText({ how: "via the UK form", source: "Facebook", affiliate: "RAM01", heardFrom: null }, true)).toBe("via the UK form · Source: Facebook · Affiliate: RAM01");
+    expect(creationDetailText({ how: "manually", heardFrom: " " }, true)).toBe("manually");
   });
 });
