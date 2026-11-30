@@ -54,6 +54,13 @@ export interface SendMessageInput {
   template?: TemplateContent;
   /** A single file to send alongside/instead of text — see OutboundAttachmentInput. */
   attachment?: OutboundAttachmentInput;
+  /**
+   * Cards for the website chat widget (already shrunk, see ai-reply/blocks.ts). Passed to the adapter only: NOT stored in
+   * EdgeX's database, so Inbox keeps showing `content` as plain text.
+   */
+  richBlocks?: unknown[];
+  /** With richBlocks: the answer's own words only (the widget draws the cards under it). `content` stays the full plain text. */
+  richText?: string;
 }
 
 export interface SendMessageResult {
@@ -293,7 +300,7 @@ export async function sendMessage(input: SendMessageInput): Promise<SendMessageR
     const result = await adapter.sendMessage(
       channelForAdapter,
       conversationForAdapter,
-      { text: input.content, template: input.template, media }
+      { text: input.content, template: input.template, media, richBlocks: input.richBlocks, richText: input.richText }
     );
     providerMessageId = result.providerMessageId;
   } catch (err) {

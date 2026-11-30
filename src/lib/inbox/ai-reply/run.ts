@@ -5,6 +5,7 @@ import { logger } from "@/lib/logger";
 import { decideAiReply, type SkipReason } from "./decide";
 import { HANDOFF_MESSAGE, readAiReplyConfig, type NeedsHumanReason } from "./config";
 import { buildQuestion, type ChatLine } from "./question";
+import { shrinkBlocks, type ZkBlock } from "./blocks";
 import type { AskInput, SearchAnswer } from "./search-client";
 
 export interface ChatState {
@@ -27,13 +28,21 @@ export interface ChatState {
 export interface AiReplyDeps {
   /** null when the server settings are missing (feature off). */
   env: { url: string; key: string } | null;
+  /** Ask for cards too (INBOX_AI_REPLY_RICH). Missing or false = plain text only, exactly as before. */
+  rich?: boolean;
+  /** How long a rich ask may take (SEARCH_RICH_TIMEOUT_MS). */
+  richTimeoutMs?: number;
   loadState(tenantId: string, conversationId: string): Promise<ChatState | null>;
   /** The id of the newest non-system message right now (compared with the one the answer was built from). */
   latestMessageId(tenantId: string, conversationId: string): Promise<string | null>;
   /** Asked again just before sending: a counsellor may have clicked Accept while the AI was thinking. */
   stillUnowned(tenantId: string, conversationId: string): Promise<boolean>;
   ask(input: AskInput): Promise<SearchAnswer>;
-  sendAi(args: { tenantId: string; conversationId: string; text: string; kind: "answer" | "handoff" | "holding"; reason: NeedsHumanReason | null; siteId: string }): Promise<{ status: string }>;
+  sendAi(args: { tenantId: string; conversationId: string; text: string; kind: "answer" | "handoff" | "holding"; reason: NeedsHumanReason | null; siteId: string;
+    /** Cards for the widget only: handed to the channel adapter, never stored in EdgeX. */
+    richBlocks?: ZkBlock[];
+    /** With richBlocks: the answer's own words, without the cards' fallback lines. */
+    richText?: string }): Promise<{ status: string }>;
   markHandoff(args: { tenantId: string; conversationId: string; reason: NeedsHumanReason }): Promise<void>;
 }
 
@@ -60,19 +69,24 @@ export async function runAiReply(ev: { tenantId: string; conversationId: string 
   const question = buildQuestion(state.lines);
   if (!question) return { done: "skipped", reason: "no_question" };
 
-  let answer: SearchAnswer;
-  try {
-    answer = await deps.ask({
-      url: deps.env!.url,
-      key: deps.env!.key,
-      siteId: channelConfig.siteId,
-      sessionId: ev.conversationId,
-      question,
-    });
-  } catch (err) {
-    // Never the visitor's words: ids and the error only. The chat simply waits for a person, as before.
-    logger.warn({ conversationId: ev.conversationId, err: err instanceof Error ? err.message : String(err) }, "AI reply: the Admizz AI did not answer");
-    return { done: "skipped", reason: "search_failed" };
+  const base = { url: deps.env!.url, key: deps.env!.key, siteId: channelConfig.siteId, sessionId: ev.conversationId, question };
+  let answer: SearchAnswer | null = null;
+  if (deps.rich) {
+    try {
+      answer = await deps.ask({ ...base, rich: true, timeoutMs: deps.richTimeoutMs });
+    } catch (err) {
+      // Never the visitor's words. The rich ask failed or was slow: try once more as plain text before giving up.
+      logger.warn({ conversationId: ev.conversationId, err: err instanceof Error ? err.message : String(err) }, "AI reply: the rich ask failed, asking again as text");
+    }
+  }
+  if (!answer) {
+    try {
+      answer = await deps.ask(base);
+    } catch (err) {
+      // Never the visitor's words: ids and the error only. The chat simply waits for a person, as before.
+      logger.warn({ conversationId: ev.conversationId, err: err instanceof Error ? err.message : String(err) }, "AI reply: the Admizz AI did not answer");
+      return { done: "skipped", reason: "search_failed" };
+    }
   }
 
   // The visitor wrote again while the AI was thinking: this answer covers only the older words, so drop it. The caller runs
@@ -93,9 +107,19 @@ export async function runAiReply(ev: { tenantId: string; conversationId: string 
     return { done: "handed_over", reason };
   }
 
-  if (!answer.answer) return { done: "skipped", reason: "empty_answer" };
+  // Plain text is what Inbox stores. The cards (rich mode only) ride along to the widget and are never stored.
+  const shrunk = shrinkBlocks(answer.answer, answer.blocks);
+  const text = deps.rich ? shrunk.text : answer.answer;
+  if (!text) return { done: "skipped", reason: "empty_answer" };
 
-  const sent = await deps.sendAi({ ...ev, text: answer.answer, kind: "answer", reason: null, siteId: channelConfig.siteId });
+  const sent = await deps.sendAi({
+    ...ev,
+    text,
+    kind: "answer",
+    reason: null,
+    siteId: channelConfig.siteId,
+    ...(deps.rich && shrunk.blocks.length ? { richBlocks: shrunk.blocks, richText: answer.answer.trim() } : {}),
+  });
   if (sent.status === "failed") return { done: "skipped", reason: "send_failed" };
   return { done: "answered" };
 }

@@ -123,6 +123,13 @@ export interface SendMessageContent {
   /** An already-uploaded media reference to send instead of/alongside free text.
    *  `text`, when present, is sent as the media's caption. */
   media?: OutboundMediaRef;
+  /**
+   * Cards for a widget that can draw them (website chat via Chatwoot only). Already whitelisted and shrunk by the AI reply
+   * code; never stored in EdgeX. Every other adapter ignores this field.
+   */
+  richBlocks?: unknown[];
+  /** With richBlocks: the answer's own words without the cards' fallback lines, so the widget does not say everything twice. */
+  richText?: string;
 }
 
 export interface SendResult {
