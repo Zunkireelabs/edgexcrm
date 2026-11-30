@@ -40,7 +40,9 @@ export interface AiReplyDeps {
   ask(input: AskInput): Promise<SearchAnswer>;
   sendAi(args: { tenantId: string; conversationId: string; text: string; kind: "answer" | "handoff" | "holding"; reason: NeedsHumanReason | null; siteId: string;
     /** Cards for the widget only: handed to the channel adapter, never stored in EdgeX. */
-    richBlocks?: ZkBlock[] }): Promise<{ status: string }>;
+    richBlocks?: ZkBlock[];
+    /** With richBlocks: the answer's own words, without the cards' fallback lines. */
+    richText?: string }): Promise<{ status: string }>;
   markHandoff(args: { tenantId: string; conversationId: string; reason: NeedsHumanReason }): Promise<void>;
 }
 
@@ -116,7 +118,7 @@ export async function runAiReply(ev: { tenantId: string; conversationId: string 
     kind: "answer",
     reason: null,
     siteId: channelConfig.siteId,
-    ...(deps.rich && shrunk.blocks.length ? { richBlocks: shrunk.blocks } : {}),
+    ...(deps.rich && shrunk.blocks.length ? { richBlocks: shrunk.blocks, richText: answer.answer.trim() } : {}),
   });
   if (sent.status === "failed") return { done: "skipped", reason: "send_failed" };
   return { done: "answered" };

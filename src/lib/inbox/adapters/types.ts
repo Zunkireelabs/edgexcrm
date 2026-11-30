@@ -128,6 +128,8 @@ export interface SendMessageContent {
    * code; never stored in EdgeX. Every other adapter ignores this field.
    */
   richBlocks?: unknown[];
+  /** With richBlocks: the answer's own words without the cards' fallback lines, so the widget does not say everything twice. */
+  richText?: string;
 }
 
 export interface SendResult {

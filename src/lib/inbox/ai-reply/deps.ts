@@ -82,12 +82,13 @@ export function realAiReplyDeps(): AiReplyDeps {
 
     ask: askSearch,
 
-    async sendAi({ tenantId, conversationId, text, kind, reason, siteId, richBlocks }) {
+    async sendAi({ tenantId, conversationId, text, kind, reason, siteId, richBlocks, richText }) {
       const result = await sendMessage({
         tenantId,
         conversationId,
         content: text,
         richBlocks,
+        richText,
         author: { type: "ai_agent", aiMetadata: { source: "zunkiree-search", kind, reason, site_id: siteId, session_id: conversationId } },
       });
       return { status: result.status };

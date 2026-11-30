@@ -59,6 +59,8 @@ export interface SendMessageInput {
    * EdgeX's database, so Inbox keeps showing `content` as plain text.
    */
   richBlocks?: unknown[];
+  /** With richBlocks: the answer's own words only (the widget draws the cards under it). `content` stays the full plain text. */
+  richText?: string;
 }
 
 export interface SendMessageResult {
@@ -298,7 +300,7 @@ export async function sendMessage(input: SendMessageInput): Promise<SendMessageR
     const result = await adapter.sendMessage(
       channelForAdapter,
       conversationForAdapter,
-      { text: input.content, template: input.template, media, richBlocks: input.richBlocks }
+      { text: input.content, template: input.template, media, richBlocks: input.richBlocks, richText: input.richText }
     );
     providerMessageId = result.providerMessageId;
   } catch (err) {

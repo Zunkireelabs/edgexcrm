@@ -185,6 +185,10 @@ When closing a session, push this block's content into a new dated session entry
 
 ---
 
+## Website chat rich answers (cards + buttons) built, not merged — 2026-11-30
+
+Branch `feature/EDGEX-000-website-chat-rich-answers` (EdgeX, rename once the ticket exists) + zunkiree-search `feature/edgex-rich-answers` (`edgex_rich` channel); flag `INBOX_AI_REPLY_RICH` OFF by default; no migration; nothing pushed; stage verification still to do (see FEATURE-CATALOG row `website-chat-rich-answers`).
+
 ## Applicant Document Intelligence — Phase 1 (schema + R2 storage + core API) SHIPPED TO STAGE — 2026-09-11
 
 **Branch:** `feature/applicant-documents-phase1` (merged, PR #530). **Migration:** `231_applicant_documents.sql`, applied to stage DB via `deploy-staging.yml` on merge commit `6036215b`.

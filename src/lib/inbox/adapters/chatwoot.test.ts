@@ -228,9 +228,9 @@ describe("chatwootAdapter.sendMessage", () => {
       .mockResolvedValueOnce(json({ id: 9002 }))
       .mockResolvedValueOnce(json({ payload: [{ id: 41, inbox_id: 7, last_activity_at: 100 }] }))
       .mockResolvedValueOnce(json({ id: 9003 }));
-    await chatwootAdapter.sendMessage(channel, conversation, { text: "Here you go", richBlocks: blocks });
+    await chatwootAdapter.sendMessage(channel, conversation, { text: "Here you go\n\nNext: Talk", richText: "Here you go", richBlocks: blocks });
     expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({
-      content: "Here you go", message_type: "outgoing", private: false, content_attributes: { zk_blocks: blocks },
+      content: "Here you go\n\nNext: Talk", message_type: "outgoing", private: false, content_attributes: { zk_blocks: blocks, zk_text: "Here you go" },
     });
     await chatwootAdapter.sendMessage(channel, conversation, { text: "Plain", richBlocks: [] });
     expect(JSON.parse(fetchMock.mock.calls[3][1].body)).toEqual({ content: "Plain", message_type: "outgoing", private: false });

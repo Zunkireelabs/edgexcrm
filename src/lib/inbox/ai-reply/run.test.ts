@@ -136,6 +136,7 @@ describe("runAiReply", () => {
       const sent = (d.sendAi as ReturnType<typeof vi.fn>).mock.calls[0][0];
       expect(sent.text).toBe("Here you go.\n\n2 matching courses");
       expect(sent.richBlocks).toEqual([{ type: "course_results", items: [{ name: "MBA" }], actions: [] }]);
+      expect(sent.richText).toBe("Here you go.");
     });
 
     it("sends no richBlocks when there are no kept cards", async () => {

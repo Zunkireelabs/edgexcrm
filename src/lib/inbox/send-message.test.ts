@@ -400,10 +400,11 @@ describe("sendMessage — rich blocks", () => {
     const { sendMessage } = await import("./send-message");
 
     const blocks = [{ type: "quick_chips", chips: [{ label: "Talk to a counsellor" }] }];
-    const result = await sendMessage({ tenantId: "tenant-1", conversationId: "conv-1", content: "Plain text version", richBlocks: blocks, author: { type: "ai_agent", aiMetadata: {} } });
+    const result = await sendMessage({ tenantId: "tenant-1", conversationId: "conv-1", content: "Plain text version", richBlocks: blocks, richText: "Lead-in", author: { type: "ai_agent", aiMetadata: {} } });
 
     expect(result.status).toBe("sent");
     expect(adapterSendMock.mock.calls[0][2].richBlocks).toEqual(blocks);
+    expect(adapterSendMock.mock.calls[0][2].richText).toBe("Lead-in");
     expect(adapterSendMock.mock.calls[0][2].text).toBe("Plain text version");
     expect(inserts).toHaveLength(1);
     expect(inserts[0].content_text).toBe("Plain text version");

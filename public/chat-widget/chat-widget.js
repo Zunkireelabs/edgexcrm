@@ -83,6 +83,7 @@
   var CONN_KEY = "zk-chat:v2:conn";
   var MUTE_KEY = "zk-chat:v2:mute";
   var POLL_MS = 5000; // how often a visitor checks for a counsellor's reply while the page is visible
+  var TYPING_MAX_MS = 45000; // the typing dots never stay longer than this, even if no answer ever comes
   var POLL_MAX_MS = 30000; // slowest it backs off to while the server is failing
   // The origin this script came from is EdgeX: the session endpoint lives there. Null when the script was not loaded by a tag.
   var SCRIPT_ORIGIN = "";
@@ -223,6 +224,69 @@
         }, 1300);
       },
     };
+  }
+
+  // ---------------------------------------------------------------- rich answers (cards and buttons from the AI)
+  // The server already shrinks these, but this code never trusts what it is handed: only three known types are drawn, every
+  // value is checked and cut, and everything is drawn with text nodes (never HTML). Anything odd is skipped; the text still shows.
+  function cut(v, max) {
+    return typeof v === "string" && v.trim() ? v.trim().slice(0, max) : "";
+  }
+  function httpsUrl(v) {
+    var t = cut(v, 500);
+    if (!t) return "";
+    try {
+      var u = new URL(t);
+      return u.protocol === "https:" ? u.href : "";
+    } catch {
+      return "";
+    }
+  }
+  function cleanLabels(list, max) {
+    var out = [];
+    (Array.isArray(list) ? list : []).forEach(function (a) {
+      var label = a && typeof a === "object" ? cut(a.label, 60) : "";
+      if (label && out.length < max) out.push({ label: label });
+    });
+    return out;
+  }
+  function cleanBlock(b) {
+    if (!b || typeof b !== "object" || Array.isArray(b)) return null;
+    if (b.type === "course_results") {
+      var items = [];
+      (Array.isArray(b.items) ? b.items : []).forEach(function (it) {
+        var name = it && typeof it === "object" ? cut(it.name, 120) : "";
+        if (!name || items.length >= 5) return;
+        var item = { name: name, url: httpsUrl(it.url) };
+        ["university", "city", "duration", "fee", "intakes", "ielts"].forEach(function (k) { item[k] = cut(it[k], 120); });
+        items.push(item);
+      });
+      return items.length ? { type: b.type, title: cut(b.title, 120), subtitle: cut(b.subtitle, 120), items: items, actions: cleanLabels(b.actions, 4) } : null;
+    }
+    if (b.type === "university_card") {
+      var name = cut(b.name, 120);
+      var rows = [];
+      (Array.isArray(b.rows) ? b.rows : []).forEach(function (r) {
+        var label = r && typeof r === "object" ? cut(r.label, 60) : "";
+        var value = r && typeof r === "object" ? cut(r.value, 300) : "";
+        if (label && value && rows.length < 8) rows.push({ label: label, value: value });
+      });
+      return name && rows.length ? { type: b.type, title: cut(b.title, 120), subtitle: cut(b.subtitle, 120), name: name, city: cut(b.city, 120), rows: rows, url: httpsUrl(b.url), actions: cleanLabels(b.actions, 4) } : null;
+    }
+    if (b.type === "quick_chips") {
+      var chips = cleanLabels(b.chips, 6);
+      return chips.length ? { type: b.type, chips: chips } : null;
+    }
+    return null;
+  }
+  /** At most 5 valid blocks out of whatever arrived (a message with no or broken blocks gives an empty list). */
+  function cleanBlocks(raw) {
+    var out = [];
+    (Array.isArray(raw) ? raw : []).forEach(function (b) {
+      var c = cleanBlock(b);
+      if (c && out.length < 5) out.push(c);
+    });
+    return out;
   }
 
   // ---------------------------------------------------------------- real transport (Chatwoot API inbox, signed by EdgeX)
@@ -370,7 +434,11 @@
             .sort(function (a, b) { return a.id - b.id; })
             .forEach(function (m) {
               saved.lastId = m.id;
-              hooks.agentMessage({ text: m.content });
+              var attrs = m.content_attributes && typeof m.content_attributes === "object" ? m.content_attributes : null;
+              var blocks = attrs ? cleanBlocks(attrs.zk_blocks) : [];
+              // With cards, show only the answer's own words above them (the stored text also repeats what the cards say).
+              var text = blocks.length && attrs && typeof attrs.zk_text === "string" ? attrs.zk_text : m.content;
+              hooks.agentMessage(blocks.length ? { text: text, blocks: blocks } : { text: text });
             });
           store();
         })
@@ -486,6 +554,13 @@
       ".typing i{width:6px;height:6px;border-radius:50%;background:#9AA3B5;display:block;animation:zkb 1.2s infinite ease-in-out}.typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}",
       "@keyframes zkb{0%,60%,100%{transform:translateY(0);opacity:.5}30%{transform:translateY(-4px);opacity:1}}",
       ".qr{display:flex;gap:7px;flex-wrap:wrap;margin-left:34px}.qr button{font-size:12px;font-weight:600;color:var(--primary);background:#fff;border:1.5px solid #CFD6F2;border-radius:99px;padding:6px 12px}.qr button:hover{background:#F0F2FE}",
+      ".zkc{background:#fff;border-radius:16px;border-bottom-left-radius:6px;padding:12px 14px;box-shadow:0 1px 3px rgba(0,19,83,.08);margin-left:34px;max-width:calc(100% - 34px);align-self:flex-start;display:flex;flex-direction:column;gap:6px}",
+      ".zkc-t{font-size:13.5px;color:var(--primary)}.zkc-s{font-size:11.5px;color:var(--mute)}",
+      ".zkc-l{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}.zkc-l li{display:flex;flex-direction:column;gap:2px;border-top:1px solid var(--line);padding-top:7px}.zkc-l li:first-child{border-top:0;padding-top:0}",
+      ".zkc-l li b{font-size:13px}.zkc-l li span{font-size:12px;color:var(--mute)}",
+      ".zkc-d{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;margin:0;font-size:12.5px}.zkc-d dt{font-weight:700;color:var(--mute)}.zkc-d dd{margin:0;overflow-wrap:anywhere}",
+      ".zk-link{font-size:12px;font-weight:700;color:var(--primary);text-decoration:underline}",
+      ".zk-acts{display:flex;gap:7px;flex-wrap:wrap;margin-top:2px}.zk-acts button{font-size:12px;font-weight:600;color:var(--primary);background:#fff;border:1.5px solid #CFD6F2;border-radius:99px;padding:6px 12px}.zk-acts button:hover{background:#F0F2FE}",
       ".card{background:#fff;border-radius:18px;border-bottom-left-radius:6px;padding:14px;box-shadow:0 1px 3px rgba(0,19,83,.08);max-width:88%}",
       ".card p{font-size:13px;margin-bottom:10px}.card label{display:block;font-size:11.5px;font-weight:600;color:var(--mute);margin:8px 0 4px}",
       ".card input{width:100%;font:inherit;font-size:13.5px;border:1.5px solid #DADFF3;border-radius:10px;padding:9px 11px;background:#fff;color:var(--ink)}",
@@ -652,6 +727,22 @@
       }
     }
 
+    var typingTimer = null;
+    /** The dots show from the visitor's send until the next message from the team, and never longer than TYPING_MAX_MS. */
+    function setTyping(on) {
+      if (typingTimer) window.clearTimeout(typingTimer);
+      typingTimer = null;
+      state.typing = on;
+      if (on) {
+        typingTimer = window.setTimeout(function () {
+          typingTimer = null;
+          state.typing = false;
+          if (msgsEl) renderMessages();
+        }, TYPING_MAX_MS);
+      }
+      if (msgsEl) renderMessages();
+    }
+
     var hooks = {
       /** The visitor's message really reached the team (the real transport calls this after the server accepted it). */
       sent: function () {
@@ -659,15 +750,20 @@
       },
       /** A plain line from the team's side that does not count as an answer (no quick replies, no details form). */
       notice: function (text) {
+        setTyping(false);
         pushMessage({ from: "agent", kind: "text", text: text });
       },
       agentTyping: function (on) {
-        state.typing = on;
-        if (msgsEl) renderMessages();
+        setTyping(on);
       },
       agentMessage: function (reply) {
+        state.typing = false;
+        if (typingTimer) window.clearTimeout(typingTimer);
+        typingTimer = null;
         state.quick = reply.quick || [];
-        pushMessage({ from: "agent", kind: "text", text: reply.text });
+        var blocks = cleanBlocks(reply.blocks);
+        // Cards with no words of their own: draw the cards only, no empty bubble.
+        pushMessage({ from: "agent", kind: "text", text: reply.text, blocks: blocks.length ? blocks : undefined });
         ding();
         // After the first answer, ask for contact details once, so the team can follow up.
         if (cfg.contact.when === "after" && !state.visitor && !state.messages.some(function (x) { return x.kind === "details"; })) {
@@ -734,6 +830,7 @@
       refreshComposer(); // the "type your question" hint only belongs before the first question
       if (state.bot) return; // the hidden form field was filled: show it as sent, deliver nothing
       transport.send(text);
+      if (isReal) setTyping(true); // the answer is on its way; ends with the next message from the team
     }
 
     // ----- views
@@ -899,11 +996,15 @@
       state.messages.forEach(function (m, i) {
         if (m.kind === "details") return msgsEl.appendChild(detailsCard(m));
         var mine = m.from === "visitor";
-        var row = el("div", { class: "row" + (mine ? " v" : "") }, [
-          !mine ? el("div", { class: "av", text: cfg.agent.initials.charAt(0) }) : null,
-          el("div", { class: "m " + (mine ? "v" : "a"), text: m.text }),
-        ]);
-        msgsEl.appendChild(row);
+        var blocks = !mine ? cleanBlocks(m.blocks) : [];
+        if (m.text || !blocks.length) {
+          var row = el("div", { class: "row" + (mine ? " v" : "") }, [
+            !mine ? el("div", { class: "av", text: cfg.agent.initials.charAt(0) }) : null,
+            el("div", { class: "m " + (mine ? "v" : "a"), text: m.text }),
+          ]);
+          msgsEl.appendChild(row);
+        }
+        blocks.forEach(function (b) { msgsEl.appendChild(blockView(b)); });
         var next = state.messages[i + 1];
         if (!next || next.from !== m.from || next.kind === "details") {
           msgsEl.appendChild(el("div", { class: "meta" + (mine ? " v" : ""), text: (mine ? "" : cfg.agent.name + " · ") + clock(m.ts) }));
@@ -914,6 +1015,35 @@
         msgsEl.appendChild(el("div", { class: "qr" }, state.quick.map(function (q) { return el("button", { type: "button", text: q, onclick: function () { sendVisitor(q); } }); })));
       }
       if (nearBottom || state.typing) msgsEl.scrollTop = msgsEl.scrollHeight;
+    }
+
+    /** A card or button row from the AI. Text nodes only; links open in a new tab; a tap sends its label as the visitor's message. */
+    function blockView(b) {
+      function link(label, url) {
+        return el("a", { class: "zk-link", href: url, target: "_blank", rel: "noopener noreferrer", text: label });
+      }
+      function buttons(list) {
+        return el("div", { class: "zk-acts" }, list.map(function (a) { return el("button", { type: "button", text: a.label, onclick: function () { sendVisitor(a.label); } }); }));
+      }
+      if (b.type === "quick_chips") return el("div", { class: "qr" }, b.chips.map(function (c) { return el("button", { type: "button", text: c.label, onclick: function () { sendVisitor(c.label); } }); }));
+      if (b.type === "course_results") {
+        return el("div", { class: "zkc" }, [
+          b.title ? el("b", { class: "zkc-t", text: b.title }) : null,
+          b.subtitle ? el("small", { class: "zkc-s", text: b.subtitle }) : null,
+          el("ul", { class: "zkc-l" }, b.items.map(function (it) {
+            var facts = [it.university, it.city, it.duration, it.fee, it.intakes, it.ielts ? "IELTS " + it.ielts : ""].filter(Boolean).join(" · ");
+            return el("li", {}, [el("b", { text: it.name }), facts ? el("span", { text: facts }) : null, it.url ? link("View", it.url) : null]);
+          })),
+          b.actions.length ? buttons(b.actions) : null,
+        ]);
+      }
+      return el("div", { class: "zkc" }, [
+        el("b", { class: "zkc-t", text: b.title || b.name }),
+        b.subtitle || b.city ? el("small", { class: "zkc-s", text: b.subtitle || b.city }) : null,
+        el("dl", { class: "zkc-d" }, b.rows.reduce(function (acc, r) { acc.push(el("dt", { text: r.label }), el("dd", { text: r.value })); return acc; }, [])),
+        b.url ? link("View", b.url) : null,
+        b.actions.length ? buttons(b.actions) : null,
+      ]);
     }
 
     function detailsCard() {
