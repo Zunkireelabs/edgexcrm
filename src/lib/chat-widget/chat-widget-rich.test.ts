@@ -206,3 +206,93 @@ describe("typing dots in the real chat", () => {
     expect(q(".typing")).toBeNull();
   });
 });
+
+describe("more card types (display only)", () => {
+  const MORE = [
+    { type: "info_card", title: "Australia", heading: "Quick facts", rows: [{ label: "IELTS", value: "6.5 overall" }], actions: [] },
+    { type: "comparison_table", columns: ["UK", "Canada"], rows: [{ label: "Fee", values: ["£14k", ""] }], actions: [] },
+    { type: "checklist", items: [{ label: "Passport", note: "valid 6 months" }, { label: "Transcripts" }], actions: [] },
+    { type: "timeline", events: [{ when: "Jan", title: "Apply", detail: "online" }, { when: "Mar", title: "Offer" }], actions: [] },
+    { type: "stepper", steps: [{ title: "Choose a course", detail: "with us" }, { title: "Apply" }], actions: [] },
+    { type: "accordion", items: [{ title: "Visa help", summary: "short", detail: "Long visa detail" }], actions: [] },
+    { type: "match_cards", items: [{ label: "Canada", tier: "strong", tierLabel: "Strong fit", reasons: [{ text: "IELTS ok", status: "pass" }] }], actions: [{ label: "Explore Canada" }] },
+    { type: "eligibility_meter", verdict: "You meet 1 of 2", checks: [{ label: "IELTS", ok: true, detail: "6.5 needed" }, { label: "GPA", ok: false, detail: "" }], actions: [] },
+    { type: "cost_calculator", currency: "AUD", parts: [{ label: "Tuition", value: 25000 }, { label: "Living", value: 21000.5 }], note: "per year", actions: [] },
+  ];
+  const show = async (blocks: unknown[]) => {
+    await chat();
+    outgoing = [{ id: 101, message_type: 1, content: "Full text", content_attributes: { zk_blocks: blocks, zk_text: "Lead-in" } }];
+    await vi.advanceTimersByTimeAsync(5000);
+  };
+
+  it("draws every type", async () => {
+    await show(MORE.slice(0, 5));
+    expect(qa(".zkc")).toHaveLength(5);
+    const t = root().textContent ?? "";
+    for (const w of ["Quick facts", "6.5 overall", "Canada", "£14k", "\u2014", "Passport", "valid 6 months", "Apply", "Choose a course"]) expect(t).toContain(w);
+    expect(q("table.zkc-tb thead th[scope=col]")).not.toBeNull();
+    expect(q(".zkc-sc")?.getAttribute("role")).toBe("region");
+    expect(q("ol.zkc-ol")).not.toBeNull();
+  });
+
+  it("draws the rest, accordion collapsed by default, tap on a fit-card action sends its label", async () => {
+    await show(MORE.slice(5));
+    const d = q<HTMLDetailsElement>("details.zkc-ac")!;
+    expect(d.open).toBe(false);
+    expect(d.querySelector("summary")?.textContent).toBe("Visa help");
+    const t = root().textContent ?? "";
+    for (const w of ["Strong fit", "IELTS ok", "You meet 1 of 2", "\u2713 IELTS", "\u2717 GPA", "AUD 46,000.5", "Tuition", "Estimates only. A counsellor can confirm."]) expect(t).toContain(w);
+    calls.length = 0;
+    click(qa(".zk-acts button")[0]);
+    await flush();
+    expect(calls.find((c) => c.method === "POST" && c.url.endsWith("/messages"))?.body).toMatchObject({ content: "Explore Canada" });
+  });
+
+  it("the cost estimate has no slider or editable control", async () => {
+    await show([MORE[8]]);
+    expect(qa(".zkc input, .zkc select, .zkc textarea, .zkc [contenteditable]")).toHaveLength(0);
+  });
+
+  it("skips bad data and unknown types, the text still shows", async () => {
+    await show([
+      { type: "comparison_table", columns: ["A", "B"], rows: [{ label: "r", values: ["only one"] }] },
+      { type: "comparison_table", columns: ["A", "B", "C", "D"], rows: [{ label: "r", values: ["1", "2", "3", "4"] }] },
+      { type: "cost_calculator", currency: "AUD", parts: [{ label: "a", value: "5" }] },
+      { type: "match_cards", items: [{ label: "A", tier: "certain", tierLabel: "x" }] },
+      { type: "journey_cards", tiles: [{ title: "x" }] },
+      { type: "lead_form", fields: [] },
+      { type: "stepper", steps: [] },
+    ]);
+    expect(qa(".zkc")).toHaveLength(0);
+    expect(root().textContent).toContain("Full text");
+  });
+
+  it("a hostile payload draws nothing dangerous", async () => {
+    const evil = '<img src=x onerror="window.__pwned=1"><script>window.__pwned=1</script>';
+    const huge = "Z".repeat(10_000);
+    await show([
+      { type: "info_card", heading: evil, rows: [{ label: evil, value: huge }] },
+      { type: "accordion", items: [{ title: evil, detail: huge }] },
+      { type: "timeline", events: [{ when: evil, title: evil, detail: "javascript:alert(1)" }] },
+      { type: "checklist", items: [{ label: evil, note: { toString: 1 } }, 7, null] },
+      { type: "cost_calculator", currency: evil, parts: [{ label: evil, value: 1 }] },
+    ]);
+    expect(root().querySelectorAll("img, script, iframe, a[href^=javascript]")).toHaveLength(0);
+    expect((window as unknown as { __pwned?: number }).__pwned).toBeUndefined();
+    expect(root().textContent).toContain("<img");
+    const longest = Math.max(...qa(".zkc *").filter((e) => e.children.length === 0).map((e) => (e.textContent ?? "").length));
+    expect(longest).toBeLessThanOrEqual(1_000); // the 10k-char strings were cut (accordion detail 1000, others 300 or less)
+  });
+
+  it("shows IELTS once on a course row", async () => {
+    await chat();
+    outgoing = [{ id: 101, message_type: 1, content: "x", content_attributes: { zk_blocks: [
+      { type: "course_results", items: [{ name: "A", ielts: "IELTS 6" }, { name: "B", ielts: "6.5" }, { name: "C", ielts: "ielts: 7" }] },
+    ] } }];
+    await vi.advanceTimersByTimeAsync(5000);
+    const t = root().textContent ?? "";
+    expect(t).not.toMatch(/IELTS\s+IELTS/i);
+    expect(t).toContain("IELTS 6");
+    expect(t).toContain("IELTS 6.5");
+  });
+});
