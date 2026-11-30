@@ -27,7 +27,6 @@ const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.i
 /** A trimmed string cut to `max`, or undefined when it is not text or is empty. Control characters are dropped. */
 function str(v: unknown, max = TEXT_MAX): string | undefined {
   if (typeof v !== "string") return undefined;
-  // eslint-disable-next-line no-control-regex
   const t = v.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "").trim();
   return t ? t.slice(0, max) : undefined;
 }
