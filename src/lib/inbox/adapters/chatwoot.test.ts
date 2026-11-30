@@ -109,6 +109,11 @@ describe("chatwootAdapter.parseInboundEvent", () => {
     expect(chatwootAdapter.parseInboundEvent(visitorMessage({ private: true }))).toEqual([]);
   });
 
+  it("ignores the echo of an AI reply that carries cards, so no duplicate message is created", () => {
+    const echo = visitorMessage({ message_type: "outgoing", content: "Here you go", content_attributes: { zk_blocks: [{ type: "quick_chips", chips: [{ label: "x" }] }] } });
+    expect(chatwootAdapter.parseInboundEvent(echo)).toEqual([]);
+  });
+
   it("ignores events other than message_created", () => {
     expect(chatwootAdapter.parseInboundEvent(visitorMessage({ event: "conversation_created" }))).toEqual([]);
     expect(chatwootAdapter.parseInboundEvent(visitorMessage({ event: "message_updated" }))).toEqual([]);
@@ -214,6 +219,21 @@ describe("chatwootAdapter.sendMessage", () => {
     expect(sendUrl).toBe("https://inbox.example.test/api/v1/accounts/3/conversations/41/messages");
     expect(sendInit.method).toBe("POST");
     expect(JSON.parse(sendInit.body)).toEqual({ content: "Thanks Sita!", message_type: "outgoing", private: false });
+  });
+
+  it("adds the cards as content_attributes.zk_blocks only when there are some", async () => {
+    const blocks = [{ type: "quick_chips", chips: [{ label: "Talk to a counsellor" }] }];
+    fetchMock
+      .mockResolvedValueOnce(json({ payload: [{ id: 41, inbox_id: 7, last_activity_at: 100 }] }))
+      .mockResolvedValueOnce(json({ id: 9002 }))
+      .mockResolvedValueOnce(json({ payload: [{ id: 41, inbox_id: 7, last_activity_at: 100 }] }))
+      .mockResolvedValueOnce(json({ id: 9003 }));
+    await chatwootAdapter.sendMessage(channel, conversation, { text: "Here you go", richBlocks: blocks });
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({
+      content: "Here you go", message_type: "outgoing", private: false, content_attributes: { zk_blocks: blocks },
+    });
+    await chatwootAdapter.sendMessage(channel, conversation, { text: "Plain", richBlocks: [] });
+    expect(JSON.parse(fetchMock.mock.calls[3][1].body)).toEqual({ content: "Plain", message_type: "outgoing", private: false });
   });
 
   it("picks the most recently active conversation in THIS inbox, ignoring other inboxes", async () => {

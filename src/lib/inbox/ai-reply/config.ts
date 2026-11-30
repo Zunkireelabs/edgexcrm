@@ -14,8 +14,17 @@ export const MAX_QUESTION_CHARS = 500;
 /**
  * How long to wait for the Admizz AI before giving up and leaving the chat for a person (the visitor then gets the holding
  * message). Quiet period + this = the longest a visitor waits for SOME reply: keep the two together at 6 seconds or less: measured on stage, about 5 more seconds go to Chatwoot and sending, and a visitor should see a reply within 10.
+ *
+ * The full wait in rich mode is: quiet period + rich search (SEARCH_RICH_TIMEOUT_MS) + ~5 s for Chatwoot and sending + the
+ * widget's poll. If the rich ask fails, ONE more ask is made in text mode (this 4 s limit), so the worst case is both added.
  */
 export const SEARCH_TIMEOUT_MS = 4_000;
+
+/**
+ * How long a RICH ask (cards + text) may take. PLACEHOLDER: the planner sets the final number after timing real rich calls
+ * on stage. Override per environment with SEARCH_RICH_TIMEOUT_MS (see richSearchTimeoutMs).
+ */
+export const SEARCH_RICH_TIMEOUT_MS = 10_000;
 
 /** What the visitor is told when the AI hands the chat to the team. One constant so the team can change the wording later. */
 export const HANDOFF_MESSAGE = "Thanks, I've passed your question to our counsellors. One of them will reply here soon.";
@@ -81,6 +90,17 @@ export function aiReplyEnv(env: Record<string, string | undefined> = process.env
   const url = env.ZUNKIREE_SEARCH_URL?.trim().replace(/\/+$/, "");
   const key = env.ZUNKIREE_SEARCH_KEY?.trim();
   return url && key ? { url, key } : null;
+}
+
+/** Rich answers (cards and buttons in the widget) are OFF unless INBOX_AI_REPLY_RICH is exactly "true". This is the rollback switch. */
+export function aiReplyRichEnabled(env: Record<string, string | undefined> = process.env): boolean {
+  return env.INBOX_AI_REPLY_RICH === "true";
+}
+
+/** The rich-ask time limit: SEARCH_RICH_TIMEOUT_MS from the environment when it is a sensible number, else the default. */
+export function richSearchTimeoutMs(env: Record<string, string | undefined> = process.env): number {
+  const n = Number(env.SEARCH_RICH_TIMEOUT_MS);
+  return Number.isInteger(n) && n >= 1_000 && n <= 60_000 ? n : SEARCH_RICH_TIMEOUT_MS;
 }
 
 /** Is the feature switched on for the whole server (used by the settings screen to show or hide the switch)? */

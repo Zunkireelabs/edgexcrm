@@ -122,4 +122,70 @@ describe("runAiReply", () => {
       expect(d.markHandoff).not.toHaveBeenCalled();
     });
   });
+
+  describe("rich mode", () => {
+    const cards = [{ type: "course_results", fallback_text: "2 matching courses", data: { items: [{ name: "MBA" }] } }, { type: "cost_table", fallback_text: "dropped", data: {} }];
+    const richAnswer = { answer: "Here you go.", needsHuman: false, reason: null, blocks: cards };
+    const rich = (over: Partial<AiReplyDeps> = {}) => deps({ rich: true, richTimeoutMs: 9_000, ask: vi.fn().mockResolvedValue(richAnswer), ...over });
+
+    it("asks rich with the rich time limit, stores plain text (answer + card fallback) and passes the shrunk cards only to the sender", async () => {
+      const d = rich();
+      expect(await runAiReply(ev, d)).toEqual({ done: "answered" });
+      expect(d.ask).toHaveBeenCalledTimes(1);
+      expect(d.ask).toHaveBeenCalledWith({ url: "https://api.example.com", key: "k", siteId: "admizz-edu", sessionId: "c1", question: "Study in the UK", rich: true, timeoutMs: 9_000 });
+      const sent = (d.sendAi as ReturnType<typeof vi.fn>).mock.calls[0][0];
+      expect(sent.text).toBe("Here you go.\n\n2 matching courses");
+      expect(sent.richBlocks).toEqual([{ type: "course_results", items: [{ name: "MBA" }], actions: [] }]);
+    });
+
+    it("sends no richBlocks when there are no kept cards", async () => {
+      const d = rich({ ask: vi.fn().mockResolvedValue({ ...richAnswer, blocks: [] }) });
+      await runAiReply(ev, d);
+      const sent = (d.sendAi as ReturnType<typeof vi.fn>).mock.calls[0][0];
+      expect(sent.text).toBe("Here you go.");
+      expect("richBlocks" in sent).toBe(false);
+    });
+
+    it("when the rich ask fails, asks once more as plain text (the old call shape) and sends that", async () => {
+      const ask = vi.fn().mockRejectedValueOnce(new Error("timeout")).mockResolvedValueOnce({ answer: "Plain answer.", needsHuman: false, reason: null, blocks: [] });
+      const d = rich({ ask });
+      expect(await runAiReply(ev, d)).toEqual({ done: "answered" });
+      expect(ask).toHaveBeenCalledTimes(2);
+      expect(ask.mock.calls[1][0]).toEqual({ url: "https://api.example.com", key: "k", siteId: "admizz-edu", sessionId: "c1", question: "Study in the UK" });
+      expect((d.sendAi as ReturnType<typeof vi.fn>).mock.calls[0][0]).toMatchObject({ text: "Plain answer." });
+    });
+
+    it("when both asks fail, sends nothing (the chat waits for a person; the holding path is unchanged)", async () => {
+      const d = rich({ ask: vi.fn().mockRejectedValue(new Error("down")) });
+      expect(await runAiReply(ev, d)).toEqual({ done: "skipped", reason: "search_failed" });
+      expect(d.ask).toHaveBeenCalledTimes(2);
+      expect(d.sendAi).not.toHaveBeenCalled();
+    });
+
+    it("hands over exactly as in text mode, with no cards sent", async () => {
+      const d = rich({ ask: vi.fn().mockResolvedValue({ answer: "x", needsHuman: true, reason: "asked_for_person", blocks: cards }) });
+      expect(await runAiReply(ev, d)).toEqual({ done: "handed_over", reason: "asked_for_person" });
+      const sent = (d.sendAi as ReturnType<typeof vi.fn>).mock.calls[0][0];
+      expect(sent).toMatchObject({ text: HANDOFF_MESSAGE, kind: "handoff" });
+      expect("richBlocks" in sent).toBe(false);
+      expect(d.markHandoff).toHaveBeenCalled();
+    });
+
+    it("keeps the newer-message and taken-while-thinking drops", async () => {
+      expect(await runAiReply(ev, rich({ latestMessageId: vi.fn().mockResolvedValue("m2") }))).toEqual({ done: "skipped", reason: "newer_message" });
+      expect(await runAiReply(ev, rich({ stillUnowned: vi.fn().mockResolvedValue(false) }))).toEqual({ done: "skipped", reason: "taken_while_thinking" });
+    });
+
+    it("an answer with no text and no usable cards sends nothing", async () => {
+      expect(await runAiReply(ev, rich({ ask: vi.fn().mockResolvedValue({ answer: "", needsHuman: false, reason: null, blocks: [{ type: "cost_table", data: {} }] }) }))).toEqual({ done: "skipped", reason: "empty_answer" });
+    });
+
+    it("text mode (rich off) ignores any blocks and never sends richBlocks", async () => {
+      const d = deps({ ask: vi.fn().mockResolvedValue(richAnswer) });
+      await runAiReply(ev, d);
+      const sent = (d.sendAi as ReturnType<typeof vi.fn>).mock.calls[0][0];
+      expect(sent.text).toBe("Here you go.");
+      expect("richBlocks" in sent).toBe(false);
+    });
+  });
 });

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { aiReplyEnv, aiReplyServerEnabled, parseAiReplyInput, readAiReplyConfig, readNeedsHuman } from "./config";
+import { aiReplyRichEnabled, richSearchTimeoutMs, SEARCH_RICH_TIMEOUT_MS, aiReplyEnv, aiReplyServerEnabled, parseAiReplyInput, readAiReplyConfig, readNeedsHuman } from "./config";
 
 describe("readAiReplyConfig", () => {
   it("is off for a channel with nothing stored, or odd values", () => {
@@ -51,5 +51,19 @@ describe("readNeedsHuman", () => {
     expect(readNeedsHuman({})).toBeNull();
     expect(readNeedsHuman(null)).toBeNull();
     expect(readNeedsHuman({ needs_human: { reason: "x" } })).toBeNull();
+  });
+});
+
+describe("rich answers settings", () => {
+  it("rich is off unless INBOX_AI_REPLY_RICH is exactly true", () => {
+    expect(aiReplyRichEnabled({})).toBe(false);
+    expect(aiReplyRichEnabled({ INBOX_AI_REPLY_RICH: "false" })).toBe(false);
+    expect(aiReplyRichEnabled({ INBOX_AI_REPLY_RICH: "1" })).toBe(false);
+    expect(aiReplyRichEnabled({ INBOX_AI_REPLY_RICH: "true" })).toBe(true);
+  });
+  it("the rich time limit comes from SEARCH_RICH_TIMEOUT_MS when sensible, else the default", () => {
+    expect(richSearchTimeoutMs({})).toBe(SEARCH_RICH_TIMEOUT_MS);
+    expect(richSearchTimeoutMs({ SEARCH_RICH_TIMEOUT_MS: "8000" })).toBe(8000);
+    for (const bad of ["abc", "", "0", "500", "999999", "-5", "7.5"]) expect(richSearchTimeoutMs({ SEARCH_RICH_TIMEOUT_MS: bad })).toBe(SEARCH_RICH_TIMEOUT_MS);
   });
 });

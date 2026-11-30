@@ -203,7 +203,13 @@ export const chatwootAdapter: ChannelAdapter = {
       "POST",
       `${accountUrl}/conversations/${chatwootConversationId}/messages`,
       channel.access_token,
-      { content: text, message_type: "outgoing", private: false }
+      {
+        content: text,
+        message_type: "outgoing",
+        private: false,
+        // Cards for the widget, only when there are some. Chatwoot stores and returns it on the public messages API.
+        ...(content.richBlocks?.length ? { content_attributes: { zk_blocks: content.richBlocks } } : {}),
+      }
     );
     if (sent.id == null) throw new Error("Chatwoot accepted the message but returned no message id");
 

@@ -6,7 +6,7 @@ import { NotificationTypes, upsertThreadNotification } from "@/lib/notifications
 import { resolveInboundRecipients } from "@/lib/inbox/inbound-recipients";
 import { OWNERLESS_FILTER } from "@/lib/inbox/claim-rules";
 import { sendMessage } from "@/lib/inbox/send-message";
-import { aiReplyEnv } from "./config";
+import { aiReplyEnv, aiReplyRichEnabled, richSearchTimeoutMs } from "./config";
 import { askSearch } from "./search-client";
 import type { AiReplyDeps, ChatState } from "./run";
 
@@ -15,6 +15,8 @@ const RECENT_MESSAGES = 30;
 export function realAiReplyDeps(): AiReplyDeps {
   return {
     env: aiReplyEnv(),
+    rich: aiReplyRichEnabled(),
+    richTimeoutMs: richSearchTimeoutMs(),
 
     async loadState(tenantId, conversationId): Promise<ChatState | null> {
       const db = await createServiceClient();
@@ -80,11 +82,12 @@ export function realAiReplyDeps(): AiReplyDeps {
 
     ask: askSearch,
 
-    async sendAi({ tenantId, conversationId, text, kind, reason, siteId }) {
+    async sendAi({ tenantId, conversationId, text, kind, reason, siteId, richBlocks }) {
       const result = await sendMessage({
         tenantId,
         conversationId,
         content: text,
+        richBlocks,
         author: { type: "ai_agent", aiMetadata: { source: "zunkiree-search", kind, reason, site_id: siteId, session_id: conversationId } },
       });
       return { status: result.status };
