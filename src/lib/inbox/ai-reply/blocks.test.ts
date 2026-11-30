@@ -48,9 +48,16 @@ describe("shrinkBlocks", () => {
     expect(q.type === "quick_chips" && q.chips).toHaveLength(6);
   });
 
-  it("builds the Inbox text from the answer plus each kept block's fallback text, and nothing from dropped blocks", () => {
+  it("builds the Inbox text from the answer plus each kept block's fallback text, and nothing from dropped blocks or chips", () => {
     const out = shrinkBlocks("  Here you go  ", [results, { type: "cost_table", fallback_text: "DROPPED", data: {} }, chips]);
-    expect(out.text).toBe("Here you go\n\n3 matching courses: MSc 1; MSc 2\n\nNext: Talk to a counselor");
+    expect(out.text).toBe("Here you go\n\n3 matching courses: MSc 1; MSc 2");
+    expect(out.blocks.map((b) => b.type)).toEqual(["course_results", "quick_chips"]); // the chips still go to the widget
+  });
+
+  it("leaves a chips-only block's words out of the stored text but still sends the chips", () => {
+    const out = shrinkBlocks("Anything else?", [chips]);
+    expect(out.text).toBe("Anything else?");
+    expect(out.blocks).toEqual([{ type: "quick_chips", chips: [{ label: "Talk to a counselor" }] }]);
   });
 
   it("is just the answer when there are no cards, and tolerates a non-array", () => {

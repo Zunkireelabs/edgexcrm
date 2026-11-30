@@ -108,7 +108,7 @@ function shrinkOne(raw: unknown): ZkBlock | null {
 export interface ShrunkAnswer {
   /** What the widget draws: only the three kept types, shrunk, at most MAX_BLOCKS. Empty = nothing to draw. */
   blocks: ZkBlock[];
-  /** What Inbox stores and shows: the answer text plus each kept block's fallback_text. */
+  /** What Inbox stores and shows: the answer text plus each kept block's fallback_text (chips-only blocks excluded). */
   text: string;
 }
 
@@ -121,7 +121,9 @@ export function shrinkBlocks(answer: string, rawBlocks: unknown): ShrunkAnswer {
     const kept = shrinkOne(raw);
     if (!kept) continue;
     blocks.push(kept);
-    const fallback = isObj(raw) ? str(raw.fallback_text, 1_000) : undefined;
+    // Buttons-only blocks (next-step chips) stay out of the stored text: they point at things a text chat cannot do. They still
+    // go to the widget as cards. Same rule as zunkiree-search's plain-text channel.
+    const fallback = kept.type !== "quick_chips" && isObj(raw) ? str(raw.fallback_text, 1_000) : undefined;
     if (fallback) lines.push(fallback);
   }
   const head = answer.trim();
