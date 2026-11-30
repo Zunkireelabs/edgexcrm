@@ -84,3 +84,95 @@ describe("safeHttpsUrl", () => {
     for (const bad of ["http://a.example", "javascript:alert(1)", "data:text/html,x", "//a.example", "/relative", "", "  ", 5, null, "https://"]) expect(safeHttpsUrl(bad)).toBeUndefined();
   });
 });
+
+describe("shrinkBlocks: the display-only types", () => {
+  const one = (type: string, data: unknown, extra: Record<string, unknown> = {}) => shrinkBlocks("x", [{ type, block_id: "b", sources: ["s"], fallback_text: `${type} text`, data, ...extra }]);
+  const manyOf = (n: number, f: (i: number) => unknown) => Array.from({ length: n }, (_, i) => f(i));
+  const long = "L".repeat(900);
+
+  const VALID: Record<string, unknown> = {
+    info_card: { icon: "globe", heading: "Australia", rows: [{ label: "IELTS", value: "6.5" }] },
+    comparison_table: { columns: [{ id: "uk", label: "UK" }, { id: "ca", label: "Canada" }], rows: [{ label: "Fee", values: ["£14k", "C$20k"] }] },
+    checklist: { items: [{ label: "Passport", note: "valid 6 months" }, { label: "Transcripts" }] },
+    timeline: { events: [{ when: "Jan", title: "Apply", detail: "online" }, { when: "Mar", title: "Offer" }] },
+    stepper: { steps: [{ title: "Choose", detail: "a course" }, { title: "Apply" }] },
+    accordion: { items: [{ title: "Visa", summary: "short", detail: "long detail" }] },
+    match_cards: { items: [{ id: "i", label: "Canada", icon: "x", tier: "strong", tier_label: "Strong fit", reasons: [{ text: "IELTS ok", status: "pass" }] }] },
+    eligibility_meter: { verdict: "You meet 1 of 2", checks: [{ label: "IELTS", ok: true, detail: "6.5 needed" }, { label: "GPA", ok: false, detail: "" }] },
+    cost_calculator: { currency: "AUD", country_id: "au", parts: [{ id: "t", label: "Tuition", min: 0, max: 99, step: 1, value: 25000 }], note: "yearly" },
+  };
+
+  it("keeps each type with only the fields the widget draws", () => {
+    const kept = (t: string) => one(t, VALID[t], { title: "T", actions: [{ id: "a", label: "Go" }] }).blocks[0];
+    expect(kept("info_card")).toEqual({ type: "info_card", title: "T", actions: [{ label: "Go" }], heading: "Australia", rows: [{ label: "IELTS", value: "6.5" }] });
+    expect(kept("comparison_table")).toMatchObject({ columns: ["UK", "Canada"], rows: [{ label: "Fee", values: ["£14k", "C$20k"] }] });
+    expect(kept("checklist")).toMatchObject({ items: [{ label: "Passport", note: "valid 6 months" }, { label: "Transcripts" }] });
+    expect(kept("timeline")).toMatchObject({ events: [{ when: "Jan", title: "Apply", detail: "online" }, { when: "Mar", title: "Offer" }] });
+    expect(kept("stepper")).toMatchObject({ steps: [{ title: "Choose", detail: "a course" }, { title: "Apply" }] });
+    expect(kept("accordion")).toMatchObject({ items: [{ title: "Visa", summary: "short", detail: "long detail" }] });
+    expect(kept("match_cards")).toMatchObject({ items: [{ label: "Canada", tier: "strong", tierLabel: "Strong fit", reasons: [{ text: "IELTS ok", status: "pass" }] }] });
+    expect(kept("eligibility_meter")).toMatchObject({ verdict: "You meet 1 of 2", checks: [{ label: "IELTS", ok: true, detail: "6.5 needed" }, { label: "GPA", ok: false, detail: "" }] });
+    expect(kept("cost_calculator")).toMatchObject({ currency: "AUD", parts: [{ label: "Tuition", value: 25000 }], note: "yearly" });
+    const json = JSON.stringify(Object.keys(VALID).map(kept));
+    for (const leak of ["icon", "country_id", "block_id", "sources", "\"min\"", "\"max\"", "\"step\"", "\"id\""]) expect(json).not.toContain(leak);
+  });
+
+  it("drops a block with nothing to draw or the wrong shape", () => {
+    for (const t of Object.keys(VALID)) {
+      expect(one(t, {}).blocks).toEqual([]);
+      expect(one(t, null).blocks).toEqual([]);
+      expect(one(t, "str").blocks).toEqual([]);
+    }
+    expect(one("checklist", { items: [{ label: " " }, 5, null] }).blocks).toEqual([]);
+    expect(one("timeline", { events: [{ when: "Jan" }] }).blocks).toEqual([]);
+    expect(one("accordion", { items: [{ title: "No detail" }] }).blocks).toEqual([]);
+    expect(one("eligibility_meter", { verdict: "", checks: [{ label: "a", ok: true }] }).blocks).toEqual([]);
+    expect(one("eligibility_meter", { verdict: "v", checks: [{ label: "a", ok: "yes" }] }).blocks).toEqual([]);
+    expect(one("cost_calculator", { currency: "AUD", parts: [{ label: "a", value: "5" }, { label: "b", value: Infinity }] }).blocks).toEqual([]);
+    expect(one("cost_calculator", { currency: "", parts: [{ label: "a", value: 5 }] }).blocks).toEqual([]);
+    expect(one("match_cards", { items: [{ label: "A", tier: "certain", tier_label: "x" }] }).blocks).toEqual([]);
+  });
+
+  it("drops a comparison whose rows do not match its columns, or with the wrong number of columns", () => {
+    const cols = (n: number) => manyOf(n, (i) => ({ label: `C${i}` }));
+    expect(one("comparison_table", { columns: cols(2), rows: [{ label: "r", values: ["only one"] }] }).blocks).toEqual([]);
+    expect(one("comparison_table", { columns: cols(1), rows: [{ label: "r", values: ["a"] }] }).blocks).toEqual([]);
+    expect(one("comparison_table", { columns: cols(4), rows: [{ label: "r", values: ["a", "b", "c", "d"] }] }).blocks).toEqual([]);
+    expect(one("comparison_table", { columns: [{ label: "A" }, { label: " " }], rows: [{ label: "r", values: ["a", "b"] }] }).blocks).toEqual([]);
+    expect(one("comparison_table", { columns: cols(2), rows: [{ label: "r", values: ["a", 5] }] }).blocks).toEqual([]);
+    // one bad row does not spoil the good ones
+    const ok = one("comparison_table", { columns: cols(2), rows: [{ label: "bad", values: ["a"] }, { label: "good", values: ["a", ""] }] }).blocks[0];
+    expect(ok.type === "comparison_table" && ok.rows).toEqual([{ label: "good", values: ["a", ""] }]);
+  });
+
+  it("caps entries at 8, columns at 3 and strings at 120 / 300", () => {
+    const rows = manyOf(20, (i) => ({ label: `L${i}`, value: long }));
+    const info = one("info_card", { heading: long, rows }).blocks[0];
+    expect(info.type === "info_card" && [info.heading.length, info.rows.length, info.rows[0].value.length]).toEqual([120, 8, 300]);
+    const steps = one("stepper", { steps: manyOf(20, (i) => ({ title: long + i, detail: long })) }).blocks[0];
+    expect(steps.type === "stepper" && [steps.steps.length, steps.steps[0].title.length, steps.steps[0].detail?.length]).toEqual([8, 120, 300]);
+    const events = one("timeline", { events: manyOf(20, () => ({ when: long, title: "t" })) }).blocks[0];
+    expect(events.type === "timeline" && [events.events.length, events.events[0].when.length]).toEqual([8, 60]);
+    const items = one("checklist", { items: manyOf(20, () => ({ label: "a" })) }).blocks[0];
+    expect(items.type === "checklist" && items.items).toHaveLength(8);
+    const acc = one("accordion", { items: manyOf(20, () => ({ title: "t", detail: long })) }).blocks[0];
+    expect(acc.type === "accordion" && [acc.items.length, acc.items[0].detail.length]).toEqual([8, 900]);
+    const parts = one("cost_calculator", { currency: "AUD", parts: manyOf(20, (i) => ({ label: `p${i}`, value: i })) }).blocks[0];
+    expect(parts.type === "cost_calculator" && parts.parts).toHaveLength(8);
+    const acts = one("info_card", VALID.info_card, { actions: manyOf(9, (i) => ({ label: `a${i}` })) }).blocks[0];
+    expect(acts.type === "info_card" && acts.actions).toHaveLength(4);
+  });
+
+  it("strips control characters and keeps html as plain text", () => {
+    const b = one("checklist", { items: [{ label: "A\u0000\u0007B <b>x</b>" }] }).blocks[0];
+    expect(b.type === "checklist" && b.items[0].label).toBe("AB <b>x</b>");
+  });
+
+  it("puts a kept block's fallback text in the stored text, chips still excluded, MAX_BLOCKS still 5", () => {
+    const out = shrinkBlocks("Hi", [{ type: "info_card", data: VALID.info_card, fallback_text: "Australia: IELTS 6.5" }, chips, { type: "stepper", data: { steps: [] }, fallback_text: "DROPPED" }]);
+    expect(out.text).toBe("Hi\n\nAustralia: IELTS 6.5");
+    expect(out.blocks.map((b) => b.type)).toEqual(["info_card", "quick_chips"]);
+    const six = shrinkBlocks("x", manyOf(9, () => ({ type: "checklist", data: VALID.checklist, fallback_text: "f" })));
+    expect(six.blocks).toHaveLength(MAX_BLOCKS);
+  });
+});
