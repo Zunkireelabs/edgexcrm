@@ -11,6 +11,8 @@ const { toastSuccess, toastError, uploadMock } = vi.hoisted(() => ({ toastSucces
 vi.mock("sonner", () => ({ toast: { success: toastSuccess, error: toastError, info: vi.fn() } }));
 vi.mock("../../applicant-documents/upload-document", () => ({ uploadApplicantDocument: uploadMock }));
 
+vi.mock("@/industries/_shared/features/email/hooks/use-email-threads", () => ({ useEmailThreads: () => ({ threads: [], setThreads: vi.fn() }) }));
+
 import { ApplicationTabs } from "./application-tabs";
 
 const APP = "app-1";
@@ -55,7 +57,7 @@ function renderTabs(props: { canAttach?: boolean; offerType?: string | null } = 
       offerType={props.offerType ?? null}
     />,
   );
-  fireEvent.click(screen.getByRole("button", { name: /^Notes/ }));
+  fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
 }
 const pdf = (name = "offer.pdf") => new File(["x"], name, { type: "application/pdf" });
 const attach = (...files: File[]) => fireEvent.change(screen.getByTestId("note-file-input"), { target: { files } });

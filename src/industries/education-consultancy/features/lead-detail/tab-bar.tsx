@@ -7,8 +7,9 @@ import { cn } from "@/lib/utils";
 import { CountChip } from "../record-preview/parts";
 import { TAB_GAP, visibleTabCount, type TabId } from "./lib/tabs";
 
-export interface TabDef {
-  id: TabId;
+/** Generic over the id type so other pages (the Application page) reuse this exact bar with their own tab ids. */
+export interface TabDef<T extends string = TabId> {
+  id: T;
   label: string;
   icon: ReactNode;
   count?: number | null;
@@ -21,14 +22,14 @@ const TAB = "relative flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap r
 const TAB_IDLE = "text-black/[.63] hover:text-[#101112] hover:shadow-[inset_0_0_0_1px_#eeeff1]";
 const TAB_ON = "bg-[#fbfbfb] text-[#101112] shadow-[inset_0_0_0_1px_#eeeff1] after:absolute after:inset-x-0 after:-bottom-[8px] after:h-px after:bg-[#101112]";
 
-export function tabId(id: TabId): string { return `lead-tab-${id}`; }
+export function tabId(id: string): string { return `lead-tab-${id}`; }
 export const PANEL_ID = "lead-tabpanel";
 
 function Hint({ children }: { children: ReactNode }) {
   return <span className="rounded-[4px] bg-[#fdf3e3] px-[5px] text-[11px] font-medium leading-4 text-[#b25e09]">{children}</span>;
 }
 
-function Badge({ t }: { t: TabDef }) {
+function Badge({ t }: { t: TabDef<string> }) {
   if (t.hint) return <Hint>{t.hint}</Hint>;
   return t.count !== undefined && t.count !== null ? <CountChip>{t.count}</CountChip> : null;
 }
@@ -37,7 +38,7 @@ function Badge({ t }: { t: TabDef }) {
  * `scroll` (phone): ONE row of every tab that scrolls sideways inside itself: no measuring and no "+N more". The active tab is
  * scrolled into view whenever it changes.
  */
-export function TabBar({ tabs, active, onSelect, scroll = false }: { tabs: TabDef[]; active: TabId; onSelect: (id: TabId) => void; scroll?: boolean }) {
+export function TabBar<T extends string = TabId>({ tabs, active, onSelect, scroll = false, ariaLabel = "Lead sections" }: { tabs: TabDef<T>[]; active: T; onSelect: (id: T) => void; scroll?: boolean; ariaLabel?: string }) {
   const navRef = useRef<HTMLElement>(null);
   const measureRef = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(tabs.length);
@@ -75,7 +76,7 @@ export function TabBar({ tabs, active, onSelect, scroll = false }: { tabs: TabDe
   const hidden = scroll ? [] : tabs.slice(visible);
   const activeHidden = hidden.some((t) => t.id === active);
 
-  const focusTab = (id: TabId) => document.getElementById(tabId(id))?.focus();
+  const focusTab = (id: string) => document.getElementById(tabId(id))?.focus();
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     const i = shown.findIndex((t) => t.id === active);
     let next: number | null = null;
@@ -96,7 +97,7 @@ export function TabBar({ tabs, active, onSelect, scroll = false }: { tabs: TabDe
       className={cn("relative flex h-11 flex-none items-start border-b border-[#e8e9eb] px-3 pt-2", scroll && "overflow-x-auto overflow-y-hidden px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden")}
       style={{ gap: TAB_GAP }}
     >
-      <div role="tablist" aria-label="Lead sections" onKeyDown={onKeyDown} className={cn("flex items-start", scroll && "flex-none")} style={{ gap: TAB_GAP }}>
+      <div role="tablist" aria-label={ariaLabel} onKeyDown={onKeyDown} className={cn("flex items-start", scroll && "flex-none")} style={{ gap: TAB_GAP }}>
         {shown.map((t) => (
           <button
             key={t.id} id={tabId(t.id)} type="button" role="tab" aria-selected={active === t.id} aria-controls={PANEL_ID}

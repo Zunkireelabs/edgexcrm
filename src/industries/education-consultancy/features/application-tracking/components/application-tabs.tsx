@@ -1,12 +1,27 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { toast } from "sonner";
-import { TAB_BASE, TAB_COUNT_CHIP, TAB_IDLE, TAB_ON, TAB_ROW } from "../lib/tab-style";
-import { PaperPlaneTiltIcon } from "@/components/icons";
+import {
+  CalendarIcon, CheckSquareIcon, EnvelopeSimpleIcon, FileTextIcon, NoteIcon, PaperPlaneTiltIcon, PhoneIcon, PulseIcon, SquaresFourIcon,
+} from "@/components/icons";
+import { ActivitiesPanel, type ActivitiesPanelRef } from "@/components/dashboard/lead/activities/activities-panel";
+import { LogActivityModal } from "@/components/dashboard/lead/activities/log-activity-modal";
+import { useEmailThreads } from "@/industries/_shared/features/email/hooks/use-email-threads";
+import { getFeatureAccess } from "@/industries/_loader";
+import { FEATURES } from "@/industries/_registry";
+import { notifyTaskChanged, TASK_CHANGED_EVENT } from "@/lib/tasks/task-events";
+import { ActivityTab } from "../../lead-detail/activity-tab";
+import { PANEL_ID, TabBar, tabId, type TabDef } from "../../lead-detail/tab-bar";
+import { TasksTab } from "../../lead-detail/tasks-tab";
+import { mergeTasks, sendToggle, type TaskIn, type UnifiedTask } from "../../lead-detail/lib/tasks-merge";
+import { usePhone } from "../../lead-detail/lib/use-phone";
+import { applicationFeed } from "../lib/application-feed";
+import { ApplicationOverview } from "./application-overview";
+import type { ActivityType, Application, ApplicationStage, Lead } from "@/types/database";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
-import { ApplicationActivityTimeline, formatTime } from "./application-activity-timeline";
+import { formatTime } from "./application-activity-timeline";
 import { uploadApplicantDocument } from "../../applicant-documents/upload-document";
 import { NoteAddDocuments, NoteAttachmentPicker, NoteDocumentList, type NoteDocument } from "./note-attachment-ui";
 import { ApplicationDocumentsList, type ApplicationDocument } from "./application-documents-list";
@@ -37,27 +52,27 @@ interface ApplicationTabsProps {
   offerType?: string | null;
   /** Owner/admin — may delete any file (anyone else only the files they uploaded). */
   isAdmin?: boolean;
+  /** For the Overview (Highlights): the application, its current stage, and the student (emails/calls live on the student). */
+  application?: Application;
+  stage?: ApplicationStage | null;
+  lead?: Lead | null;
+  /** Application assignee, else the student's. */
+  assigneeId?: string | null;
+  /** May edit the student's record (the email composer / log activity are the student's). */
+  canEdit?: boolean;
 }
 
-type Tab = "activity" | "notes" | "documents" | "emails" | "calls" | "tasks" | "meetings";
+type Tab = "overview" | "activity" | "tasks" | "notes" | "emails" | "documents" | "calls" | "meetings";
 
-const TABS: { id: Tab; label: string }[] = [
-  { id: "activity", label: "Activity" },
-  { id: "notes", label: "Notes" },
-  { id: "documents", label: "Documents" },
-  { id: "emails", label: "Emails" },
-  { id: "calls", label: "Calls" },
-  { id: "tasks", label: "Tasks" },
-  { id: "meetings", label: "Meetings" },
-];
-
-function ComingSoon({ label }: { label: string }) {
-  return (
-    <p className="text-sm text-muted-foreground text-center py-10">
-      {label} isn&apos;t available on applications yet — coming in a future update.
-    </p>
-  );
-}
+const TAB_LABELS: Record<Tab, string> = {
+  overview: "Overview", activity: "Activity", tasks: "Tasks", notes: "Notes", emails: "Emails", documents: "Documents", calls: "Calls", meetings: "Meetings",
+};
+const TAB_ICONS: Record<Tab, React.ReactNode> = {
+  overview: <SquaresFourIcon />, activity: <PulseIcon />, tasks: <CheckSquareIcon />, notes: <NoteIcon />, emails: <EnvelopeSimpleIcon />,
+  documents: <FileTextIcon />, calls: <PhoneIcon />, meetings: <CalendarIcon />,
+};
+const TAB_ORDER: Tab[] = ["overview", "activity", "tasks", "notes", "emails", "documents", "calls", "meetings"];
+const noop = () => {};
 
 export function ApplicationTabs({
   applicationId,
@@ -69,8 +84,15 @@ export function ApplicationTabs({
   canAttach = false,
   offerType = null,
   isAdmin = false,
+  application,
+  stage = null,
+  lead = null,
+  assigneeId = null,
+  canEdit = false,
 }: ApplicationTabsProps) {
-  const [activeTab, setActiveTab] = useState<Tab>("activity");
+  const phone = usePhone();
+  const hasEmail = getFeatureAccess("education_consultancy", FEATURES.EMAIL);
+  const [activeTab, setActiveTab] = useState<Tab>("overview");
   const [notes, setNotes] = useState<ApplicationNote[]>([]);
   const [loadingNotes, setLoadingNotes] = useState(true);
   const [draft, setDraft] = useState("");
@@ -119,6 +141,43 @@ export function ApplicationTabs({
     fetchNotes(true);
     fetchDocs();
   }, [fetchNotes, fetchDocs]);
+
+  // ── Student-level data shared with the lead page components (emails, calls, meetings, tasks, log activity) ──
+  const { threads, setThreads } = useEmailThreads(hasEmail ? leadId : "");
+  const panelRef = useRef<ActivitiesPanelRef>(null);
+  const taskInputRef = useRef<HTMLInputElement | null>(null);
+  const [logOpen, setLogOpen] = useState(false);
+  const [logType, setLogType] = useState<ActivityType>("call");
+  const [tasks, setTasks] = useState<TaskIn[] | null>(null);
+  const loadTasks = useCallback(() => {
+    fetch(`/api/v1/leads/${leadId}/tasks`).then((r) => (r.ok ? r.json() : { data: [] })).then((j) => setTasks((j.data ?? []) as TaskIn[])).catch(() => setTasks((t) => t ?? []));
+  }, [leadId]);
+  useEffect(() => { loadTasks(); }, [loadTasks]);
+  useEffect(() => {
+    window.addEventListener(TASK_CHANGED_EVENT, loadTasks);
+    return () => window.removeEventListener(TASK_CHANGED_EVENT, loadTasks);
+  }, [loadTasks]);
+  const merged = useMemo(() => (tasks === null ? null : mergeTasks(tasks, [])), [tasks]);
+  const toggleTask = useCallback(async (t: UnifiedTask, done: boolean) => {
+    setTasks((prev) => prev && prev.map((x) => (x.id === t.id ? { ...x, status: done ? "done" : "todo" } : x)));
+    if (await sendToggle(t, leadId, done)) notifyTaskChanged();
+    else {
+      setTasks((prev) => prev && prev.map((x) => (x.id === t.id ? { ...x, status: done ? "todo" : "done" } : x)));
+      toast.error(done ? "Couldn’t complete the task" : "Couldn’t reopen the task");
+    }
+  }, [leadId]);
+  const goTask = useCallback(() => { setActiveTab("tasks"); setTimeout(() => taskInputRef.current?.focus(), 60); }, []);
+
+  const feed = useMemo(() => applicationFeed(timeline, teamMemberNames, teamMemberEmails), [timeline, teamMemberNames, teamMemberEmails]);
+  const memberNames = useMemo(() => ({ ...teamMemberEmails, ...teamMemberNames }), [teamMemberEmails, teamMemberNames]);
+  const openTasks = merged ? merged.filter((t) => !t.done).length : null;
+
+  const defs: TabDef<Tab>[] = useMemo(() => {
+    const count: Partial<Record<Tab, number | null>> = {
+      activity: feed.length, tasks: openTasks, notes: loadingNotes ? null : notes.length, documents: loadingDocs ? null : docs.length,
+    };
+    return TAB_ORDER.map((id) => ({ id, label: TAB_LABELS[id], icon: TAB_ICONS[id], count: (count[id] ?? 0) > 0 ? count[id] : null }));
+  }, [feed.length, openTasks, notes.length, docs.length, loadingNotes, loadingDocs]);
 
   function addFiles(files: File[]) {
     setPending((prev) => [
@@ -193,34 +252,48 @@ export function ApplicationTabs({
     return teamMemberNames[userId] || teamMemberEmails[userId] || email;
   }
 
-  return (
-    <div className="space-y-4">
-      {/* Sub-tabs: the Lead page's tab look (lib/tab-style.ts) */}
-      <div className="-mx-5 -mt-5">
-        <div className={TAB_ROW} role="group" aria-label="Application sections">
-          {TABS.map((tab) => (
-            <button
-              key={tab.id}
-              id={`application-tab-${tab.id}`}
-              type="button"
-              aria-current={activeTab === tab.id ? "page" : undefined}
-              onClick={() => setActiveTab(tab.id)}
-              className={`${TAB_BASE} ${activeTab === tab.id ? TAB_ON : TAB_IDLE}`}
-            >
-              {tab.label}
-              {tab.id === "documents" && docs.length > 0 && <span className={TAB_COUNT_CHIP}>{docs.length}</span>}
-              {tab.id === "notes" && notes.length > 0 && <span className={TAB_COUNT_CHIP}>{notes.length}</span>}
-            </button>
-          ))}
-        </div>
-      </div>
+  const panel = (forced: "emails" | "calls" | "meetings") => (
+    <div className="px-4 pb-4 pt-1">
+      <h3 className="m-0 mt-3 mb-2 px-1 text-[14px] font-medium leading-5 text-black/[.63]">{TAB_LABELS[forced]}</h3>
+      {/* The student's own panel (emails, calls and meetings are recorded on the student, not on one application). */}
+      <ActivitiesPanel
+        ref={panelRef} forcedTab={forced} leadId={leadId} notes={[]} systemActivities={[]} teamMemberEmails={teamMemberEmails} teamMemberNames={teamMemberNames}
+        isAdmin={isAdmin} canEdit={canEdit} canManageNotes={false} onNotesChange={noop} checklists={[]} onChecklistsChange={noop} currentUserId={currentUserId}
+        industryId="education_consultancy" leadEmail={lead?.email ?? null} leadFirstName={lead?.first_name ?? null} leadLastName={lead?.last_name ?? null}
+        threads={threads} setThreads={setThreads} threadsLoading={false}
+      />
+    </div>
+  );
 
-      {activeTab === "activity" && (
-        <ApplicationActivityTimeline timeline={timeline} teamMemberEmails={teamMemberEmails} />
-      )}
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <TabBar<Tab> tabs={defs} active={activeTab} onSelect={setActiveTab} scroll={phone} ariaLabel="Application sections" />
+      <div id={PANEL_ID} role="tabpanel" aria-labelledby={tabId(activeTab)} tabIndex={0} className="min-h-0 flex-1 outline-none">
+        {activeTab === "overview" && application && (
+          <ApplicationOverview
+            application={application} stage={stage} feed={feed} tasks={merged} documentCount={loadingDocs ? null : docs.length}
+            assigneeId={assigneeId} currentUserId={currentUserId} memberNames={memberNames}
+            goTab={setActiveTab} onAddTask={goTask}
+            onCompleteTask={(key) => { const t = merged?.find((x) => x.key === key); if (t) void toggleTask(t, true); }}
+          />
+        )}
+
+        {activeTab === "activity" && (
+          <ActivityTab
+            feed={feed} currentUserId={currentUserId}
+            onLog={(t) => { setLogType(t); setLogOpen(true); }} onAddNote={() => setActiveTab("notes")}
+          />
+        )}
+
+        {activeTab === "tasks" && (
+          <TasksTab
+            items={merged} leadId={leadId} currentUserId={currentUserId} composerRef={taskInputRef} onToggle={(t, d) => void toggleTask(t, d)}
+            onOpen={(t) => { if (t.source === "task") window.location.assign(`/tasks/${t.id}`); }} onCreated={loadTasks}
+          />
+        )}
 
       {activeTab === "notes" && (
-        <div className="space-y-3">
+        <div className="space-y-3 px-4 pb-4 pt-3">
           <div className="border rounded-lg p-3 space-y-2">
             <Textarea
               value={draft}
@@ -297,20 +370,24 @@ export function ApplicationTabs({
       )}
 
       {activeTab === "documents" && (
-        <ApplicationDocumentsList
+        <div className="px-4 pb-4 pt-3"><ApplicationDocumentsList
           docs={docs}
           loading={loadingDocs}
           currentUserId={currentUserId}
           isAdmin={isAdmin}
           canManage={canAttach}
           onChanged={refreshFiles}
-        />
+        /></div>
       )}
 
-      {activeTab === "emails" && <ComingSoon label="Emails" />}
-      {activeTab === "calls" && <ComingSoon label="Calls" />}
-      {activeTab === "tasks" && <ComingSoon label="Tasks" />}
-      {activeTab === "meetings" && <ComingSoon label="Meetings" />}
+        {activeTab === "emails" && (hasEmail ? panel("emails") : (
+          <p className="px-4 py-10 text-center text-sm text-muted-foreground">Emails aren&apos;t available for this workspace.</p>
+        ))}
+        {activeTab === "calls" && panel("calls")}
+        {activeTab === "meetings" && panel("meetings")}
+      </div>
+
+      <LogActivityModal open={logOpen} onOpenChange={setLogOpen} leadId={leadId} activityType={logType} onActivityLogged={noop} />
     </div>
   );
 }
