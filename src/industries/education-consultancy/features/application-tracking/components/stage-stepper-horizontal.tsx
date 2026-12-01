@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CheckIcon, TrophyIcon, XCircleIcon, CircleNotchIcon } from "@/components/icons";
 import { toast } from "sonner";
 import type { ApplicationStage } from "@/types/database";
@@ -21,7 +21,7 @@ function formatReached(iso: string): string {
 
 // Chevron clip paths (12px points): first has a flat left edge, last a flat right edge, a lone one is a plain box.
 const CHEVRON =
-  "relative -mr-2 flex h-[52px] min-w-0 flex-1 basis-0 items-center justify-center px-4 pl-5 text-center text-[12px] font-medium leading-[1.15] outline-none transition-[filter] [clip-path:polygon(0_0,calc(100%-12px)_0,100%_50%,calc(100%-12px)_100%,0_100%,12px_50%)] first:pl-3 first:[clip-path:polygon(0_0,calc(100%-12px)_0,100%_50%,calc(100%-12px)_100%,0_100%)] last:mr-0 last:pr-3 last:[clip-path:polygon(0_0,100%_0,100%_100%,0_100%,12px_50%)] first:last:[clip-path:none] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#266df0] max-[640px]:h-11 max-[640px]:px-1 max-[640px]:pl-3";
+  "relative -mr-2 flex h-[52px] min-w-[112px] flex-1 basis-0 items-center justify-center px-4 pl-5 text-center text-[12px] font-medium leading-[1.15] outline-none transition-[filter] [clip-path:polygon(0_0,calc(100%-12px)_0,100%_50%,calc(100%-12px)_100%,0_100%,12px_50%)] first:pl-3 first:[clip-path:polygon(0_0,calc(100%-12px)_0,100%_50%,calc(100%-12px)_100%,0_100%)] last:mr-0 last:pr-3 last:[clip-path:polygon(0_0,100%_0,100%_100%,0_100%,12px_50%)] first:last:[clip-path:none] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#266df0] max-[640px]:h-11 max-[640px]:min-w-0 max-[640px]:px-1 max-[640px]:pl-3";
 
 export function StageStepperHorizontal({
   stages,
@@ -32,6 +32,17 @@ export function StageStepperHorizontal({
   stageDates,
 }: StageStepperHorizontalProps) {
   const [advancingTo, setAdvancingTo] = useState<string | null>(null);
+  const barRef = useRef<HTMLDivElement>(null);
+  const currentRef = useRef<HTMLButtonElement>(null);
+
+  // With many stages the bar scrolls sideways (each chevron keeps a readable minimum width);
+  // centre the current stage so "You are here" is visible on load and after a stage change.
+  useEffect(() => {
+    const bar = barRef.current;
+    const cur = currentRef.current;
+    if (!bar || !cur) return;
+    bar.scrollLeft = Math.max(0, cur.offsetLeft - (bar.clientWidth - cur.offsetWidth) / 2);
+  }, [currentStageId]);
 
   const currentStage = stages.find((s) => s.id === currentStageId);
   const currentPosition = currentStage?.position ?? 0;
@@ -69,7 +80,7 @@ export function StageStepperHorizontal({
 
   return (
     <div>
-      <div role="group" aria-label="Application stage" className="flex w-full max-[640px]:overflow-hidden">
+      <div ref={barRef} role="group" aria-label="Application stage" className="relative flex w-full overflow-x-auto max-[640px]:overflow-hidden">
         {stages.map((stage) => {
           const isPast = stage.position < currentPosition;
           const isCurrent = stage.id === currentStageId;
@@ -91,6 +102,7 @@ export function StageStepperHorizontal({
           return (
             <button
               key={stage.id}
+              ref={isCurrent ? currentRef : undefined}
               type="button"
               disabled={!isClickable}
               aria-current={isCurrent ? "step" : undefined}
@@ -99,7 +111,7 @@ export function StageStepperHorizontal({
               className={[
                 CHEVRON,
                 tone,
-                isCurrent ? "max-[640px]:flex-[3]" : "",
+                isCurrent ? "min-w-[150px] max-[640px]:flex-[3]" : "",
                 isClickable ? "cursor-pointer hover:brightness-95" : "cursor-default",
               ]
                 .filter(Boolean)
