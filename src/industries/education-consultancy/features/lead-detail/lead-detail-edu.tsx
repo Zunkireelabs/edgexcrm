@@ -132,7 +132,7 @@ export function LeadDetailEdu(props: LeadDetailEduProps) {
   const file = useLeadFile({
     lead, initialLead: props.lead, tenantId: tenant.id, leadName: name,
     applicationsActive: !!applicationsActive, consentEnabled, consentSigned: consentSignedState, classesActive: !!classesActive,
-    documentsActive: !!documentsActive, checkInActive: !!checkInActive, isAdmin, canManageApplications: canManageApplications ?? isAdmin,
+    documentsActive: !!documentsActive, checkInActive: !!checkInActive, isAdmin, canManageApplications: canManageApplications ?? isAdmin, isOwner: role === "owner",
     onConsentSignedChange: setConsentSignedState,
     onFeeSaved: (patch) => actions.setCurrentLead((prev) => ({ ...prev, ...patch } as Lead)),
   });

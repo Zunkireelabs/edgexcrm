@@ -1,6 +1,6 @@
 import { describeAuditEvent } from "@/components/dashboard/lead/activities/describe-audit-event";
 import type { LeadActivity } from "@/lib/supabase/queries";
-import type { FeedAppDoc, FeedAppNote } from "./application-feed";
+import type { FeedAppDoc, FeedAppNote, FeedFile } from "./application-feed";
 import { creationHow, ensureCreationEvent, isCreationAudit } from "../../record-preview/lib/creation-event";
 import type { PreviewActivity } from "../../record-preview/use-preview-data";
 
@@ -10,7 +10,10 @@ import type { PreviewActivity } from "../../record-preview/use-preview-data";
  * and the tab's count is the length of this list. Rows reuse the record preview's `PreviewActivity` shape so the
  * preview's Timeline and `ensureCreationEvent` work on them unchanged; `snippet` carries the quoted body.
  */
-export type FeedItem = PreviewActivity;
+export type FeedItem = PreviewActivity & {
+  /** Files shown (and opened) under the entry: application notes and "added a document" rows. */
+  files?: FeedFile[];
+};
 
 export type ChipId = "all" | "calls" | "notes" | "emails" | "stage" | "checkins";
 export const CHIP_ORDER: readonly ChipId[] = ["all", "calls", "notes", "emails", "stage", "checkins"];
@@ -135,12 +138,14 @@ export function mergeFeed(i: FeedInputs): FeedItem[] {
       id: n.id, at: n.at, actor_id: n.authorId, actor_name: i.nameOf(n.authorId), source: null, kind: "appnote",
       verb: `added an application note${n.fileCount ? ` · ${n.fileCount} file${n.fileCount > 1 ? "s" : ""}` : ""}`,
       object: n.where ? `on ${n.where}` : null, snippet: n.content ? plainText(n.content) || null : null,
+      ...(n.documents && n.documents.length > 0 && { files: n.documents }),
     });
   }
   for (const d of i.appDocs ?? []) {
     items.push({
       id: d.id, at: d.at, actor_id: d.authorId, actor_name: i.nameOf(d.authorId), source: null, kind: "appdoc",
       verb: "added a document", object: d.where ? `on ${d.where}` : null, snippet: d.line,
+      ...(d.documentId && { files: [{ id: d.documentId, label: d.line }] }),
     });
   }
 

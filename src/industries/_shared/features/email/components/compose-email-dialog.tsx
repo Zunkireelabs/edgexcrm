@@ -24,6 +24,7 @@ import { useConnectedInboxes } from "../hooks/use-connected-inboxes";
 import { useCompanySender } from "../hooks/use-company-sender";
 import { COMPANY_SENDER_ID, NO_REPLY_SENDER_ID } from "@/lib/email/company-sender-id";
 import { brandedFooterHtml, brandedHeaderHtml, renderBrandedMessage } from "@/lib/email/template/branded-message";
+import { AttachDocumentsPicker, AttachmentChips, attachmentSummary, type AttachableDocument } from "./attach-documents-picker";
 import { ComposeEmailPreviewDialog } from "./compose-email-preview-dialog";
 import type { EmailThread, Email } from "../hooks/use-email-threads";
 
@@ -122,6 +123,13 @@ export function ComposeEmailDialog({
 
   const isReply = !!replyContext;
 
+  // EDGEX-183: the lead's saved documents can be attached (Gmail sender only). Ids are sent, never bytes.
+  const [attached, setAttached] = useState<AttachableDocument[]>([]);
+  const attachLeadId = (isReply ? replyContext.thread.lead_id ?? leadId : leadId) ?? undefined;
+  const isCompanyFrom = fromAccountId === COMPANY_SENDER_ID || fromAccountId === NO_REPLY_SENDER_ID;
+  const attachSummary = attachmentSummary(attached);
+  const attachBlocked = attached.length > 0 && (isCompanyFrom || attachSummary.tooMany || attachSummary.tooBig);
+
   // Sync fields when dialog opens (fresh compose) or replyContext changes
   useEffect(() => {
     if (open) {
@@ -130,10 +138,12 @@ export function ComposeEmailDialog({
         setTo(replyContext.lastMessage.from_email);
         setSubject(buildReplySubject(replyContext.lastMessage.subject));
         setBodyHtml("");
+        setAttached([]);
       } else {
         setTo(defaultTo ?? "");
         setSubject(defaultSubject ?? "");
         setBodyHtml("");
+        setAttached([]);
         // The no-reply choice is never sticky: a new email starts from the usual default again.
         setFromAccountId((cur) => (cur === NO_REPLY_SENDER_ID ? "" : cur));
       }
@@ -161,7 +171,8 @@ export function ComposeEmailDialog({
     to.trim() !== "" &&
     subject.trim() !== "" &&
     bodyHtml.trim() !== "" &&
-    bodyHtml !== "<p></p>";
+    bodyHtml !== "<p></p>" &&
+    !attachBlocked;
 
   const parseEmails = (s: string): string[] =>
     s
@@ -189,6 +200,8 @@ export function ComposeEmailDialog({
         lead_id: isReply ? (replyContext.thread.lead_id ?? leadId) : leadId,
         contact_id: isReply ? (replyContext.thread.contact_id ?? contactId) : contactId,
       };
+
+      if (attached.length > 0) payload.attachment_document_ids = attached.map((d) => d.id);
 
       if (isReply) {
         payload.reply_context = {
@@ -264,6 +277,7 @@ export function ComposeEmailDialog({
     setSubject(defaultSubject ?? "");
     setBodyHtml("");
     setShowCcBcc(false);
+    setAttached([]);
   };
 
   // Locked "From" display for reply mode
@@ -410,6 +424,16 @@ export function ComposeEmailDialog({
               )}
             </div>
           </div>
+
+          {attachLeadId && !isCompanyFrom && (
+            <AttachDocumentsPicker leadId={attachLeadId} selected={attached} onChange={setAttached} disabled={sending} />
+          )}
+          <AttachmentChips items={attached} onRemove={(id) => setAttached((cur) => cur.filter((d) => d.id !== id))} />
+          {attached.length > 0 && isCompanyFrom && (
+            <p role="alert" className="text-xs text-destructive">
+              Attachments are not supported for the company address yet. Remove them or send from your Gmail.
+            </p>
+          )}
 
           {isNoReply && (
             <p className="text-xs text-muted-foreground">

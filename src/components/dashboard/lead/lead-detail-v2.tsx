@@ -803,7 +803,8 @@ export function LeadDetailV2({
                   <ApplicationsCard
                     leadId={currentLead.id}
                     canManage={canManageApplicationPanel ?? canManageApplications ?? isAdmin}
-                    disabled={consentEnabled && !consentSignedState}
+                    disabled={consentEnabled && !consentSignedState && role !== "owner"}
+                    isOwner={role === "owner"}
                   />
                 </>
               ) : (

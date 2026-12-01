@@ -68,10 +68,10 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); toastSuccess.mockClear(); to
 type FeeInit = { status?: "paid" | "unpaid" | "waiver" | "claimed" | null; amount?: number | null };
 
 /** The student file with real hooks. `consentSigned`/`locked` mirror what the page derives. */
-function useFile(o: { admin: boolean; canManage?: boolean; fee?: FeeInit; locked?: boolean }) {
+function useFile(o: { admin: boolean; canManage?: boolean; fee?: FeeInit; locked?: boolean; owner?: boolean }) {
   const fee = useFee({ leadId: "lead-1", init: { status: o.fee?.status ?? null, amount: o.fee?.amount ?? null }, canManageFee: o.admin, canManage: o.canManage ?? true });
   const consentApi = useConsent({ leadId: "lead-1", tenantId: "t1", enabled: true });
-  const applications = useLeadApplications("lead-1", { locked: !!o.locked });
+  const applications = useLeadApplications("lead-1", { locked: !!o.locked, isOwner: !!o.owner });
   const enrollments = useLeadEnrollments("lead-1", {});
   const documents = useLeadDocuments("lead-1", {});
   const checkIns = useLeadCheckIns("lead-1", {});
@@ -79,10 +79,10 @@ function useFile(o: { admin: boolean; canManage?: boolean; fee?: FeeInit; locked
   return file;
 }
 
-function Rail({ admin = true, canManage = true, fee, locked = false, signedState = !locked, onEditProfile = () => {}, withTab = false }: {
-  admin?: boolean; canManage?: boolean; fee?: FeeInit; locked?: boolean; signedState?: boolean; onEditProfile?: () => void; withTab?: boolean;
+function Rail({ admin = true, owner = false, canManage = true, fee, locked = false, signedState = !locked, onEditProfile = () => {}, withTab = false }: {
+  admin?: boolean; owner?: boolean; canManage?: boolean; fee?: FeeInit; locked?: boolean; signedState?: boolean; onEditProfile?: () => void; withTab?: boolean;
 }) {
-  const file = useFile({ admin, canManage, fee, locked });
+  const file = useFile({ admin, canManage, fee, locked, owner });
   return (
     <>
       <RightRail
@@ -97,7 +97,7 @@ function Rail({ admin = true, canManage = true, fee, locked = false, signedState
             leadId="lead-1" tenantId="t1" consentEnabled consentSigned={signedState} canManage={canManage} canManageFee={admin} showCopyLink showCollapsedStatus
             feeApi={file.fee} consentApi={file.consent}
           />
-          <ApplicationsCard leadId="lead-1" canManage disabled={locked} store={file.applications} />
+          <ApplicationsCard leadId="lead-1" canManage disabled={locked && !file.applications.isOwner} store={file.applications} />
         </>
       )}
       {file.consent.dialogs}
@@ -243,6 +243,31 @@ describe("Applications section while consent is pending", () => {
     expect(within(rail).getByText("Unlocks after consent")).toBeInTheDocument();
     expect(within(rail).queryByRole("button", { name: /Add application/ })).toBeNull();
     expect(calls("GET", "/profile-completeness")).toHaveLength(0);
+  });
+});
+
+describe("Applications section for an owner while consent is pending (EDGEX-183)", () => {
+  it("owner: the rail does not say 'Unlocks after consent'; the tab's '+' is enabled and opens the form with no consent or profile pop-up", async () => {
+    render(<Rail locked owner admin withTab />);
+    const rail = await screen.findByTestId("rail-applications");
+    expect(within(rail).queryByText("Unlocks after consent")).toBeNull();
+    const add = await screen.findByRole("button", { name: "Add Application" });
+    expect(add).not.toHaveAttribute("aria-disabled");
+    fireEvent.click(add);
+    expect(await screen.findByText("ADD APPLICATION FORM")).toBeInTheDocument();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(calls("GET", "/profile-completeness")).toHaveLength(0);
+  });
+
+  it("admin (not owner) is unchanged: dimmed '+', consent pop-up, no form", async () => {
+    render(<Rail locked admin withTab />);
+    const rail = await screen.findByTestId("rail-applications");
+    expect(within(rail).getByText("Unlocks after consent")).toBeInTheDocument();
+    const add = await screen.findByRole("button", { name: "Add Application (sign consent first)" });
+    expect(add).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(add);
+    expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
+    expect(screen.queryByText("ADD APPLICATION FORM")).toBeNull();
   });
 });
 

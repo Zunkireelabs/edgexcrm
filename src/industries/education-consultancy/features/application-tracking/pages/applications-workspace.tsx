@@ -23,6 +23,8 @@ import { AddApplicationSheet } from "../components/add-application-sheet";
 import { ApplicationPipelineSelector } from "../components/pipeline/application-pipeline-selector";
 import { ApplicationPipelineSettingsModal } from "../components/pipeline/application-pipeline-settings-modal";
 import { CreateApplicationPipelineModal } from "../components/pipeline/create-application-pipeline-modal";
+import { backPathOf, listNavContext, writeApplicationNav } from "../lib/application-nav";
+import { pipelineDisplayName } from "../lib/pipeline-labels";
 import { IMPLICIT_PIPELINE, defaultPipelineOf } from "../lib/board-placement";
 import { DEFAULT_LIST_PAGE_SIZE, type BoardPayload, type ListSummary } from "../lib/board-index";
 import { LIST_DEFAULT_KEYS, loadListLayout, loadPageSize, parsePage, resetListLayout, saveListLayout, savePageSize } from "../lib/list-view";
@@ -321,9 +323,20 @@ export function ApplicationsWorkspace({
       const res = await fetch(`/api/v1/applications/board-page?${p.toString()}`);
       if (!res.ok) throw new Error(`board-page ${res.status}`);
       const { data } = (await res.json()) as { data: ColumnPage & { summary: ListSummary | null; truncated: boolean } };
+      // Prev/next on the detail page: remember this page of the list (its ids, in the list's order).
+      writeApplicationNav(
+        listNavContext({
+          href: backPathOf(applicationDetailHref("x", boardQuery)),
+          query: boardQuery0,
+          offset,
+          limit,
+          ids: data.cards.map((a) => a.id),
+          total: data.total,
+        }),
+      );
       return { rows: data.cards, total: data.total, summary: data.summary, truncated: data.truncated };
     },
-    [boardQuery0],
+    [boardQuery0, boardQuery],
   );
   const handleListPage = useCallback((n: number) => pushParam("page", n <= 1 ? null : String(n)), [pushParam]);
   const handlePageSize = useCallback(
@@ -456,12 +469,12 @@ export function ApplicationsWorkspace({
         >
           <InfoIcon className="h-[14px] w-[14px] shrink-0 text-[#9a9ea5] max-md:size-[13px]" />
           <span className="min-w-0 truncate md:hidden" data-testid="no-pipeline-note-phone">
-            <b className="font-semibold text-[#101112]">{noPipelineTotal}</b> with no pipeline, shown in their stage
+            <b className="font-semibold text-[#101112]">{noPipelineTotal}</b> {noPipelineTotal === 1 ? "application has" : "applications have"} no country pipeline, shown in Default
           </span>
           <span className="max-md:hidden">
             <b className="font-semibold text-[#101112]">{noPipelineTotal}</b>{" "}
-            {noPipelineTotal === 1 ? "application has no pipeline yet — it's" : "applications have no pipeline yet — they're"} shown
-            here under Default.
+            {noPipelineTotal === 1 ? "application has no country pipeline, so it's" : "applications have no country pipeline, so they're"} shown
+            in Default.
           </span>
         </div>
       )}
@@ -528,7 +541,7 @@ export function ApplicationsWorkspace({
                 </div>
               </div>
               <h3 className="mb-1 text-[18px] font-semibold text-[#101112]">
-                No applications in {selectedPipeline?.name ?? "this board"} yet
+                No applications in {selectedPipeline ? pipelineDisplayName(selectedPipeline) : "this board"} yet
               </h3>
               <p className="mb-3.5 max-w-[340px] text-[13px] text-[#6b6f76]">
                 Add an application, or move one here from another pipeline.
