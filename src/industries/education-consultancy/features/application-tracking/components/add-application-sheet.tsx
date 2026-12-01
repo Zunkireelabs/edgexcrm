@@ -46,6 +46,12 @@ interface AddApplicationSheetProps {
   onSuccess: () => void;
   /** Preselects this stage when the sheet opens (the board column "+"). Ignored if it is not in the status list shown. */
   initialStageId?: string | null;
+  /**
+   * EDGEX-183: the viewer's role is exactly "owner". Owners skip the consent + profile pre-checks (no pop-up,
+   * no banners, Create never disabled by them) — the create API lets them through and leaves an audit note.
+   * Everyone else is unchanged. Decide it with `ownerBypassesApplicationGates`' rule (role === "owner").
+   */
+  isOwner?: boolean;
 }
 
 export function AddApplicationSheet({
@@ -55,6 +61,7 @@ export function AddApplicationSheet({
   canManageApplications,
   onSuccess,
   initialStageId,
+  isOwner = false,
 }: AddApplicationSheetProps) {
 
   const [submitting, setSubmitting] = useState(false);
@@ -169,7 +176,7 @@ export function AddApplicationSheet({
 
   // Check consent status when a lead is selected
   useEffect(() => {
-    if (!selectedLead) { setConsentBlocked(false); return; }
+    if (!selectedLead || isOwner) { setConsentBlocked(false); return; }
     fetch(`/api/v1/leads/${selectedLead.id}/consent`)
       .then((r) => r.ok ? r.json() : null)
       .then((j) => {
@@ -178,7 +185,7 @@ export function AddApplicationSheet({
         setConsentBlocked(consent_enabled && status !== "signed");
       })
       .catch(() => {});
-  }, [selectedLead]);
+  }, [selectedLead, isOwner]);
 
   // Check the student's profile as soon as one is picked — BEFORE the form is filled — and show the
   // big pop-up if something is missing. If the check can't run the form stays usable: the create API
@@ -197,9 +204,9 @@ export function AddApplicationSheet({
   }, [showNotice]);
 
   useEffect(() => {
-    if (!selectedLead) { setProfileMissing([]); return; }
+    if (!selectedLead || isOwner) { setProfileMissing([]); return; }
     void checkProfile(selectedLead.id);
-  }, [selectedLead, checkProfile]);
+  }, [selectedLead, checkProfile, isOwner]);
 
   // Debounced lead search
   useEffect(() => {

@@ -629,6 +629,7 @@ export function ApplicationsWorkspace({
         canManageApplications={canManageApplications}
         onSuccess={handleCreated}
         initialStageId={addStageId}
+        isOwner={role === "owner"}
       />
 
 
