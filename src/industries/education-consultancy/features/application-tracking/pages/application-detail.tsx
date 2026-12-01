@@ -43,6 +43,7 @@ import { consentProfileKey } from "@/lib/consent/readiness";
 import { ConsentCard } from "../components/consent-card";
 import { StatusBadge } from "../components/status-badge";
 import { StageStepperHorizontal } from "../components/stage-stepper-horizontal";
+import { resolvePipelineStages } from "../lib/pipeline-stages";
 import { ApplicationTabs } from "../components/application-tabs";
 import { AutocompleteInput } from "../components/autocomplete-input";
 import { useApplicationReferenceData, getCollegeSuggestions } from "../hooks/use-application-reference-data";
@@ -106,6 +107,8 @@ interface ApplicationDetailPageProps {
   /** Owner/admin (isOwnerOrAdmin) — may "Send anyway" on an incomplete student profile. */
   canOverrideProfileCheck?: boolean;
   currentUserId: string;
+  /** Tenant's default pipeline — last-resort stage list for an application whose pipeline can't be resolved. */
+  defaultPipelineId?: string | null;
 }
 
 export function ApplicationDetailPage({
@@ -118,6 +121,7 @@ export function ApplicationDetailPage({
   canManageFee,
   canOverrideProfileCheck = false,
   currentUserId,
+  defaultPipelineId = null,
 }: ApplicationDetailPageProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -196,9 +200,11 @@ export function ApplicationDetailPage({
   const stageDates = useMemo(() => stageReachedDates(activityTimeline), [activityTimeline]);
   const currentStage = stages.find((s) => s.id === application.stage_id);
   const appPipelineId = (application as { pipeline_id?: string | null }).pipeline_id ?? null;
-  const pipelineStages = appPipelineId
-    ? stages.filter((s) => s.pipeline_id === appPipelineId)
-    : stages;
+  // One pipeline only — never every pipeline's stages (see resolvePipelineStages).
+  const pipelineStages = useMemo(
+    () => resolvePipelineStages(stages, appPipelineId, application.stage_id, defaultPipelineId),
+    [stages, appPipelineId, application.stage_id, defaultPipelineId],
+  );
   const progress = computeProgress(pipelineStages, application.stage_id);
   const showOfferType = currentStage != null && OFFER_STAGE_POSITIONS.has(currentStage.position);
   const leadId =
@@ -463,6 +469,23 @@ export function ApplicationDetailPage({
         )}
       </header>
 
+      {/* Stage bar: its own full-width card above the three columns (was cramped inside the middle column). */}
+      <section
+        aria-label="Application stage"
+        data-testid="application-stage-card"
+        className="mx-4 mt-4 max-h-[45vh] flex-none overflow-y-auto rounded-[12px] p-5 shadow-[inset_0_0_0_1px_#eeeff1] max-[640px]:mx-3 max-[640px]:mt-3 max-[640px]:p-4"
+      >
+        <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Application Stage</p>
+        <StageStepperHorizontal
+          stages={pipelineStages}
+          currentStageId={application.stage_id}
+          applicationId={application.id}
+          canManage={canEdit}
+          onStageChange={handleStageChange}
+          stageDates={stageDates}
+        />
+      </section>
+
       <div className={`flex min-h-0 flex-1 max-[1023px]:flex-col max-[1023px]:overflow-y-auto ${CARD_FRAME}`}>
         {/* ── LEFT 320: student ── */}
         <aside aria-label="Student" data-testid="application-left" className="w-[320px] flex-none space-y-4 overflow-y-auto border-r border-[#e8e9eb] p-4 [scrollbar-color:#d0d3d7_transparent] [scrollbar-width:thin] max-[1023px]:w-full max-[1023px]:overflow-visible max-[1023px]:border-r-0">
@@ -531,7 +554,7 @@ export function ApplicationDetailPage({
           </Card>
         </aside>
 
-        {/* ── MIDDLE: header + stage stepper + tabs ── */}
+        {/* ── MIDDLE: header + tabs ── */}
         <main data-testid="application-middle" className="flex min-w-0 flex-1 flex-col overflow-y-auto max-[1023px]:overflow-visible">
           <div className="space-y-3 border-b border-[#e8e9eb] p-5">
               <div className="flex items-start justify-between gap-3">
@@ -594,18 +617,6 @@ export function ApplicationDetailPage({
               <div className="text-xs text-muted-foreground border-t pt-2">
                 Created {formatDate(application.created_at)} · Updated {formatDate(application.updated_at)}
               </div>
-          </div>
-
-          <div className="border-b border-[#e8e9eb] p-5">
-            <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Application Stage</p>
-            <StageStepperHorizontal
-              stages={pipelineStages}
-              currentStageId={application.stage_id}
-              applicationId={application.id}
-              canManage={canEdit}
-              onStageChange={handleStageChange}
-              stageDates={stageDates}
-            />
           </div>
 
           <div className="p-5">

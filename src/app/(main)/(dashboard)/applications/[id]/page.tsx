@@ -97,6 +97,13 @@ export default async function ApplicationDetailRoute({ params }: Props) {
     .eq("tenant_id", tenantData.tenant.id)
     .order("position", { ascending: true });
   const stages = (stagesData ?? []) as ApplicationStage[];
+  // Default pipeline: last-resort stage list when an application's own pipeline can't be resolved.
+  const { data: defaultPipelineRow } = await supabase
+    .from("application_pipelines")
+    .select("id")
+    .eq("tenant_id", tenantData.tenant.id)
+    .eq("is_default", true)
+    .maybeSingle();
 
   // Fetch the full lead row for the student rail (phone, city, intake_source, etc.)
   const { data: fullLeadData } = await supabase
@@ -115,6 +122,7 @@ export default async function ApplicationDetailRoute({ params }: Props) {
     <ApplicationDetailPage
       application={application}
       stages={stages}
+      defaultPipelineId={(defaultPipelineRow as { id: string } | null)?.id ?? null}
       fullLead={fullLead}
       activityTimeline={activityTimeline}
       canEdit={canManageApplicationForLead(tenantData, parentLead)}
