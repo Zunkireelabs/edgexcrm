@@ -79,7 +79,7 @@ export interface RightRailProps {
 export function RightRail(p: RightRailProps) {
   const { file } = p;
   const { applications, enrollments, documents, checkIns } = file;
-  const locked = p.consentActive && !p.consentSigned;
+  const locked = p.consentActive && !p.consentSigned && !applications.isOwner;
 
   return (
     <div data-testid="right-rail" className="pt-1">

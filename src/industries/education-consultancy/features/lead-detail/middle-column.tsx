@@ -306,7 +306,7 @@ export const MiddleColumn = forwardRef<MiddleColumnHandle, MiddleColumnProps>(fu
         {activeTab === "applications" && (
           <div className={`px-4 pb-4 pt-1 ${CARD_FRAME}`}>
             <h3 className="m-0 mt-3 mb-2 px-1 text-[14px] font-medium leading-5 text-black/[.63]">Applications</h3>
-            <ApplicationsCard {...cardCommon} store={p.file.applications} canManage={p.canManageApplicationPanel ?? p.canManageApplications ?? p.isAdmin} disabled={p.consentEnabled && !p.consentSigned} />
+            <ApplicationsCard {...cardCommon} store={p.file.applications} canManage={p.canManageApplicationPanel ?? p.canManageApplications ?? p.isAdmin} disabled={p.consentEnabled && !p.consentSigned && !p.file.applications.isOwner} />
           </div>
         )}
 

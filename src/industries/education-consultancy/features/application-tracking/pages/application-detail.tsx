@@ -1,10 +1,12 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo, useCallback } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowLeftIcon,
+  CaretUpIcon,
+  CaretDownIcon,
   PencilSimpleIcon,
   XIcon,
   CheckIcon,
@@ -47,7 +49,15 @@ import { useApplicationReferenceData, getCollegeSuggestions } from "../hooks/use
 import { useEduTaxonomy } from "@/hooks/use-edu-taxonomy";
 import { DestinationsMultiSelect } from "@/components/dashboard/destinations-multi-select";
 import { AddUniversityWithProgramsDialog } from "../components/add-university-with-programs-dialog";
-import { BOARD_BACK_PARAM, boardBackHref } from "../lib/applications-url";
+import { BOARD_BACK_PARAM, applicationDetailHref, boardBackHref } from "../lib/applications-url";
+import {
+  boardQueryOf, fetchAdjacentApplicationId, readApplicationNav, resolveApplicationNav, writeApplicationNav,
+  type ApplicationNavContext,
+} from "../lib/application-nav";
+import { stageReachedDates } from "../lib/stage-dates";
+import { NavButton } from "../../record-preview/record-preview";
+import { shouldHandleNavKey } from "../../record-preview/lib/nav";
+import { CARD_FRAME } from "../../lead-detail/ui";
 import type { Application, ApplicationStage, Lead } from "@/types/database";
 import type { LeadActivity } from "@/lib/supabase/queries";
 import { normalizeDestinations, normalizeFieldOfStudy, normalizeDegreeLevel } from "@/lib/leads/destination-normalize";
@@ -183,6 +193,7 @@ export function ApplicationDetailPage({
       ? [intakeYearLegacyOutOfRange, ...intakeYears]
       : intakeYears;
 
+  const stageDates = useMemo(() => stageReachedDates(activityTimeline), [activityTimeline]);
   const currentStage = stages.find((s) => s.id === application.stage_id);
   const appPipelineId = (application as { pipeline_id?: string | null }).pipeline_id ?? null;
   const pipelineStages = appPipelineId
@@ -364,37 +375,97 @@ export function ApplicationDetailPage({
   const createdByEmail = creatorId ? (teamMemberEmails[creatorId] ?? null) : null;
   const createdByName = creatorId ? (teamMemberNames[creatorId] ?? null) : null;
 
+  // ── prev / next (edgex.applicationNav): arrows + counter only when THIS application is in the stored context ──
+  const [navCtx, setNavCtx] = useState<ApplicationNavContext | null>(null);
+  useEffect(() => { setNavCtx(readApplicationNav()); }, [initialApplication.id]);
+  const nav = useMemo(() => resolveApplicationNav(navCtx, initialApplication.id), [navCtx, initialApplication.id]);
+  // Never step away while a save/delete is running or while the edit form is open (unsaved changes).
+  const navBusy = saving || deleting || editing;
+  const goApplication = useCallback(
+    async (dir: "next" | "prev") => {
+      if (!nav || !navCtx || navBusy) return;
+      const open = (id: string, ctx: ApplicationNavContext) => router.push(applicationDetailHref(id, boardQueryOf(ctx.href)));
+      const direct = dir === "next" ? nav.nextId : nav.prevId;
+      if (direct) { open(direct, navCtx); return; }
+      if (dir === "next" ? !nav.hasNext : !nav.hasPrev) return;
+      const adj = await fetchAdjacentApplicationId(navCtx, dir);
+      if (!adj) { toast.error("Couldn't load the next application"); return; }
+      writeApplicationNav(adj.ctx);
+      open(adj.id, adj.ctx);
+    },
+    [nav, navCtx, navBusy, router],
+  );
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!shouldHandleNavKey(e.target)) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const k = e.key.toLowerCase();
+      if (k === "j") { e.preventDefault(); void goApplication("next"); }
+      else if (k === "k") { e.preventDefault(); void goApplication("prev"); }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [goApplication]);
+
   return (
-    <div className="w-full px-4 py-6 space-y-6">
-      {/* Back nav */}
-      <Button variant="ghost" size="sm" asChild className="-ml-2">
-        <Link href={backHref}>
-          <ArrowLeftIcon className="h-4 w-4 mr-1.5" />
+    <div className="flex h-full min-h-[640px] flex-col overflow-hidden bg-white font-medium" data-testid="application-detail">
+      {/* Header strip (48px): back, prev/next, counter, then the actions (same frame as the Lead page) */}
+      <header className="flex h-12 flex-none items-center gap-1 border-b border-[#e8e9eb] px-3" data-testid="application-header-strip">
+        <Link
+          href={backHref}
+          className="inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-[8px] px-1.5 text-[14px] text-black/[.63] outline-none hover:bg-[#f6f7f9] focus-visible:ring-2 focus-visible:ring-[#266df0]/50"
+        >
+          <ArrowLeftIcon className="size-[14px]" aria-hidden />
           {backLabel}
         </Link>
-      </Button>
+        {nav && (
+          <>
+            <span aria-hidden className="mx-1.5 h-4 w-px bg-[#e8e9eb]" />
+            <span className="inline-flex gap-1" data-testid="application-nav">
+              <NavButton label="Previous application" kbd="K" disabled={!nav.hasPrev || navBusy} onClick={() => void goApplication("prev")}><CaretUpIcon className="size-[14px]" /></NavButton>
+              <NavButton label="Next application" kbd="J" disabled={!nav.hasNext || navBusy} onClick={() => void goApplication("next")}><CaretDownIcon className="size-[14px]" /></NavButton>
+            </span>
+            <span className="ml-1.5 text-[12px] font-medium leading-4 text-black/[.63]" data-testid="application-nav-counter">
+              {nav.position.toLocaleString()} of {nav.total.toLocaleString()}<span className="max-[430px]:hidden"> in {nav.viewLabel}</span>
+            </span>
+          </>
+        )}
+        <span className="flex-1" />
+        {(canEdit || canDelete) && !editing && (
+          <>
+            {canEdit && (
+              <button type="button" aria-label="Edit application" onClick={startEdit} className="inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-[8px] px-2 text-[14px] text-black/[.63] outline-none hover:bg-[#f6f7f9] focus-visible:ring-2 focus-visible:ring-[#266df0]/50 disabled:opacity-40">
+                <PencilSimpleIcon className="size-[14px]" aria-hidden /><span className="max-[430px]:hidden">Edit</span>
+              </button>
+            )}
+            {canDelete && (
+              <button type="button" aria-label="Delete application" onClick={() => setDeleteOpen(true)} className="inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-[8px] px-2 text-[14px] text-black/[.63] outline-none hover:bg-[#f6f7f9] focus-visible:ring-2 focus-visible:ring-[#266df0]/50 disabled:opacity-40 text-destructive hover:text-destructive">
+                <TrashIcon className="size-[14px]" aria-hidden />
+              </button>
+            )}
+          </>
+        )}
+        {editing && (
+          <>
+            <Button size="sm" variant="outline" aria-label="Cancel edit" onClick={() => setEditing(false)} disabled={saving} className="h-7 px-2">
+              <XIcon className="h-3.5 w-3.5" />
+            </Button>
+            <Button
+              size="sm"
+              aria-label="Save changes"
+              onClick={saveEdit}
+              disabled={saving || !universityName.trim() || !programName.trim()}
+              className="h-7 px-2"
+            >
+              {saving ? <CircleNotchIcon className="h-3.5 w-3.5 animate-spin" /> : <CheckIcon className="h-3.5 w-3.5" />}
+            </Button>
+          </>
+        )}
+      </header>
 
-      {/* Application Stage — horizontal stepper */}
-      <Card className="border shadow-none rounded-lg">
-        <CardContent className="p-5">
-          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-3">
-            Application Stage
-          </p>
-          <StageStepperHorizontal
-            stages={pipelineStages}
-            currentStageId={application.stage_id}
-            applicationId={application.id}
-            canManage={canEdit}
-            onStageChange={handleStageChange}
-          />
-        </CardContent>
-      </Card>
-
-      {/* 3-column grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-[minmax(220px,260px)_minmax(0,1fr)_minmax(320px,380px)] gap-6 items-start">
-
-        {/* ── LEFT: Student Rail ── */}
-        <div className="space-y-4">
+      <div className={`flex min-h-0 flex-1 max-[1023px]:flex-col max-[1023px]:overflow-y-auto ${CARD_FRAME}`}>
+        {/* ── LEFT 320: student ── */}
+        <aside aria-label="Student" data-testid="application-left" className="w-[320px] flex-none space-y-4 overflow-y-auto border-r border-[#e8e9eb] p-4 [scrollbar-color:#d0d3d7_transparent] [scrollbar-width:thin] max-[1023px]:w-full max-[1023px]:overflow-visible max-[1023px]:border-r-0">
           {leadForCard ? (
             <ContactCard lead={leadForCard} />
           ) : (
@@ -458,13 +529,11 @@ export function ApplicationDetailPage({
               )}
             </CardContent>
           </Card>
-        </div>
+        </aside>
 
-        {/* ── CENTER: Header + Stepper + Timeline ── */}
-        <div className="space-y-4">
-          {/* Header card */}
-          <Card className="border shadow-none rounded-lg">
-            <CardContent className="p-5 space-y-3">
+        {/* ── MIDDLE: header + stage stepper + tabs ── */}
+        <main data-testid="application-middle" className="flex min-w-0 flex-1 flex-col overflow-y-auto max-[1023px]:overflow-visible">
+          <div className="space-y-3 border-b border-[#e8e9eb] p-5">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
@@ -525,13 +594,22 @@ export function ApplicationDetailPage({
               <div className="text-xs text-muted-foreground border-t pt-2">
                 Created {formatDate(application.created_at)} · Updated {formatDate(application.updated_at)}
               </div>
-            </CardContent>
-          </Card>
+          </div>
 
-          {/* Activity / Notes / Emails / Calls / Tasks / Meetings */}
-          <Card className="border shadow-none rounded-lg">
-            <CardContent className="p-5">
-              <ApplicationTabs
+          <div className="border-b border-[#e8e9eb] p-5">
+            <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Application Stage</p>
+            <StageStepperHorizontal
+              stages={pipelineStages}
+              currentStageId={application.stage_id}
+              applicationId={application.id}
+              canManage={canEdit}
+              onStageChange={handleStageChange}
+              stageDates={stageDates}
+            />
+          </div>
+
+          <div className="p-5">
+            <ApplicationTabs
                 applicationId={application.id}
                 timeline={activityTimeline}
                 teamMemberEmails={teamMemberEmails}
@@ -541,54 +619,17 @@ export function ApplicationDetailPage({
                 canAttach={canEdit}
                 offerType={application.offer_type}
                 isAdmin={canOverrideProfileCheck}
-              />
-            </CardContent>
-          </Card>
-        </div>
+            />
+          </div>
+        </main>
 
-        {/* ── RIGHT: Editable Details ── */}
-        <div className="space-y-4">
+        {/* ── RIGHT: details + consent ── */}
+        <aside aria-label="Application details" data-testid="application-right" className="w-[340px] flex-none space-y-4 overflow-y-auto border-l border-[#e8e9eb] p-4 [scrollbar-color:#d0d3d7_transparent] [scrollbar-width:thin] max-[1023px]:w-full max-[1023px]:overflow-visible max-[1023px]:border-l-0">
           <Card className="border shadow-none rounded-lg">
             <CardContent className="p-5 space-y-4">
-              <div className="flex items-center justify-between">
-                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-                  Details
-                </p>
-                {(canEdit || canDelete) && !editing && (
-                  <div className="flex items-center gap-1">
-                    {canEdit && (
-                      <Button size="sm" variant="ghost" onClick={startEdit} className="h-7 px-2">
-                        <PencilSimpleIcon className="h-3.5 w-3.5" />
-                      </Button>
-                    )}
-                    {canDelete && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => setDeleteOpen(true)}
-                        className="h-7 px-2 text-destructive hover:text-destructive"
-                      >
-                        <TrashIcon className="h-3.5 w-3.5" />
-                      </Button>
-                    )}
-                  </div>
-                )}
-                {editing && (
-                  <div className="flex items-center gap-1">
-                    <Button size="sm" variant="outline" onClick={() => setEditing(false)} disabled={saving} className="h-7 px-2">
-                      <XIcon className="h-3.5 w-3.5" />
-                    </Button>
-                    <Button
-                      size="sm"
-                      onClick={saveEdit}
-                      disabled={saving || !universityName.trim() || !programName.trim()}
-                      className="h-7 px-2"
-                    >
-                      {saving ? <CircleNotchIcon className="h-3.5 w-3.5 animate-spin" /> : <CheckIcon className="h-3.5 w-3.5" />}
-                    </Button>
-                  </div>
-                )}
-              </div>
+              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
+                Details
+              </p>
 
               {/* Study details — two compact columns (long fields span both); Created by lives in the left "Created By" card. */}
               <div className="grid grid-cols-2 gap-x-4 gap-y-3">
@@ -825,7 +866,6 @@ export function ApplicationDetailPage({
             </CardContent>
           </Card>
 
-          {/* Consent + Processing Fee */}
           {fullLead && (
             <ConsentCard
               leadId={leadId}
@@ -842,7 +882,7 @@ export function ApplicationDetailPage({
               feeNotes={fullLead.pre_app_fee_notes}
             />
           )}
-        </div>
+        </aside>
       </div>
 
       {/* Delete dialog */}

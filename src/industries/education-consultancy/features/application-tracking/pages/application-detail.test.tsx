@@ -1,0 +1,190 @@
+// @vitest-environment jsdom
+
+// EDGEX-183 restyle: the application page uses the Lead page's frame (strip + 3 columns) and gains prev/next.
+// Behaviour under test is unchanged: the edit PATCH payload, the delete -> back navigation.
+
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { render, screen, fireEvent, cleanup, waitFor, within } from "@testing-library/react";
+import "@testing-library/jest-dom/vitest";
+
+const push = vi.fn();
+const refresh = vi.fn();
+let search = "";
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push, refresh, replace: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(search),
+}));
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
+vi.mock("next/link", () => ({ default: ({ href, children, ...r }: { href: string; children: React.ReactNode }) => <a href={href} {...r}>{children}</a> }));
+vi.mock("@/components/dashboard/lead/contact-card", () => ({ ContactCard: () => <div>CONTACT CARD</div> }));
+vi.mock("../components/consent-card", () => ({ ConsentCard: () => <div>CONSENT CARD</div> }));
+vi.mock("../components/application-tabs", () => ({ ApplicationTabs: () => <div>TABS CONTENT</div> }));
+vi.mock("../components/stage-stepper-horizontal", () => ({ StageStepperHorizontal: () => <div>STEPPER</div> }));
+vi.mock("../components/add-university-with-programs-dialog", () => ({ AddUniversityWithProgramsDialog: () => null }));
+vi.mock("../components/autocomplete-input", () => ({
+  AutocompleteInput: ({ value, onChange }: { value: string; onChange: (v: string) => void }) => (
+    <input aria-label="University" value={value} onChange={(e) => onChange(e.target.value)} />
+  ),
+}));
+vi.mock("@/components/dashboard/destinations-multi-select", () => ({ DestinationsMultiSelect: () => <div>DESTINATIONS</div> }));
+vi.mock("@/hooks/use-edu-taxonomy", () => ({ useEduTaxonomy: () => ({ studyLevels: [], fieldsOfStudy: [] }) }));
+vi.mock("../hooks/use-application-reference-data", () => ({
+  useApplicationReferenceData: () => ({
+    agents: [], partnerColleges: [], countries: [], intakeMonths: [], intakeYears: [],
+    createPartnerCollege: vi.fn(), createProgram: vi.fn(), fetchDistinctProgramNames: vi.fn(),
+  }),
+  getCollegeSuggestions: () => [],
+}));
+
+import { ApplicationDetailPage } from "./application-detail";
+import { APPLICATION_NAV_KEY } from "../lib/application-nav";
+import type { Application, ApplicationStage, Lead } from "@/types/database";
+
+const stages = [
+  { id: "s1", pipeline_id: "p1", name: "New", slug: "new", color: "#000", position: 0, terminal_type: null, is_default: true },
+] as unknown as ApplicationStage[];
+const app = (id: string) =>
+  ({
+    id, lead_id: "lead-1", stage_id: "s1", status: "new", university_name: "Arden", program_name: "MBA", intake_term: "Sep 2026",
+    countries: ["UK"], application_deadline: null, offer_type: null, notes: "a note", created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-02T00:00:00Z",
+    leads: { id: "lead-1", first_name: "Asha", last_name: "K", email: "a@x.com" }, pipeline_id: "p1",
+  }) as unknown as Application;
+const lead = { id: "lead-1", tenant_id: "t1", first_name: "Asha", last_name: "K", email: "a@x.com" } as unknown as Lead;
+
+let fetchMock: ReturnType<typeof vi.fn>;
+beforeEach(() => {
+  push.mockClear(); refresh.mockClear(); search = ""; sessionStorage.clear();
+  fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+    if (String(url).startsWith("/api/v1/team")) return { ok: true, json: async () => ({ data: [] }) };
+    if (init?.method === "PATCH") return { ok: true, json: async () => ({ data: { ...app("a2"), university_name: "Arden Two" } }) };
+    if (init?.method === "DELETE") return { ok: true, json: async () => ({}) };
+    return { ok: true, json: async () => ({ data: {} }) };
+  });
+  vi.stubGlobal("fetch", fetchMock);
+});
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+function ctx(over: Record<string, unknown> = {}) {
+  sessionStorage.setItem(APPLICATION_NAV_KEY, JSON.stringify({
+    kind: "list", viewLabel: "Applications", href: "/applications?view=list", query: "", page: 1, pageSize: 3, ids: ["a1", "a2", "a3"], total: 3, ...over,
+  }));
+}
+function renderPage(id = "a2") {
+  return render(
+    <ApplicationDetailPage application={app(id)} stages={stages} fullLead={lead} activityTimeline={[]} canEdit canDelete canManageFee currentUserId="u1" />,
+  );
+}
+
+describe("ApplicationDetailPage layout", () => {
+  it("renders the strip, left, middle and right sections", () => {
+    renderPage();
+    expect(screen.getByTestId("application-header-strip")).toBeInTheDocument();
+    const left = screen.getByTestId("application-left");
+    expect(within(left).getByText("CONTACT CARD")).toBeInTheDocument();
+    expect(within(left).getByText("Created By")).toBeInTheDocument();
+    expect(within(left).getByText("a note")).toBeInTheDocument();
+    expect(within(left).getByText(/View student record/)).toBeInTheDocument();
+    const mid = screen.getByTestId("application-middle");
+    expect(within(mid).getByRole("heading", { name: "Arden" })).toBeInTheDocument();
+    expect(within(mid).getByText("STEPPER")).toBeInTheDocument();
+    expect(within(mid).getByText("TABS CONTENT")).toBeInTheDocument();
+    const right = screen.getByTestId("application-right");
+    expect(within(right).getByText("Details")).toBeInTheDocument();
+    expect(within(right).getByText("CONSENT CARD")).toBeInTheDocument();
+  });
+
+  it("back keeps today's logic: board with filters, or the lead", () => {
+    search = "back=%2Fapplications%3Ftab%3Dmine";
+    const { unmount } = renderPage();
+    expect(screen.getByRole("link", { name: /Applications/ })).toHaveAttribute("href", "/applications?tab=mine");
+    unmount();
+    search = "from=lead&leadId=lead-1";
+    renderPage();
+    expect(screen.getByRole("link", { name: /Back to Lead/ })).toHaveAttribute("href", "/leads/lead-1");
+  });
+
+  it("hides Edit/Delete without permission", () => {
+    render(<ApplicationDetailPage application={app("a2")} stages={stages} fullLead={lead} activityTimeline={[]} canEdit={false} canDelete={false} canManageFee={false} currentUserId="u1" />);
+    expect(screen.queryByRole("button", { name: "Edit application" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Delete application" })).toBeNull();
+  });
+});
+
+describe("prev / next", () => {
+  it("no arrows or counter without a context, or when this id is not in it", () => {
+    renderPage();
+    expect(screen.queryByTestId("application-nav")).toBeNull();
+    cleanup();
+    ctx();
+    renderPage("zzz");
+    expect(screen.queryByTestId("application-nav")).toBeNull();
+    expect(screen.queryByTestId("application-nav-counter")).toBeNull();
+  });
+
+  it("shows arrows + 'N of T in Applications' with a matching context and steps with ?back kept", async () => {
+    ctx();
+    renderPage("a2");
+    await waitFor(() => expect(screen.getByTestId("application-nav-counter")).toHaveTextContent("2 of 3 in Applications"));
+    fireEvent.click(screen.getByRole("button", { name: "Next application" }));
+    expect(push).toHaveBeenCalledWith("/applications/a3?back=%2Fapplications%3Fview%3Dlist");
+    fireEvent.click(screen.getByRole("button", { name: "Previous application" }));
+    expect(push).toHaveBeenLastCalledWith("/applications/a1?back=%2Fapplications%3Fview%3Dlist");
+  });
+
+  it("ends of the list disable the arrow", async () => {
+    ctx();
+    renderPage("a1");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Previous application" })).toBeDisabled());
+    expect(screen.getByRole("button", { name: "Next application" })).toBeEnabled();
+  });
+
+  it("J / K step; they do not fire while typing or while editing", async () => {
+    ctx();
+    renderPage("a2");
+    await waitFor(() => screen.getByTestId("application-nav"));
+    fireEvent.keyDown(document.body, { key: "j" });
+    expect(push).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Edit application" }));
+    fireEvent.keyDown(document.body, { key: "k" });
+    expect(push).toHaveBeenCalledTimes(1); // editing: no stepping
+    expect(screen.getByRole("button", { name: "Next application" })).toBeDisabled();
+  });
+
+  it("a page edge fetches the adjacent page and keeps ?back", async () => {
+    ctx({ ids: ["a1", "a2"], pageSize: 2, total: 5 });
+    fetchMock.mockImplementation(async (url: string) => {
+      if (String(url).startsWith("/api/v1/applications/board-page")) return { ok: true, json: async () => ({ data: { cards: [{ id: "a3" }, { id: "a4" }], total: 5 } }) };
+      return { ok: true, json: async () => ({ data: [] }) };
+    });
+    renderPage("a2");
+    await waitFor(() => screen.getByTestId("application-nav"));
+    fireEvent.click(screen.getByRole("button", { name: "Next application" }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/applications/a3?back=%2Fapplications%3Fview%3Dlist%26page%3D2"));
+  });
+});
+
+describe("unchanged behaviour", () => {
+  it("edit -> change a field -> save PATCHes the same payload and refreshes", async () => {
+    renderPage("a2");
+    fireEvent.click(screen.getByRole("button", { name: "Edit application" }));
+    fireEvent.change(screen.getByLabelText("University"), { target: { value: "Arden Two" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+    const call = fetchMock.mock.calls.find(([, init]) => (init as RequestInit | undefined)?.method === "PATCH")!;
+    expect(call[0]).toBe("/api/v1/applications/a2");
+    expect(JSON.parse((call[1] as RequestInit).body as string)).toEqual({
+      university_name: "Arden Two", program_name: "MBA", intake_term: "Sep 2026", countries: ["UK"], degree_level: null,
+      field_of_study: null, application_deadline: null, offer_type: null, offer_letter_url: null, notes: "a note", agent_id: null,
+      applied_date: null, intake_start_date: null,
+    });
+  });
+
+  it("delete goes back to the board URL with its filters", async () => {
+    search = "back=%2Fapplications%3Ftab%3Dmine";
+    renderPage("a2");
+    fireEvent.click(screen.getByRole("button", { name: "Delete application" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/applications?tab=mine"));
+    expect(fetchMock.mock.calls.some(([u, i]) => u === "/api/v1/applications/a2" && (i as RequestInit)?.method === "DELETE")).toBe(true);
+  });
+});

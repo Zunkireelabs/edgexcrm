@@ -32,6 +32,8 @@ interface ApplicationsCardProps {
   leadId: string;
   canManage: boolean;
   disabled?: boolean;
+  /** EDGEX-183: the viewer's role is exactly "owner" — skips the profile pre-check pop-up. Default false. */
+  isOwner?: boolean;
   /** Lead page: the shared applications state (also read by the right rail). Omit and the card owns its own. */
   store?: ApplicationsApi;
 }
@@ -131,8 +133,8 @@ function SortableApplicationRow({
   );
 }
 
-export function ApplicationsCard({ leadId, canManage, disabled = false, store }: ApplicationsCardProps) {
-  const own = useLeadApplications(leadId, { enabled: !store, locked: disabled });
+export function ApplicationsCard({ leadId, canManage, disabled = false, isOwner = false, store }: ApplicationsCardProps) {
+  const own = useLeadApplications(leadId, { enabled: !store, locked: disabled, isOwner });
   const { applications, setApplications, stages, loading, checkingProfile, requestAdd: handleAddClick } = store ?? own;
 
   const sensors = useSensors(

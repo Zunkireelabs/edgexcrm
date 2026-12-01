@@ -252,3 +252,29 @@ describe("sendMessage — Bcc delivery (keepBcc)", () => {
     expect(raw).toContain(`Reply-To: ${replyTo}`);
   });
 });
+
+describe("sendMessage — attachments (EDGEX-183)", () => {
+  const baseArgs = { from: "rep@zunkireelabs.com", to: ["s@example.com"], subject: "Offer", bodyHtml: "<p>Hi</p>" };
+
+  it("builds a multipart/mixed message with the attachment's name, type and bytes", async () => {
+    await sendMessage(ACCOUNT, {
+      ...baseArgs,
+      attachments: [{ filename: "offer letter.pdf", content: Buffer.from("PDFDATA-123"), contentType: "application/pdf" }],
+    });
+    const mime = decodeRaw(sendMock.mock.calls[0][0].requestBody.raw);
+    expect(mime).toMatch(/Content-Type: multipart\/mixed/i);
+    expect(mime).toMatch(/Content-Type: application\/pdf; name="offer letter\.pdf"/i);
+    expect(mime).toMatch(/Content-Disposition: attachment; filename="offer letter\.pdf"/i);
+    expect(mime).toContain(Buffer.from("PDFDATA-123").toString("base64"));
+  });
+
+  it("absent or empty attachments leave the message unchanged (no multipart/mixed, no attachment part)", async () => {
+    await sendMessage(ACCOUNT, baseArgs);
+    await sendMessage(ACCOUNT, { ...baseArgs, attachments: [] });
+    for (const call of sendMock.mock.calls) {
+      const mime = decodeRaw(call[0].requestBody.raw);
+      expect(mime).not.toMatch(/multipart\/mixed/i);
+      expect(mime).not.toMatch(/Content-Disposition: attachment/i);
+    }
+  });
+});

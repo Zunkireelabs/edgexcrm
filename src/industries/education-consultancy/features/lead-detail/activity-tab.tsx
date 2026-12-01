@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  EnvelopeSimpleIcon, FileTextIcon, FunnelIcon, GearIcon, NoteIcon, PhoneIcon, PlusIcon, UserCheckIcon, UsersIcon, ClockIcon,
+  EnvelopeSimpleIcon, FileTextIcon, FunnelIcon, GearIcon, NoteIcon, PaperclipIcon, PhoneIcon, PlusIcon, UserCheckIcon, UsersIcon, ClockIcon,
 } from "@/components/icons";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -12,6 +12,7 @@ import { initialsOf } from "../record-preview/parts";
 import {
   CHIP_LABEL, CHIP_ORDER, QUOTE_KINDS, chipCounts, clock, filterFeed, groupByDay, type ChipId, type FeedItem,
 } from "./lib/activity-merge";
+import { openFeedDocument } from "@/components/dashboard/lead/activities/open-feed-document";
 import { EmptyState } from "./ui";
 import { rememberOrigin } from "./focus-origin";
 
@@ -50,12 +51,27 @@ function Row({ it, currentUserId, last }: { it: FeedItem; currentUserId: string;
             <b className="font-medium">{actor}</b>{" "}
             <em className="not-italic text-black/[.63]">{verb}</em>
             {it.object ? <> {it.object}</> : null}
-            {!QUOTE_KINDS.has(it.kind) && it.snippet ? <em className="not-italic text-black/[.63]"> · “{it.snippet}”</em> : null}
+            {!QUOTE_KINDS.has(it.kind) && it.snippet && !(it.kind === "appdoc" && it.files?.length) ? <em className="not-italic text-black/[.63]"> · “{it.snippet}”</em> : null}
           </span>
           <span className="flex-none text-[12px] font-medium leading-5 text-black/50">{clock(it.at)}</span>
         </div>
         {QUOTE_KINDS.has(it.kind) && it.snippet && (
           <div className="mt-1.5 whitespace-pre-wrap break-words rounded-[8px] bg-[#f6f7f9] px-2.5 py-2 text-[13px] font-normal leading-[18px] text-[#2b2d2f]">{it.snippet}</div>
+        )}
+        {it.files && it.files.length > 0 && (
+          <ul className="mt-1.5 space-y-0.5" data-testid="feed-files">
+            {it.files.map((f) => (
+              <li key={f.id} className="flex min-w-0 items-center gap-1.5 text-[13px] leading-[18px] text-black/[.63]">
+                <PaperclipIcon aria-hidden className="size-[13px] flex-none" />
+                <button
+                  type="button" aria-label={`Open file ${f.label}`} title={f.label} onClick={() => void openFeedDocument(f.id)}
+                  className="min-w-0 truncate rounded-[4px] text-left outline-none hover:text-[#101112] hover:underline focus-visible:ring-2 focus-visible:ring-[#266df0]/50"
+                >
+                  {f.label}
+                </button>
+              </li>
+            ))}
+          </ul>
         )}
       </div>
     </div>

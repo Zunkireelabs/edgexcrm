@@ -2,8 +2,8 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { toast } from "sonner";
+import { TAB_BASE, TAB_COUNT_CHIP, TAB_IDLE, TAB_ON, TAB_ROW } from "../lib/tab-style";
 import { PaperPlaneTiltIcon } from "@/components/icons";
-import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { ApplicationActivityTimeline, formatTime } from "./application-activity-timeline";
@@ -195,31 +195,21 @@ export function ApplicationTabs({
 
   return (
     <div className="space-y-4">
-      {/* Sub-tabs — same underline style as the Lead Detail Activity panel */}
-      <div className="border-b">
-        <div className="flex gap-1 -mb-px overflow-x-auto">
+      {/* Sub-tabs: the Lead page's tab look (lib/tab-style.ts) */}
+      <div className="-mx-5 -mt-5">
+        <div className={TAB_ROW} role="group" aria-label="Application sections">
           {TABS.map((tab) => (
             <button
               key={tab.id}
+              id={`application-tab-${tab.id}`}
               type="button"
+              aria-current={activeTab === tab.id ? "page" : undefined}
               onClick={() => setActiveTab(tab.id)}
-              className={`px-3 py-2 text-sm font-medium border-b-2 transition-colors whitespace-nowrap flex items-center gap-1.5 ${
-                activeTab === tab.id
-                  ? "border-foreground text-foreground"
-                  : "border-transparent text-muted-foreground hover:text-foreground"
-              }`}
+              className={`${TAB_BASE} ${activeTab === tab.id ? TAB_ON : TAB_IDLE}`}
             >
               {tab.label}
-              {tab.id === "documents" && docs.length > 0 && (
-                <Badge variant="secondary" className="h-4 min-w-4 px-1 text-[10px] leading-none">
-                  {docs.length}
-                </Badge>
-              )}
-              {tab.id === "notes" && notes.length > 0 && (
-                <Badge variant="secondary" className="h-4 min-w-4 px-1 text-[10px] leading-none">
-                  {notes.length}
-                </Badge>
-              )}
+              {tab.id === "documents" && docs.length > 0 && <span className={TAB_COUNT_CHIP}>{docs.length}</span>}
+              {tab.id === "notes" && notes.length > 0 && <span className={TAB_COUNT_CHIP}>{notes.length}</span>}
             </button>
           ))}
         </div>
