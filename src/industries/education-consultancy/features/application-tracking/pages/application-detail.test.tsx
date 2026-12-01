@@ -19,7 +19,9 @@ vi.mock("next/link", () => ({ default: ({ href, children, ...r }: { href: string
 vi.mock("@/components/dashboard/lead/contact-card", () => ({ ContactCard: () => <div>CONTACT CARD</div> }));
 vi.mock("../components/consent-card", () => ({ ConsentCard: () => <div>CONSENT CARD</div> }));
 vi.mock("../components/application-tabs", () => ({ ApplicationTabs: () => <div>TABS CONTENT</div> }));
-vi.mock("../components/stage-stepper-horizontal", () => ({ StageStepperHorizontal: () => <div>STEPPER</div> }));
+vi.mock("../components/stage-stepper-horizontal", () => ({
+  StageStepperHorizontal: ({ stages }: { stages: { name: string }[] }) => <div data-testid="stepper">{stages.map((x) => x.name).join("|")}</div>,
+}));
 vi.mock("../components/add-university-with-programs-dialog", () => ({ AddUniversityWithProgramsDialog: () => null }));
 vi.mock("../components/autocomplete-input", () => ({
   AutocompleteInput: ({ value, onChange }: { value: string; onChange: (v: string) => void }) => (
@@ -86,7 +88,8 @@ describe("ApplicationDetailPage layout", () => {
     expect(within(left).getByText(/View student record/)).toBeInTheDocument();
     const mid = screen.getByTestId("application-middle");
     expect(within(mid).getByRole("heading", { name: "Arden" })).toBeInTheDocument();
-    expect(within(mid).getByText("STEPPER")).toBeInTheDocument();
+    // The stage bar moved out of the middle column into its own card above the columns.
+    expect(within(screen.getByTestId("application-stage-card")).getByTestId("stepper")).toBeInTheDocument();
     expect(within(mid).getByText("TABS CONTENT")).toBeInTheDocument();
     const right = screen.getByTestId("application-right");
     expect(within(right).getByText("Details")).toBeInTheDocument();
@@ -186,5 +189,33 @@ describe("unchanged behaviour", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Delete" }));
     await waitFor(() => expect(push).toHaveBeenCalledWith("/applications?tab=mine"));
     expect(fetchMock.mock.calls.some(([u, i]) => u === "/api/v1/applications/a2" && (i as RequestInit)?.method === "DELETE")).toBe(true);
+  });
+});
+
+describe("stage bar placement + one pipeline only (EDGEX-183)", () => {
+  it("the stage bar sits in its own full-width card above the three columns, not in the middle column", () => {
+    renderPage();
+    const card = screen.getByTestId("application-stage-card");
+    expect(within(card).getByTestId("stepper")).toBeInTheDocument();
+    expect(within(screen.getByTestId("application-middle")).queryByTestId("stepper")).toBeNull();
+    for (const id of ["application-left", "application-middle", "application-right"]) {
+      expect(card.compareDocumentPosition(screen.getByTestId(id)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+    // below the header strip
+    expect(screen.getByTestId("application-header-strip").compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("an application with no pipeline shows only the pipeline of its current stage (no repeated names) and a correct progress %", () => {
+    const mk = (id: string, pipeline: string, name: string, position: number, terminal: string | null = null) =>
+      ({ id, pipeline_id: pipeline, name, slug: id, color: "#000", position, terminal_type: terminal, is_default: position === 0 }) as unknown as ApplicationStage;
+    const all = [
+      mk("a0", "pA", "Need to Start", 0), mk("a1", "pA", "Applied", 1), mk("a2", "pA", "Offer", 2), mk("a3", "pA", "Enrolled", 3, "won"),
+      mk("b0", "pB", "Need to Start", 0), mk("b1", "pB", "Applied", 1), mk("b2", "pB", "Offer", 2), mk("b3", "pB", "Enrolled", 3, "won"),
+    ];
+    const noPipeline = { ...app("a2"), pipeline_id: null, stage_id: "b1" } as unknown as Application;
+    render(<ApplicationDetailPage application={noPipeline} stages={all} fullLead={lead} activityTimeline={[]} canEdit canDelete canManageFee currentUserId="u1" />);
+    expect(screen.getByTestId("stepper")).toHaveTextContent("Need to Start|Applied|Offer|Enrolled");
+    // 1 of 2 non-terminal max position (2) -> 50%
+    expect(screen.getByText("50")).toBeInTheDocument();
   });
 });
