@@ -7,7 +7,7 @@ interface ApplicationActivityTimelineProps {
   teamMemberEmails: Record<string, string>;
 }
 
-function getDescription(activity: LeadActivity, teamEmails: Record<string, string>): string {
+export function getDescription(activity: LeadActivity, teamEmails: Record<string, string>): string {
   const changes = activity.changes || {};
 
   if (activity.action === "application.created") return "Application created";

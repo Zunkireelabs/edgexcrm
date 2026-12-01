@@ -473,7 +473,7 @@ export function ApplicationDetailPage({
       <section
         aria-label="Application stage"
         data-testid="application-stage-card"
-        className="mx-4 mt-4 max-h-[45vh] flex-none overflow-y-auto rounded-[12px] p-5 shadow-[inset_0_0_0_1px_#eeeff1] max-[640px]:mx-3 max-[640px]:mt-3 max-[640px]:p-4"
+        className="max-h-[45vh] flex-none overflow-y-auto border-b border-[#e8e9eb] px-5 py-4 max-[640px]:px-4 max-[640px]:py-3"
       >
         <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Application Stage</p>
         <StageStepperHorizontal
@@ -619,7 +619,7 @@ export function ApplicationDetailPage({
               </div>
           </div>
 
-          <div className="p-5">
+          <div className="flex min-h-0 flex-1 flex-col">
             <ApplicationTabs
                 applicationId={application.id}
                 timeline={activityTimeline}
@@ -630,6 +630,11 @@ export function ApplicationDetailPage({
                 canAttach={canEdit}
                 offerType={application.offer_type}
                 isAdmin={canOverrideProfileCheck}
+                application={application}
+                stage={currentStage ?? null}
+                lead={fullLead}
+                assigneeId={application.assigned_to ?? fullLead?.assigned_to ?? null}
+                canEdit={canEdit}
             />
           </div>
         </main>
@@ -822,9 +827,13 @@ export function ApplicationDetailPage({
                 </div>
               )}
               </div>
+            </CardContent>
+          </Card>
 
-              {/* Agent & Dates */}
-              <div className="rounded-lg border p-3 space-y-3">
+          {/* Agent & Dates: its own card (same card style as the lead page's right rail) */}
+          <Card className="border shadow-none rounded-lg">
+            <CardContent className="p-5 space-y-3">
+              <div className="space-y-3">
                 <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Agent &amp; Dates</p>
 
                 <div className="space-y-1">
