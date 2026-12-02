@@ -62,9 +62,9 @@ describe("ready-made email gallery in the New email pop-up", () => {
   it("shows the gallery only for education + the no-reply sender (wide pop-up, live email, gallery)", async () => {
     renderDialog();
     await waitFor(() => expect(screen.getByText("Admizz Education <hello@mail.admizz.com>")).toBeInTheDocument());
-    expect(screen.queryByTestId("template-gallery")).not.toBeInTheDocument(); // company address: today's pop-up
+    expect(screen.queryByTestId("template-marketplace")).not.toBeInTheDocument(); // company address: today's pop-up
     await chooseFrom(NO_REPLY_LABEL);
-    expect(await screen.findByTestId("template-gallery")).toBeInTheDocument();
+    expect(await screen.findByTestId("template-marketplace")).toBeInTheDocument();
     expect(screen.getByTestId("template-live-email")).toBeInTheDocument();
     expect(screen.getByTestId("template-dialog").className).toContain("100dvh-48px");
   });
@@ -73,20 +73,20 @@ describe("ready-made email gallery in the New email pop-up", () => {
     const { unmount } = renderDialog({ industryId: "construction" });
     await chooseFrom(NO_REPLY_LABEL);
     await screen.findByTestId("no-reply-frame"); // today's branded frame
-    expect(screen.queryByTestId("template-gallery")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("template-marketplace")).not.toBeInTheDocument();
     unmount();
     const thread = {
       id: "t1", lead_id: "lead-1", contact_id: null, connected_email_account_id: null, subject: "Hi",
       emails: [{ id: "e1", direction: "outbound", provider: "resend", from_email: "no-reply@mail.admizz.com", subject: "Hi", rfc_references: [], rfc_message_id: "m" }],
     } as unknown as EmailThread;
     renderDialog({ replyContext: { thread, lastMessage: thread.emails[0] } });
-    expect(screen.queryByTestId("template-gallery")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("template-marketplace")).not.toBeInTheDocument();
   });
 
   it("picking a ready email fills the subject and the words; switching the design keeps edits; replace-confirm after edits", async () => {
     renderDialog();
     await chooseFrom(NO_REPLY_LABEL);
-    const gallery = await screen.findByTestId("template-gallery");
+    const gallery = await screen.findByTestId("template-marketplace");
     fireEvent.click(within(within(gallery).getByTestId("ready-visa")).getByRole("button", { name: "Use this" }));
     await waitFor(() => expect(screen.getByPlaceholderText("Subject")).toHaveValue("Congratulations {{first_name}}, your visa is approved!"));
     const live = screen.getByTestId("template-live-email");
@@ -114,7 +114,7 @@ describe("ready-made email gallery in the New email pop-up", () => {
   it("Send posts the template block (ids, design, words) and the no-reply sender", async () => {
     renderDialog();
     await chooseFrom(NO_REPLY_LABEL);
-    const gallery = await screen.findByTestId("template-gallery");
+    const gallery = await screen.findByTestId("template-marketplace");
     fireEvent.click(within(within(gallery).getByTestId("ready-visa")).getByRole("button", { name: "Use this" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Send" })).toBeEnabled());
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
@@ -129,7 +129,7 @@ describe("ready-made email gallery in the New email pop-up", () => {
     values = { first_name: "Sita", last_name: "Sharma", company: "Admizz Education", counselor: "Rohan Karki" }; // no university
     renderDialog();
     await chooseFrom(NO_REPLY_LABEL);
-    const gallery = await screen.findByTestId("template-gallery");
+    const gallery = await screen.findByTestId("template-marketplace");
     fireEvent.click(within(within(gallery).getByTestId("ready-offer")).getByRole("button", { name: "Use this" }));
     expect(await screen.findByTestId("template-missing")).toHaveTextContent("{{university}}");
     expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
@@ -138,7 +138,7 @@ describe("ready-made email gallery in the New email pop-up", () => {
   it("shows [[fill-in]] words as amber chips and blocks Send, naming them, until they are replaced", async () => {
     renderDialog();
     await chooseFrom(NO_REPLY_LABEL);
-    const gallery = await screen.findByTestId("template-gallery");
+    const gallery = await screen.findByTestId("template-marketplace");
     fireEvent.click(within(within(gallery).getByTestId("ready-offer")).getByRole("button", { name: "Use this" }));
     expect(await screen.findByTestId("template-fill-ins")).toHaveTextContent("Fill in: deadline");
     expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
@@ -157,7 +157,7 @@ describe("ready-made email gallery in the New email pop-up", () => {
   it("typing over a chip clears the warning and enables Send with NO blur (debounced read-back, cursor never redrawn)", async () => {
     renderDialog();
     await chooseFrom(NO_REPLY_LABEL);
-    const gallery = await screen.findByTestId("template-gallery");
+    const gallery = await screen.findByTestId("template-marketplace");
     fireEvent.click(within(within(gallery).getByTestId("ready-offer")).getByRole("button", { name: "Use this" }));
     expect(await screen.findByTestId("template-fill-ins")).toBeInTheDocument();
     await new Promise((r) => setTimeout(r, 80)); // let the lead's values arrive (that one redraw is expected), then start "typing"
@@ -175,7 +175,7 @@ describe("ready-made email gallery in the New email pop-up", () => {
     values = { first_name: "Sita", last_name: "Sharma", university: "University of Melbourne", company: "Admizz Education", counselor: "Rohan Karki" }; // no country
     renderDialog();
     await chooseFrom(NO_REPLY_LABEL);
-    const gallery = await screen.findByTestId("template-gallery");
+    const gallery = await screen.findByTestId("template-marketplace");
     fireEvent.click(within(within(gallery).getByTestId("ready-visa")).getByRole("button", { name: "Use this" }));
     expect(await screen.findByTestId("template-missing")).toHaveTextContent("{{country}}");
     const live = screen.getByTestId("template-live-email");
@@ -190,7 +190,7 @@ describe("ready-made email gallery in the New email pop-up", () => {
     values = { first_name: "Sita", last_name: "Sharma", company: "Admizz Education" }; // no counselor (no assignee)
     renderDialog();
     await chooseFrom(NO_REPLY_LABEL);
-    const gallery = await screen.findByTestId("template-gallery");
+    const gallery = await screen.findByTestId("template-marketplace");
     fireEvent.click(within(within(gallery).getByTestId("ready-welcome")).getByRole("button", { name: "Use this" }));
     expect(await screen.findByTestId("template-missing")).toHaveTextContent("Assign a counsellor to this lead first ({{counselor}})");
     expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
@@ -199,7 +199,7 @@ describe("ready-made email gallery in the New email pop-up", () => {
   it("the signature in the live email is the person who is sending, never the company, and not 'Counsellor'", async () => {
     renderDialog();
     await chooseFrom(NO_REPLY_LABEL);
-    await screen.findByTestId("template-gallery");
+    await screen.findByTestId("template-marketplace");
     await waitFor(() => expect(screen.getByTestId("template-live-email").textContent).toContain("Manish Sharma"));
     expect(screen.getByTestId("template-live-email").textContent).not.toContain("Counsellor");
   });
@@ -207,9 +207,96 @@ describe("ready-made email gallery in the New email pop-up", () => {
   it("a button label with no link is shown while writing (dotted, with a note) and is not part of the sent template without a link", async () => {
     renderDialog();
     await chooseFrom(NO_REPLY_LABEL);
-    const gallery = await screen.findByTestId("template-gallery");
+    const gallery = await screen.findByTestId("template-marketplace");
     fireEvent.click(within(within(gallery).getByTestId("ready-visa")).getByRole("button", { name: "Use this" }));
     await waitFor(() => expect(screen.getByTestId("template-live-email").textContent).toContain("Add a button link below, or this button won't be sent."));
     expect(screen.getByTestId("template-live-email").textContent).toContain("Book pre-departure session");
+  });
+
+  describe("Template marketplace panel", () => {
+    it("is its own panel OUTSIDE the dialog card, one card per row, and the dialog itself shows only the email", async () => {
+      renderDialog();
+      await chooseFrom(NO_REPLY_LABEL);
+      const panel = await screen.findByTestId("template-marketplace");
+      expect(panel.closest("[data-slot=dialog-aside]")).not.toBeNull();
+      expect(panel.closest("[data-slot=dialog-card]")).toBeNull();
+      expect(screen.getByTestId("template-compose-body").closest("[data-slot=dialog-card]")).not.toBeNull();
+      expect(within(panel).getByText("Template marketplace")).toBeInTheDocument();
+      expect(within(screen.getByTestId("marketplace-list")).getAllByTestId(/^ready-/)).toHaveLength(7); // one card per ready email, stacked
+    });
+
+    it("the Templates button and the panel's X toggle it; Escape closes the panel first, then the dialog", async () => {
+      const onOpenChange = vi.fn();
+      renderDialog({ onOpenChange });
+      await chooseFrom(NO_REPLY_LABEL);
+      await screen.findByTestId("template-marketplace");
+      fireEvent.click(screen.getByTestId("templates-toggle"));
+      expect(screen.queryByTestId("template-marketplace")).not.toBeInTheDocument();
+      fireEvent.click(screen.getByTestId("templates-toggle"));
+      fireEvent.click(within(await screen.findByTestId("template-marketplace")).getByRole("button", { name: "Close the template marketplace" }));
+      expect(screen.queryByTestId("template-marketplace")).not.toBeInTheDocument();
+      fireEvent.click(screen.getByTestId("templates-toggle"));
+      await screen.findByTestId("template-marketplace");
+      fireEvent.keyDown(screen.getByTestId("template-dialog"), { key: "Escape" });
+      await waitFor(() => expect(screen.queryByTestId("template-marketplace")).not.toBeInTheDocument());
+      expect(onOpenChange).not.toHaveBeenCalledWith(false); // the first Escape only closed the panel
+    });
+
+    it("search filters by name, description and category; the footer says what is in use", async () => {
+      renderDialog();
+      await chooseFrom(NO_REPLY_LABEL);
+      const panel = await screen.findByTestId("template-marketplace");
+      const search = within(panel).getByLabelText("Search templates");
+      fireEvent.change(search, { target: { value: "visa" } });
+      expect(within(panel).getByTestId("ready-visa")).toBeInTheDocument();
+      expect(within(panel).queryByTestId("ready-docs")).not.toBeInTheDocument();
+      fireEvent.change(search, { target: { value: "reminders" } }); // category
+      expect(within(panel).getByTestId("ready-reminder")).toBeInTheDocument();
+      expect(within(panel).queryByTestId("ready-visa")).not.toBeInTheDocument();
+      fireEvent.change(search, { target: { value: "zzzz" } });
+      expect(within(panel).getByText(/No templates match/)).toBeInTheDocument();
+      fireEvent.change(search, { target: { value: "" } });
+      expect(screen.getByTestId("template-using")).toHaveTextContent("Using Write your own · Clean design");
+      fireEvent.click(within(within(panel).getByTestId("ready-visa")).getByRole("button", { name: "Use this" }));
+      await waitFor(() => expect(screen.getByTestId("template-using")).toHaveTextContent("Using Visa approved · Clean design"));
+    });
+
+    it("the current template shows 'In use'", async () => {
+      renderDialog();
+      await chooseFrom(NO_REPLY_LABEL);
+      const panel = await screen.findByTestId("template-marketplace");
+      expect(within(within(panel).getByTestId("ready-blank")).getAllByText("In use").length).toBeGreaterThan(0);
+      fireEvent.click(within(within(panel).getByTestId("ready-offer")).getByRole("button", { name: "Use this" }));
+      await waitFor(() => expect(within(within(panel).getByTestId("ready-offer")).getAllByText("In use").length).toBeGreaterThan(0));
+      expect(within(within(panel).getByTestId("ready-blank")).queryByText("In use")).not.toBeInTheDocument();
+    });
+  });
+
+  describe("real values while writing", () => {
+    it("placeholder chips show the lead's value with the token as title; a missing value is an amber 'x missing' chip", async () => {
+      values = { first_name: "Hardik", last_name: "P", university: "University of Melbourne", company: "Admizz Education" }; // no country
+      renderDialog();
+      await chooseFrom(NO_REPLY_LABEL);
+      const panel = await screen.findByTestId("template-marketplace");
+      fireEvent.click(within(within(panel).getByTestId("ready-visa")).getByRole("button", { name: "Use this" }));
+      const live = screen.getByTestId("template-live-email");
+      await waitFor(() => expect(live.querySelector('[data-var="first_name"]')?.textContent).toBe("Hardik"));
+      expect(live.querySelector('[data-var="first_name"]')?.getAttribute("title")).toBe("{{first_name}}");
+      expect(live.querySelector('[data-var="university"]')?.textContent).toBe("University of Melbourne");
+      const missing = live.querySelector('[data-var="country"]')!;
+      expect(missing.textContent).toBe("country missing");
+      expect(missing.getAttribute("style")).toContain("#FDF3E3");
+      expect(await screen.findByTestId("template-missing")).toHaveTextContent("{{country}}"); // the warning and the Send block still apply
+      expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+    });
+
+    it("the subject stays a plain input with tokens and a muted 'Student sees' line shows it filled", async () => {
+      renderDialog();
+      await chooseFrom(NO_REPLY_LABEL);
+      const panel = await screen.findByTestId("template-marketplace");
+      fireEvent.click(within(within(panel).getByTestId("ready-visa")).getByRole("button", { name: "Use this" }));
+      await waitFor(() => expect(screen.getByPlaceholderText("Subject")).toHaveValue("Congratulations {{first_name}}, your visa is approved!"));
+      await waitFor(() => expect(screen.getByTestId("student-sees")).toHaveTextContent("Student sees: Congratulations Sita, your visa is approved!"));
+    });
   });
 });

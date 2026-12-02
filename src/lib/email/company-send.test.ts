@@ -639,6 +639,29 @@ describe("handleCompanySend — ready-made emails (template block)", () => {
     expect(sent.text).toBeUndefined();
   });
 
+  describe("course / intake backup from the lead's own fields", () => {
+    const bodyWith = (extra: Row = {}) => tpl({ email_id: "offer", body_html: "<p>{{university}} {{course}} {{intake}}</p>", cta_label: "", cta_url: "", eyebrow: "", ...extra });
+    it("no application: course and intake come from the lead's field_of_study and intake_term (university stays missing -> 422)", async () => {
+      const { res, json } = await send(tpl({ email_id: "docs", body_html: "<p>{{course}} / {{intake}}</p>", cta_label: "", cta_url: "", eyebrow: "" }), { application: null, lead: { first_name: "Art", last_name: "Dutta", field_of_study: "Nursing", intake_term: "September 2027" } });
+      expect(res.status).toBe(200);
+      const sent = resendSendMock.mock.calls[0][0];
+      expect(sent.html).toContain("Nursing / September 2027");
+      void json;
+    });
+    it("application values win over the lead's own fields", async () => {
+      const { res } = await send(bodyWith(), { application: APP, lead: { first_name: "Art", last_name: "Dutta", field_of_study: "Nursing", intake_term: "September 2027" } });
+      expect(res.status).toBe(200);
+      const html: string = resendSendMock.mock.calls[0][0].html;
+      expect(html).toContain("University of Melbourne Master of IT February 2027");
+      expect(html).not.toContain("Nursing");
+    });
+    it("university has no lead-level backup: still blocked without an application", async () => {
+      const { res, json } = await send(bodyWith(), { application: null, lead: { first_name: "Art", last_name: "Dutta", field_of_study: "Nursing", intake_term: "September 2027" } });
+      expect(res.status).toBe(422);
+      expect(JSON.stringify(json)).toContain("university");
+    });
+  });
+
   describe("signature and {{counselor}}", () => {
     const welcome = (over: Row = {}) => tpl({
       email_id: "welcome", design: "clean", eyebrow: "Welcome", heading: "Welcome, {{first_name}}",

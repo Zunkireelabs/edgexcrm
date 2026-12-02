@@ -72,6 +72,8 @@ function DialogContent({
   size = "md",
   flush,
   bodyClassName,
+  aside,
+  asideClassName,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
@@ -85,6 +87,12 @@ function DialogContent({
   flush?: boolean
   /** Extra classes for the inner scroll area (e.g. `flex-row` for a sidebar + panel layout). */
   bodyClassName?: string
+  /**
+   * A panel that belongs to this dialog but sits OUTSIDE its card (e.g. a floating side panel). It is rendered inside the Radix
+   * content (so focus, Escape and outside-click behave as one dialog) but not inside the clipped card; position it with `asideClassName`.
+   */
+  aside?: React.ReactNode
+  asideClassName?: string
 }) {
   const isFlush = flush ?? /(^|\s)p-0(\s|$)/.test(className ?? "")
   const isForm = size === "form"
@@ -127,6 +135,7 @@ function DialogContent({
             </DialogPrimitive.Close>
           )}
         </div>
+        {aside && <div data-slot="dialog-aside" className={cn("absolute z-30", asideClassName)}>{aside}</div>}
       </DialogPrimitive.Content>
     </DialogPortal>
   )
