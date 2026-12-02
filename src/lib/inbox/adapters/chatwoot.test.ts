@@ -222,7 +222,7 @@ describe("chatwootAdapter.sendMessage", () => {
   });
 
   it("adds the cards as content_attributes.zk_blocks only when there are some", async () => {
-    const blocks = [{ type: "quick_chips", chips: [{ label: "Talk to a counsellor" }] }];
+    const blocks = [{ type: "quick_chips", chips: [{ label: "Talk to a counselor" }] }];
     fetchMock
       .mockResolvedValueOnce(json({ payload: [{ id: 41, inbox_id: 7, last_activity_at: 100 }] }))
       .mockResolvedValueOnce(json({ id: 9002 }))
@@ -234,6 +234,21 @@ describe("chatwootAdapter.sendMessage", () => {
     });
     await chatwootAdapter.sendMessage(channel, conversation, { text: "Plain", richBlocks: [] });
     expect(JSON.parse(fetchMock.mock.calls[3][1].body)).toEqual({ content: "Plain", message_type: "outgoing", private: false });
+  });
+
+  it("marks EdgeX's own AI messages with content_attributes.zk_ai, and asks for WhatsApp only when told to", async () => {
+    const lookup = () => json({ payload: [{ id: 41, inbox_id: 7, last_activity_at: 100 }] });
+    fetchMock.mockResolvedValueOnce(lookup()).mockResolvedValueOnce(json({ id: 1 })).mockResolvedValueOnce(lookup()).mockResolvedValueOnce(json({ id: 2 })).mockResolvedValueOnce(lookup()).mockResolvedValueOnce(json({ id: 3 })).mockResolvedValueOnce(lookup()).mockResolvedValueOnce(json({ id: 4 }));
+    const body = (n: number) => JSON.parse(fetchMock.mock.calls[n][1].body);
+    await chatwootAdapter.sendMessage(channel, conversation, { text: "AI answer", aiAuthored: true });
+    expect(body(1)).toEqual({ content: "AI answer", message_type: "outgoing", private: false, content_attributes: { zk_ai: true } });
+    await chatwootAdapter.sendMessage(channel, conversation, { text: "Busy", aiAuthored: true, ask: "whatsapp" });
+    expect(body(3).content_attributes).toEqual({ zk_ai: true, zk_ask: "whatsapp" });
+    await chatwootAdapter.sendMessage(channel, conversation, { text: "AI with cards", aiAuthored: true, richText: "AI", richBlocks: [{ type: "quick_chips", chips: [{ label: "x" }] }] });
+    expect(body(5).content_attributes).toMatchObject({ zk_ai: true, zk_text: "AI", zk_blocks: [{ type: "quick_chips" }] });
+    // a person's message carries no flag at all
+    await chatwootAdapter.sendMessage(channel, conversation, { text: "From a counselor" });
+    expect(body(7)).toEqual({ content: "From a counselor", message_type: "outgoing", private: false });
   });
 
   it("picks the most recently active conversation in THIS inbox, ignoring other inboxes", async () => {

@@ -18,6 +18,10 @@ export interface ChatState {
     ai_autonomy: string;
     assignee_type: string | null;
     assigned_to_user_id: string | null;
+    /** What EdgeX knows about the visitor (only loaded from the database; tests may leave them out). */
+    lead_id?: string | null;
+    contact_display_name?: string | null;
+    contact_phone?: string | null;
   };
   lastAuthorType: string | null;
   /** conversations.meta (needs_human, ai_resumed_at, ...). Optional so older callers and tests that do not care can leave it out. */
@@ -38,16 +42,18 @@ export interface AiReplyDeps {
   loadState(tenantId: string, conversationId: string): Promise<ChatState | null>;
   /** The id of the newest non-system message right now (compared with the one the answer was built from). */
   latestMessageId(tenantId: string, conversationId: string): Promise<string | null>;
-  /** Asked again just before sending: a counsellor may have clicked Accept while the AI was thinking. */
+  /** Asked again just before sending: a counselor may have clicked Accept while the AI was thinking. */
   stillUnowned(tenantId: string, conversationId: string): Promise<boolean>;
   ask(input: AskInput): Promise<SearchAnswer>;
-  sendAi(args: { tenantId: string; conversationId: string; text: string; kind: "answer" | "handoff" | "holding" | "failure" | "handoff_wait" | "attachment"; reason: NeedsHumanReason | null; siteId: string;
+  sendAi(args: { tenantId: string; conversationId: string; text: string; kind: "answer" | "handoff" | "holding" | "failure" | "handoff_wait" | "attachment" | "busy"; reason: NeedsHumanReason | null; siteId: string;
+    /** Show this question under the message in the widget (only "whatsapp"). */
+    ask?: "whatsapp";
     /** Cards for the widget only: handed to the channel adapter, never stored in EdgeX. */
     richBlocks?: ZkBlock[];
     /** With richBlocks: the answer's own words, without the cards' fallback lines. */
     richText?: string }): Promise<{ status: string }>;
   markHandoff(args: { tenantId: string; conversationId: string; reason: NeedsHumanReason }): Promise<void>;
-  /** The "While you wait for a counsellor..." line went out with an answer: record it so it is said once per resume. Optional. */
+  /** The "While you wait for a counselor..." line went out with an answer: record it so it is said once per resume. Optional. */
   markResumeLineSent?(args: { tenantId: string; conversationId: string }): Promise<void>;
 }
 
@@ -163,7 +169,7 @@ export async function runAiReply(ev: { tenantId: string; conversationId: string 
   const shrunk = shrinkBlocks(answer.answer, answer.blocks);
   const bareText = deps.rich ? shrunk.text : answer.answer;
   if (!bareText) return { done: "skipped", reason: "empty_answer", timing };
-  // The first answer after the AI resumed (a hand-off nobody picked up for 10 minutes) says so, once.
+  // The first answer after the AI resumed (a hand-off nobody picked up for 2 minutes) says so, once.
   const resumeLine = needsResumeLine(state.conversationMeta);
   const text = resumeLine ? `${AI_RESUME_LINE}\n\n${bareText}` : bareText;
 

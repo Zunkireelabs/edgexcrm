@@ -36,7 +36,7 @@ describe("attachment-only visitor message", () => {
     const d = deps();
     expect(await runAttachmentAck(ev, d, INSIDE_HOURS)).toEqual({ done: "sent" });
     expect(d.sendAi).toHaveBeenCalledWith({ ...ev, text: ATTACHMENT_ACK_MESSAGE, kind: "attachment", reason: null, siteId: "admizz-edu" });
-    expect(ATTACHMENT_ACK_MESSAGE).toBe("Thanks, we've received your file. A counsellor will look at it.");
+    expect(ATTACHMENT_ACK_MESSAGE).toBe("Got your file! A counselor will take a look.");
     expect(d.notifyTeam).toHaveBeenCalledWith("t1", "c1");
   });
   it("does not change ai_autonomy (the deps have no way to: only a send and a notification)", async () => {
@@ -44,10 +44,10 @@ describe("attachment-only visitor message", () => {
     await runAttachmentAck(ev, d);
     expect(Object.keys(d).sort()).toEqual(["claimAck", "loadState", "notifyTeam", "releaseAck", "sendAi", "stillUnowned"]);
   });
-  it("outside office hours it says when a counsellor will reply", async () => {
+  it("outside office hours it says when a counselor will reply", async () => {
     const d = deps();
     await runAttachmentAck(ev, d, OUTSIDE_HOURS);
-    expect(vi.mocked(d.sendAi).mock.calls[0][0].text).toBe("Thanks, we've received your file. We're closed now. A counsellor will reply from 10:00 AM tomorrow (Nepal time).");
+    expect(vi.mocked(d.sendAi).mock.calls[0][0].text).toBe("Got your file! We're closed now. A counselor will reply from 10:00 AM tomorrow (Nepal time).");
   });
   it("once per turn: a second file within the window gets no second acknowledgement and no second notification", async () => {
     const d = deps({ claimAck: vi.fn().mockResolvedValue(false) });
@@ -55,7 +55,7 @@ describe("attachment-only visitor message", () => {
     expect(d.sendAi).not.toHaveBeenCalled();
     expect(d.notifyTeam).not.toHaveBeenCalled();
   });
-  it("a reply already after the file (nothing owed), a counsellor-owned chat, another industry or channel, a closed chat: nothing", () => {
+  it("a reply already after the file (nothing owed), a counselor-owned chat, another industry or channel, a closed chat: nothing", () => {
     expect(decideAttachmentAck(state({ lastAuthorType: "ai_agent" }))).toEqual({ send: false, reason: "visitor_not_last" });
     expect(decideAttachmentAck(state({ conversation: { provider: "chatwoot", status: "open", ai_autonomy: "autonomous", assignee_type: "human", assigned_to_user_id: "u1" } }))).toEqual({ send: false, reason: "human_owns_chat" });
     expect(decideAttachmentAck(state({ tenant: { ai_enabled: true, industry_id: "it_agency" } }))).toEqual({ send: false, reason: "wrong_industry" });
@@ -66,7 +66,7 @@ describe("attachment-only visitor message", () => {
     const off = state({ conversation: { provider: "chatwoot", status: "open", ai_autonomy: "off", assignee_type: "unassigned", assigned_to_user_id: null } });
     expect(await runAttachmentAck(ev, deps({}, off))).toEqual({ done: "sent" });
   });
-  it("a counsellor accepting at the last moment: nothing is sent and the claim is released", async () => {
+  it("a counselor accepting at the last moment: nothing is sent and the claim is released", async () => {
     const d = deps({ stillUnowned: vi.fn().mockResolvedValue(false) });
     expect(await runAttachmentAck(ev, d)).toEqual({ done: "skipped", reason: "taken_while_sending" });
     expect(d.sendAi).not.toHaveBeenCalled();

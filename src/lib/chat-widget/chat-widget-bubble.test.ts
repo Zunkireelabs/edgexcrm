@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-// Batch 2 "the chat bubble": new cards, a chat kept for 7 days in localStorage, history on reload, counsellor attachments,
+// Batch 2 "the chat bubble": new cards, a chat kept for 7 days in localStorage, history on reload, counselor attachments,
 // "Try again" after a failed send, and the "is the team in?" check when the bubble opens. Runs the real widget with a fake fetch.
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
@@ -22,7 +22,7 @@ const text = () => root().textContent ?? "";
 const INBOX = "AbCdEfGhIjKlMnOpQrStUvWx";
 const CONFIG = {
   brand: { name: "Admizz Education" },
-  agent: { name: "Admizz counsellors", initials: "AE" },
+  agent: { name: "Admizz counselors", initials: "AE" },
   connection: { inbox: INBOX, api: "https://crm.example.com" },
   contact: { when: "before", defaultCountryCode: "+977" },
 };
@@ -154,18 +154,18 @@ describe("profile_summary and lead_form", () => {
     q<HTMLFormElement>(".card form")?.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
     await flush();
     const before = qa(".card").length;
-    reply(101, "A counsellor will follow up.", { content_attributes: { zk_blocks: [{ type: "lead_form" }] } });
+    reply(101, "A counselor will follow up.", { content_attributes: { zk_blocks: [{ type: "lead_form" }] } });
     await vi.advanceTimersByTimeAsync(5000);
-    expect(text()).toContain("A counsellor will follow up.");
+    expect(text()).toContain("A counselor will follow up.");
     expect(qa(".card").length).toBeGreaterThanOrEqual(before - 1); // no crash and no blank card either way
   });
   it("lead_form alone adds no card when the visitor already shared details", async () => {
     await chat();
     const cards = qa(".card").length;
-    reply(101, "A counsellor will follow up.", { content_attributes: { zk_blocks: [{ type: "lead_form" }] } });
+    reply(101, "A counselor will follow up.", { content_attributes: { zk_blocks: [{ type: "lead_form" }] } });
     await vi.advanceTimersByTimeAsync(5000);
     expect(qa(".card")).toHaveLength(cards);
-    expect(text()).toContain("A counsellor will follow up.");
+    expect(text()).toContain("A counselor will follow up.");
   });
 });
 
@@ -256,7 +256,7 @@ describe("history on reload", () => {
   });
 });
 
-describe("counsellor images and files", () => {
+describe("counselor images and files", () => {
   it("an attachment-only reply shows an image thumbnail (new tab, noopener) and a file link", async () => {
     await chat();
     reply(101, null, { attachments: [
@@ -299,7 +299,7 @@ describe("a failed send keeps the words", () => {
   it("shows Try again, and one tap sends the same text once more", async () => {
     sendStatus = 500;
     await chat("Please keep this text");
-    expect(text()).toContain("We could not reach the team");
+    expect(text()).toContain("We couldn't reach the team");
     const retry = q<HTMLButtonElement>("button.retry")!;
     expect(retry).not.toBeNull();
     sendStatus = 200;

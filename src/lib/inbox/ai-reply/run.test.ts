@@ -73,7 +73,7 @@ describe("runAiReply", () => {
     expect(d.markHandoff).not.toHaveBeenCalled();
   });
 
-  it("drops the answer if a counsellor accepted while the AI was thinking", async () => {
+  it("drops the answer if a counselor accepted while the AI was thinking", async () => {
     const d = deps({ stillUnowned: vi.fn().mockResolvedValue(false) });
     expect(await runAiReply(ev, d)).toMatchObject({ done: "skipped", reason: "taken_while_thinking" });
     expect(d.sendAi).not.toHaveBeenCalled();
@@ -100,7 +100,7 @@ describe("runAiReply", () => {
   describe("hand-off", () => {
     const needsHuman = { answer: "I don't have that detail yet.", needsHuman: true, reason: "out_of_knowledge" as const };
 
-    it("tells the visitor a counsellor will reply (not the AI's own words) and flags the chat", async () => {
+    it("tells the visitor a counselor will reply (not the AI's own words) and flags the chat", async () => {
       const d = deps({ ask: vi.fn().mockResolvedValue(needsHuman) });
       expect(await runAiReply(ev, d)).toMatchObject({ done: "handed_over", reason: "out_of_knowledge" });
       expect(d.sendAi).toHaveBeenCalledTimes(1);
@@ -119,7 +119,7 @@ describe("runAiReply", () => {
       expect(d.markHandoff).toHaveBeenCalled();
     });
 
-    it("does not hand over a chat a counsellor accepted meanwhile", async () => {
+    it("does not hand over a chat a counselor accepted meanwhile", async () => {
       const d = deps({ ask: vi.fn().mockResolvedValue(needsHuman), stillUnowned: vi.fn().mockResolvedValue(false) });
       expect(await runAiReply(ev, d)).toMatchObject({ done: "skipped", reason: "taken_while_thinking" });
       expect(d.sendAi).not.toHaveBeenCalled();

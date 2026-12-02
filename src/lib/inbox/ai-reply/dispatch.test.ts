@@ -22,7 +22,7 @@ describe("routeVisitorTurn", () => {
     expect(routeVisitorTurn(turn({ attachmentOnly: true }), true)).toBe("attachment_ack");
     expect(routeVisitorTurn(turn({ attachmentOnly: true, aiAutonomy: "off" }), true)).toBe("attachment_ack");
   });
-  it("a counsellor owns it, or it is not a website chat: nothing at all", () => {
+  it("a counselor owns it, or it is not a website chat: nothing at all", () => {
     expect(routeVisitorTurn(turn({ assigneeType: "human" }), true)).toBe("none");
     expect(routeVisitorTurn(turn({ assigneeType: "human", attachmentOnly: true }), true)).toBe("none");
     expect(routeVisitorTurn(turn({ provider: "whatsapp" }), true)).toBe("none");
@@ -51,7 +51,7 @@ describe("dispatchVisitorTurn", () => {
     expect(file.scheduleAttachmentAck).toHaveBeenCalledTimes(1);
     expect(file.scheduleAi).not.toHaveBeenCalled();
   });
-  it("starts nothing for a counsellor-owned chat", () => {
+  it("starts nothing for a counselor-owned chat", () => {
     const h = hooks();
     expect(dispatchVisitorTurn(turn({ assigneeType: "human" }), h)).toBe("none");
     expect(h.scheduleAi).not.toHaveBeenCalled();
@@ -80,6 +80,7 @@ describe("scheduleOffChatReply", () => {
       sendAi: vi.fn(),
       claimWait: vi.fn(),
       releaseWait: vi.fn(),
+      createCallbackTask: vi.fn(),
       resumeAi: vi.fn(),
     });
     return { handoff, holding: vi.fn(), scheduleAi: vi.fn() };

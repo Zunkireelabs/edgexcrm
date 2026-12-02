@@ -61,6 +61,8 @@ export interface SendMessageInput {
   richBlocks?: unknown[];
   /** With richBlocks: the answer's own words only (the widget draws the cards under it). `content` stays the full plain text. */
   richText?: string;
+  /** Ask the visitor for this detail under the message (website chat only; ignored by every other channel). */
+  ask?: "whatsapp";
 }
 
 export interface SendMessageResult {
@@ -300,7 +302,7 @@ export async function sendMessage(input: SendMessageInput): Promise<SendMessageR
     const result = await adapter.sendMessage(
       channelForAdapter,
       conversationForAdapter,
-      { text: input.content, template: input.template, media, richBlocks: input.richBlocks, richText: input.richText }
+      { text: input.content, template: input.template, media, richBlocks: input.richBlocks, richText: input.richText, aiAuthored: input.author.type === "ai_agent", ask: input.ask }
     );
     providerMessageId = result.providerMessageId;
   } catch (err) {

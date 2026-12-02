@@ -71,11 +71,11 @@ describe("nextOpening", () => {
 });
 
 describe("closedSentence", () => {
-  it("says when a counsellor will reply", () => {
-    expect(closedSentence(OUTSIDE_HOURS, H)).toBe("We're closed now. A counsellor will reply from 10:00 AM tomorrow (Nepal time).");
+  it("says when a counselor will reply", () => {
+    expect(closedSentence(OUTSIDE_HOURS, H)).toBe("We're closed now. A counselor will reply from 10:00 AM tomorrow (Nepal time).");
   });
   it("still says something sensible when no day is open", () => {
-    expect(closedSentence(OUTSIDE_HOURS, { ...H, days: [] })).toBe("We're closed now. A counsellor will reply as soon as we're back.");
+    expect(closedSentence(OUTSIDE_HOURS, { ...H, days: [] })).toBe("We're closed now. A counselor will reply as soon as we're back.");
   });
 });
 
@@ -122,17 +122,17 @@ describe("every automatic message, inside and outside office hours", () => {
     it(`${kind}: today's wording inside hours`, () => {
       expect(autoMessageText(kind, meta, INSIDE_HOURS)).toBe(inside[kind]);
     });
-    it(`${kind}: says "We're closed now" and when a counsellor will reply, outside hours`, () => {
+    it(`${kind}: says "We're closed now" and when a counselor will reply, outside hours`, () => {
       const text = autoMessageText(kind, meta, OUTSIDE_HOURS);
-      expect(text).toContain("We're closed now. A counsellor will reply from 10:00 AM tomorrow (Nepal time).");
+      expect(text).toContain("We're closed now. A counselor will reply from 10:00 AM tomorrow (Nepal time).");
       expect(text).not.toBe(inside[kind]);
     });
   }
   it("follows the channel's own saved hours", () => {
     const weekdaysOnly = { website_chat_ai: { officeHours: { timezone: "Asia/Kathmandu", days: [1, 2, 3, 4, 5], open: "09:00", close: "17:00" } } };
-    expect(autoMessageText("handoff_wait", weekdaysOnly, at("2026-12-05T06:00:00Z"))).toBe("Your chat is with our counsellors. We're closed now. A counsellor will reply from 9:00 AM on Monday (Nepal time).");
+    expect(autoMessageText("handoff_wait", weekdaysOnly, at("2026-12-05T06:00:00Z"))).toBe("Your chat is with our team. We're closed now. A counselor will reply from 9:00 AM on Monday (Nepal time).");
   });
   it("the handoff wording keeps its first sentence outside hours", () => {
-    expect(autoMessageText("handoff", meta, OUTSIDE_HOURS)).toBe("Thanks, I've passed your question to our counsellors. We're closed now. A counsellor will reply from 10:00 AM tomorrow (Nepal time).");
+    expect(autoMessageText("handoff", meta, OUTSIDE_HOURS)).toBe("I've passed your question to our counselors. We're closed now. A counselor will reply from 10:00 AM tomorrow (Nepal time).");
   });
 });

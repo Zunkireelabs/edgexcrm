@@ -1,11 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 vi.mock("@/lib/logger", () => ({ logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() } }));
-const { createServiceClient, processInboundEventsByIds, dispatchVisitorTurn } = vi.hoisted(() => ({
+const { createServiceClient, processInboundEventsByIds, dispatchVisitorTurn, runProactiveHandoff } = vi.hoisted(() => ({
   createServiceClient: vi.fn(),
   processInboundEventsByIds: vi.fn(),
   dispatchVisitorTurn: vi.fn(),
+  runProactiveHandoff: vi.fn(),
 }));
+vi.mock("./handoff", () => ({ runProactiveHandoff }));
+vi.mock("./handoff-deps", () => ({ realHandoffDeps: () => ({ fake: "deps" }) }));
 vi.mock("@/lib/supabase/server", () => ({ createServiceClient }));
 vi.mock("@/lib/inbox/process-inbound", () => ({ processInboundEventsByIds }));
 vi.mock("./dispatch", () => ({ dispatchVisitorTurn }));
@@ -14,12 +17,14 @@ vi.mock("./scheduler", () => ({ aiReplyPending: (id: string) => id === "pending-
 import {
   SWEEP_CAP,
   SWEEP_MAX_ATTEMPTS,
+  selectHandoffsDue,
   selectStuckChats,
   selectStuckEvents,
   startAiReplySweeper,
   sweepOnce,
   turnOf,
   type ChatCandidate,
+  type HandoffCandidate,
 } from "./sweeper";
 
 const NOW = Date.parse("2026-12-02T10:00:00Z");
@@ -83,7 +88,7 @@ describe("selectStuckChats: which waiting chats qualify", () => {
     expect(pick([chat({ last: { author_type: "human_agent" } })])).toEqual([]);
     expect(pick([chat({ last: null })])).toEqual([]);
   });
-  it("not when a counsellor owns it, it is closed, or it is not a website chat", () => {
+  it("not when a counselor owns it, it is closed, or it is not a website chat", () => {
     expect(pick([chat({ assignee_type: "human", assigned_to_user_id: "u1" })])).toEqual([]);
     expect(pick([chat({ status: "closed" })])).toEqual([]);
     expect(pick([chat({ provider: "whatsapp" })])).toEqual([]);
@@ -102,6 +107,33 @@ describe("selectStuckChats: which waiting chats qualify", () => {
     const ids = pick(chats);
     expect(ids).toHaveLength(50);
     expect(ids[0]).toBe("c69");
+  });
+});
+
+describe("selectHandoffsDue: hand-offs nobody picked up for 2 minutes", () => {
+  const chat = (id: string, handedMsAgo: number, over: Partial<HandoffCandidate> = {}, meta: Record<string, unknown> = {}): HandoffCandidate => ({
+    id, tenant_id: "t1", assignee_type: "unassigned", assigned_to_user_id: null,
+    meta: { needs_human: { at: ago(handedMsAgo), reason: "out_of_knowledge" }, ...meta }, ...over,
+  });
+  it("2 minutes to 30 minutes old, oldest first", () => {
+    const rows = [chat("new", 60 * S), chat("edge", 2 * MIN), chat("old", 20 * MIN), chat("ancient", 40 * MIN)];
+    expect(selectHandoffsDue(rows, NOW).map((c) => c.id)).toEqual(["old", "edge"]);
+  });
+  it("not when a counselor owns it, the AI already resumed after this hand-off, or the flag is missing or broken", () => {
+    const rows = [
+      chat("owned", 5 * MIN, { assignee_type: "human", assigned_to_user_id: "u1" }),
+      chat("resumed", 5 * MIN, {}, { ai_resumed_at: ago(2 * MIN) }),
+      chat("noflag", 5 * MIN, { meta: {} }),
+      chat("badtime", 5 * MIN, { meta: { needs_human: { at: "nope" } } }),
+      chat("ok", 5 * MIN),
+    ];
+    expect(selectHandoffsDue(rows, NOW).map((c) => c.id)).toEqual(["ok"]);
+  });
+  it("a NEWER hand-off after an earlier resume is due again", () => {
+    expect(selectHandoffsDue([chat("again", 5 * MIN, {}, { ai_resumed_at: ago(20 * MIN) })], NOW).map((c) => c.id)).toEqual(["again"]);
+  });
+  it("at most 50", () => {
+    expect(selectHandoffsDue(Array.from({ length: 80 }, (_, i) => chat(`c${i}`, 5 * MIN)), NOW)).toHaveLength(SWEEP_CAP);
   });
 });
 
@@ -139,6 +171,7 @@ describe("sweepOnce", () => {
     vi.clearAllMocks();
     processInboundEventsByIds.mockResolvedValue({ processed: 0, skipped: 0, errors: 0 });
     dispatchVisitorTurn.mockReturnValue("ai");
+    runProactiveHandoff.mockResolvedValue({ done: "not_handed_over" });
   });
 
   it("processes stuck inbound events by id and starts replies for waiting chats, with every query limited to the Admizz tenants", async () => {
@@ -155,10 +188,36 @@ describe("sweepOnce", () => {
 
     expect(processInboundEventsByIds).toHaveBeenCalledWith(["e1"]);
     expect(dispatchVisitorTurn).toHaveBeenCalledWith(expect.objectContaining({ conversationId: "sweep-c1", tenantId: "t1", attachmentOnly: false }));
-    expect(summary).toEqual({ eventsFound: 1, eventsProcessed: 1, chatsFound: 1, chatsStarted: 1, errors: 0 });
+    expect(summary).toEqual({ eventsFound: 1, eventsProcessed: 1, chatsFound: 1, chatsStarted: 1, handoffsDue: 0, handoffsResumed: 0, errors: 0 });
     // every query beyond the tenant lookup is limited to those tenants
     for (const q of log.filter((l) => l.table !== "tenants")) expect(q.calls.some(([m, a]) => m === "in" && a[0] === "tenant_id")).toBe(true);
   });
+  it("runs the proactive hand-off for chats whose hand-off is due, and counts the ones it resumed", async () => {
+    const { db } = fakeDb({
+      tenants: [{ id: "t1" }],
+      conversations: [
+        { id: "h1", tenant_id: "t1", provider: "chatwoot", status: "open", ai_autonomy: "off", assignee_type: "unassigned", assigned_to_user_id: null, meta: { needs_human: { at: ago(5 * MIN), reason: "out_of_knowledge" } } },
+        { id: "h2", tenant_id: "t1", provider: "chatwoot", status: "open", ai_autonomy: "off", assignee_type: "unassigned", assigned_to_user_id: null, meta: { needs_human: { at: ago(30 * S), reason: "asked_for_person" } } },
+      ],
+    });
+    createServiceClient.mockResolvedValue(db);
+    runProactiveHandoff.mockResolvedValue({ done: "resumed" });
+    const summary = await sweepOnce(NOW);
+    expect(runProactiveHandoff).toHaveBeenCalledTimes(1);
+    expect(runProactiveHandoff).toHaveBeenCalledWith({ tenantId: "t1", conversationId: "h1" }, { fake: "deps" }, NOW);
+    expect(summary).toMatchObject({ handoffsDue: 1, handoffsResumed: 1, errors: 0 });
+  });
+  it("a failing hand-off step is counted and does not stop the pass", async () => {
+    const { db } = fakeDb({
+      tenants: [{ id: "t1" }],
+      conversations: [{ id: "h1", tenant_id: "t1", provider: "chatwoot", status: "open", ai_autonomy: "off", assignee_type: "unassigned", assigned_to_user_id: null, meta: { needs_human: { at: ago(5 * MIN) } } }],
+    });
+    createServiceClient.mockResolvedValue(db);
+    runProactiveHandoff.mockRejectedValue(new Error("boom"));
+    const summary = await sweepOnce(NOW);
+    expect(summary.errors).toBe(1);
+  });
+
   it("a message whose newest line is a reply is left alone", async () => {
     const { db } = fakeDb({
       tenants: [{ id: "t1" }],
@@ -217,7 +276,7 @@ describe("sweepOnce", () => {
   });
   it("does nothing when there is no Admizz tenant", async () => {
     createServiceClient.mockResolvedValue(fakeDb({ tenants: [] }).db);
-    expect(await sweepOnce(NOW)).toEqual({ eventsFound: 0, eventsProcessed: 0, chatsFound: 0, chatsStarted: 0, errors: 0 });
+    expect(await sweepOnce(NOW)).toEqual({ eventsFound: 0, eventsProcessed: 0, chatsFound: 0, chatsStarted: 0, handoffsDue: 0, handoffsResumed: 0, errors: 0 });
     expect(processInboundEventsByIds).not.toHaveBeenCalled();
   });
 });

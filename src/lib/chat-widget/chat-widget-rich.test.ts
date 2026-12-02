@@ -21,7 +21,7 @@ const click = (el: Element | null) => (el as HTMLElement).click();
 const INBOX = "AbCdEfGhIjKlMnOpQrStUvWx";
 const CONFIG = {
   brand: { name: "Admizz Education" },
-  agent: { name: "Admizz counsellors", initials: "AE" },
+  agent: { name: "Admizz counselors", initials: "AE" },
   connection: { inbox: INBOX, api: "https://crm.example.com" },
   contact: { when: "before", defaultCountryCode: "+977" },
 };
@@ -85,7 +85,7 @@ const COURSES = { type: "course_results", title: "MBA courses", subtitle: "2 cou
   { name: "Global MBA", university: "Uni Two" },
 ], actions: [{ label: "Compare these" }] };
 const UNI = { type: "university_card", name: "Uni One", city: "Leeds", rows: [{ label: "IELTS", value: "6.5" }], url: "javascript:alert(1)", actions: [] };
-const CHIPS = { type: "quick_chips", chips: [{ label: "Talk to a counsellor" }] };
+const CHIPS = { type: "quick_chips", chips: [{ label: "Talk to a counselor" }] };
 
 describe("rich answers in the widget", () => {
   it("draws the cards under the answer's own words, not the stored text that repeats them", async () => {
@@ -99,7 +99,7 @@ describe("rich answers in the widget", () => {
     expect(text).toContain("Global MBA");
     expect(text).toContain("£14,000 / year");
     expect(text).toContain("IELTS");
-    expect(qa(".qr button").map((b) => b.textContent)).toContain("Talk to a counsellor");
+    expect(qa(".qr button").map((b) => b.textContent)).toContain("Talk to a counselor");
   });
 
   it("shows the plain text exactly as before when there are no cards", async () => {
@@ -159,7 +159,7 @@ describe("rich answers in the widget", () => {
     calls.length = 0;
     click(qa(".qr button")[0]);
     await flush();
-    expect(calls.find((c) => c.method === "POST" && c.url.endsWith("/messages"))?.body).toMatchObject({ content: "Talk to a counsellor" });
+    expect(calls.find((c) => c.method === "POST" && c.url.endsWith("/messages"))?.body).toMatchObject({ content: "Talk to a counselor" });
     calls.length = 0;
     click(qa(".zk-acts button")[0]);
     await flush();
@@ -242,7 +242,7 @@ describe("more card types (display only)", () => {
     expect(d.open).toBe(false);
     expect(d.querySelector("summary")?.textContent).toBe("Visa help");
     const t = root().textContent ?? "";
-    for (const w of ["Strong fit", "IELTS ok", "You meet 1 of 2", "\u2713 IELTS", "\u2717 GPA", "AUD 46,000.5", "Tuition", "Estimates only. A counsellor can confirm."]) expect(t).toContain(w);
+    for (const w of ["Strong fit", "IELTS ok", "You meet 1 of 2", "\u2713 IELTS", "\u2717 GPA", "AUD 46,000.5", "Tuition", "Estimates only. A counselor can confirm."]) expect(t).toContain(w);
     calls.length = 0;
     click(qa(".zk-acts button")[0]);
     await flush();

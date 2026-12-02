@@ -208,8 +208,16 @@ export const chatwootAdapter: ChannelAdapter = {
         message_type: "outgoing",
         private: false,
         // Cards for the widget, only when there are some. Chatwoot stores and returns it on the public messages API.
-        ...(content.richBlocks?.length
-          ? { content_attributes: { zk_blocks: content.richBlocks, ...(typeof content.richText === "string" ? { zk_text: content.richText } : {}) } }
+        // zk_ai marks EdgeX's own AI messages so the widget can label them "Admizz AI" (it never guesses from the text);
+        // zk_ask makes the widget ask for a detail right under the message.
+        ...(content.richBlocks?.length || content.aiAuthored || content.ask
+          ? {
+              content_attributes: {
+                ...(content.richBlocks?.length ? { zk_blocks: content.richBlocks, ...(typeof content.richText === "string" ? { zk_text: content.richText } : {}) } : {}),
+                ...(content.aiAuthored ? { zk_ai: true } : {}),
+                ...(content.ask ? { zk_ask: content.ask } : {}),
+              },
+            }
           : {}),
       }
     );

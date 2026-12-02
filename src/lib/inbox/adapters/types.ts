@@ -130,6 +130,10 @@ export interface SendMessageContent {
   richBlocks?: unknown[];
   /** With richBlocks: the answer's own words without the cards' fallback lines, so the widget does not say everything twice. */
   richText?: string;
+  /** The message was written by EdgeX's AI (answers and its automatic messages). The website chat labels it "Admizz AI". */
+  aiAuthored?: boolean;
+  /** Ask the visitor for this detail right under the message (the widget shows the question). Only "whatsapp" so far. */
+  ask?: "whatsapp";
 }
 
 export interface SendResult {

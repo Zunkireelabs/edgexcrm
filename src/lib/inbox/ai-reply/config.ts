@@ -38,39 +38,42 @@ export const QUESTION_MAX_LINES = 3;
  * Sent ONCE PER VISITOR TURN when the AI was on but could not answer (the search failed or was too slow, the answer was empty, or
  * sending it failed). Not the holding message: that one stays once per chat and is for AI-off. The AI stays on for the next message.
  */
-export const AI_FAILED_MESSAGE = "Sorry for the wait. A counsellor will reply here shortly.";
+export const AI_FAILED_MESSAGE = "Sorry for the wait. A counselor will reply here shortly.";
 
 /** conversations.meta.ai_failed = { at, reason }: the AI could not answer this chat's latest message (no new column). */
 export const AI_FAILED_META_KEY = "ai_failed";
 
 /** What the visitor is told when the AI hands the chat to the team. One constant so the team can change the wording later. */
-export const HANDOFF_MESSAGE = "Thanks, I've passed your question to our counsellors. One of them will reply here soon.";
+export const HANDOFF_MESSAGE = "I've passed your question to our counselors. One will reply here soon.";
 
 /**
  * What a visitor to the Admizz website chat is told while AI replies are OFF, so they are not left in silence. Sent once per
  * chat (see holding.ts). One constant so the team can change the wording later.
  */
-export const HOLDING_MESSAGE =
-  "Your chat has been transferred to live support, and an Admizz associate will connect with you as soon as possible. " +
-  "We're currently experiencing high volume, so please keep this chat window open in the background while you wait. " +
-  "If we aren't able to connect shortly, we'll follow up by Phone Call, Whatsapp or email. Thanks for your patience!";
+export const HOLDING_MESSAGE = "Thanks! A counselor will reply here as soon as possible.";
 
-/** After a hand-off with no counsellor reply, the AI answers again once this long has passed (Sadin's decision, 2026-12-02: option B). */
-export const HANDOFF_AI_RESUME_MS = 10 * 60_000;
+/** After a hand-off with no counselor reply, the AI answers again once this long has passed (Sadin's decision, 2026-12-02: option B; shortened from 10 to 2 minutes the same day at the client's request). */
+export const HANDOFF_AI_RESUME_MS = 2 * 60_000;
 
-/** Sent when a visitor writes again after a hand-off and no counsellor has replied yet (less than HANDOFF_AI_RESUME_MS ago). */
-export const HANDOFF_WAIT_MESSAGE = "A counsellor has your chat and will reply soon.";
+/** Sent when a visitor writes again after a hand-off and no counselor has replied yet (less than HANDOFF_AI_RESUME_MS ago). */
+export const HANDOFF_WAIT_MESSAGE = "A counselor has your chat and will reply soon.";
 /** conversations.meta.handoff_wait_sent_at: the last time that message went out (at most one per HANDOFF_AI_RESUME_MS). */
 export const HANDOFF_WAIT_META_KEY = "handoff_wait_sent_at";
 
+/**
+ * Sent ONCE PER HAND-OFF when no person has answered after HANDOFF_AI_RESUME_MS (when the visitor writes again, or by itself via the
+ * sweeper). The AI keeps answering after it. A callback task is created at the same moment (callback-task.ts).
+ */
+export const HANDOFF_BUSY_MESSAGE = "All our counselors are busy right now. We'll call you back, so please keep your phone ready.";
+
 /** The first AI answer after the AI resumes starts with this line (once per resume). */
-export const AI_RESUME_LINE = "While you wait for a counsellor, here's what I can tell you:";
+export const AI_RESUME_LINE = "While you wait for a counselor, here's what I can tell you:";
 /** conversations.meta.ai_resumed_at: when the AI resumed after a hand-off. meta.ai_resume_line_sent_at: when the line above went out. */
 export const AI_RESUMED_META_KEY = "ai_resumed_at";
 export const AI_RESUME_LINE_META_KEY = "ai_resume_line_sent_at";
 
 /** A visitor sent a file or photo with no words: nothing for the AI to answer, but they get a reply and the team is told. */
-export const ATTACHMENT_ACK_MESSAGE = "Thanks, we've received your file. A counsellor will look at it.";
+export const ATTACHMENT_ACK_MESSAGE = "Got your file! A counselor will take a look.";
 /** conversations.meta.attachment_ack_at: when it last went out. A burst of photos gets one reply (see ATTACHMENT_ACK_MIN_GAP_MS). */
 export const ATTACHMENT_ACK_META_KEY = "attachment_ack_at";
 export const ATTACHMENT_ACK_MIN_GAP_MS = 60_000;

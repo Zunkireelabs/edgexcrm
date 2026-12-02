@@ -27,7 +27,7 @@ const CONFIG = {
   greeting: "Hi there, how can we help you study abroad?",
   topics: ["Study in the UK", "Visa help"],
   link: { label: "Book a free consultation", sub: "Pick a time", url: "/register" },
-  agent: { name: "Admizz counsellors", initials: "AE" },
+  agent: { name: "Admizz counselors", initials: "AE" },
 };
 
 function type(text: string) {
@@ -87,7 +87,7 @@ describe("home screen", () => {
   it("says the team is away when it is not online", () => {
     load().init({ ...CONFIG, online: false });
     click(q(".launcher"));
-    expect(q(".team small")!.textContent).toContain("Our team is away");
+    expect(q(".team small")!.textContent).toContain("Away");
     expect(q(".dot")!.classList.contains("off")).toBe(true);
   });
 
@@ -104,8 +104,11 @@ describe("conversation", () => {
     load().init(CONFIG);
     click(q(".launcher"));
     click(q(".start"));
-    expect(q(".bar b")!.textContent).toBe("Admizz counsellors");
-    expect(q(".m.a")!.textContent).toContain("Admizz Education");
+    expect(q(".bar b")!.textContent).toBe("Admizz AI");
+    expect(q(".bar small")!.textContent).toBe("Online");
+    // ONE welcome line, no "thanks for reaching out" and no second line
+    expect(qa(".m.a")).toHaveLength(1);
+    expect(q(".m.a")!.textContent).toBe("Hi! I'm Admizz AI. Ask me anything about studying abroad.");
     expect(q<HTMLButtonElement>(".send")!.disabled).toBe(true);
     type("Hello");
     expect(q<HTMLButtonElement>(".send")!.disabled).toBe(false);
@@ -179,8 +182,8 @@ describe("conversation", () => {
   });
 });
 
-describe("contact details", () => {
-  function reachDetailsCard() {
+describe("contact details, asked in the chat one at a time", () => {
+  function reachFirstQuestion() {
     load().init(CONFIG);
     click(q(".launcher"));
     click(q(".start"));
@@ -188,29 +191,73 @@ describe("contact details", () => {
     click(q(".send"));
     vi.advanceTimersByTime(2000 + 800);
   }
+  const askText = () => qa(".m.a").map((m) => m.textContent);
 
-  it("asks for the name and WhatsApp number once, after the first answer", () => {
-    reachDetailsCard();
-    expect(qa(".card form")).toHaveLength(1);
+  it("after the first answer, asks the name as Admizz AI with an input and a Skip link, and no form card", () => {
+    reachFirstQuestion();
+    expect(askText()).toContain("What's your name?");
     expect(q<HTMLInputElement>('input[aria-label="Your name"]')).not.toBeNull();
-    expect(q<HTMLInputElement>('input[aria-label="WhatsApp number"]')).not.toBeNull();
-  });
-
-  it("refuses an empty form with a clear message", () => {
-    reachDetailsCard();
-    q<HTMLFormElement>(".card form")!.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
-    expect(q(".card .err")!.textContent).toContain("valid WhatsApp number");
-  });
-
-  it("accepts valid details, thanks the visitor by name, and does not ask again", () => {
-    reachDetailsCard();
-    q<HTMLInputElement>('input[aria-label="Your name"]')!.value = "Sneha";
-    q<HTMLInputElement>('input[aria-label="WhatsApp number"]')!.value = "+977 9800000000";
-    q<HTMLFormElement>(".card form")!.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
-    expect(root().textContent).toContain("Details shared. Thank you, Sneha.");
-    vi.advanceTimersByTime(2000);
-    expect(qa(".m.a").pop()!.textContent).toContain("Thanks, Sneha");
+    expect(byText(".askrow button", "Skip")).not.toBeNull();
     expect(qa(".card form")).toHaveLength(0);
+    expect(q('input[aria-label="Email"]')).toBeNull();
+  });
+
+  it("goes name, then email, then WhatsApp, one at a time", () => {
+    reachFirstQuestion();
+    expect(askText().filter((t) => /^What's your/.test(t ?? ""))).toEqual(["What's your name?"]);
+    q<HTMLInputElement>('input[aria-label="Your name"]')!.value = "Sneha";
+    click(byText(".askrow button", "Send") ?? null);
+    vi.advanceTimersByTime(600);
+    expect(qa(".m.v").pop()!.textContent).toBe("Sneha");
+    expect(askText().filter((t) => /^What's your/.test(t ?? ""))).toEqual(["What's your name?", "What's your email?"]);
+    q<HTMLInputElement>('input[aria-label="Your email"]')!.value = "s@example.com";
+    click(byText(".askrow button", "Send") ?? null);
+    vi.advanceTimersByTime(600);
+    expect(askText().filter((t) => /^What's your/.test(t ?? ""))).toEqual(["What's your name?", "What's your email?", "What's your WhatsApp number?"]);
+    expect(q('select[aria-label="Country code"]')).not.toBeNull();
+  });
+
+  it("Skip moves on without saving, and skipping all three ends the questions", () => {
+    reachFirstQuestion();
+    for (let i = 0; i < 3; i++) {
+      click(byText(".askrow button", "Skip") ?? null);
+      vi.advanceTimersByTime(600);
+    }
+    expect(qa(".askrow")).toHaveLength(0);
+    expect(qa(".m.v").map((m) => m.textContent)).toEqual(["uk"]);
+    vi.advanceTimersByTime(2000);
+    type("another question");
+    click(q(".send"));
+    vi.advanceTimersByTime(2000 + 800);
+    expect(askText().filter((t) => /^What's your/.test(t ?? ""))).toHaveLength(3); // never asked again
+  });
+
+  it("a bad email is refused with a message and stays open; the name cannot be empty", () => {
+    reachFirstQuestion();
+    click(byText(".askrow button", "Send") ?? null);
+    expect(q(".err")!.textContent).toContain("name");
+    q<HTMLInputElement>('input[aria-label="Your name"]')!.value = "S";
+    click(byText(".askrow button", "Send") ?? null);
+    vi.advanceTimersByTime(600);
+    q<HTMLInputElement>('input[aria-label="Your email"]')!.value = "not-an-email";
+    click(byText(".askrow button", "Send") ?? null);
+    expect(q(".err")!.textContent).toContain("valid email");
+    expect(q<HTMLInputElement>('input[aria-label="Your email"]')).not.toBeNull();
+  });
+
+  it("is asked once per chat: not again after a reload", () => {
+    reachFirstQuestion();
+    click(byText(".askrow button", "Skip") ?? null);
+    vi.advanceTimersByTime(600);
+    document.body.innerHTML = "";
+    delete (window as unknown as { ZunkireeChat?: unknown }).ZunkireeChat;
+    load().init(CONFIG);
+    click(q(".launcher"));
+    click(q(".convo") ?? q(".start"));
+    type("second");
+    click(q(".send"));
+    vi.advanceTimersByTime(2000 + 800);
+    expect(askText().filter((t) => t === "What's your name?")).toHaveLength(1);
   });
 });
 
@@ -286,7 +333,7 @@ describe("contact form before chatting (ask-before mode)", () => {
     click(q(".launcher"));
     click(q(".start"));
     // The hidden spam-trap input (name="website") is not a field the visitor sees.
-    expect(qa('.card input:not([name="website"])').map((i) => i.getAttribute("aria-label"))).toEqual(["Your name", "WhatsApp number", "Email"]);
+    expect(qa('.card input:not([name="website"]):not(.cc-other)').map((i) => i.getAttribute("aria-label"))).toEqual(["Your name", "WhatsApp number", "Email"]);
     expect(qa(".card label").map((l) => l.textContent)).toEqual(["Your name", "WhatsApp number", "Email (optional)"]);
     expect(q(".card p")!.textContent).toContain("how can we reach you");
   });
@@ -315,7 +362,7 @@ describe("contact form before chatting (ask-before mode)", () => {
     expect(qa(".m.v").map((m) => m.textContent)).toEqual(["Visa help"]);
     vi.advanceTimersByTime(2000);
     expect(qa(".m.a").pop()!.textContent).toContain("Which country");
-    expect(root().textContent).toContain("Details shared. Thank you, Sneha.");
+    expect(root().textContent).toContain("Details shared");
     expect(q<HTMLTextAreaElement>("textarea")!.disabled).toBe(false);
   });
 
@@ -323,7 +370,7 @@ describe("contact form before chatting (ask-before mode)", () => {
     load().init({ ...BEFORE, contact: { when: "before", name: { show: false }, email: { show: false } } });
     click(q(".launcher"));
     click(q(".start"));
-    expect(qa('.card input:not([name="website"])')).toHaveLength(1); // only the WhatsApp number is left
+    expect(qa('.card input:not([name="website"]):not(.cc-other)')).toHaveLength(1); // only the WhatsApp number is left
     fill({ phone: "9800000000" });
     submit();
     type("second question");
@@ -408,8 +455,9 @@ describe("contact form before chatting (ask-before mode)", () => {
     click(q(".send"));
     expect(qa(".m.v")).toHaveLength(1);
     vi.advanceTimersByTime(2000 + 800);
-    expect(qa(".card form")).toHaveLength(1);
-    expect(q('input[aria-label="Email"]')).not.toBeNull();
+    expect(qa(".card form")).toHaveLength(0); // no form card: the name is asked in the chat
+    expect(qa(".m.a").map((m) => m.textContent)).toContain("What's your name?");
+    expect(q('input[aria-label="Email"]')).toBeNull(); // one question at a time
   });
 });
 

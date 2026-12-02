@@ -3,6 +3,7 @@
 import { createServiceClient } from "@/lib/supabase/server";
 import { OWNERLESS_FILTER } from "@/lib/inbox/claim-rules";
 import { aiReplyServerEnabled, AI_RESUMED_META_KEY, HANDOFF_AI_RESUME_MS, HANDOFF_WAIT_META_KEY } from "./config";
+import { createCallbackTask } from "./callback-task";
 import { realAiReplyDeps } from "./deps";
 import type { HandoffDeps } from "./handoff";
 
@@ -15,6 +16,7 @@ export function realHandoffDeps(): HandoffDeps {
     loadState: base.loadState,
     stillUnowned: base.stillUnowned,
     sendAi: base.sendAi,
+    createCallbackTask,
 
     async claimWait(tenantId, conversationId, now) {
       const db = await createServiceClient();

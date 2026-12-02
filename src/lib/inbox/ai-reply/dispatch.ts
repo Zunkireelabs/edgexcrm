@@ -2,7 +2,7 @@
 // (sweeper.ts) follow exactly the same rules.
 //   - a file with no words → acknowledge it (attachment.ts), no AI call;
 //   - AI on for this chat    → the AI answers after the quiet period (scheduler.ts);
-//   - AI off for this chat   → after a hand-off: a wait message, or the AI resumes after 10 min (handoff.ts); otherwise the once-per-chat
+//   - AI off for this chat   → after a hand-off: a wait message, or the AI resumes after 2 min (handoff.ts); otherwise the once-per-chat
 //                              holding message (holding.ts).
 // Never throws. A counsellor-owned chat gets nothing from any of these.
 

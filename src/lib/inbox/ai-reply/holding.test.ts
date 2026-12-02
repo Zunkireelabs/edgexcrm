@@ -33,13 +33,10 @@ function deps(over: Partial<HoldingDeps> = {}, st: ChatState | null = state()): 
 const ev = { tenantId: "t1", conversationId: "c1" };
 
 describe("the holding message text", () => {
-  it("names Admizz, never Flywire, and promises a follow-up channel", () => {
-    expect(HOLDING_MESSAGE).toContain("Admizz");
+  it("is one short sentence of American English that promises a person, and never names Flywire", () => {
+    expect(HOLDING_MESSAGE).toBe("Thanks! A counselor will reply here as soon as possible.");
     expect(HOLDING_MESSAGE).not.toMatch(/flywire/i);
-    expect(HOLDING_MESSAGE).toContain("transferred to live support");
-    expect(HOLDING_MESSAGE).toContain("high volume");
-    expect(HOLDING_MESSAGE).toContain("Phone Call, Whatsapp or email");
-    expect(HOLDING_MESSAGE).toContain("Thanks for your patience!");
+    expect(HOLDING_MESSAGE.length).toBeLessThan(80);
   });
 });
 
@@ -103,7 +100,7 @@ describe("runHoldingMessage", () => {
     const gone = deps({}, null);
     expect((await runHoldingMessage(ev, gone)).done).toBe("skipped");
   });
-  it("a counsellor accepting at the last moment cancels it and releases the record", async () => {
+  it("a counselor accepting at the last moment cancels it and releases the record", async () => {
     const d = deps({ stillUnowned: vi.fn().mockResolvedValue(false) });
     expect(await runHoldingMessage(ev, d)).toEqual({ done: "skipped", reason: "taken_while_sending" });
     expect(d.sendAi).not.toHaveBeenCalled();

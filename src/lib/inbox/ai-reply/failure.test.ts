@@ -59,7 +59,7 @@ describe("runFailureMessage (never silent)", () => {
   });
 
   it("the message is the agreed one-liner", () => {
-    expect(AI_FAILED_MESSAGE).toBe("Sorry for the wait. A counsellor will reply here shortly.");
+    expect(AI_FAILED_MESSAGE).toBe("Sorry for the wait. A counselor will reply here shortly.");
   });
 
   it("sends again on a SECOND failure in the same chat (unlike the once-per-chat holding message)", async () => {
@@ -76,7 +76,7 @@ describe("runFailureMessage (never silent)", () => {
     expect(d.markAiFailed).not.toHaveBeenCalled();
   });
 
-  it("never posts into a chat a counsellor owns, nor one taken in the last moment", async () => {
+  it("never posts into a chat a counselor owns, nor one taken in the last moment", async () => {
     const owned = deps({}, state({ conversation: { ...state().conversation, assignee_type: "human", assigned_to_user_id: "u1" } }));
     expect(await runFailureMessage(ev, owned, "search_error")).toMatchObject({ done: "skipped", reason: "human_owns_chat" });
     expect(owned.sendAi).not.toHaveBeenCalled();
@@ -131,7 +131,7 @@ describe("scheduler: every failure kind ends with the visitor getting a message"
     vi.useRealTimers();
   });
 
-  it("a thrown run error also gets the message, and a deliberate skip (counsellor took over) does not", async () => {
+  it("a thrown run error also gets the message, and a deliberate skip (counselor took over) does not", async () => {
     vi.useFakeTimers();
     const d = deps();
     const onAiFailed = (e: typeof ev, reason: string) => handleAiFailure(e, () => d, reason);

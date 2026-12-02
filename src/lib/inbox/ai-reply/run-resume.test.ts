@@ -53,7 +53,7 @@ describe("the first answer after the AI resumes", () => {
     const d = deps({}, state({ conversationMeta: resumed }));
     expect(await runAiReply(ev, d)).toMatchObject({ done: "answered" });
     expect(d.sendAi.mock.calls[0][0].text).toBe(`${AI_RESUME_LINE}\n\nThe UK has great universities.`);
-    expect(AI_RESUME_LINE).toBe("While you wait for a counsellor, here's what I can tell you:");
+    expect(AI_RESUME_LINE).toBe("While you wait for a counselor, here's what I can tell you:");
     expect(d.markResumeLineSent).toHaveBeenCalledWith(ev);
   });
   it("only once per resume: the next answer has no line", async () => {
@@ -93,11 +93,11 @@ describe("the first answer after the AI resumes", () => {
 });
 
 describe("hand-off wording and no_question logging", () => {
-  it("the hand-off message says when a counsellor will reply when it is sent outside office hours", async () => {
+  it("the hand-off message says when a counselor will reply when it is sent outside office hours", async () => {
     vi.setSystemTime(OUTSIDE_HOURS);
     const d = deps({ ask: vi.fn().mockResolvedValue({ answer: "", needsHuman: true, reason: "asked_for_person" }) });
     await runAiReply(ev, d);
-    expect(d.sendAi.mock.calls[0][0].text).toBe("Thanks, I've passed your question to our counsellors. We're closed now. A counsellor will reply from 10:00 AM tomorrow (Nepal time).");
+    expect(d.sendAi.mock.calls[0][0].text).toBe("I've passed your question to our counselors. We're closed now. A counselor will reply from 10:00 AM tomorrow (Nepal time).");
     vi.setSystemTime(INSIDE_HOURS);
   });
   it("no_question is logged at info level, with whether it was a file with no words", async () => {

@@ -87,7 +87,7 @@ describe("the new database sides are scoped to the tenant and stay out of Innges
   });
   it("the sweeper limits every cross-tenant query to the Admizz tenants, and is started once from instrumentation", () => {
     const sweeper = read("sweeper.ts");
-    expect((sweeper.match(/\.in\("tenant_id", tenantIds\)/g) ?? []).length).toBe(3);
+    expect((sweeper.match(/\.in\("tenant_id", tenantIds\)/g) ?? []).length).toBe(4);
     expect(read("../../../instrumentation.ts")).toContain("startAiReplySweeper()");
   });
 });

@@ -109,10 +109,10 @@ export function nextOpening(now: number, hours: OfficeHours = DEFAULT_OFFICE_HOU
   return null;
 }
 
-/** "We're closed now. A counsellor will reply from 10:00 AM tomorrow (Nepal time)." */
+/** "We're closed now. A counselor will reply from 10:00 AM tomorrow (Nepal time)." */
 export function closedSentence(now: number, hours: OfficeHours = DEFAULT_OFFICE_HOURS): string {
   const next = nextOpening(now, hours);
-  return next ? `We're closed now. A counsellor will reply from ${next}.` : "We're closed now. A counsellor will reply as soon as we're back.";
+  return next ? `We're closed now. A counselor will reply from ${next}.` : "We're closed now. A counselor will reply as soon as we're back.";
 }
 
 /**

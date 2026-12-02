@@ -186,7 +186,7 @@ describe("shrinkBlocks: journey_cards, choice_cards, profile_summary, lead_form"
     { id: "bachelor", label: "Bachelor's", icon: "cap", hint: "3-4 years" }, { id: "master", label: "Master's" },
   ], selected: ["master"] } };
   const profile = { block_id: "p1", type: "profile_summary", fallback_text: "Welcome back: UK, Master's", data: { welcome_back: true, rows: [{ label: "Country", value: "UK" }, { label: "Level", value: "Master's" }], missing: ["IELTS score"] } };
-  const form = { block_id: "f1", type: "lead_form", fallback_text: "Share your details and a counsellor will follow up.", data: { fields: [{ id: "name", label: "Name", type: "text", required: true, value: "secret-prefill" }] } };
+  const form = { block_id: "f1", type: "lead_form", fallback_text: "Share your details and a counselor will follow up.", data: { fields: [{ id: "name", label: "Name", type: "text", required: true, value: "secret-prefill" }] } };
 
   it("keeps each type, shrunk, with its fallback_text in the stored text (chips excluded)", () => {
     const out = shrinkBlocks("Where would you like to start?", [journey, choice, profile, form]);
