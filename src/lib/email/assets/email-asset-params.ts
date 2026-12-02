@@ -18,14 +18,19 @@ const HEX6 = /^[0-9a-fA-F]{6}$/;
 const isIcon = (v: string | null): v is AssetIcon => !!v && (ASSET_ICONS as readonly string[]).includes(v);
 
 export const ICON_SIZE = { min: 16, max: 256 } as const;
+/** The glyph fills this share of the (transparent) PNG; the PNG is shown at ICON_IN_CIRCLE of its round <td bgcolor> circle,
+ *  so the glyph ends up about 45% of the circle (like the approved mockup), not 25%. Pinned by tests. */
+export const GLYPH_FILL = 0.9;
+export const ICON_IN_CIRCLE = 0.5;
 export const BANNER_SIZE = { width: 1200, height: 360 } as const;
 
-export function parseIconParams(sp: URLSearchParams): { name: AssetIcon; fg: string; bg: string; size: number } | null {
+/** `bg` is no longer used (the PNG is transparent, the circle is the email's own <td bgcolor>); a valid one is still accepted. */
+export function parseIconParams(sp: URLSearchParams): { name: AssetIcon; fg: string; size: number } | null {
   const name = sp.get("name"), fg = sp.get("fg"), bg = sp.get("bg"), sizeRaw = sp.get("size");
-  if (!isIcon(name) || !fg || !HEX6.test(fg) || !bg || !HEX6.test(bg)) return null;
+  if (!isIcon(name) || !fg || !HEX6.test(fg) || (bg !== null && !HEX6.test(bg))) return null;
   const size = sizeRaw === null ? 56 : Number(sizeRaw);
   if (!Number.isInteger(size) || size < ICON_SIZE.min || size > ICON_SIZE.max) return null;
-  return { name, fg: `#${fg.toUpperCase()}`, bg: `#${bg.toUpperCase()}`, size };
+  return { name, fg: `#${fg.toUpperCase()}`, size };
 }
 
 export function parseBannerParams(sp: URLSearchParams): { icon: AssetIcon; color: string; accent: string } | null {

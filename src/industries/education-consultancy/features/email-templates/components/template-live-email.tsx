@@ -4,6 +4,7 @@ import { useMemo, useRef } from "react";
 import { renderTemplateEmail } from "../lib/render";
 import { chipify, renderInputOf, unchip, type TemplateState } from "../lib/state";
 import type { TemplateBrand, TemplateFacts } from "../lib/render";
+import { LIVE_EMAIL_CLASS, LIVE_EMAIL_RESET_CSS } from "../lib/live-email-css";
 
 /**
  * The email itself, drawn by the same renderer as the Preview and the send, with the words editable in place (eyebrow, heading,
@@ -48,12 +49,16 @@ export function TemplateLiveEmail({
   };
 
   return (
-    <div
-      ref={ref}
-      data-testid="template-live-email"
-      onBlur={read}
-      className="min-h-0 flex-1 overflow-y-auto rounded-md border bg-[#F3F4F7]"
-      dangerouslySetInnerHTML={{ __html: html }}
-    />
+    <>
+      {/* Scoped reset: the app's CSS must not change how the email looks (see lib/live-email-css.ts). */}
+      <style>{LIVE_EMAIL_RESET_CSS}</style>
+      <div
+        ref={ref}
+        data-testid="template-live-email"
+        onBlur={read}
+        className={`${LIVE_EMAIL_CLASS} min-h-0 flex-1 overflow-y-auto rounded-md border bg-[#F3F4F7]`}
+        dangerouslySetInnerHTML={{ __html: html }}
+      />
+    </>
   );
 }

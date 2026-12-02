@@ -6,7 +6,7 @@ const req = (q: string) => new Request(`https://app.example.com/api/public/email
 
 describe("public email image routes", () => {
   it("icon: image/png with a long cache, real PNG bytes", async () => {
-    const res = await icon(req("name=plane&fg=0D1475&bg=FFF4CC&size=56"));
+    const res = await icon(req("name=plane&fg=0D1475&size=56"));
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("image/png");
     expect(res.headers.get("cache-control")).toContain("max-age=31536000");

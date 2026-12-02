@@ -134,4 +134,23 @@ describe("ready-made email gallery in the New email pop-up", () => {
     expect(await screen.findByTestId("template-missing")).toHaveTextContent("{{university}}");
     expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
   });
+
+  it("shows [[fill-in]] words as amber chips and blocks Send, naming them, until they are replaced", async () => {
+    renderDialog();
+    await chooseFrom(NO_REPLY_LABEL);
+    const gallery = await screen.findByTestId("template-gallery");
+    fireEvent.click(within(within(gallery).getByTestId("ready-offer")).getByRole("button", { name: "Use this" }));
+    expect(await screen.findByTestId("template-fill-ins")).toHaveTextContent("Fill in: deadline");
+    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+    const live = screen.getByTestId("template-live-email");
+    const chip = live.querySelector<HTMLElement>('[data-fill="deadline"]')!;
+    expect(chip).not.toBeNull();
+    expect(chip.textContent).toBe("Fill in: deadline");
+    // replace the chip with real words (the editor reads them back on blur)
+    const body = live.querySelector<HTMLElement>('[data-edit="body"]')!;
+    chip.replaceWith("15 January 2027");
+    fireEvent.blur(body);
+    await waitFor(() => expect(screen.queryByTestId("template-fill-ins")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Send" })).toBeEnabled());
+  });
 });

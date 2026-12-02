@@ -40,5 +40,9 @@ export function renderInputOf(
 
 /** {{tokens}} as blue chips while editing; chips turn back into {{tokens}} when the words are read back. */
 export const chipify = (html: string): string =>
-  html.replace(/\{\{\s*(\w+)\s*\}\}/g, `<span data-var="$1" contenteditable="false" style="background:#EEF1FF;color:#2A3FC7;border-radius:4px;padding:0 3px;font-weight:600">{{$1}}</span>`);
-export const unchip = (html: string): string => html.replace(/<span data-var="(\w+)"[^>]*>[\s\S]*?<\/span>/g, "{{$1}}");
+  html
+    .replace(/\{\{\s*(\w+)\s*\}\}/g, `<span data-var="$1" contenteditable="false" style="background:#EEF1FF;color:#2A3FC7;border-radius:4px;padding:0 3px;font-weight:600">{{$1}}</span>`)
+    // [[fill-in]] markers: amber chips ("Fill in: deadline"); delete the chip and type the real words.
+    .replace(/\[\[\s*([^\]]{1,60}?)\s*\]\]/g, `<span data-fill="$1" contenteditable="false" style="background:#FDF3E3;color:#B25E09;border:1px dashed #E0A458;border-radius:4px;padding:0 4px;font-weight:600">Fill in: $1</span>`);
+export const unchip = (html: string): string =>
+  html.replace(/<span data-var="(\w+)"[^>]*>[\s\S]*?<\/span>/g, "{{$1}}").replace(/<span data-fill="([^"]+)"[^>]*>[\s\S]*?<\/span>/g, "[[$1]]");

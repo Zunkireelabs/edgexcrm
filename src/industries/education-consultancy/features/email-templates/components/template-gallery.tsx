@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { renderTemplateEmail, type TemplateBrand, type TemplateFacts } from "../lib/render";
 import { renderInputOf, stateFromReady, type TemplateState } from "../lib/state";
@@ -10,11 +10,21 @@ const FRAME_W = 640; // the email is drawn at this width, then scaled down into 
 
 /** A real, scaled-down preview of one email in one design (the same renderer as the send). */
 function Thumb({ html, label }: { html: string; label: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [scale, setScale] = useState(0.55);
+  // Scale the 640px-wide email to the card's width, whatever the panel width is (400px, 340px or the side sheet).
+  useEffect(() => {
+    const el = box.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => { if (el.clientWidth > 0) setScale(el.clientWidth / FRAME_W); });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   return (
-    <div className="relative h-[150px] w-full overflow-hidden rounded-md border bg-white">
+    <div ref={box} className="relative h-[170px] w-full overflow-hidden rounded-md border bg-white">
       <iframe
         title={label} srcDoc={html} sandbox="" tabIndex={-1} aria-hidden loading="lazy" scrolling="no"
-        style={{ width: FRAME_W, height: 560, border: 0, transform: "scale(0.28)", transformOrigin: "top left", pointerEvents: "none" }}
+        style={{ width: FRAME_W, height: 700, border: 0, transform: `scale(${scale})`, transformOrigin: "top left", pointerEvents: "none" }}
       />
     </div>
   );

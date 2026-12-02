@@ -31,7 +31,7 @@ import { FEATURES } from "@/industries/_registry";
 import { TemplateComposeBody } from "@/industries/education-consultancy/features/email-templates/components/template-compose-body";
 import { useTemplateValues } from "@/industries/education-consultancy/features/email-templates/hooks/use-template-values";
 import { initialTemplateState, renderInputOf, type TemplateState } from "@/industries/education-consultancy/features/email-templates/lib/state";
-import { fillPlaceholders, renderTemplateEmail, unresolvedIn, type TemplateBrand } from "@/industries/education-consultancy/features/email-templates/lib/render";
+import { fillInsIn, fillPlaceholders, renderTemplateEmail, unresolvedIn, type TemplateBrand } from "@/industries/education-consultancy/features/email-templates/lib/render";
 import { readyEmail } from "@/industries/education-consultancy/features/email-templates/lib/templates";
 import { cn } from "@/lib/utils";
 import type { EmailThread, Email } from "../hooks/use-email-threads";
@@ -202,12 +202,16 @@ export function ComposeEmailDialog({
       : []),
     [galleryOn, subject, tpl, tplValues],
   );
+  const tplFillIns = useMemo(
+    () => (galleryOn ? fillInsIn([subject, tpl.eyebrow, tpl.heading, tpl.bodyHtml, tpl.ctaLabel, tpl.signoff].join(" ")) : []),
+    [galleryOn, subject, tpl],
+  );
   const canSend =
     hasSender &&
     fromAccountId &&
     to.trim() !== "" &&
     subject.trim() !== "" &&
-    (galleryOn ? tplMissing.length === 0 && tpl.bodyHtml.trim() !== "" : bodyHtml.trim() !== "" && bodyHtml !== "<p></p>") &&
+    (galleryOn ? tplMissing.length === 0 && tplFillIns.length === 0 && tpl.bodyHtml.trim() !== "" : bodyHtml.trim() !== "" && bodyHtml !== "<p></p>") &&
     !attachBlocked;
 
   const parseEmails = (s: string): string[] =>
@@ -339,6 +343,8 @@ export function ComposeEmailDialog({
         </DialogHeader>
 
         <div className={cn("flex-1 py-2", galleryOn ? "flex min-h-0 flex-col gap-3 overflow-hidden [&>*:not([data-testid=template-compose-body])]:shrink-0" : "space-y-3 overflow-y-auto")}>
+          {/* From / To / Cc / Bcc / Subject. With the gallery: From and To side by side, the rest full width, to leave room for the email. */}
+          <div className={galleryOn ? "grid shrink-0 grid-cols-2 gap-x-3 gap-y-2 max-[640px]:grid-cols-1 [&>*:nth-child(n+3)]:col-span-2 max-[640px]:[&>*:nth-child(n+3)]:col-span-1" : "space-y-3"}>
           {/* From */}
           <div className="space-y-1.5">
             <Label className="text-xs text-muted-foreground">From</Label>
@@ -438,6 +444,8 @@ export function ComposeEmailDialog({
             />
           </div>
 
+          </div>
+
           {/* Body */}
           {galleryOn && tplBrand && noReply ? (
             <TemplateComposeBody
@@ -476,6 +484,12 @@ export function ComposeEmailDialog({
             </div>
           </div>
 
+          )}
+
+          {tplFillIns.length > 0 && (
+            <p role="alert" data-testid="template-fill-ins" className="shrink-0 text-xs text-destructive">
+              Fill in: {tplFillIns.join(", ")}. Replace the highlighted words before sending.
+            </p>
           )}
 
           {tplMissing.length > 0 && (

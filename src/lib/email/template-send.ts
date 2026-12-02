@@ -3,7 +3,7 @@ import { apiForbidden, apiValidationError } from "@/lib/api/response";
 import { getFeatureAccess } from "@/industries/_loader";
 import { FEATURES } from "@/industries/_registry";
 import { isDesignId, isEmailId, readyEmail } from "@/industries/education-consultancy/features/email-templates/lib/templates";
-import { fillPlaceholders, renderTemplateEmail, type TemplateBrand } from "@/industries/education-consultancy/features/email-templates/lib/render";
+import { fillInsIn, fillPlaceholders, renderTemplateEmail, type TemplateBrand } from "@/industries/education-consultancy/features/email-templates/lib/render";
 import { resolveUserNames } from "@/lib/supabase/queries";
 import type { ScopedClient } from "@/lib/supabase/scoped";
 import type { BrandedBrand } from "./template/branded-message";
@@ -123,6 +123,11 @@ export async function prepareTemplateEmail(args: {
     brand, facts, step: ready.step, showFacts: ready.facts, icon: ready.icon, banner: ready.banner,
     counsellor: { name: counselor, role: "Counsellor" }, values,
   });
+  // [[fill-in]] markers left in the words (or the subject) must be replaced by a person first, and never reach a recipient.
+  const fillIns = [...new Set([...rendered.fillIns, ...fillInsIn(args.subject)])];
+  if (fillIns.length > 0 || rendered.html.includes("[[")) {
+    return apiValidationError({ template: [`Fill in: ${fillIns.join(", ") || "the highlighted words"}.`] });
+  }
   // A placeholder the lead has no value for must never be sent as "an offer from ."
   const subjectFilled = fillPlaceholders(args.subject, values);
   const subjectMissing = [...args.subject.matchAll(/\{\{\s*(\w+)\s*\}\}/g)].map((m) => m[1]).filter((k) => !values[k]);

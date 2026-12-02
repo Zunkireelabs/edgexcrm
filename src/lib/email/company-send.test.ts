@@ -608,6 +608,16 @@ describe("handleCompanySend — ready-made emails (template block)", () => {
     expect(resendSendMock).not.toHaveBeenCalled();
   });
 
+  it("422 and nothing sent while a [[fill-in]] marker is left in the words or the subject, naming it", async () => {
+    const { res, json } = await send(tpl({ email_id: "offer", body_html: "<p>Accept by [[deadline]] at {{university}}</p>" }));
+    expect(res.status).toBe(422);
+    expect(JSON.stringify(json)).toContain("Fill in: deadline");
+    expect(resendSendMock).not.toHaveBeenCalled();
+    const second = await send(tpl(), { application: APP }, { subject: "Visa [[date]]" });
+    expect(second.res.status).toBe(422);
+    expect(JSON.stringify(second.json)).toContain("date");
+  });
+
   it("without a template block the no-reply send is unchanged (branded layout, no text part)", async () => {
     await send(undefined);
     const sent = resendSendMock.mock.calls[0][0];

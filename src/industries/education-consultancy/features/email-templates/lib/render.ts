@@ -8,6 +8,7 @@
 
 import { escapeHtml, safeLogoUrl } from "@/lib/email/notify/base-layout";
 import { normalizeHex } from "@/lib/email/template/branded-message";
+import { ICON_IN_CIRCLE } from "@/lib/email/assets/email-asset-params";
 import type { DesignId, IconName } from "./templates";
 
 export interface TemplateBrand {
@@ -51,12 +52,25 @@ export interface RenderInput {
   editable?: boolean;
 }
 
-export interface RenderedTemplate { html: string; text: string; unresolved: string[] }
+export interface RenderedTemplate {
+  html: string;
+  text: string;
+  /** {{placeholders}} the lead has no value for. */
+  unresolved: string[];
+  /** [[fill-in]] markers still in the words: staff must replace them before sending. */
+  fillIns: string[];
+}
 
 const F = "Arial, Helvetica, sans-serif";
 const SERIF = "Georgia, 'Times New Roman', serif";
 const TXT = "#1B2133", MUTED = "#6B7385", LINE = "#E6E8EF", GREY = "#D6DAE5";
 const PH = /\{\{\s*(\w+)\s*\}\}/g;
+
+const FILL = /\[\[\s*([^\]]{1,60}?)\s*\]\]/g;
+/** Names of the [[fill-in]] markers in a string, e.g. "deadline". */
+export function fillInsIn(s: string): string[] {
+  return [...new Set([...s.matchAll(FILL)].map((m) => m[1].trim()))];
+}
 
 export const PLACEHOLDER_NAMES = ["first_name", "last_name", "university", "course", "country", "intake", "counselor", "company"] as const;
 
@@ -135,9 +149,9 @@ export function renderTemplateEmail(input: RenderInput): RenderedTemplate {
   const hasCta = !!ctaLabel.trim() && !!ctaUrl;
 
   const img = (path: string, params: Record<string, string | number>) => assetUrl(brand.assetBase, path, params);
-  const iconImg = (size: number, fg: string, bg: string) => {
+  const iconImg = (size: number, fg: string) => {
     if (!input.icon) return null;
-    return img("icon", { name: input.icon, fg: hex6(fg), bg: hex6(bg), size });
+    return img("icon", { name: input.icon, fg: hex6(fg), size });
   };
 
   const logoUrl = safeLogoUrl(brand.logoUrl);
@@ -148,9 +162,9 @@ export function renderTemplateEmail(input: RenderInput): RenderedTemplate {
     `<tr><td class="px"${center ? ' align="center"' : ""} style="padding:22px ${padX}px 18px;${border ? "border-bottom:1px solid #EEF0F4" : ""}"><table role="presentation" cellpadding="0" cellspacing="0" border="0"${center ? ' align="center"' : ""}><tr>${logoUrl ? `<td>${logo(40)}</td><td style="padding-left:12px">${wordmark}</td>` : `<td>${wordmark}</td>`}</tr></table></td></tr>`;
 
   const icon = (bg: string, fg: string, size = 56, align: "left" | "center" = "left") => {
-    const src = iconImg(Math.round(size * 0.5) * 2, fg, bg);
+    const px = Math.round(size * ICON_IN_CIRCLE);
+    const src = iconImg(px, fg);
     if (!src) return "";
-    const px = Math.round(size * 0.5);
     return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" align="${align}" style="margin:${align === "center" ? "0 auto 16px" : "0 0 16px"}"><tr><td width="${size}" height="${size}" align="center" valign="middle" bgcolor="${bg}" style="width:${size}px;height:${size}px;background:${bg};border-radius:${size / 2}px"><img src="${src}" width="${px}" height="${px}" alt="" style="display:block;border:0;margin:0 auto"></td></tr></table><div style="clear:both;font-size:0;line-height:0">&nbsp;</div>`;
   };
   const hero = (() => {
@@ -270,5 +284,5 @@ export function renderTemplateEmail(input: RenderInput): RenderedTemplate {
   lines.push("", "--", brand.name, ...(brand.mailingAddress?.trim() ? [brand.mailingAddress.trim()] : []), ...(help ? [help] : []));
   const text = lines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
 
-  return { html, text, unresolved };
+  return { html, text, unresolved, fillIns: fillInsIn(everything) };
 }

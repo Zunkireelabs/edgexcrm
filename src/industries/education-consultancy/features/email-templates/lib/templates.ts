@@ -79,7 +79,7 @@ export const READY_EMAILS: ReadyEmail[] = [
     eyebrow: "Offer received", heading: "You have an offer from {{university}}",
     bodyHtml:
       P("Hi {{first_name}}, great news. {{university}} has offered you a place in the {{course}}.") +
-      BOX("Accept by", "Add the deadline here") +
+      BOX("Accept by", "[[deadline]]") +
       P("Next, we will help you accept the offer, pay the deposit and get your enrolment confirmation for the visa."),
     ctaLabel: "View my offer", signoff: "Warm regards,",
   },
@@ -111,7 +111,7 @@ export const READY_EMAILS: ReadyEmail[] = [
     preheader: "Please bring your passport and certificates.",
     eyebrow: "Reminder", heading: "See you soon, {{first_name}}",
     bodyHtml:
-      DATE("MON", "00", "Weekday", "<b>00:00 AM</b> · about 45 minutes<br>Add the place here") +
+      DATE("[[month]]", "[[day]]", "[[weekday]]", "<b>[[time]]</b> · about 45 minutes<br>[[place]]") +
       P("Please bring your passport, academic certificates and any test results you have.") +
       P("Need a different time? Just reply to this team and we will find one that works."),
     ctaLabel: "", signoff: "Warm regards,",
@@ -132,6 +132,7 @@ export const READY_EMAILS: ReadyEmail[] = [
   },
 ];
 
+/** Words staff must replace before sending are written as [[name]] (shown as amber chips in the editor). Send is blocked while any is left. */
 export function readyEmail(id: EmailId): ReadyEmail {
   return READY_EMAILS.find((e) => e.id === id) ?? READY_EMAILS[READY_EMAILS.length - 1];
 }

@@ -103,3 +103,36 @@ describe("button colours", () => {
     expect(clean).toMatch(/<td bgcolor="#0D1475" style="background:#0D1475;border-radius:8px"><a [^>]*color:#ffffff/);
   });
 });
+
+describe("icon proportions", () => {
+  it("the PNG is shown at 50% of its round <td bgcolor> circle, and asks the route for that size", () => {
+    const visa = READY_EMAILS.find((e) => e.id === "visa")!;
+    const html = renderTemplateEmail(input("celebrate", visa)).html; // celebration circle is 64px
+    const m = html.match(/<td width="(\d+)" height="\d+" align="center" valign="middle" bgcolor="#F2C230"[^>]*><img src="[^"]*icon\?name=plane[^"]*size=(\d+)[^"]*" width="(\d+)"/);
+    expect(m).not.toBeNull();
+    const [, circle, size, shown] = m!;
+    expect(Number(shown) / Number(circle)).toBe(0.5);
+    expect(Number(size)).toBe(Number(shown));
+    expect(html).not.toMatch(/icon\?[^"]*bg=/); // transparent PNG: the circle is the email's own colour
+  });
+});
+
+describe("[[fill-in]] markers", () => {
+  const offer = READY_EMAILS.find((e) => e.id === "offer")!;
+  const reminder = READY_EMAILS.find((e) => e.id === "reminder")!;
+  it("no ready email carries made-up dates or 'add … here' phrases any more", () => {
+    for (const e of READY_EMAILS) expect(e.bodyHtml + e.heading + e.subject).not.toMatch(/Add the|Add place|00:00|MON|Weekday/);
+  });
+  it("are reported until replaced, then the email has none", () => {
+    expect(renderTemplateEmail(input("clean", offer)).fillIns).toEqual(["deadline"]);
+    expect(renderTemplateEmail(input("clean", reminder)).fillIns.sort()).toEqual(["day", "month", "place", "time", "weekday"]);
+    const filled = renderTemplateEmail(input("clean", offer, { content: { ...input("clean", offer).content, bodyHtml: offer.bodyHtml.replace("[[deadline]]", "15 January 2027") } }));
+    expect(filled.fillIns).toEqual([]);
+    expect(filled.html).not.toContain("[[");
+  });
+  it("every email without markers renders no [[ at all", () => {
+    for (const e of READY_EMAILS.filter((x) => !/\[\[/.test(x.bodyHtml))) {
+      for (const d of DESIGN_IDS) expect(renderTemplateEmail(input(d, e)).html).not.toContain("[[");
+    }
+  });
+});
