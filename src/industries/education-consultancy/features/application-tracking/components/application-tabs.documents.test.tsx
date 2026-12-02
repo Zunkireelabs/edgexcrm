@@ -10,6 +10,8 @@ const { toastSuccess, toastError, uploadMock } = vi.hoisted(() => ({ toastSucces
 vi.mock("sonner", () => ({ toast: { success: toastSuccess, error: toastError, info: vi.fn() } }));
 vi.mock("../../applicant-documents/upload-document", () => ({ uploadApplicantDocument: uploadMock }));
 
+vi.mock("@/industries/_shared/features/email/hooks/use-email-threads", () => ({ useEmailThreads: () => ({ threads: [], setThreads: vi.fn() }) }));
+
 import { ApplicationTabs } from "./application-tabs";
 
 const APP = "app-1";
@@ -53,7 +55,7 @@ const renderTabs = (over: { canAttach?: boolean } = {}) =>
 describe("Documents tab", () => {
   it("lists only the files on THIS application — not other applications' or general documents", async () => {
     renderTabs();
-    fireEvent.click(await screen.findByRole("button", { name: /^Documents/ }));
+    fireEvent.click(await screen.findByRole("tab", { name: /^Documents/ }));
     const list = await screen.findByRole("list", { name: "Application documents" });
     expect(within(list).getByText("Arden conditional offer")).toBeInTheDocument();
     expect(within(list).getByText("Arden unconditional offer")).toBeInTheDocument();
@@ -63,21 +65,21 @@ describe("Documents tab", () => {
 
   it("shows a count on the tab", async () => {
     renderTabs();
-    const tab = await screen.findByRole("button", { name: /^Documents/ });
+    const tab = await screen.findByRole("tab", { name: /^Documents/ });
     await waitFor(() => expect(within(tab).getByText("2")).toBeInTheDocument());
   });
 
   it("explains how to add documents when there are none", async () => {
     studentDocs = [];
     renderTabs();
-    fireEvent.click(await screen.findByRole("button", { name: /^Documents/ }));
+    fireEvent.click(await screen.findByRole("tab", { name: /^Documents/ }));
     expect(await screen.findByText(/No documents on this application yet\. Attach them from a note/)).toBeInTheDocument();
   });
 
   it("does not tell a view-only user to attach anything", async () => {
     studentDocs = [];
     renderTabs({ canAttach: false });
-    fireEvent.click(await screen.findByRole("button", { name: /^Documents/ }));
+    fireEvent.click(await screen.findByRole("tab", { name: /^Documents/ }));
     const empty = await screen.findByText(/No documents on this application yet\./);
     expect(empty.textContent).not.toMatch(/Attach them from a note/);
   });
@@ -86,7 +88,7 @@ describe("Documents tab", () => {
 describe("Add documents to an existing note", () => {
   const openNotes = async () => {
     renderTabs();
-    fireEvent.click(await screen.findByRole("button", { name: /^Notes/ }));
+    fireEvent.click(await screen.findByRole("tab", { name: /^Notes/ }));
     await screen.findByText("Offer in");
   };
   const choose = (...files: File[]) => {
@@ -131,7 +133,7 @@ describe("Add documents to an existing note", () => {
 
   it("is not offered to people who cannot attach", async () => {
     renderTabs({ canAttach: false });
-    fireEvent.click(await screen.findByRole("button", { name: /^Notes/ }));
+    fireEvent.click(await screen.findByRole("tab", { name: /^Notes/ }));
     await screen.findByText("Offer in");
     expect(screen.queryByRole("button", { name: /Add documents/ })).toBeNull();
   });

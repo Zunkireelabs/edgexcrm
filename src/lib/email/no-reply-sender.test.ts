@@ -47,6 +47,7 @@ describe("resolveNoReplySender", () => {
     expect(await resolveNoReplySender("t1")).toEqual({
       sender: { from: "Admizz Education <no-reply@mail.admizz.com>", address: "no-reply@mail.admizz.com", name: "Admizz Education", replyTo: "hello@admizz.com" },
       brand: { name: "Admizz Education", logoUrl: "https://cdn.example.com/logo.png", color: "#0D1282", accent: "#FDED22", helpEmail: "hello@admizz.com" },
+      mailingAddress: null,
     });
   });
 

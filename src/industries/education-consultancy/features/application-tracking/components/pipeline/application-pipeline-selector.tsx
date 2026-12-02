@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import { GearIcon, PlusIcon, CaretDownIcon, MagnifyingGlassIcon, CheckIcon, GitBranchIcon } from "@/components/icons";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
+import { DEFAULT_PIPELINE_SHORT_LABEL, PIPELINE_RULE_HINT, pipelineDisplayName, totalAcrossPipelines } from "../../lib/pipeline-labels";
 import type { ApplicationPipelineWithCounts, ApplicationStage } from "@/types/database";
 
 interface ApplicationPipelineSelectorProps {
@@ -44,7 +45,20 @@ export function ApplicationPipelineSelector({
   const ref = useRef<HTMLDivElement>(null);
 
   const selected = pipelines.find((p) => p.id === selectedPipelineId);
-  const label = selected ? selected.name : "All applications";
+  const fullLabel = selected ? pipelineDisplayName(selected) : "All applications";
+  // Phone: the button is narrow, so the default pipeline shows as plain "Default" there.
+  const label = selected?.is_default && phone ? DEFAULT_PIPELINE_SHORT_LABEL : fullLabel;
+  const allTotal = totalAcrossPipelines(pipelines, pipelineCounts);
+  const totalLine = pipelines.length > 0 && (
+    <div data-testid="pipeline-total" className="px-2.5 pb-1 text-[12px] font-medium text-[#2b2d2f] tabular-nums">
+      All pipelines · {allTotal} {allTotal === 1 ? "application" : "applications"}
+    </div>
+  );
+  const hint = (
+    <p data-testid="pipeline-hint" className="px-2.5 pb-1.5 text-[11.5px] leading-snug text-[#6b6f76]">
+      {PIPELINE_RULE_HINT}
+    </p>
+  );
 
   useEffect(() => {
     if (!isOpen || phone) return;
@@ -64,7 +78,7 @@ export function ApplicationPipelineSelector({
     setIsOpen(false);
     setQuery("");
   };
-  const filtered = pipelines.filter((p) => p.name.toLowerCase().includes(query.toLowerCase()));
+  const filtered = pipelines.filter((p) => pipelineDisplayName(p).toLowerCase().includes(query.toLowerCase()));
   /** One pipeline row's numbers (menu and phone sheet): its stages, app count and the stage bar. */
   const statsOf = (p: ApplicationPipelineWithCounts) => {
     const ps = stages.filter((s) => s.pipeline_id === p.id).sort((a, b) => a.position - b.position);
@@ -87,12 +101,13 @@ export function ApplicationPipelineSelector({
         aria-haspopup="menu"
         aria-expanded={isOpen}
         data-testid="pipeline-button"
+        title={fullLabel}
         className="inline-flex h-[30px] items-center gap-1.5 rounded-[8px] border border-[#e8e9eb] bg-white px-2.5 text-[13px] font-medium text-[#2b2d2f] hover:bg-[#f6f7f9] max-md:h-8 max-md:max-w-[176px]"
       >
         <span className="inline-flex h-[18px] w-[18px] items-center justify-center rounded-[5px] bg-[#fff1e6] text-[#c2561a] max-md:shrink-0">
           <GitBranchIcon className="h-3 w-3" />
         </span>
-        <span className="max-w-[160px] truncate max-md:min-w-0">{label}</span>
+        <span className="max-w-[200px] truncate max-md:min-w-0">{label}</span>
         <span className="font-normal text-[#9a9ea5] tabular-nums max-md:hidden">{selectedCount}</span>
         <CaretDownIcon className="h-3 w-3 shrink-0 text-[#9a9ea5]" />
       </button>
@@ -109,6 +124,8 @@ export function ApplicationPipelineSelector({
               className="min-w-0 flex-1 bg-transparent text-[14px] text-[#101112] outline-none placeholder:text-[#9a9ea5]"
             />
           </div>
+          {hint}
+          {totalLine}
           {filtered.length === 0 && <div className="px-3 py-2 text-center text-[13px] text-[#9a9ea5]">No pipelines found</div>}
           {filtered.map((p) => {
             const { ps, appCount, bar } = statsOf(p);
@@ -128,12 +145,7 @@ export function ApplicationPipelineSelector({
                 <CheckIcon className={`mt-0.5 h-4 w-4 shrink-0 ${on ? "text-[#2272B4]" : "text-transparent"}`} />
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center gap-1.5 text-[14px] font-medium text-[#101112]">
-                    <span className="truncate">{p.name}</span>
-                    {p.is_default && (
-                      <span className="inline-flex h-[18px] items-center rounded-[5px] bg-[#f6f7f9] px-[5px] text-[11px] font-medium text-[#6b6f76] shadow-[inset_0_0_0_1px_#e8e9eb]">
-                        Default
-                      </span>
-                    )}
+                    <span className="truncate">{pipelineDisplayName(p)}</span>
                   </span>
                   <span className="mt-px block text-[12px] text-[#6b6f76] tabular-nums">
                     {appCount} {appCount === 1 ? "application" : "applications"} · {ps.length} {ps.length === 1 ? "stage" : "stages"}
@@ -164,6 +176,8 @@ export function ApplicationPipelineSelector({
               className="min-w-0 flex-1 bg-transparent text-[13px] text-[#101112] outline-none placeholder:text-[#9a9ea5]"
             />
           </div>
+          {hint}
+          {totalLine}
 
           <div className="max-h-[320px] overflow-y-auto">
             {filtered.length === 0 && <div className="px-3 py-2 text-center text-[12px] text-[#9a9ea5]">No pipelines found</div>}
@@ -184,12 +198,7 @@ export function ApplicationPipelineSelector({
                     <CheckIcon className={`mt-px h-4 w-4 shrink-0 ${p.id === selectedPipelineId ? "text-[#2272B4]" : "text-transparent"}`} />
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center gap-1.5 text-[13px] font-medium text-[#101112]">
-                        <span className="truncate">{p.name}</span>
-                        {p.is_default && (
-                          <span className="inline-flex h-[18px] items-center rounded-[5px] bg-[#f6f7f9] px-[5px] text-[11px] font-medium text-[#6b6f76] shadow-[inset_0_0_0_1px_#e8e9eb]">
-                            Default
-                          </span>
-                        )}
+                        <span className="truncate">{pipelineDisplayName(p)}</span>
                       </span>
                       <span className="mt-px block text-[12px] text-[#6b6f76] tabular-nums">
                         {appCount} {appCount === 1 ? "application" : "applications"} · {ps.length} {ps.length === 1 ? "stage" : "stages"}
@@ -204,7 +213,7 @@ export function ApplicationPipelineSelector({
                     <button
                       type="button"
                       title="Pipeline settings"
-                      aria-label={`${p.name} settings`}
+                      aria-label={`${pipelineDisplayName(p)} settings`}
                       onClick={() => {
                         close();
                         onOpenSettings(p.id);

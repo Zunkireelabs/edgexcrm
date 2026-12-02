@@ -2,6 +2,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { checkLeadProfileCompleteness } from "@/lib/leads/profile-completeness";
 import { getFeatureAccess } from "@/industries/_loader";
 import { FEATURES } from "@/industries/_registry";
+import type { AuthContext } from "@/lib/api/auth";
+import { createLeadNote } from "@/lib/leads/create-lead-note";
+import { logger } from "@/lib/logger";
 
 /**
  * Single source of truth for "is this lead ready for Applications?" (client request,
@@ -16,7 +19,9 @@ import { FEATURES } from "@/industries/_registry";
  *     fields behind the consent template's placeholders). Documents are NOT required (Admizz, 2026-11-05).
  *  3. Consent signed — only when the tenant has an ACTIVE consent template.
  *
- * Nobody bypasses this (owner/admin included). Keep every caller on this helper so
+ * Stage moves: nobody bypasses this (owner/admin included). Application CREATE is the one exception —
+ * EDGEX-183: a user whose role is exactly "owner" skips the three create-time checks (see
+ * `ownerBypassesApplicationGates`), with an audit note on the lead. Keep every caller on this helper so
  * the rule can't drift between the stage-move paths and the application-create paths.
  */
 
@@ -108,4 +113,48 @@ export async function checkApplicationsReadiness(
   }
 
   return { ready: missing.length === 0, missing };
+}
+
+/**
+ * EDGEX-183 — owners may create an application without signed consent, a complete profile or a processing
+ * fee. Decided on the role string ONLY (so any future owner gets it automatically): not an email, not a user
+ * id, and deliberately NOT isOwnerOrAdmin — admins, branch managers, counsellors and viewers stay blocked.
+ * Single source of truth for both application-create routes.
+ */
+export function ownerBypassesApplicationGates(auth: Pick<AuthContext, "role">): boolean {
+  return auth.role === "owner";
+}
+
+/** Labels for the checks an owner actually skipped, as they read in the audit note. */
+export const OWNER_BYPASS_LABELS = {
+  consent: "signed consent",
+  profile: "complete profile",
+  fee: "processing fee",
+} as const;
+
+/**
+ * Record ONE note on the lead's activity history when an owner created an application past a check that WOULD
+ * have blocked. Reuses `createLeadNote` (lead_notes + the `lead.note_added` audit entry the Activity tab
+ * renders) — no new table. Best effort: a failure here must never fail the application create.
+ */
+export async function recordOwnerGateBypass(
+  auth: AuthContext,
+  leadId: string,
+  skipped: string[],
+  requestId: string,
+): Promise<void> {
+  if (skipped.length === 0) return;
+  try {
+    const outcome = await createLeadNote(
+      auth,
+      leadId,
+      { content: `Application created by ${auth.email} without ${skipped.join(" / ")}` },
+      { requestId },
+    );
+    if (outcome.kind !== "ok") {
+      logger.error({ requestId, leadId, outcome: outcome.kind }, "Owner gate-bypass note not recorded");
+    }
+  } catch (err) {
+    logger.error({ err, requestId, leadId }, "Owner gate-bypass note failed");
+  }
 }

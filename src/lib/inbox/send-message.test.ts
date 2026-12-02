@@ -378,3 +378,36 @@ describe("sendMessage — replying as the counselor (adapter.resolveSenderToken)
     expect(resolve).not.toHaveBeenCalled();
   });
 });
+
+describe("sendMessage — rich blocks", () => {
+  it("passes richBlocks to the adapter only; the stored row is plain text and never holds them", async () => {
+    const adapterSendMock = vi.fn().mockResolvedValue({ providerMessageId: "cw-9", sentAt: new Date().toISOString() });
+    getAdapterMock.mockReset();
+    getAdapterMock.mockReturnValue({ capabilities: WHATSAPP_CAPABILITIES, sendMessage: adapterSendMock });
+    const fake = fakeSupabase({ lastInboundTs: new Date().toISOString() });
+    const inserts: Record<string, unknown>[] = [];
+    const realFrom = fake.db.from.bind(fake.db);
+    fake.db.from = (table: string) => {
+      const t = realFrom(table) as Record<string, unknown>;
+      if (table !== "messages") return t as never;
+      const realInsert = t.insert as (row: Record<string, unknown>) => unknown;
+      return { ...t, insert: (row: Record<string, unknown>) => { inserts.push(row); return realInsert(row); } } as never;
+    };
+    vi.resetModules();
+    vi.doMock("@/lib/supabase/server", () => ({ createServiceClient: () => Promise.resolve(fake.db) }));
+    vi.doMock("./adapters", () => ({ getAdapter: getAdapterMock }));
+    vi.doMock("./crypto", () => ({ decryptToken: decryptTokenMock }));
+    const { sendMessage } = await import("./send-message");
+
+    const blocks = [{ type: "quick_chips", chips: [{ label: "Talk to a counsellor" }] }];
+    const result = await sendMessage({ tenantId: "tenant-1", conversationId: "conv-1", content: "Plain text version", richBlocks: blocks, richText: "Lead-in", author: { type: "ai_agent", aiMetadata: {} } });
+
+    expect(result.status).toBe("sent");
+    expect(adapterSendMock.mock.calls[0][2].richBlocks).toEqual(blocks);
+    expect(adapterSendMock.mock.calls[0][2].richText).toBe("Lead-in");
+    expect(adapterSendMock.mock.calls[0][2].text).toBe("Plain text version");
+    expect(inserts).toHaveLength(1);
+    expect(inserts[0].content_text).toBe("Plain text version");
+    expect(JSON.stringify(inserts[0])).not.toContain("Talk to a counsellor");
+  });
+});

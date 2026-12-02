@@ -83,6 +83,7 @@
   var CONN_KEY = "zk-chat:v2:conn";
   var MUTE_KEY = "zk-chat:v2:mute";
   var POLL_MS = 5000; // how often a visitor checks for a counsellor's reply while the page is visible
+  var TYPING_MAX_MS = 45000; // the typing dots never stay longer than this, even if no answer ever comes
   var POLL_MAX_MS = 30000; // slowest it backs off to while the server is failing
   // The origin this script came from is EdgeX: the session endpoint lives there. Null when the script was not loaded by a tag.
   var SCRIPT_ORIGIN = "";
@@ -223,6 +224,140 @@
         }, 1300);
       },
     };
+  }
+
+  // ---------------------------------------------------------------- rich answers (cards and buttons from the AI)
+  // The server already shrinks these, but this code never trusts what it is handed: only three known types are drawn, every
+  // value is checked and cut, and everything is drawn with text nodes (never HTML). Anything odd is skipped; the text still shows.
+  function cut(v, max) {
+    return typeof v === "string" && v.trim() ? v.trim().slice(0, max) : "";
+  }
+  function httpsUrl(v) {
+    var t = cut(v, 500);
+    if (!t) return "";
+    try {
+      var u = new URL(t);
+      return u.protocol === "https:" ? u.href : "";
+    } catch {
+      return "";
+    }
+  }
+  function cleanLabels(list, max) {
+    var out = [];
+    (Array.isArray(list) ? list : []).forEach(function (a) {
+      var label = a && typeof a === "object" ? cut(a.label, 60) : "";
+      if (label && out.length < max) out.push({ label: label });
+    });
+    return out;
+  }
+  function cleanBlock(b) {
+    if (!b || typeof b !== "object" || Array.isArray(b)) return null;
+    if (b.type === "course_results") {
+      var items = [];
+      (Array.isArray(b.items) ? b.items : []).forEach(function (it) {
+        var name = it && typeof it === "object" ? cut(it.name, 120) : "";
+        if (!name || items.length >= 5) return;
+        var item = { name: name, url: httpsUrl(it.url) };
+        ["university", "city", "duration", "fee", "intakes", "ielts"].forEach(function (k) { item[k] = cut(it[k], 120); });
+        items.push(item);
+      });
+      return items.length ? { type: b.type, title: cut(b.title, 120), subtitle: cut(b.subtitle, 120), items: items, actions: cleanLabels(b.actions, 4) } : null;
+    }
+    if (b.type === "university_card") {
+      var name = cut(b.name, 120);
+      var rows = [];
+      (Array.isArray(b.rows) ? b.rows : []).forEach(function (r) {
+        var label = r && typeof r === "object" ? cut(r.label, 60) : "";
+        var value = r && typeof r === "object" ? cut(r.value, 300) : "";
+        if (label && value && rows.length < 8) rows.push({ label: label, value: value });
+      });
+      return name && rows.length ? { type: b.type, title: cut(b.title, 120), subtitle: cut(b.subtitle, 120), name: name, city: cut(b.city, 120), rows: rows, url: httpsUrl(b.url), actions: cleanLabels(b.actions, 4) } : null;
+    }
+    if (b.type === "quick_chips") {
+      var chips = cleanLabels(b.chips, 6);
+      return chips.length ? { type: b.type, chips: chips } : null;
+    }
+    return cleanMore(b);
+  }
+  // The display-only types (Phase 2a). Same shapes the server sends; every value re-checked and cut, at most 8 entries each.
+  function each(v, max, fn) {
+    var out = [];
+    (Array.isArray(v) ? v : []).forEach(function (x) {
+      if (out.length >= max) return;
+      var got = x && typeof x === "object" && !Array.isArray(x) ? fn(x) : null;
+      if (got) out.push(got);
+    });
+    return out;
+  }
+  function cleanMore(b) {
+    var base = { type: b.type, title: cut(b.title, 120), subtitle: cut(b.subtitle, 120), actions: cleanLabels(b.actions, 4) };
+    if (b.type === "info_card") {
+      base.heading = cut(b.heading, 120);
+      base.rows = each(b.rows, 8, function (r) { var l = cut(r.label, 60), v = cut(r.value, 300); return l && v ? { label: l, value: v } : null; });
+      return base.heading && base.rows.length ? base : null;
+    }
+    if (b.type === "comparison_table") {
+      var cols = Array.isArray(b.columns) ? b.columns : [];
+      base.columns = cols.map(function (c) { return typeof c === "string" ? cut(c, 60) : ""; });
+      if (base.columns.length < 2 || base.columns.length > 3 || base.columns.some(function (c) { return !c; })) return null;
+      base.rows = each(b.rows, 8, function (r) {
+        var l = cut(r.label, 60);
+        if (!l || !Array.isArray(r.values) || r.values.length !== base.columns.length) return null;
+        if (r.values.some(function (v) { return typeof v !== "string"; })) return null;
+        return { label: l, values: r.values.map(function (v) { return cut(v, 300); }) };
+      });
+      return base.rows.length ? base : null;
+    }
+    if (b.type === "checklist") {
+      base.items = each(b.items, 8, function (it) { var l = cut(it.label, 120); return l ? { label: l, note: cut(it.note, 300) } : null; });
+      return base.items.length ? base : null;
+    }
+    if (b.type === "timeline") {
+      base.events = each(b.events, 8, function (e) { var w = cut(e.when, 60), t = cut(e.title, 120); return w && t ? { when: w, title: t, detail: cut(e.detail, 300) } : null; });
+      return base.events.length ? base : null;
+    }
+    if (b.type === "stepper") {
+      base.steps = each(b.steps, 8, function (st) { var t = cut(st.title, 120); return t ? { title: t, detail: cut(st.detail, 300) } : null; });
+      return base.steps.length ? base : null;
+    }
+    if (b.type === "accordion") {
+      base.items = each(b.items, 8, function (it) { var t = cut(it.title, 120), d = cut(it.detail, 1000); return t && d ? { title: t, summary: cut(it.summary, 300), detail: d } : null; });
+      return base.items.length ? base : null;
+    }
+    if (b.type === "match_cards") {
+      var tiers = { strong: 1, good: 1, possible: 1, needs_review: 1 };
+      var statuses = { pass: 1, partial: 1, fail: 1, info: 1 };
+      base.items = each(b.items, 8, function (it) {
+        var l = cut(it.label, 120), tl = cut(it.tierLabel, 60);
+        if (!l || !tl || typeof it.tier !== "string" || !tiers.hasOwnProperty(it.tier)) return null;
+        return { label: l, tier: it.tier, tierLabel: tl, reasons: each(it.reasons, 8, function (r) {
+          var t = cut(r.text, 300);
+          return t ? { text: t, status: typeof r.status === "string" && statuses.hasOwnProperty(r.status) ? r.status : "info" } : null;
+        }) };
+      });
+      return base.items.length ? base : null;
+    }
+    if (b.type === "eligibility_meter") {
+      base.verdict = cut(b.verdict, 300);
+      base.checks = each(b.checks, 8, function (c) { var l = cut(c.label, 60); return l && typeof c.ok === "boolean" ? { label: l, ok: c.ok, detail: cut(c.detail, 300) } : null; });
+      return base.verdict && base.checks.length ? base : null;
+    }
+    if (b.type === "cost_calculator") {
+      base.currency = cut(b.currency, 8);
+      base.note = cut(b.note, 300);
+      base.parts = each(b.parts, 8, function (p) { var l = cut(p.label, 60); return l && typeof p.value === "number" && isFinite(p.value) && Math.abs(p.value) < 1e12 ? { label: l, value: p.value } : null; });
+      return base.currency && base.parts.length ? base : null;
+    }
+    return null;
+  }
+  /** At most 5 valid blocks out of whatever arrived (a message with no or broken blocks gives an empty list). */
+  function cleanBlocks(raw) {
+    var out = [];
+    (Array.isArray(raw) ? raw : []).forEach(function (b) {
+      var c = cleanBlock(b);
+      if (c && out.length < 5) out.push(c);
+    });
+    return out;
   }
 
   // ---------------------------------------------------------------- real transport (Chatwoot API inbox, signed by EdgeX)
@@ -370,7 +505,11 @@
             .sort(function (a, b) { return a.id - b.id; })
             .forEach(function (m) {
               saved.lastId = m.id;
-              hooks.agentMessage({ text: m.content });
+              var attrs = m.content_attributes && typeof m.content_attributes === "object" ? m.content_attributes : null;
+              var blocks = attrs ? cleanBlocks(attrs.zk_blocks) : [];
+              // With cards, show only the answer's own words above them (the stored text also repeats what the cards say).
+              var text = blocks.length && attrs && typeof attrs.zk_text === "string" ? attrs.zk_text : m.content;
+              hooks.agentMessage(blocks.length ? { text: text, blocks: blocks } : { text: text });
             });
           store();
         })
@@ -486,6 +625,15 @@
       ".typing i{width:6px;height:6px;border-radius:50%;background:#9AA3B5;display:block;animation:zkb 1.2s infinite ease-in-out}.typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}",
       "@keyframes zkb{0%,60%,100%{transform:translateY(0);opacity:.5}30%{transform:translateY(-4px);opacity:1}}",
       ".qr{display:flex;gap:7px;flex-wrap:wrap;margin-left:34px}.qr button{font-size:12px;font-weight:600;color:var(--primary);background:#fff;border:1.5px solid #CFD6F2;border-radius:99px;padding:6px 12px}.qr button:hover{background:#F0F2FE}",
+      ".zkc{background:#fff;border-radius:16px;border-bottom-left-radius:6px;padding:12px 14px;box-shadow:0 1px 3px rgba(0,19,83,.08);margin-left:34px;max-width:calc(100% - 34px);align-self:flex-start;display:flex;flex-direction:column;gap:6px}",
+      ".zkc-t{font-size:13.5px;color:var(--primary)}.zkc-s{font-size:11.5px;color:var(--mute)}",
+      ".zkc-l{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}.zkc-l li{display:flex;flex-direction:column;gap:2px;border-top:1px solid var(--line);padding-top:7px}.zkc-l li:first-child{border-top:0;padding-top:0}",
+      ".zkc-l li b{font-size:13px}.zkc-l li span{font-size:12px;color:var(--mute)}",
+      ".zkc-d{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;margin:0;font-size:12.5px}.zkc-d dt{font-weight:700;color:var(--mute)}.zkc-d dd{margin:0;overflow-wrap:anywhere}",
+      ".zkc-sc{overflow-x:auto;max-width:100%}.zkc-tb{border-collapse:collapse;font-size:12px;width:100%}.zkc-tb th,.zkc-tb td{text-align:left;padding:5px 8px;border-top:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}.zkc-tb thead th{border-top:0;color:var(--mute)}.zkc-tot th,.zkc-tot td{font-weight:700}",
+      ".zkc-ac{border-top:1px solid var(--line);padding-top:6px;font-size:12.5px}.zkc-ac summary{cursor:pointer;font-weight:700}.zkc-ac p{margin:4px 0 0;overflow-wrap:anywhere}.zkc-m{border-top:1px solid var(--line);padding-top:7px;display:flex;flex-direction:column;gap:2px}.zkc-ol{list-style:decimal;padding-left:18px}.zkc-ol li{border-top:0;padding-top:0}",
+      ".zk-link{font-size:12px;font-weight:700;color:var(--primary);text-decoration:underline}",
+      ".zk-acts{display:flex;gap:7px;flex-wrap:wrap;margin-top:2px}.zk-acts button{font-size:12px;font-weight:600;color:var(--primary);background:#fff;border:1.5px solid #CFD6F2;border-radius:99px;padding:6px 12px}.zk-acts button:hover{background:#F0F2FE}",
       ".card{background:#fff;border-radius:18px;border-bottom-left-radius:6px;padding:14px;box-shadow:0 1px 3px rgba(0,19,83,.08);max-width:88%}",
       ".card p{font-size:13px;margin-bottom:10px}.card label{display:block;font-size:11.5px;font-weight:600;color:var(--mute);margin:8px 0 4px}",
       ".card input{width:100%;font:inherit;font-size:13.5px;border:1.5px solid #DADFF3;border-radius:10px;padding:9px 11px;background:#fff;color:var(--ink)}",
@@ -652,6 +800,22 @@
       }
     }
 
+    var typingTimer = null;
+    /** The dots show from the visitor's send until the next message from the team, and never longer than TYPING_MAX_MS. */
+    function setTyping(on) {
+      if (typingTimer) window.clearTimeout(typingTimer);
+      typingTimer = null;
+      state.typing = on;
+      if (on) {
+        typingTimer = window.setTimeout(function () {
+          typingTimer = null;
+          state.typing = false;
+          if (msgsEl) renderMessages();
+        }, TYPING_MAX_MS);
+      }
+      if (msgsEl) renderMessages();
+    }
+
     var hooks = {
       /** The visitor's message really reached the team (the real transport calls this after the server accepted it). */
       sent: function () {
@@ -659,15 +823,20 @@
       },
       /** A plain line from the team's side that does not count as an answer (no quick replies, no details form). */
       notice: function (text) {
+        setTyping(false);
         pushMessage({ from: "agent", kind: "text", text: text });
       },
       agentTyping: function (on) {
-        state.typing = on;
-        if (msgsEl) renderMessages();
+        setTyping(on);
       },
       agentMessage: function (reply) {
+        state.typing = false;
+        if (typingTimer) window.clearTimeout(typingTimer);
+        typingTimer = null;
         state.quick = reply.quick || [];
-        pushMessage({ from: "agent", kind: "text", text: reply.text });
+        var blocks = cleanBlocks(reply.blocks);
+        // Cards with no words of their own: draw the cards only, no empty bubble.
+        pushMessage({ from: "agent", kind: "text", text: reply.text, blocks: blocks.length ? blocks : undefined });
         ding();
         // After the first answer, ask for contact details once, so the team can follow up.
         if (cfg.contact.when === "after" && !state.visitor && !state.messages.some(function (x) { return x.kind === "details"; })) {
@@ -734,6 +903,7 @@
       refreshComposer(); // the "type your question" hint only belongs before the first question
       if (state.bot) return; // the hidden form field was filled: show it as sent, deliver nothing
       transport.send(text);
+      if (isReal) setTyping(true); // the answer is on its way; ends with the next message from the team
     }
 
     // ----- views
@@ -899,11 +1069,15 @@
       state.messages.forEach(function (m, i) {
         if (m.kind === "details") return msgsEl.appendChild(detailsCard(m));
         var mine = m.from === "visitor";
-        var row = el("div", { class: "row" + (mine ? " v" : "") }, [
-          !mine ? el("div", { class: "av", text: cfg.agent.initials.charAt(0) }) : null,
-          el("div", { class: "m " + (mine ? "v" : "a"), text: m.text }),
-        ]);
-        msgsEl.appendChild(row);
+        var blocks = !mine ? cleanBlocks(m.blocks) : [];
+        if (m.text || !blocks.length) {
+          var row = el("div", { class: "row" + (mine ? " v" : "") }, [
+            !mine ? el("div", { class: "av", text: cfg.agent.initials.charAt(0) }) : null,
+            el("div", { class: "m " + (mine ? "v" : "a"), text: m.text }),
+          ]);
+          msgsEl.appendChild(row);
+        }
+        blocks.forEach(function (b) { msgsEl.appendChild(blockView(b)); });
         var next = state.messages[i + 1];
         if (!next || next.from !== m.from || next.kind === "details") {
           msgsEl.appendChild(el("div", { class: "meta" + (mine ? " v" : ""), text: (mine ? "" : cfg.agent.name + " · ") + clock(m.ts) }));
@@ -914,6 +1088,89 @@
         msgsEl.appendChild(el("div", { class: "qr" }, state.quick.map(function (q) { return el("button", { type: "button", text: q, onclick: function () { sendVisitor(q); } }); })));
       }
       if (nearBottom || state.typing) msgsEl.scrollTop = msgsEl.scrollHeight;
+    }
+
+    /** A card or button row from the AI. Text nodes only; links open in a new tab; a tap sends its label as the visitor's message. */
+    function blockView(b) {
+      function link(label, url) {
+        return el("a", { class: "zk-link", href: url, target: "_blank", rel: "noopener noreferrer", text: label });
+      }
+      function buttons(list) {
+        return el("div", { class: "zk-acts" }, list.map(function (a) { return el("button", { type: "button", text: a.label, onclick: function () { sendVisitor(a.label); } }); }));
+      }
+      if (b.type === "quick_chips") return el("div", { class: "qr" }, b.chips.map(function (c) { return el("button", { type: "button", text: c.label, onclick: function () { sendVisitor(c.label); } }); }));
+      if (b.type === "course_results") {
+        return el("div", { class: "zkc" }, [
+          b.title ? el("b", { class: "zkc-t", text: b.title }) : null,
+          b.subtitle ? el("small", { class: "zkc-s", text: b.subtitle }) : null,
+          el("ul", { class: "zkc-l" }, b.items.map(function (it) {
+            var facts = [it.university, it.city, it.duration, it.fee, it.intakes, it.ielts ? (/^ielts\b/i.test(it.ielts) ? it.ielts : "IELTS " + it.ielts) : ""].filter(Boolean).join(" · ");
+            return el("li", {}, [el("b", { text: it.name }), facts ? el("span", { text: facts }) : null, it.url ? link("View", it.url) : null]);
+          })),
+          b.actions.length ? buttons(b.actions) : null,
+        ]);
+      }
+      if (b.type !== "university_card") return moreView(b, buttons);
+      return el("div", { class: "zkc" }, [
+        el("b", { class: "zkc-t", text: b.title || b.name }),
+        b.subtitle || b.city ? el("small", { class: "zkc-s", text: b.subtitle || b.city }) : null,
+        el("dl", { class: "zkc-d" }, b.rows.reduce(function (acc, r) { acc.push(el("dt", { text: r.label }), el("dd", { text: r.value })); return acc; }, [])),
+        b.url ? link("View", b.url) : null,
+        b.actions.length ? buttons(b.actions) : null,
+      ]);
+    }
+
+    /** The display-only card types. Text nodes only; nothing here sends anything except the action buttons (a tap sends the label). */
+    function moreView(b, buttons) {
+      function head() { return [b.title ? el("b", { class: "zkc-t", text: b.title }) : null, b.subtitle ? el("small", { class: "zkc-s", text: b.subtitle }) : null]; }
+      function tail() { return b.actions.length ? buttons(b.actions) : null; }
+      function card(kids) { return el("div", { class: "zkc" }, head().concat(kids, [tail()])); }
+      var mark = { pass: "\u2713", partial: "~", fail: "\u2717", info: "\u2022" };
+      if (b.type === "info_card") {
+        return card([el("b", { class: "zkc-t", text: b.heading }), el("dl", { class: "zkc-d" }, b.rows.reduce(function (acc, r) { acc.push(el("dt", { text: r.label }), el("dd", { text: r.value })); return acc; }, []))]);
+      }
+      if (b.type === "comparison_table") {
+        var table = el("table", { class: "zkc-tb" }, [
+          el("thead", {}, [el("tr", {}, [el("th", { scope: "col", text: "" })].concat(b.columns.map(function (c) { return el("th", { scope: "col", text: c }); })))]),
+          el("tbody", {}, b.rows.map(function (r) { return el("tr", {}, [el("th", { scope: "row", text: r.label })].concat(r.values.map(function (v) { return el("td", { text: v || "\u2014" }); }))); })),
+        ]);
+        return card([el("div", { class: "zkc-sc", tabindex: "0", role: "region", "aria-label": b.title || "Comparison" }, [table])]);
+      }
+      if (b.type === "checklist") {
+        return card([el("ul", { class: "zkc-l zkc-ck" }, b.items.map(function (it) { return el("li", {}, [el("b", { text: "\u2610 " + it.label }), it.note ? el("span", { text: it.note }) : null]); }))]);
+      }
+      if (b.type === "timeline") {
+        return card([el("ul", { class: "zkc-l" }, b.events.map(function (e) { return el("li", {}, [el("small", { class: "zkc-s", text: e.when }), el("b", { text: e.title }), e.detail ? el("span", { text: e.detail }) : null]); }))]);
+      }
+      if (b.type === "stepper") {
+        return card([el("ol", { class: "zkc-l zkc-ol" }, b.steps.map(function (st) { return el("li", {}, [el("b", { text: st.title }), st.detail ? el("span", { text: st.detail }) : null]); }))]);
+      }
+      if (b.type === "accordion") {
+        return card(b.items.map(function (it) {
+          return el("details", { class: "zkc-ac" }, [el("summary", { text: it.title }), it.summary ? el("small", { class: "zkc-s", text: it.summary }) : null, el("p", { text: it.detail })]);
+        }));
+      }
+      if (b.type === "match_cards") {
+        return card(b.items.map(function (it) {
+          return el("div", { class: "zkc-m" }, [
+            el("b", { text: it.label }), el("small", { class: "zkc-s", text: it.tierLabel }),
+            it.reasons.length ? el("ul", { class: "zkc-l" }, it.reasons.map(function (r) { return el("li", {}, [el("span", { text: mark[r.status] + " " + r.text })]); })) : null,
+          ]);
+        }));
+      }
+      if (b.type === "eligibility_meter") {
+        return card([el("b", { class: "zkc-t", text: b.verdict }), el("ul", { class: "zkc-l" }, b.checks.map(function (c) {
+          return el("li", {}, [el("b", { text: (c.ok ? "\u2713 " : "\u2717 ") + c.label }), c.detail ? el("span", { text: c.detail }) : null]);
+        }))]);
+      }
+      // cost_calculator: read only, a table of the parts and a total
+      var total = b.parts.reduce(function (n, p) { return n + p.value; }, 0);
+      var money = function (n) { return b.currency + " " + n.toLocaleString("en-US", { maximumFractionDigits: 2 }); };
+      return card([
+        el("table", { class: "zkc-tb" }, [el("tbody", {}, b.parts.map(function (p) { return el("tr", {}, [el("th", { scope: "row", text: p.label }), el("td", { text: money(p.value) })]); }).concat([el("tr", { class: "zkc-tot" }, [el("th", { scope: "row", text: "Total" }), el("td", { text: money(total) })])]))]),
+        b.note ? el("small", { class: "zkc-s", text: b.note }) : null,
+        el("small", { class: "zkc-s", text: "Estimates only. A counsellor can confirm." }),
+      ]);
     }
 
     function detailsCard() {

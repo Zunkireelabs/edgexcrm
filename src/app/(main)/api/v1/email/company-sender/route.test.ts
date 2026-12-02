@@ -70,7 +70,7 @@ describe("GET /api/v1/email/company-sender: the no-reply sender", () => {
     expect(data).toEqual({
       email: "hello@mail.admizz.com",
       display_name: "Admizz Education",
-      no_reply: { email: "no-reply@mail.admizz.com", display_name: "Admizz Education", brand: NO_REPLY.brand },
+      no_reply: { email: "no-reply@mail.admizz.com", display_name: "Admizz Education", brand: NO_REPLY.brand, mailing_address: null },
     });
     expect(noReplyMock).toHaveBeenCalledWith("tenant-a");
   });

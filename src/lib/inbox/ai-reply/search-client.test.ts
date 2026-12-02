@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
-import { askSearch, parseDoneEvent } from "./search-client";
+import { askSearch, parseBlockEvents, parseDoneEvent } from "./search-client";
+import { SEARCH_RICH_TIMEOUT_MS } from "./config";
 
 const sse = (...events: object[]) => events.map((e) => `data: ${JSON.stringify(e)}\n\n`).join("");
 
@@ -34,5 +35,45 @@ describe("askSearch", () => {
   it("throws on an error status or an unfinished stream (so nothing is sent to the visitor)", async () => {
     await expect(askSearch({ ...input, fetchImpl: vi.fn().mockResolvedValue(new Response("no", { status: 429 })) as unknown as typeof fetch })).rejects.toThrow("429");
     await expect(askSearch({ ...input, fetchImpl: vi.fn().mockResolvedValue(new Response(sse({ type: "token", data: "x" }), { status: 200 })) as unknown as typeof fetch })).rejects.toThrow("without a final answer");
+  });
+});
+
+describe("parseBlockEvents", () => {
+  it("collects every ui_block event's block in order, ignoring tokens, junk and partial lines", () => {
+    const body = sse({ type: "token", data: "Hi" }, { type: "ui_block", block: { type: "course_results", n: 1 } }, { type: "ui_block", block: { type: "quick_chips", n: 2 } }, { type: "done", answer: "x" })
+      + "data: {not json\n\ndata: {\"type\":\"ui_block\",\"block\":{\"type\":\"cut";
+    expect(parseBlockEvents(body)).toEqual([{ type: "course_results", n: 1 }, { type: "quick_chips", n: 2 }]);
+  });
+  it("skips a ui_block event with no usable block", () => {
+    expect(parseBlockEvents(sse({ type: "ui_block" }, { type: "ui_block", block: "text" }, { type: "ui_block", block: [1] }))).toEqual([]);
+  });
+  it("is empty when there are none", () => {
+    expect(parseBlockEvents(sse({ type: "done", answer: "x" }))).toEqual([]);
+  });
+});
+
+describe("askSearch in rich mode", () => {
+  const input = { url: "https://api.example.com", key: "secret", siteId: "admizz-edu", sessionId: "conv-1", question: "MBA in the UK" };
+  const body = sse({ type: "ui_block", block: { type: "course_results" } }, { type: "done", answer: "Here are some.", needs_human: false, needs_human_reason: null });
+
+  it("asks on the edgex_rich channel with the rich time limit and returns the blocks plus the final event", async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(new Response(body, { status: 200 }));
+    const timeout = vi.spyOn(AbortSignal, "timeout");
+    const out = await askSearch({ ...input, rich: true, fetchImpl: fetchImpl as unknown as typeof fetch });
+    expect(out).toEqual({ answer: "Here are some.", needsHuman: false, reason: null, blocks: [{ type: "course_results" }] });
+    expect(JSON.parse(fetchImpl.mock.calls[0][1].body).channel).toBe("edgex_rich");
+    expect(timeout).toHaveBeenCalledWith(SEARCH_RICH_TIMEOUT_MS);
+    timeout.mockRestore();
+  });
+  it("text mode ignores cards and returns no blocks, on the text channel", async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(new Response(body, { status: 200 }));
+    const out = await askSearch({ ...input, fetchImpl: fetchImpl as unknown as typeof fetch });
+    expect(out.blocks).toEqual([]);
+    expect(JSON.parse(fetchImpl.mock.calls[0][1].body).channel).toBe("text");
+  });
+  it("keeps the hand-off signal in rich mode, and throws when the stream has blocks but no done", async () => {
+    const handoff = sse({ type: "done", answer: "x", needs_human: true, needs_human_reason: "asked_for_person" });
+    expect(await askSearch({ ...input, rich: true, fetchImpl: vi.fn().mockResolvedValue(new Response(handoff, { status: 200 })) as unknown as typeof fetch })).toMatchObject({ needsHuman: true, reason: "asked_for_person" });
+    await expect(askSearch({ ...input, rich: true, fetchImpl: vi.fn().mockResolvedValue(new Response(sse({ type: "ui_block", block: { type: "course_results" } }), { status: 200 })) as unknown as typeof fetch })).rejects.toThrow("without a final answer");
   });
 });

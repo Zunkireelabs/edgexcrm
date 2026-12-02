@@ -10,7 +10,7 @@ import { checkApplicationsReadiness, applicationsGateApplies } from "@/lib/leads
 import { apiSuccess, apiUnauthorized, apiForbidden, apiNotFound, apiError } from "@/lib/api/response";
 import { humanizeIntakeValue } from "@/components/dashboard/lead/activities/lead-activity-labels";
 import { flattenReadiness } from "@/industries/education-consultancy/features/record-preview/lib/readiness";
-import { creationHow, ensureCreationEvent, isCreationAudit } from "@/industries/education-consultancy/features/record-preview/lib/creation-event";
+import { affiliateLabel, creationHow, heardFromLabel, ensureCreationEvent, isCreationAudit } from "@/industries/education-consultancy/features/record-preview/lib/creation-event";
 import { pickIntake } from "@/industries/education-consultancy/features/record-preview/lib/study-plan";
 import type { PreviewActivity } from "@/industries/education-consultancy/features/record-preview/use-preview-data";
 import { describeAuditEvent } from "@/components/dashboard/lead/activities/describe-audit-event";
@@ -46,7 +46,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
   const db = await scopedClient(auth);
   const { data: lead } = await db
     .from("leads")
-    .select("id, assigned_to, branch_id, form_config_id, intake_source, intake_medium, intake_campaign, city, created_at, pre_app_fee_status, intake_term, custom_fields")
+    .select("id, assigned_to, branch_id, form_config_id, intake_source, intake_medium, intake_campaign, ref_code, city, created_at, pre_app_fee_status, intake_term, custom_fields")
     .eq("id", id)
     .is("deleted_at", null)
     .maybeSingle();
@@ -148,6 +148,22 @@ export async function GET(request: NextRequest, context: RouteContext) {
       }];
     }),
   ];
+  // The affiliate the lead came through: its ref code (the column, else custom_fields.ref_code — the public submit route keeps the
+  // website's code only in custom_fields), named from the tenant's affiliate register, else the name the website sent
+  // (custom_fields.affiliate_name), else shown bare. The register stores codes uppercased, so the lookup is by the uppercased code.
+  // A register hiccup must not break the preview, so a failed lookup just falls through to the next name.
+  const cfEarly = (leadRow.custom_fields ?? {}) as Record<string, unknown>;
+  const trimmedString = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
+  const refCode = trimmedString(leadRow.ref_code) ?? trimmedString(cfEarly.ref_code);
+  let affiliateName: string | null = null;
+  if (refCode) {
+    const { data: aff } = await db.from("affiliates").select("name").eq("ref_code", refCode.toUpperCase()).maybeSingle();
+    affiliateName = trimmedString((aff as { name?: string | null } | null)?.name) ?? trimmedString(cfEarly.affiliate_name);
+  }
+  const affiliate = affiliateLabel(affiliateName, refCode);
+  // How the lead said they heard of us (the website's hear_about answer).
+  const heardFrom = heardFromLabel(trimmedString(cfEarly.hear_about));
+
   const creationRow = [...auditRows, ...firstAuditRows]
     .filter((r) => isCreationAudit(describeAuditEvent(r, (uid) => nameOf(uid)).kind, r.changes))
     .sort((x, y) => String(x.created_at).localeCompare(String(y.created_at)))[0];
@@ -159,6 +175,8 @@ export async function GET(request: NextRequest, context: RouteContext) {
       source: sourceLabel,
       channel: leadRow.intake_medium ? humanizeIntakeValue(leadRow.intake_medium as string) : null,
       campaign: (leadRow.intake_campaign as string | null) ?? null,
+      heardFrom,
+      affiliate,
     },
   })
     .sort((x, y) => y.at.localeCompare(x.at)).slice(0, feedLimit);
@@ -196,6 +214,8 @@ export async function GET(request: NextRequest, context: RouteContext) {
     }),
     branch_name: (branch.data as { name?: string } | null)?.name ?? null,
     source_name: (form.data as { name?: string } | null)?.name ?? (leadRow.intake_source ? humanizeIntakeValue(leadRow.intake_source as string) : null),
+    affiliate,
+    heard_from: heardFrom,
     assignee_name: nameOf(leadRow.assigned_to),
   });
 }

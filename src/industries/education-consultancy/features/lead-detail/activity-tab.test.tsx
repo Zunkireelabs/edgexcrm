@@ -4,6 +4,9 @@ import { render, screen, cleanup, fireEvent, within } from "@testing-library/rea
 import { ActivityTab } from "./activity-tab";
 import { mergeFeed } from "./lib/activity-merge";
 
+const openFeedDocument = vi.hoisted(() => vi.fn());
+vi.mock("@/components/dashboard/lead/activities/open-feed-document", () => ({ openFeedDocument }));
+
 afterEach(cleanup);
 
 const nameOf = (id: string | null | undefined, fb?: string | null) => (id === "u1" ? "Farhan Ali" : fb ?? null);
@@ -69,5 +72,52 @@ describe("ActivityTab", () => {
     expect(first.querySelector("[data-connector]")).not.toBeNull();
     const second = screen.getByText("second").closest(".flex.gap-2\\.5") as HTMLElement;
     expect(second.querySelector("[data-connector]")).toBeNull();
+  });
+});
+
+describe("ActivityTab: files under application notes and documents (EDGEX-183)", () => {
+  const withFiles = mergeFeed({
+    notes: [], logged: [], emails: [], audits: [], leadCreatedAt: new Date(2026, 9, 19).toISOString(), sourceLabel: null, nameOf,
+    appNotes: [
+      { id: "appnote-entry-1", at: new Date(2026, 10, 9, 10).toISOString(), authorId: "u1", content: null, where: "UEL", fileCount: 2, documents: [{ id: "doc-1", label: "Offer letter · Offer Letter" }, { id: "doc-2", label: "Passport" }] },
+      { id: "appnote-entry-2", at: new Date(2026, 10, 9, 9).toISOString(), authorId: "u1", content: "No files here", where: "UEL", fileCount: 1 },
+    ],
+    appDocs: [{ id: "appdoc-doc-3", documentId: "doc-3", at: new Date(2026, 10, 9, 8).toISOString(), authorId: "u1", line: "Transcript · Transcript", where: "UEL" }],
+  });
+
+  it("lists the files under the note with the count kept in the verb; clicking one opens it by document id", () => {
+    openFeedDocument.mockClear();
+    render(<ActivityTab feed={withFiles} currentUserId="me" onLog={() => {}} onAddNote={() => {}} />);
+    expect(screen.getByText(/added an application note · 2 files/)).toBeTruthy();
+    const lists = screen.getAllByTestId("feed-files");
+    const first = within(lists[0]);
+    fireEvent.click(first.getByRole("button", { name: "Open file Offer letter · Offer Letter" }));
+    expect(openFeedDocument).toHaveBeenCalledWith("doc-1");
+    fireEvent.click(first.getByRole("button", { name: "Open file Passport" }));
+    expect(openFeedDocument).toHaveBeenLastCalledWith("doc-2");
+  });
+
+  it("a note with a file count but no document rows shows no list", () => {
+    render(<ActivityTab feed={withFiles} currentUserId="me" onLog={() => {}} onAddNote={() => {}} />);
+    expect(screen.getByText("No files here")).toBeTruthy();
+    expect(screen.getAllByTestId("feed-files")).toHaveLength(2); // the first note + the document entry, not the second note
+  });
+
+  it("an 'added a document' entry is one clickable file and the quoted text is not repeated", () => {
+    openFeedDocument.mockClear();
+    render(<ActivityTab feed={withFiles} currentUserId="me" onLog={() => {}} onAddNote={() => {}} />);
+    expect(screen.getAllByText(/Transcript · Transcript/)).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Open file Transcript · Transcript" }));
+    expect(openFeedDocument).toHaveBeenCalledWith("doc-3");
+  });
+
+  it("long names truncate (the label is a truncating button with the full name in its title)", () => {
+    const long = "a-very-long-file-name-".repeat(8) + "pdf";
+    const f = mergeFeed({ notes: [], logged: [], emails: [], audits: [], leadCreatedAt: new Date(2026, 9, 19).toISOString(), sourceLabel: null, nameOf,
+      appNotes: [{ id: "x", at: new Date(2026, 10, 9).toISOString(), authorId: "u1", content: null, where: null, fileCount: 1, documents: [{ id: "d", label: long }] }] });
+    render(<ActivityTab feed={f} currentUserId="me" onLog={() => {}} onAddNote={() => {}} />);
+    const btn = screen.getByRole("button", { name: `Open file ${long}` });
+    expect(btn.className).toContain("truncate");
+    expect(btn.getAttribute("title")).toBe(long);
   });
 });

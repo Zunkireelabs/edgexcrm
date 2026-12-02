@@ -42,6 +42,33 @@ describe("mergeFeed", () => {
     });
   });
 
+  it("the creation entry names the affiliate the lead came through, after the source", () => {
+    const feed = mergeFeed({
+      ...base, affiliate: "Ram Traders (RAM01)",
+      audits: [audit({ id: "a1", action: "lead.submission", user_id: null as unknown as string, created_at: at(10, 19, 9),
+        changes: { is_first: { old: null, new: true }, form_name: { old: null, new: "Registration Form" }, created_via: { old: null, new: "public_form" } } })],
+    });
+    expect(feed.find((f) => f.kind === "created")?.object).toBe("via the Registration Form form · Source: Website form · Affiliate: Ram Traders (RAM01)");
+  });
+
+  it("the creation entry says how the lead heard of us, after the source and before the affiliate", () => {
+    const feed = mergeFeed({
+      ...base, heardFrom: "Student referral (Ram Sharma)", affiliate: "Ram Traders (RAM01)",
+      audits: [audit({ id: "a1", action: "lead.submission", user_id: null as unknown as string, created_at: at(10, 19, 9),
+        changes: { is_first: { old: null, new: true }, form_name: { old: null, new: "Registration Form" }, created_via: { old: null, new: "public_form" } } })],
+    });
+    expect(feed.find((f) => f.kind === "created")?.object).toBe("via the Registration Form form · Source: Website form · Heard from: Student referral (Ram Sharma) · Affiliate: Ram Traders (RAM01)");
+  });
+
+  it("no affiliate: the creation entry is unchanged", () => {
+    const feed = mergeFeed({
+      ...base, affiliate: null,
+      audits: [audit({ id: "a1", action: "lead.submission", user_id: null as unknown as string, created_at: at(10, 19, 9),
+        changes: { is_first: { old: null, new: true }, form_name: { old: null, new: "Registration Form" }, created_via: { old: null, new: "public_form" } } })],
+    });
+    expect(feed.find((f) => f.kind === "created")?.object).toBe("via the Registration Form form · Source: Website form");
+  });
+
   it("a lead added by hand says so", () => {
     const feed = mergeFeed({
       ...base,
@@ -154,6 +181,55 @@ describe("application notes and files (under All only)", () => {
       ["appnote-entry-n1", true, null, 1, "UEL · BA Hons"],
     ]);
     expect(docs.map((d) => d.id)).toEqual(["appdoc-d2"]);
+  });
+});
+
+describe("files under application notes and documents (EDGEX-183)", () => {
+  const feed = (over: Partial<FeedInputs>) => mergeFeed({ ...base, ...over });
+
+  it("an application note carries its files; the '· N files' verb stays", () => {
+    const f = feed({
+      appNotes: [{ id: "appnote-entry-e1", at: at(11, 8), authorId: "u1", content: null, where: "UEL", fileCount: 2, documents: [{ id: "d1", label: "Offer · Offer Letter" }, { id: "d2", label: "Passport" }] }],
+    });
+    expect(f[0].verb).toBe("added an application note · 2 files");
+    expect(f[0].files).toEqual([{ id: "d1", label: "Offer · Offer Letter" }, { id: "d2", label: "Passport" }]);
+  });
+
+  it("an application document carries its document id as a single file", () => {
+    const f = feed({ appDocs: [{ id: "appdoc-d9", documentId: "d9", at: at(11, 7), authorId: "u2", line: "Transcript · Transcript", where: "UEL" }] });
+    expect(f[0]).toMatchObject({ kind: "appdoc", snippet: "Transcript · Transcript", files: [{ id: "d9", label: "Transcript · Transcript" }] });
+  });
+
+  it("no documents -> output identical to before (no `files` key at all)", () => {
+    const f = feed({
+      appNotes: [
+        { id: "a", at: at(11, 9), authorId: "u1", content: "Note", where: null, fileCount: 0 },
+        { id: "b", at: at(11, 8), authorId: "u1", content: "x", where: null, fileCount: 3, documents: [] },
+      ],
+      appDocs: [{ id: "appdoc-d1", at: at(11, 7), authorId: "u2", line: "L", where: null }],
+    });
+    for (const item of f.slice(0, 3)) expect("files" in item).toBe(false);
+    expect(f[1].verb).toBe("added an application note · 3 files"); // count survives even without rows
+  });
+
+  it("parseApplicationFeed threads the documents (and ids) through from the API shape", () => {
+    const { notes, docs } = parseApplicationFeed([{
+      id: "A1", notes: null, created_at: at(11, 1), created_by: "u1", notes_updated_by: null, notes_updated_at: null,
+      university_name: "UEL", program_name: "BA",
+      application_notes: [{ id: "n1", content: "see files", user_id: "u1", created_at: at(11, 3), documents: [
+        { id: "d1", name: "Offer", document_type: "offer_letter", original_filename: "o.pdf", application_note_id: "n1", created_at: at(11, 3) },
+        { id: "d3", name: null, document_type: "passport", original_filename: "p.jpg", application_note_id: "n1", created_at: at(11, 3) },
+      ] }],
+      application_documents: [{ id: "d2", name: "Transcript", document_type: "transcript", original_filename: null, application_note_id: null, uploaded_by: "u2", created_at: at(11, 4) }],
+    }]);
+    expect(notes[0].documents).toEqual([{ id: "d1", label: "Offer · Offer Letter" }, { id: "d3", label: "p.jpg · Passport" }]);
+    expect(docs[0]).toMatchObject({ id: "appdoc-d2", documentId: "d2" });
+  });
+
+  it("a note with no application_notes documents key parses to an empty list", () => {
+    const { notes } = parseApplicationFeed([{ id: "A", notes: null, created_at: at(11, 1), created_by: null, notes_updated_by: null, notes_updated_at: null, university_name: null, program_name: null, application_notes: [{ id: "n", content: "hi", user_id: null, created_at: at(11, 2) }] }]);
+    expect(notes[0].documents).toEqual([]);
+    expect(notes[0].fileCount).toBe(0);
   });
 });
 

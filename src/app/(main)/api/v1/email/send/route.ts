@@ -25,6 +25,7 @@ import { mintToken, getInboundDomains } from "@/lib/email/inbound/tokens";
 import { resolveReplyToLabel } from "@/lib/email/reply-to-label";
 import { COMPANY_SENDER_ID, NO_REPLY_SENDER_ID } from "@/lib/email/company-sender-id";
 import { handleCompanySend } from "@/lib/email/company-send";
+import { parseAttachmentIds, resolveDocumentAttachments, type ResolvedAttachment } from "@/lib/email/document-attachments";
 import type { ConnectedEmailAccount } from "@/types/database";
 
 function isStringArray(val: unknown): val is string[] {
@@ -104,6 +105,11 @@ export async function POST(request: Request) {
   });
   if (!validation.valid) return apiValidationError(validation.errors);
 
+  // EDGEX-183: saved-document attachments are Gmail-only for now; never silently drop them.
+  if (isCompanySend && Array.isArray(body.attachment_document_ids) && body.attachment_document_ids.length > 0) {
+    return apiError("ATTACHMENTS_UNSUPPORTED", "Attachments are not supported for the company sender yet", 400);
+  }
+
   if (isCompanySend) return handleCompanySend(auth, body);
 
   if (!isStringArray(body.to) || body.to.length === 0) {
@@ -182,6 +188,28 @@ export async function POST(request: Request) {
       in_reply_to: typeof in_reply_to === "string" ? in_reply_to : null,
       references: isStringArray(references) ? references : [],
     };
+  }
+
+  // EDGEX-183: attach the lead's saved documents. Resolved (and size-checked) BEFORE the inbound-spine wiring and the Gmail
+  // send, so any failure sends nothing and leaves nothing to clean up. Emails without ids skip all of this.
+  let attachments: ResolvedAttachment[] = [];
+  const parsedAttachments = parseAttachmentIds(body.attachment_document_ids);
+  if (!parsedAttachments.ok) {
+    return parsedAttachments.field
+      ? apiValidationError({ attachment_document_ids: [parsedAttachments.message] })
+      : apiError(parsedAttachments.code, parsedAttachments.message, parsedAttachments.status);
+  }
+  if (parsedAttachments.ids.length > 0) {
+    if (!getFeatureAccess(auth.industryId, FEATURES.APPLICANT_DOCUMENTS)) return apiForbidden();
+    const attachLeadId = body.lead_id ?? thread?.lead_id ?? null;
+    if (typeof attachLeadId !== "string" || attachLeadId === "") return apiNotFound("Attachment");
+    const resolvedAttachments = await resolveDocumentAttachments(db, auth, { ids: parsedAttachments.ids, leadId: attachLeadId });
+    if (!resolvedAttachments.ok) {
+      logger.warn({ code: resolvedAttachments.code, requested: parsedAttachments.ids.length }, "Email attachments rejected; nothing sent");
+      return apiError(resolvedAttachments.code, resolvedAttachments.message, resolvedAttachments.status);
+    }
+    attachments = resolvedAttachments.attachments;
+    logger.info({ attachmentCount: attachments.length, totalBytes: attachments.reduce((n, a) => n + a.content.byteLength, 0) }, "Email attachments resolved");
   }
 
   // Server-side merge-field interpolation before send + store
@@ -318,6 +346,7 @@ export async function POST(request: Request) {
       inReplyTo: replyInReplyTo,
       references: replyReferences.length > 0 ? replyReferences : undefined,
       replyTo,
+      ...(attachments.length > 0 && { attachments }),
     });
   } catch (err) {
     logger.error({ err, from_account_id: account.id }, "Gmail send failed");

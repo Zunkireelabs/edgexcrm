@@ -28,8 +28,13 @@ function ctx(industryId: string): CompileCtx {
   return { tz: "UTC", now: new Date("2026-09-30T00:00:00Z"), industryId, permissions: {} };
 }
 
+// A fixed-option select that rejects unknown values (fail-closed) needs a real option as its sample, not "x".
+const REAL_SAMPLE: Record<string, string> = { heard_from: "Social media" };
+
 /** A syntactically valid sample value for (field type, operator); undefined = the op takes none. */
-function sampleValue(type: FilterFieldType, op: FilterOperator): FilterValue | undefined {
+function sampleValue(type: FilterFieldType, op: FilterOperator, key?: string): FilterValue | undefined {
+  const real = key ? REAL_SAMPLE[key] : undefined;
+  if (real !== undefined && op !== "is_empty" && op !== "is_not_empty") return op === "is_any_of" || op === "is_none_of" ? [real] : real;
   switch (op) {
     case "is_empty":
     case "is_not_empty":
@@ -95,7 +100,7 @@ describe.each(["education_consultancy", "it_agency"])("facet compatibility — e
     it(`${field.key}: works as the BASE filter under a collaborator and an assignee facet, for every operator`, () => {
       let exercised = 0;
       for (const op of ops) {
-        const value = sampleValue(field.type, op);
+        const value = sampleValue(field.type, op, field.key);
         const condition: FilterCondition = value === undefined ? { id: "c", field: field.key, op } : { id: "c", field: field.key, op, value };
         const base: FilterTree = { conjunction: "and", conditions: [condition] };
 

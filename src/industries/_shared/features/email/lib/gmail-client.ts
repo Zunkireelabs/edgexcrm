@@ -180,6 +180,8 @@ export async function sendMessage(
     inReplyTo?: string;  // Phase 3: sets In-Reply-To header
     references?: string[]; // Phase 3: sets References header
     replyTo?: string; // Inbound spine: routes replies to EdgeX instead of Gmail (brief intro)
+    /** EDGEX-183: files attached to the message (the send route resolved them server-side). Omitted = unchanged. */
+    attachments?: { filename: string; content: Buffer; contentType: string }[];
   },
 ): Promise<{
   gmail_message_id: string;
@@ -202,6 +204,7 @@ export async function sendMessage(
     inReplyTo: args.inReplyTo,
     references: args.references?.join(" "),
     replyTo: args.replyTo,
+    ...(args.attachments && args.attachments.length > 0 && { attachments: args.attachments }),
   });
 
   const compiled = mail.compile();

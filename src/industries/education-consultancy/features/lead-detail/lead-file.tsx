@@ -34,6 +34,8 @@ export interface UseLeadFileParams {
   /** processing fee: owner/admin records, others report */
   isAdmin: boolean;
   canManageApplications: boolean;
+  /** EDGEX-183: the viewer's role is exactly "owner" — the Applications "+" skips the consent / profile pop-ups. Default false. */
+  isOwner?: boolean;
   onConsentSignedChange: (signed: boolean) => void;
   onFeeSaved: NonNullable<UseFeeOptions["onSaved"]>;
 }
@@ -49,7 +51,7 @@ export function useLeadFile(p: UseLeadFileParams): LeadFile {
   const consent = useConsent({
     leadId: p.lead.id, tenantId: p.tenantId, profileKey: consentProfileKey(p.lead), enabled: consentOn, onSignedChange: p.onConsentSignedChange, allowCopyOnly: true,
   });
-  const applications = useLeadApplications(p.lead.id, { enabled: p.applicationsActive, locked: p.consentEnabled && !p.consentSigned, leadName: p.leadName });
+  const applications = useLeadApplications(p.lead.id, { enabled: p.applicationsActive, locked: p.consentEnabled && !p.consentSigned, leadName: p.leadName, isOwner: p.isOwner });
   const enrollments = useLeadEnrollments(p.lead.id, { enabled: p.classesActive, leadName: p.leadName });
   const documents = useLeadDocuments(p.lead.id, { enabled: p.documentsActive });
   const checkIns = useLeadCheckIns(p.lead.id, { enabled: p.checkInActive });

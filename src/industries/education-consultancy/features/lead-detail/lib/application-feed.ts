@@ -1,5 +1,5 @@
 import {
-  applicationParts, directDocumentItems, hideAutoAttachedText, type FeedDocument,
+  applicationParts, directDocumentItems, feedDocumentLine, hideAutoAttachedText, type FeedDocument,
 } from "@/components/dashboard/lead/activities/application-feed-labels";
 
 /**
@@ -7,6 +7,12 @@ import {
  * (GET /api/v1/leads/:id/applications) and the same helpers (application-feed-labels.ts); they appear under "All"
  * only, with no chip of their own.
  */
+/** A file shown under a feed entry: the id opens it (openFeedDocument), the label is "name · type". */
+export interface FeedFile {
+  id: string;
+  label: string;
+}
+
 export interface FeedAppNote {
   id: string;
   at: string;
@@ -15,6 +21,8 @@ export interface FeedAppNote {
   /** "UEL · BA Hons Hospitality" */
   where: string | null;
   fileCount: number;
+  /** The files themselves (empty when the note has none). */
+  documents?: FeedFile[];
 }
 export interface FeedAppDoc {
   id: string;
@@ -22,6 +30,8 @@ export interface FeedAppDoc {
   authorId: string | null;
   line: string;
   where: string | null;
+  /** The document id (opens the file). */
+  documentId?: string;
 }
 
 interface ApiApplication {
@@ -54,11 +64,12 @@ export function parseApplicationFeed(apps: readonly ApiApplication[]): { notes: 
       notes.push({
         id: `appnote-entry-${n.id}`, at: n.created_at, authorId: n.user_id,
         content: hideAutoAttachedText(n.content, n.documents) ? null : n.content, where: whereOf(a), fileCount: n.documents?.length ?? 0,
+        documents: (n.documents ?? []).map((d) => ({ id: d.id, label: feedDocumentLine(d) })),
       });
     }
   }
   const docs: FeedAppDoc[] = directDocumentItems([...apps]).map((d) => ({
-    id: `appdoc-${d.id}`, at: d.at, authorId: d.authorId, line: d.line, where: [d.university, d.course].filter(Boolean).join(" · ") || null,
+    id: `appdoc-${d.id}`, documentId: d.id, at: d.at, authorId: d.authorId, line: d.line, where: [d.university, d.course].filter(Boolean).join(" · ") || null,
   }));
   return { notes, docs };
 }

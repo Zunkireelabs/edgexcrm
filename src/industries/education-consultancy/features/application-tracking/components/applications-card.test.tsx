@@ -36,8 +36,8 @@ afterEach(() => {
 
 const profileChecks = () => fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/profile-completeness"));
 
-async function renderCard(disabled = false) {
-  render(<ApplicationsCard leadId="lead-1" canManage disabled={disabled} />);
+async function renderCard(disabled = false, isOwner?: boolean) {
+  render(<ApplicationsCard leadId="lead-1" canManage disabled={disabled} isOwner={isOwner} />);
   await screen.findByText("No applications yet.");
 }
 
@@ -97,5 +97,35 @@ describe("ApplicationsCard — profile check before the form opens", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add Application" }));
     await screen.findByText("ADD APPLICATION FORM IS OPEN");
     expect(profileChecks()).toHaveLength(1);
+  });
+});
+
+describe("ApplicationsCard — owner (EDGEX-183)", () => {
+  it("owner: enabled '+' opens the form straight away — no profile check, no pop-up, even if the profile is incomplete", async () => {
+    completeness = { ok: true, data: { complete: false, missing: ["Email"] } };
+    await renderCard(false, true);
+
+    const button = screen.getByRole("button", { name: "Add Application" });
+    expect(button).not.toHaveAttribute("aria-disabled");
+    fireEvent.click(button);
+
+    expect(await screen.findByText("ADD APPLICATION FORM IS OPEN")).toBeInTheDocument();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(profileChecks()).toHaveLength(0);
+  });
+
+  it("owner is not stopped by the consent pop-up either, if a parent still passes disabled", async () => {
+    await renderCard(true, true);
+    fireEvent.click(screen.getByRole("button", { name: "Add Application (sign consent first)" }));
+    expect(await screen.findByText("ADD APPLICATION FORM IS OPEN")).toBeInTheDocument();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+
+  it("non-owner (flag omitted or false) keeps the pre-check pop-up", async () => {
+    completeness = { ok: true, data: { complete: false, missing: ["Email"] } };
+    await renderCard(false, false);
+    fireEvent.click(screen.getByRole("button", { name: "Add Application" }));
+    expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
+    expect(screen.queryByText("ADD APPLICATION FORM IS OPEN")).not.toBeInTheDocument();
   });
 });

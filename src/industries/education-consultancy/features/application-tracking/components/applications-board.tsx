@@ -1,5 +1,6 @@
 "use client";
 
+import { backPathOf, boardNavContext, writeApplicationNav } from "../lib/application-nav";
 import { useState, useCallback, useRef, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -372,9 +373,20 @@ export function ApplicationsBoard({
 
   const handleOpenDetail = useCallback(
     (app: Application) => {
+      // Prev/next on the detail page: the loaded cards, column by column (hidden columns left out).
+      if (detailHref) {
+        writeApplicationNav(
+          boardNavContext({
+            href: backPathOf(detailHref(app.id)),
+            query: "",
+            stageIds: stages.filter((s) => !prefs.hidden.includes(s.id)).map((s) => s.id),
+            cardsByStage: Object.fromEntries(Object.entries(columns).map(([sid, c]) => [sid, c.cards])),
+          }),
+        );
+      }
       router.push(detailHref ? detailHref(app.id) : `/applications/${app.id}`);
     },
-    [router, detailHref],
+    [router, detailHref, stages, prefs.hidden, columns],
   );
 
   const renameStage = useCallback(

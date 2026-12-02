@@ -22,7 +22,12 @@ import { createAuditLog, emitEvent } from "@/lib/api/audit";
 import { shouldRestrictToSelf, canManageApplications } from "@/lib/api/permissions";
 import { getLeadMembership } from "@/lib/leads/branch-membership";
 import { checkLeadProfileCompleteness } from "@/lib/leads/profile-completeness";
-import { checkProcessingFeeEntered } from "@/lib/leads/applications-readiness";
+import {
+  checkProcessingFeeEntered,
+  ownerBypassesApplicationGates,
+  OWNER_BYPASS_LABELS,
+  recordOwnerGateBypass,
+} from "@/lib/leads/applications-readiness";
 import { alignStageToCountryPipeline } from "@/lib/applications/pipeline-resolution";
 import { normalizeDestinations, normalizeFieldOfStudy, normalizeDegreeLevel } from "@/lib/leads/destination-normalize";
 
@@ -157,6 +162,11 @@ export async function POST(request: NextRequest) {
   // lead-detail PANEL route uses canCreateOrReorderApplications instead.
   if (!canManageApplications(auth.permissions)) return apiForbidden();
 
+  // EDGEX-183: owners skip the three create-time gates below. We still evaluate them (read-only) so we know
+  // which ones would have blocked — that list becomes the audit note after the create.
+  const isOwner = ownerBypassesApplicationGates(auth);
+  const bypassed: string[] = [];
+
   // Consent gate — only enforced if the tenant has an ACTIVE consent template
   const { data: consentTpl } = await supabase.from("consent_templates")
     .select("is_active").eq("tenant_id", auth.tenantId).maybeSingle();
@@ -164,24 +174,31 @@ export async function POST(request: NextRequest) {
     const { data: signed } = await supabase.from("lead_consents")
       .select("id").eq("tenant_id", auth.tenantId).eq("lead_id", leadRow.id)
       .eq("status", "signed").is("deleted_at", null).limit(1).maybeSingle();
-    if (!signed) return apiError("CONSENT_REQUIRED", "Student consent must be signed before creating an application", 409);
+    if (!signed) {
+      if (!isOwner) return apiError("CONSENT_REQUIRED", "Student consent must be signed before creating an application", 409);
+      bypassed.push(OWNER_BYPASS_LABELS.consent);
+    }
   }
 
   // Profile-completeness gate — client request 2026-09-23: name/email/phone/
   // the consent-form fields (no documents) must be on file before a lead can formally apply.
   const profileCheck = await checkLeadProfileCompleteness(supabase, auth.tenantId, leadRow.id);
   if (!profileCheck.complete) {
-    return apiError(
-      "PROFILE_INCOMPLETE",
-      `Complete the student profile before creating an application. Missing: ${profileCheck.missing.join(", ")}`,
-      409,
-    );
+    if (!isOwner) {
+      return apiError(
+        "PROFILE_INCOMPLETE",
+        `Complete the student profile before creating an application. Missing: ${profileCheck.missing.join(", ")}`,
+        409,
+      );
+    }
+    bypassed.push(OWNER_BYPASS_LABELS.profile);
   }
 
   // Processing-fee gate (client request 2026-11-01): a fee must be entered (reported by a
   // counsellor, paid or waived) — an admin's verification is NOT required.
   if (!(await checkProcessingFeeEntered(supabase, auth.tenantId, leadRow.id))) {
-    return apiError("FEE_REQUIRED", "Enter the processing fee before creating an application", 409);
+    if (!isOwner) return apiError("FEE_REQUIRED", "Enter the processing fee before creating an application", 409);
+    bypassed.push(OWNER_BYPASS_LABELS.fee);
   }
 
   // Resolve stage: use supplied stage_id or default to the 'shortlisted' (is_default) stage
@@ -343,6 +360,8 @@ export async function POST(request: NextRequest) {
   }
 
   await Promise.all(auditEvents);
+  // EDGEX-183: audit note only when an owner actually skipped a check that would have blocked.
+  await recordOwnerGateBypass(auth, leadRow.id, bypassed, requestId);
   log.info({ applicationId: createdRow.id }, "Application created");
   return apiSuccess(created, 201);
 }

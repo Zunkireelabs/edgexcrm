@@ -32,6 +32,7 @@ vi.mock("@/lib/api/audit", () => ({ emitEvent: (a: unknown) => emitEventMock(a) 
 vi.mock("./index", () => ({
   getResendClient: () => ({ emails: { send: (p: unknown) => resendSendMock(p) } }),
 }));
+vi.mock("@/lib/supabase/queries", () => ({ resolveUserNames: async () => new Map([["user-9", "Rohan Karki"]]) }));
 vi.mock("./outbound/rate-limit", () => ({ acquireResendRateLimitSlot: async () => {} }));
 vi.mock("./outbound/suppression", () => ({
   normalizeEmail: (e: string) => e.trim().toLowerCase(),
@@ -78,6 +79,8 @@ interface FakeDbCfg {
   /** Does the reply thread already hold an outbound message sent via Resend? */
   priorCompanyEmail?: boolean;
   failAddressInsert?: boolean;
+  /** The lead's most recent application (for the ready-made email placeholders). */
+  application?: Row | null;
 }
 
 /** A chainable in-memory stand-in for the scoped Supabase client that records every call in order. */
@@ -97,6 +100,8 @@ function fakeDb(cfg: FakeDbCfg = {}) {
             return { data: { inbound_enabled: cfg.tenantInboundEnabled ?? false }, error: null };
           case "leads.select":
             return { data: cfg.lead === undefined ? { first_name: "Art", last_name: "Dutta" } : cfg.lead, error: null };
+          case "applications.select":
+            return { data: cfg.application ?? null, error: null };
           case "contacts.select":
             return { data: cfg.contact ?? null, error: null };
           case "email_threads.select":
@@ -125,6 +130,7 @@ function fakeDb(cfg: FakeDbCfg = {}) {
         eq: (c: string, v: unknown) => (st.filters.push([c, v]), b),
         is: (c: string, v: unknown) => (st.filters.push([c, v]), b),
         limit: () => b,
+        order: () => b,
         single: async () => done(true),
         maybeSingle: async () => done(false),
         then: (res: (v: unknown) => unknown, rej: (e: unknown) => unknown) => Promise.resolve(done(false)).then(res, rej),
@@ -546,5 +552,76 @@ describe("handleCompanySend — the no-reply sender (branded layout)", () => {
     const sent = resendSendMock.mock.calls[0][0];
     expect(sent.replyTo).toMatch(/^"Admizz Education" <reply\+s[0-9a-f]{42}@edgex\.zunkireelabs\.com>$/);
     expect(sent.html.startsWith("<!DOCTYPE html>")).toBe(true);
+  });
+});
+
+describe("handleCompanySend — ready-made emails (template block)", () => {
+  const APP = { university_name: "University of Melbourne", program_name: "Master of IT", country: "Australia", countries: null, intake_term: "February 2027" };
+  const tpl = (over: Row = {}) => ({
+    email_id: "visa", design: "celebrate", eyebrow: "Visa approved", heading: "Congratulations, {{first_name}}!",
+    body_html: "<p>Your visa for {{country}} at {{university}} is approved.</p>", cta_label: "Book a session", cta_url: "https://example.com/book", ...over,
+  });
+  const send = (template: Row | undefined, cfg: FakeDbCfg = { application: APP }, body: Row = {}) =>
+    run({ from_account_id: "no-reply", subject: "Congratulations {{first_name}}", body_html: "<p>x</p>", ...(template ? { template } : {}), ...body }, cfg);
+
+  beforeEach(() => { process.env.NEXT_PUBLIC_APP_URL = "https://app.example.com"; });
+
+  it("happy path: sends html AND a plain-text part, placeholders filled from the lead and its latest application, brand from the server", async () => {
+    const { res, log } = await send(tpl());
+    expect(res.status).toBe(200);
+    const sent = resendSendMock.mock.calls[0][0];
+    expect(sent.subject).toBe("Congratulations Art");
+    expect(sent.html).toContain("Congratulations, Art!");
+    expect(sent.html).toContain("University of Melbourne");
+    expect(sent.html).toContain("#0D1282"); // the server's brand, not anything from the request
+    expect(sent.html).toContain("https://app.example.com/api/public/email-assets/icon?name=plane");
+    expect(sent.html).not.toMatch(/<svg|data:|\{\{/);
+    expect(typeof sent.text).toBe("string");
+    expect(sent.text).toContain("Congratulations, Art!");
+    // what is stored on the thread is the typed message (placeholders filled), not the wrapped layout
+    const stored = log.find((l) => l.table === "emails" && l.op === "insert")!.payload!;
+    expect(stored.body_html).toBe("<p>Your visa for Australia at University of Melbourne is approved.</p>");
+  });
+
+  it("403 for a non-education tenant, for the Gmail/company sender, and for a reply", async () => {
+    const other = { ...AUTH, industryId: "construction" } as unknown as AuthContext;
+    const { db } = fakeDb({ application: APP });
+    scopedClientMock.mockResolvedValue(db);
+    const { handleCompanySend } = await import("./company-send");
+    const r1 = await handleCompanySend(other, { from_account_id: "no-reply", to: ["a@b.com"], subject: "s", body_html: "<p>x</p>", lead_id: "lead-1", template: tpl() });
+    expect(r1.status).toBe(403);
+    expect((await send(tpl(), { application: APP }, { from_account_id: "company" })).res.status).toBe(403);
+    expect(resendSendMock).not.toHaveBeenCalled();
+  });
+
+  it("422 for an unknown design / ready email and for an unsafe button link", async () => {
+    expect((await send(tpl({ design: "neon" }))).res.status).toBe(422);
+    expect((await send(tpl({ email_id: "nope" }))).res.status).toBe(422);
+    expect((await send(tpl({ cta_url: "javascript:alert(1)" }))).res.status).toBe(422);
+    expect(resendSendMock).not.toHaveBeenCalled();
+  });
+
+  it("422 and nothing sent when a placeholder has no value for this lead (no 'an offer from .')", async () => {
+    const { res, json } = await send(tpl(), { application: null });
+    expect(res.status).toBe(422);
+    expect(JSON.stringify(json)).toMatch(/university/);
+    expect(resendSendMock).not.toHaveBeenCalled();
+  });
+
+  it("422 and nothing sent while a [[fill-in]] marker is left in the words or the subject, naming it", async () => {
+    const { res, json } = await send(tpl({ email_id: "offer", body_html: "<p>Accept by [[deadline]] at {{university}}</p>" }));
+    expect(res.status).toBe(422);
+    expect(JSON.stringify(json)).toContain("Fill in: deadline");
+    expect(resendSendMock).not.toHaveBeenCalled();
+    const second = await send(tpl(), { application: APP }, { subject: "Visa [[date]]" });
+    expect(second.res.status).toBe(422);
+    expect(JSON.stringify(second.json)).toContain("date");
+  });
+
+  it("without a template block the no-reply send is unchanged (branded layout, no text part)", async () => {
+    await send(undefined);
+    const sent = resendSendMock.mock.calls[0][0];
+    expect(sent.html.startsWith("<!DOCTYPE html>")).toBe(true);
+    expect(sent.text).toBeUndefined();
   });
 });
