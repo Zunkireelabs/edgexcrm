@@ -23,18 +23,24 @@ export interface TemplateValues {
   /** {{placeholder}} values; a key is absent when the lead has no such detail. */
   values: Record<string, string>;
   facts: { university?: string; country?: string; course?: string; intake?: string };
-  counselor: string;
+}
+
+/** The signature person: the logged-in staff member who sends. null when they have no display name (then: "The {company} team"). */
+export async function loadSenderName(userId: string): Promise<string | null> {
+  const names = await resolveUserNames([userId]);
+  const n = names.get(userId)?.trim();
+  return n ? n : null;
 }
 
 /**
  * The placeholder values for a lead, read server-side: the lead's name, its most recently updated non-deleted application
- * (university, course, country with the lead's first destination as fallback, intake), the assignee's display name (fallback the
+ * (university, course, country with the lead's first destination as fallback, intake), the ASSIGNEE's display name as {{counselor}} (never the sender or the company; fallback removed
  * sender) and the company name. Used by the send AND by GET /api/v1/email/template-values, so the Preview shows what is sent.
  */
-export async function loadTemplateValues(db: ScopedClient, leadId: string | null, senderName: string): Promise<TemplateValues> {
-  const values: Record<string, string> = { company: senderName };
+// {{counselor}} is the lead's ASSIGNEE only (never the sender or the company): no assignee, or no name, means it is missing.
+export async function loadTemplateValues(db: ScopedClient, leadId: string | null, company: string): Promise<TemplateValues> {
+  const values: Record<string, string> = { company };
   const facts: TemplateValues["facts"] = {};
-  let counselor = senderName;
   if (leadId) {
     const { data: lead } = await db
       .from("leads")
@@ -61,12 +67,11 @@ export async function loadTemplateValues(db: ScopedClient, leadId: string | null
       if (lead.assigned_to) {
         const names = await resolveUserNames([lead.assigned_to]);
         const n = names.get(lead.assigned_to);
-        if (n) counselor = n;
+        if (n) values.counselor = n;
       }
     }
   }
-  values.counselor = counselor;
-  return { values, facts, counselor };
+  return { values, facts };
 }
 
 export interface PreparedTemplateEmail {
@@ -109,7 +114,8 @@ export async function prepareTemplateEmail(args: {
     return apiValidationError({ "template.cta_url": ["The button link must start with https:// or mailto:"] });
   }
 
-  const { values, facts, counselor } = await loadTemplateValues(db, args.leadId, args.senderName);
+  const { values, facts } = await loadTemplateValues(db, args.leadId, args.senderName);
+  const senderPerson = await loadSenderName(auth.userId);
 
   const ready = readyEmail(t.email_id);
   const assetBase = (process.env.NEXT_PUBLIC_APP_URL ?? "").trim().replace(/\/+$/, "") || null;
@@ -121,7 +127,7 @@ export async function prepareTemplateEmail(args: {
     design: t.design,
     content: { eyebrow, heading, bodyHtml, ctaLabel, ctaUrl, signoff, preheader: ready.preheader, preheaderFallback: ready.preheaderFallback },
     brand, facts, step: ready.step, showFacts: ready.facts, icon: ready.icon, banner: ready.banner,
-    counsellor: { name: counselor, role: "Counsellor" }, values,
+    sender: { name: senderPerson }, values,
   });
   // [[fill-in]] markers left in the words (or the subject) must be replaced by a person first, and never reach a recipient.
   const fillIns = [...new Set([...rendered.fillIns, ...fillInsIn(args.subject)])];
@@ -133,9 +139,11 @@ export async function prepareTemplateEmail(args: {
   const subjectMissing = [...args.subject.matchAll(/\{\{\s*(\w+)\s*\}\}/g)].map((m) => m[1]).filter((k) => !values[k]);
   const missing = [...new Set([...rendered.unresolved, ...subjectMissing])];
   if (missing.length > 0) {
-    return apiValidationError({
-      template: [`This lead has no value for: ${missing.join(", ")}. Edit the message or add the missing detail (for example an application).`],
-    });
+    const others = missing.filter((m) => m !== "counselor");
+    const parts: string[] = [];
+    if (missing.includes("counselor")) parts.push("Assign a counsellor to this lead first ({{counselor}}).");
+    if (others.length > 0) parts.push(`This lead has no value for: ${others.join(", ")}. Edit the message or add the missing detail (for example an application).`);
+    return apiValidationError({ template: [parts.join(" ")] });
   }
   return { html: rendered.html, text: rendered.text, subject: subjectFilled, storedBodyHtml: fillPlaceholders(bodyHtml, values, true) };
 }

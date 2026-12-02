@@ -6,7 +6,8 @@ import type { TemplateFacts } from "../lib/render";
 export interface TemplateValuesData {
   values: Record<string, string>;
   facts: TemplateFacts;
-  counselor: string;
+  /** The logged-in staff member who sends (name null = no display name). */
+  sender: { name: string | null };
 }
 
 /** The lead's {{placeholder}} values from the server (the same ones the send uses). null while loading or if it failed. */

@@ -38,7 +38,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: { body?: string }) => {
     if (url.includes("/email/company-sender")) return { ok: true, json: async () => ({ data: COMPANY }) };
     if (url.includes("/email/inboxes")) return { ok: true, json: async () => ({ data: [] }) };
-    if (url.includes("/email/template-values")) return { ok: true, json: async () => ({ data: { values, facts: { university: values.university, country: values.country }, counselor: "Rohan Karki" } }) };
+    if (url.includes("/email/template-values")) return { ok: true, json: async () => ({ data: { values, facts: { university: values.university, country: values.country }, sender: { name: "Manish Sharma" } } }) };
     if (url.includes("/email/send")) { sendBodies.push(JSON.parse(init!.body as string)); return { ok: true, json: async () => ({ data: { thread_id: "t", email_id: "e" } }) }; }
     return { ok: false, json: async () => ({}) };
   }));
@@ -184,5 +184,32 @@ describe("ready-made email gallery in the New email pop-up", () => {
     fireEvent.blur(body);
     await waitFor(() => expect(screen.queryByTestId("template-missing")).not.toBeInTheDocument());
     await waitFor(() => expect(screen.getByRole("button", { name: "Send" })).toBeEnabled());
+  });
+
+  it("Welcome with no assignee is blocked with 'Assign a counsellor to this lead first'; with an assignee it sends", async () => {
+    values = { first_name: "Sita", last_name: "Sharma", company: "Admizz Education" }; // no counselor (no assignee)
+    renderDialog();
+    await chooseFrom(NO_REPLY_LABEL);
+    const gallery = await screen.findByTestId("template-gallery");
+    fireEvent.click(within(within(gallery).getByTestId("ready-welcome")).getByRole("button", { name: "Use this" }));
+    expect(await screen.findByTestId("template-missing")).toHaveTextContent("Assign a counsellor to this lead first ({{counselor}})");
+    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+  });
+
+  it("the signature in the live email is the person who is sending, never the company, and not 'Counsellor'", async () => {
+    renderDialog();
+    await chooseFrom(NO_REPLY_LABEL);
+    await screen.findByTestId("template-gallery");
+    await waitFor(() => expect(screen.getByTestId("template-live-email").textContent).toContain("Manish Sharma"));
+    expect(screen.getByTestId("template-live-email").textContent).not.toContain("Counsellor");
+  });
+
+  it("a button label with no link is shown while writing (dotted, with a note) and is not part of the sent template without a link", async () => {
+    renderDialog();
+    await chooseFrom(NO_REPLY_LABEL);
+    const gallery = await screen.findByTestId("template-gallery");
+    fireEvent.click(within(within(gallery).getByTestId("ready-visa")).getByRole("button", { name: "Use this" }));
+    await waitFor(() => expect(screen.getByTestId("template-live-email").textContent).toContain("Add a button link below, or this button won't be sent."));
+    expect(screen.getByTestId("template-live-email").textContent).toContain("Book pre-departure session");
   });
 });

@@ -30,12 +30,12 @@ export function contentOf(s: TemplateState, preheader: string, preheaderFallback
 
 export function renderInputOf(
   s: TemplateState,
-  ctx: { brand: TemplateBrand; facts: TemplateFacts; values: Record<string, string | null | undefined>; counsellorName: string | null; editable?: boolean },
+  ctx: { brand: TemplateBrand; facts: TemplateFacts; values: Record<string, string | null | undefined>; senderName: string | null; editable?: boolean },
 ): RenderInput {
   const ready = readyEmail(s.emailId);
   return {
     design: s.design, content: contentOf(s, ready.preheader, ready.preheaderFallback), brand: ctx.brand, facts: ctx.facts, step: ready.step, showFacts: ready.facts,
-    icon: ready.icon, banner: ready.banner, counsellor: ctx.counsellorName ? { name: ctx.counsellorName, role: "Counsellor" } : null,
+    icon: ready.icon, banner: ready.banner, sender: { name: ctx.senderName },
     values: ctx.values, editable: ctx.editable,
   };
 }

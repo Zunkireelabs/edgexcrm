@@ -32,13 +32,13 @@ function Thumb({ html, label }: { html: string; label: string }) {
 
 /** The gallery: "Ready emails" and "Designs" tabs, category chips, cards that lift on hover and show Preview / Use this. */
 export function TemplateGallery({
-  state, brand, facts, values, counsellorName, onUseEmail, onUseDesign, onPreview,
+  state, brand, facts, values, senderName, onUseEmail, onUseDesign, onPreview,
 }: {
   state: TemplateState;
   brand: TemplateBrand;
   facts: TemplateFacts;
   values: Record<string, string | null | undefined>;
-  counsellorName: string | null;
+  senderName: string | null;
   onUseEmail: (e: ReadyEmail) => void;
   onUseDesign: (d: DesignId) => void;
   onPreview: (s: TemplateState) => void;
@@ -46,7 +46,7 @@ export function TemplateGallery({
   const [tab, setTab] = useState<"emails" | "designs">("emails");
   const [cat, setCat] = useState<"All" | EmailCategory>("All");
 
-  const render = (s: TemplateState) => renderTemplateEmail(renderInputOf(s, { brand, facts, values, counsellorName })).html;
+  const render = (s: TemplateState) => renderTemplateEmail(renderInputOf(s, { brand, facts, values, senderName })).html;
   const emails = useMemo(() => READY_EMAILS.filter((e) => cat === "All" || e.category === cat), [cat]);
 
   return (

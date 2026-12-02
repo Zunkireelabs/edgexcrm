@@ -47,7 +47,8 @@ export interface RenderInput {
   showFacts: boolean;
   icon: IconName | null;
   banner: boolean;
-  counsellor: { name: string; role?: string } | null;
+  /** The person who sends (the logged-in staff member). name null = no display name: "The {company} team", no initials badge. */
+  sender: { name: string | null };
   /** {{placeholder}} values. Unknown / empty ones are reported in `unresolved` and left as they are. */
   values: Record<string, string | null | undefined>;
   /** Preview only: mark the editable words with data-edit attributes (never set when sending). */
@@ -180,7 +181,14 @@ export function renderTemplateEmail(input: RenderInput): RenderedTemplate {
   })();
   const showHero = hero !== "";
 
+  // While WRITING (editable), a button label with no link still shows: dotted outline, editable label, and a note. It is never
+  // sent or previewed that way: no link means no button there.
+  const ctaDraft = on && !!ctaLabel.trim() && !ctaUrl;
+  const ctaNote = `<div style="clear:both;margin:-8px 0 20px;font-family:${F};font-size:12px;line-height:17px;color:#8A8F9C">Add a button link below, or this button won&#39;t be sent.</div>`;
   const btn = (bg: string, fg: string, align: "left" | "center" = "left") =>
+    ctaDraft
+      ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" align="${align}" style="margin:6px ${align === "center" ? "auto" : "0"} 22px"><tr><td style="border:2px dotted ${color};border-radius:8px"><a href="#" style="display:inline-block;padding:11px 22px;font-family:${F};font-size:14px;font-weight:bold;color:${color};text-decoration:none;border-radius:8px"${ed("cta")}>${ctaLabel}</a></td></tr></table>${ctaNote}`
+      :
     !hasCta ? "" :
     `<table role="presentation" cellpadding="0" cellspacing="0" border="0" align="${align}" style="margin:6px ${align === "center" ? "auto" : "0"} 22px"><tr><td bgcolor="${bg}" style="background:${bg};border-radius:8px"><a href="${escapeHtml(ctaUrl as string)}" style="display:inline-block;padding:13px 24px;font-family:${F};font-size:14px;font-weight:bold;color:${fg};text-decoration:none;border-radius:8px"${ed("cta")}>${ctaLabel}</a></td></tr></table><div style="clear:both;line-height:0;font-size:0">&nbsp;</div>`;
 
@@ -221,11 +229,12 @@ export function renderTemplateEmail(input: RenderInput): RenderedTemplate {
 
   const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? "").join("");
   const sig = () => {
-    const cn = input.counsellor?.name?.trim();
-    const badge = cn
-      ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:2px 0 8px"><tr><td width="46" valign="middle"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td width="46" height="46" align="center" valign="middle" bgcolor="${color}" style="width:46px;height:46px;background:${color};border-radius:23px;color:#ffffff;font-family:${F};font-size:15px;font-weight:bold;line-height:46px">${escapeHtml(initials(cn))}</td></tr></table></td><td valign="middle" style="padding-left:14px;font-family:${F};font-size:13px;line-height:20px;color:${MUTED}"><div style="font-size:15px;font-weight:bold;color:${TXT}">${escapeHtml(cn)}</div>${escapeHtml(input.counsellor?.role ?? "Counsellor")}, ${name}</td></tr></table>`
-      : "";
-    return `${signoff.trim() ? `<p style="margin:6px 0 10px"${ed("signoff")}>${signoff}</p>` : ""}${badge}`;
+    const cn = input.sender.name?.trim();
+    const signoffP = signoff.trim() ? `<p style="margin:6px 0 ${cn ? 10 : 2}px"${ed("signoff")}>${signoff}</p>` : "";
+    if (!cn) return `${signoffP}<p style="margin:0 0 8px;font-family:${F};font-size:15px;line-height:24px;color:${TXT}">The ${name} team</p>`;
+    // The company name is never put in the person slot: a person (the sender) on line 1, the company on line 2.
+    const badge = `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:2px 0 8px"><tr><td width="46" valign="middle"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td width="46" height="46" align="center" valign="middle" bgcolor="${color}" style="width:46px;height:46px;background:${color};border-radius:23px;color:#ffffff;font-family:${F};font-size:15px;font-weight:bold;line-height:46px">${escapeHtml(initials(cn))}</td></tr></table></td><td valign="middle" style="padding-left:14px;font-family:${F};font-size:13px;line-height:20px;color:${MUTED}"><div style="font-size:15px;font-weight:bold;color:${TXT}">${escapeHtml(cn)}</div>${name}</td></tr></table>`;
+    return `${signoffP}${badge}`;
   };
   const content = (cta: [string, string, ("left" | "center")?]) =>
     `<div${ed("body")}>${bodyHtml}</div>${btn(cta[0], cta[1], cta[2] ?? "left")}${status()}${sig()}`;
@@ -270,7 +279,7 @@ export function renderTemplateEmail(input: RenderInput): RenderedTemplate {
       break;
     case "note":
       inner = shell("#FFFFFF",
-        `<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px"><tr><td class="px" style="padding:8px 24px;${BODYTD}"><p style="margin:0 0 14px;font-weight:bold;font-size:16px"${ed("heading")}>${heading}</p><div${ed("body")}>${bodyHtml}</div>${hasCta ? `<p style="margin:0 0 18px"><a href="${escapeHtml(ctaUrl as string)}" style="color:${color};font-weight:bold"${ed("cta")}>${ctaLabel} →</a></p>` : ""}${status()}${sig()}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:18px;border-top:2px solid ${accent}"><tr><td style="padding:16px 0 0 0">${logoUrl ? `<div style="margin:0 0 10px">${logo(32, 180)}</div>` : ""}${foot()}</td></tr></table></td></tr></table>`);
+        `<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px"><tr><td class="px" style="padding:8px 24px;${BODYTD}"><p style="margin:0 0 14px;font-weight:bold;font-size:16px"${ed("heading")}>${heading}</p><div${ed("body")}>${bodyHtml}</div>${ctaDraft ? `<p style="margin:0 0 18px"><a href="#" style="color:${color};font-weight:bold;text-decoration:none;border:2px dotted ${color};border-radius:6px;padding:6px 10px"${ed("cta")}>${ctaLabel} →</a></p>${ctaNote}` : hasCta ? `<p style="margin:0 0 18px"><a href="${escapeHtml(ctaUrl as string)}" style="color:${color};font-weight:bold"${ed("cta")}>${ctaLabel} →</a></p>` : ""}${status()}${sig()}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:18px;border-top:2px solid ${accent}"><tr><td style="padding:16px 0 0 0">${logoUrl ? `<div style="margin:0 0 10px">${logo(32, 180)}</div>` : ""}${foot()}</td></tr></table></td></tr></table>`);
       break;
     case "letter":
     default:
@@ -287,7 +296,7 @@ export function renderTemplateEmail(input: RenderInput): RenderedTemplate {
   for (const [l, v] of factRows) lines.push(`${l}: ${toPlain(v)}`);
   if (hasCta) lines.push("", `${toPlain(ctaLabel)}: ${ctaUrl}`);
   if (signoff.trim()) lines.push("", toPlain(signoff));
-  if (input.counsellor?.name) lines.push(`${input.counsellor.name}, ${input.counsellor.role ?? "Counsellor"}, ${brand.name}`);
+  lines.push(input.sender.name?.trim() ? `${input.sender.name.trim()}, ${brand.name}` : `The ${brand.name} team`);
   lines.push("", "--", brand.name, ...(brand.mailingAddress?.trim() ? [brand.mailingAddress.trim()] : []), ...(help ? [help] : []));
   const text = lines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
 

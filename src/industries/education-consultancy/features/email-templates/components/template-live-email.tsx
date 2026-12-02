@@ -12,22 +12,22 @@ import { LIVE_EMAIL_CLASS, LIVE_EMAIL_RESET_CSS } from "../lib/live-email-css";
  * never jumps while typing. This is the ONLY scrolling area on the left of the pop-up.
  */
 export function TemplateLiveEmail({
-  state, onChange, brand, facts, counsellorName,
+  state, onChange, brand, facts, senderName,
 }: {
   state: TemplateState;
   onChange: (patch: Partial<TemplateState>) => void;
   brand: TemplateBrand;
   facts: TemplateFacts;
-  counsellorName: string | null;
+  senderName: string | null;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   // The DOM is redrawn only for changes from OUTSIDE (rev, design, ready email, link, brand): never while typing, so the cursor stays put.
   // brand / facts are new objects on every render of the pop-up: key on their VALUES so typing never redraws the email.
-  const outsideKey = JSON.stringify([brand, facts, counsellorName]);
+  const outsideKey = JSON.stringify([brand, facts, senderName]);
   /* eslint-disable react-hooks/exhaustive-deps */
   const html = useMemo(() => {
     // values left empty on purpose: the words keep their {{placeholders}}, shown as chips.
-    const out = renderTemplateEmail(renderInputOf(state, { brand, facts, values: {}, counsellorName, editable: true }));
+    const out = renderTemplateEmail(renderInputOf(state, { brand, facts, values: {}, senderName, editable: true }));
     return chipify(out.html.replace(/^[\s\S]*<body[^>]*>/i, "").replace(/<\/body>[\s\S]*$/i, ""));
   }, [state.rev, state.design, state.emailId, state.ctaUrl, outsideKey]);
   /* eslint-enable react-hooks/exhaustive-deps */

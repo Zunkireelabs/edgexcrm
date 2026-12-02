@@ -21,7 +21,7 @@ import { TemplateLiveEmail } from "./template-live-email";
  * after editing asks "Replace your changes?"; switching the design keeps the words.
  */
 export function TemplateComposeBody({
-  state, setState, setSubject, brand, facts, values, counsellorName, from, replyTo,
+  state, setState, setSubject, brand, facts, values, senderName, from, replyTo,
 }: {
   state: TemplateState;
   setState: (updater: (s: TemplateState) => TemplateState) => void;
@@ -29,7 +29,7 @@ export function TemplateComposeBody({
   brand: TemplateBrand;
   facts: TemplateFacts;
   values: Record<string, string | null | undefined>;
-  counsellorName: string | null;
+  senderName: string | null;
   from: string;
   replyTo: string | null;
 }) {
@@ -48,13 +48,13 @@ export function TemplateComposeBody({
   const useDesign = (d: DesignId) => { setState((s) => ({ ...s, design: d })); setSheetOpen(false); };
 
   const previewHtml = useMemo(
-    () => (previewState ? renderTemplateEmail(renderInputOf(previewState, { brand, facts, values, counsellorName })).html : ""),
-    [previewState, brand, facts, values, counsellorName],
+    () => (previewState ? renderTemplateEmail(renderInputOf(previewState, { brand, facts, values, senderName })).html : ""),
+    [previewState, brand, facts, values, senderName],
   );
 
   const gallery = (
     <TemplateGallery
-      state={state} brand={brand} facts={facts} values={values} counsellorName={counsellorName}
+      state={state} brand={brand} facts={facts} values={values} senderName={senderName}
       onUseEmail={useEmail} onUseDesign={useDesign} onPreview={setPreviewState}
     />
   );
@@ -67,7 +67,7 @@ export function TemplateComposeBody({
             <SquaresFourIcon className="mr-1.5 h-4 w-4" />Templates
           </Button>
         </div>
-        <TemplateLiveEmail state={state} onChange={patch} brand={brand} facts={facts} counsellorName={counsellorName} />
+        <TemplateLiveEmail state={state} onChange={patch} brand={brand} facts={facts} senderName={senderName} />
         {state.ctaLabel.trim() && (
           <div className="flex shrink-0 items-center gap-2">
             <label htmlFor="template-cta-url" className="shrink-0 text-xs text-muted-foreground">Button link</label>
