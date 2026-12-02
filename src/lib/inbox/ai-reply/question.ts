@@ -9,6 +9,8 @@ export interface ChatLine {
   content_text: string | null;
   /** ISO time the message was created. A line without one is treated as recent. */
   created_at?: string | null;
+  /** The message carries files or photos (only known where the state is loaded from the database). */
+  has_attachments?: boolean;
 }
 
 /** `messages` oldest first. System notes (e.g. "X accepted this chat") are ignored. Empty when the visitor said nothing new. */

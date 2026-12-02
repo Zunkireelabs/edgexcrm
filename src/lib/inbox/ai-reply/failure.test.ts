@@ -7,6 +7,7 @@ import { decideFailureMessage, handleAiFailure, runFailureMessage, type FailureD
 import { AI_FAILED_MESSAGE } from "./config";
 import { createAiReplyScheduler } from "./scheduler";
 import type { AiReplyResult, ChatState } from "./run";
+import { pinInsideOfficeHours } from "./office-hours-fixture";
 
 const state = (over: Partial<ChatState> = {}): ChatState => ({
   channelMeta: { website_chat_ai: { enabled: true, siteId: "admizz-test" } },
@@ -48,6 +49,7 @@ describe("decideFailureMessage", () => {
 });
 
 describe("runFailureMessage (never silent)", () => {
+  pinInsideOfficeHours(); // the message depends on office hours: these tests expect the inside-hours wording
   it.each(["search_timeout", "search_error", "empty_answer", "send_failed", "error"])("sends ONE sorry message for the failure reason %s and records it", async (reason) => {
     const d = deps();
     expect(await runFailureMessage(ev, d, reason)).toMatchObject({ done: "sent" });

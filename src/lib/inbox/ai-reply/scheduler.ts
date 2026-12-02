@@ -100,7 +100,7 @@ export function createAiReplyScheduler(opts: SchedulerOptions) {
     );
   }
 
-  return { schedule, pending: () => timers.size, running: () => running.size };
+  return { schedule, pending: () => timers.size, running: () => running.size, has: (conversationId: string) => timers.has(conversationId) || running.has(conversationId) || again.has(conversationId) };
 }
 
 const shared = createAiReplyScheduler({
@@ -111,4 +111,9 @@ const shared = createAiReplyScheduler({
 /** Ask for an AI reply to this chat. Returns at once; the reply is sent after the quiet period. Never throws. */
 export function scheduleAiReply(ev: AiReplyRequest): void {
   shared.schedule(ev);
+}
+
+/** Is a reply for this chat already waiting or running in this process? (The restart-recovery sweeper skips those.) */
+export function aiReplyPending(conversationId: string): boolean {
+  return shared.has(conversationId);
 }

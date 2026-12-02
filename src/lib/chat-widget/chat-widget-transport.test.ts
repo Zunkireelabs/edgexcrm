@@ -603,3 +603,33 @@ describe("notification sound", () => {
     expect(FakeAudio.instances).toHaveLength(0);
   });
 });
+
+describe("online / away from the session (office hours)", () => {
+  const text = () => root().textContent ?? "";
+  const withOnline = (online: unknown) => (c: Call) =>
+    c.url.endsWith("/api/public/chat/session") ? { json: { data: { ...SESSION.data, ...(online === undefined ? {} : { online }) } } } : defaultHandler(c);
+
+  it("shows the team as away when the server says online:false", async () => {
+    handler = withOnline(false);
+    await chat();
+    expect(text()).toContain("Our team is away");
+    expect(text()).not.toContain("Online ·");
+  });
+  it("stays online when the server says online:true", async () => {
+    handler = withOnline(true);
+    await chat();
+    expect(text()).toContain("Online ·");
+    expect(text()).not.toContain("Our team is away");
+  });
+  it("does not fail, and stays online, when an older server sends no online field", async () => {
+    handler = withOnline(undefined);
+    await chat();
+    expect(text()).toContain("Online ·");
+    expect(calls.some((c) => c.url.endsWith("/messages") && c.method === "POST")).toBe(true); // the message still went through
+  });
+  it("ignores a value that is not a real true/false", async () => {
+    handler = withOnline("no");
+    await chat();
+    expect(text()).toContain("Online ·");
+  });
+});

@@ -68,3 +68,20 @@ describe("rich answers settings", () => {
     for (const bad of ["abc", "", "0", "500", "999999", "-5", "7.5"]) expect(richSearchTimeoutMs({ SEARCH_RICH_TIMEOUT_MS: bad })).toBe(SEARCH_RICH_TIMEOUT_MS);
   });
 });
+
+describe("parseAiReplyInput: office hours", () => {
+  const hours = { timezone: "Asia/Kathmandu", days: [0, 1, 2, 3, 4, 5], open: "10:00", close: "18:00" };
+  it("accepts valid office hours and passes them through", () => {
+    expect(parseAiReplyInput({ enabled: true, siteId: "admizz-edu", officeHours: hours })).toEqual({ ok: true, value: { enabled: true, siteId: "admizz-edu", officeHours: hours } });
+  });
+  it("office hours are optional: a save without them has none to write (the route keeps what is saved)", () => {
+    expect(parseAiReplyInput({ enabled: false, siteId: "" })).toEqual({ ok: true, value: { enabled: false, siteId: "" } });
+  });
+  it("rejects bad office hours with a message under officeHours", () => {
+    const r = parseAiReplyInput({ enabled: false, siteId: "", officeHours: { ...hours, close: "09:00" } });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.errors.officeHours).toEqual(["Closing time must be after the opening time"]);
+    const bad = parseAiReplyInput({ enabled: false, siteId: "", officeHours: { ...hours, days: [], timezone: "Nowhere/Land" } });
+    expect(bad.ok).toBe(false);
+  });
+});

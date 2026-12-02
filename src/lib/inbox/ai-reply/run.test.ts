@@ -2,6 +2,9 @@ import { describe, it, expect, vi } from "vitest";
 import { aiFailedReason, runAiReply, type AiReplyDeps, type ChatState } from "./run";
 import { HANDOFF_MESSAGE } from "./config";
 import { SearchTimeoutError } from "./search-client";
+import { pinInsideOfficeHours } from "./office-hours-fixture";
+
+pinInsideOfficeHours(); // the messages depend on office hours: these tests expect the inside-hours wording
 
 const state = (over: Partial<ChatState> = {}): ChatState => ({
   channelMeta: { website_chat_ai: { enabled: true, siteId: "admizz-edu" } },

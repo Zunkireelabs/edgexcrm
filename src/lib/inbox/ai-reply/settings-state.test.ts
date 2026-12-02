@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { loadAiReplyCardState } from "./settings-state";
+import { DEFAULT_OFFICE_HOURS } from "./office-hours";
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -19,7 +20,7 @@ describe("loadAiReplyCardState", () => {
   it("is unavailable (and asks the database nothing) for other industries or when the server is not set up", async () => {
     envOn();
     const other = db({});
-    expect(await loadAiReplyCardState(other.client, "t1", "it_agency")).toEqual({ available: false, enabled: false, siteId: "" });
+    expect(await loadAiReplyCardState(other.client, "t1", "it_agency")).toEqual({ available: false, enabled: false, siteId: "", officeHours: DEFAULT_OFFICE_HOURS });
     expect(other.queried).not.toHaveBeenCalled();
     vi.stubEnv("INBOX_AI_REPLY_ENABLED", "false");
     expect((await loadAiReplyCardState(db({}).client, "t1", "education_consultancy")).available).toBe(false);
@@ -27,11 +28,11 @@ describe("loadAiReplyCardState", () => {
   it("returns the saved setting for Admizz, scoped to the tenant", async () => {
     envOn();
     const d = db({ website_chat_ai: { enabled: true, siteId: "admizz-edu" } });
-    expect(await loadAiReplyCardState(d.client, "t1", "education_consultancy")).toEqual({ available: true, enabled: true, siteId: "admizz-edu" });
+    expect(await loadAiReplyCardState(d.client, "t1", "education_consultancy")).toEqual({ available: true, enabled: true, siteId: "admizz-edu", officeHours: DEFAULT_OFFICE_HOURS });
     expect(d.queried).toHaveBeenCalledWith("tenant_id", "t1");
   });
   it("is available but off when nothing is saved yet", async () => {
     envOn();
-    expect(await loadAiReplyCardState(db({}).client, "t1", "education_consultancy")).toEqual({ available: true, enabled: false, siteId: "" });
+    expect(await loadAiReplyCardState(db({}).client, "t1", "education_consultancy")).toEqual({ available: true, enabled: false, siteId: "", officeHours: DEFAULT_OFFICE_HOURS });
   });
 });

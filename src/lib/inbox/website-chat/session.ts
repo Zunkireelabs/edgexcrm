@@ -15,6 +15,7 @@ import { checkRateLimit, CHAT_SESSION_INBOX_LIMIT, CHAT_SESSION_IP_LIMIT } from 
 import { decryptToken } from "../crypto";
 import { chatwootBaseUrl } from "../chatwoot-api";
 import { allowedOriginsFor } from "./settings";
+import { isOpen, readOfficeHours } from "../ai-reply/office-hours";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Db = SupabaseClient<any>;
@@ -29,6 +30,8 @@ export interface ChatSession {
   identifier: string;
   /** HMAC-SHA256(secret, identifier) as hex. Sent with every Chatwoot call for this visitor. */
   identifierHash: string;
+  /** Is the team in right now (office hours)? The widget shows "away" when false. Always true when the channel has no AI/office-hours settings. */
+  online: boolean;
 }
 
 export type ChatSessionResult =
@@ -37,6 +40,7 @@ export type ChatSessionResult =
 
 interface ChannelRow {
   meta: {
+    website_chat_ai?: unknown;
     website_chat?: {
       enabled?: boolean;
       inboxType?: string;
@@ -102,7 +106,10 @@ export async function createChatSession(input: {
 
   const identifier = randomUUID();
   const identifierHash = createHmac("sha256", secret).update(identifier).digest("hex");
-  return { ok: true, origin, session: { chatwootBaseUrl: chatwootBaseUrl(), inboxIdentifier, identifier, identifierHash } };
+  // Office hours only apply to a channel that has the AI chat settings (the Admizz website chat); every other channel is simply online.
+  const meta = (data as ChannelRow).meta;
+  const online = meta?.website_chat_ai ? isOpen(Date.now(), readOfficeHours(meta)) : true;
+  return { ok: true, origin, session: { chatwootBaseUrl: chatwootBaseUrl(), inboxIdentifier, identifier, identifierHash, online } };
 }
 
 function tooMany(retryAfterSeconds: number): ChatSessionResult {

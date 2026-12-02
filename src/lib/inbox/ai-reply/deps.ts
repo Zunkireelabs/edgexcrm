@@ -6,7 +6,7 @@ import { NotificationTypes, upsertThreadNotification } from "@/lib/notifications
 import { resolveInboundRecipients } from "@/lib/inbox/inbound-recipients";
 import { OWNERLESS_FILTER } from "@/lib/inbox/claim-rules";
 import { sendMessage } from "@/lib/inbox/send-message";
-import { aiReplyEnv, aiReplyRichEnabled, richSearchTimeoutMs } from "./config";
+import { AI_RESUME_LINE_META_KEY, aiReplyEnv, aiReplyRichEnabled, richSearchTimeoutMs } from "./config";
 import { askSearch } from "./search-client";
 import type { AiReplyDeps, ChatState } from "./run";
 
@@ -22,19 +22,19 @@ export function realAiReplyDeps(): AiReplyDeps {
       const db = await createServiceClient();
       const { data: conv } = await db
         .from("conversations")
-        .select("channel_id, provider, status, ai_autonomy, assignee_type, assigned_to_user_id")
+        .select("channel_id, provider, status, ai_autonomy, assignee_type, assigned_to_user_id, meta")
         .eq("id", conversationId)
         .eq("tenant_id", tenantId)
         .maybeSingle();
       if (!conv) return null;
-      const c = conv as ChatState["conversation"] & { channel_id: string };
+      const c = conv as ChatState["conversation"] & { channel_id: string; meta?: unknown };
 
       const [{ data: channel }, { data: tenant }, { data: recent }] = await Promise.all([
         db.from("inbox_channels").select("meta").eq("id", c.channel_id).eq("tenant_id", tenantId).maybeSingle(),
         db.from("tenants").select("ai_enabled, industry_id").eq("id", tenantId).maybeSingle(),
         db
           .from("messages")
-          .select("id, author_type, content_text, created_at")
+          .select("id, author_type, content_text, created_at, attachments")
           .eq("conversation_id", conversationId)
           .eq("tenant_id", tenantId)
           .order("created_at", { ascending: false })
@@ -42,13 +42,14 @@ export function realAiReplyDeps(): AiReplyDeps {
       ]);
       if (!tenant) return null;
 
-      const newestFirst = (recent ?? []) as { id: string; author_type: string; content_text: string | null; created_at: string | null }[];
+      const newestFirst = ((recent ?? []) as { id: string; author_type: string; content_text: string | null; created_at: string | null; attachments?: unknown }[]).map(({ attachments, ...m }) => ({ ...m, has_attachments: Array.isArray(attachments) && attachments.length > 0 }));
       // The newest message that is not a system note decides "who spoke last".
       const lastReal = newestFirst.find((m) => m.author_type !== "system");
       return {
         channelMeta: (channel as { meta?: unknown } | null)?.meta ?? null,
         tenant: tenant as ChatState["tenant"],
         conversation: { provider: c.provider, status: c.status, ai_autonomy: c.ai_autonomy, assignee_type: c.assignee_type, assigned_to_user_id: c.assigned_to_user_id },
+        conversationMeta: c.meta ?? null,
         lastAuthorType: lastReal?.author_type ?? null,
         lastMessageId: lastReal?.id ?? null,
         lines: [...newestFirst].reverse(),
@@ -92,6 +93,14 @@ export function realAiReplyDeps(): AiReplyDeps {
         author: { type: "ai_agent", aiMetadata: { source: "zunkiree-search", kind, reason, site_id: siteId, session_id: conversationId } },
       });
       return { status: result.status };
+    },
+
+    async markResumeLineSent({ tenantId, conversationId }) {
+      const db = await createServiceClient();
+      const { data: conv } = await db.from("conversations").select("meta").eq("id", conversationId).eq("tenant_id", tenantId).maybeSingle();
+      if (!conv) return;
+      const meta = ((conv as { meta: Record<string, unknown> | null }).meta ?? {}) as Record<string, unknown>;
+      await db.from("conversations").update({ meta: { ...meta, [AI_RESUME_LINE_META_KEY]: new Date().toISOString() } }).eq("id", conversationId).eq("tenant_id", tenantId);
     },
 
     async markHandoff({ tenantId, conversationId, reason }) {

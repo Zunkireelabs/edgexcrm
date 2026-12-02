@@ -4,7 +4,8 @@
 
 import { logger } from "@/lib/logger";
 import { ownerOf, requiresClaim } from "@/lib/inbox/claim-rules";
-import { AI_REPLY_INDUSTRY, HOLDING_MESSAGE, readAiReplyConfig } from "./config";
+import { AI_REPLY_INDUSTRY, readAiReplyConfig } from "./config";
+import { autoMessageText } from "./messages";
 import type { AiReplyDeps, ChatState } from "./run";
 
 export type HoldingSkipReason =
@@ -71,7 +72,7 @@ export async function runHoldingMessage(ev: { tenantId: string; conversationId: 
       await deps.releaseHolding(ev.tenantId, ev.conversationId);
       return { done: "skipped", reason: "taken_while_sending" };
     }
-    const sent = await deps.sendAi({ ...ev, text: HOLDING_MESSAGE, kind: "holding", reason: null, siteId: readAiReplyConfig(state.channelMeta).siteId });
+    const sent = await deps.sendAi({ ...ev, text: autoMessageText("holding", state.channelMeta), kind: "holding", reason: null, siteId: readAiReplyConfig(state.channelMeta).siteId });
     if (sent.status === "failed") {
       await deps.releaseHolding(ev.tenantId, ev.conversationId);
       return { done: "skipped", reason: "send_failed" };

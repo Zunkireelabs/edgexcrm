@@ -175,3 +175,33 @@ describe("createChatSession: limits and failures", () => {
     expect(JSON.stringify(result)).not.toMatch(/decrypt|cipher|key/i);
   });
 });
+
+describe("createChatSession: online (office hours)", () => {
+  // 2026-12-02 is a Wednesday; 06:00 UTC = 11:45 in Nepal (open), 17:00 UTC = 22:45 (closed).
+  const withAi = (ai: unknown) => ({ meta: { ...channel().meta, website_chat_ai: ai } });
+  afterEach(() => vi.useRealTimers());
+
+  it("is true for a channel with no AI chat settings (office hours do not apply to it), even at night", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.parse("2026-12-02T17:00:00Z"));
+    const result = await call(fakeDb(channel()).db);
+    expect(result.ok && result.session.online).toBe(true);
+  });
+  it("follows the default hours (Sun-Fri 10:00-18:00 Nepal time) when the channel has AI settings but no hours", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.parse("2026-12-02T06:00:00Z"));
+    const day = await call(fakeDb(withAi({ enabled: true, siteId: "admizz-edu" })).db);
+    expect(day.ok && day.session.online).toBe(true);
+    vi.setSystemTime(Date.parse("2026-12-02T17:00:00Z"));
+    const night = await call(fakeDb(withAi({ enabled: true, siteId: "admizz-edu" })).db);
+    expect(night.ok && night.session.online).toBe(false);
+  });
+  it("is false on a closed day and uses the channel's own saved hours", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.parse("2026-12-05T06:00:00Z")); // Saturday 11:45
+    const sat = await call(fakeDb(withAi({ enabled: true, siteId: "x" })).db);
+    expect(sat.ok && sat.session.online).toBe(false);
+    const sixDays = await call(fakeDb(withAi({ enabled: true, siteId: "x", officeHours: { timezone: "Asia/Kathmandu", days: [6], open: "10:00", close: "18:00" } })).db);
+    expect(sixDays.ok && sixDays.session.online).toBe(true);
+  });
+});

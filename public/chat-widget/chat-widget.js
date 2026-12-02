@@ -429,6 +429,8 @@
       return request("POST", api + "/api/public/chat/session", { inbox: conn.inbox }).then(function (res) {
         var s = res && res.data;
         if (!s || !s.identifier || !s.identifierHash || !s.chatwootBaseUrl) throw new Error("bad session");
+        // Older servers do not send "online": only a real true/false changes the header (office hours, see ai-reply/office-hours.ts).
+        if (typeof s.online === "boolean" && hooks && hooks.online) hooks.online(s.online);
         var base = String(s.chatwootBaseUrl).replace(/\/+$/, "");
         function createContact(withPhone) {
           var body = { identifier: s.identifier, identifier_hash: s.identifierHash };
@@ -828,6 +830,12 @@
       },
       agentTyping: function (on) {
         setTyping(on);
+      },
+      /** The server says whether the team is in (office hours). Only a real boolean counts; the header is redrawn when it changes. */
+      online: function (isOnline) {
+        if (typeof isOnline !== "boolean" || cfg.online === isOnline) return;
+        cfg.online = isOnline;
+        render();
       },
       agentMessage: function (reply) {
         state.typing = false;

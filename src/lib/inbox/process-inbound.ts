@@ -12,9 +12,7 @@ import { normalizeEmail, normalizePhone } from "@/lib/leads/dedup";
 import { NotificationTypes, upsertThreadNotification } from "@/lib/notifications";
 import { resolveInboundRecipients } from "@/lib/inbox/inbound-recipients";
 import { aiReplyServerEnabled, readAiReplyConfig } from "@/lib/inbox/ai-reply/config";
-import { scheduleAiReply } from "@/lib/inbox/ai-reply/scheduler";
-import { scheduleHoldingMessage } from "@/lib/inbox/ai-reply/holding";
-import { realHoldingDeps } from "@/lib/inbox/ai-reply/holding-deps";
+import { dispatchVisitorTurn } from "@/lib/inbox/ai-reply/dispatch";
 import { decryptToken } from "./crypto";
 import { resolveAndStoreAttachments } from "./media";
 import type { InboundMediaDescriptor } from "./adapters/types";
@@ -369,16 +367,18 @@ async function processOneEvent(
     logger.warn({ err: notifyErr, conversation_id: conversationId }, "Failed to create inbox notification (non-fatal)");
   }
 
-  // 5. Website chat with AI replies on and nobody handling it: schedule an AI reply. It runs in this server process after a short
-  // quiet period (src/lib/inbox/ai-reply/scheduler.ts), NOT through Inngest, so it keeps working when Inngest is over its
-  // limit. The run re-checks every rule; this only avoids scheduling work that can't possibly run. Never throws.
-  if (p.provider === "chatwoot" && convAiAutonomy === "autonomous" && convAssigneeType !== "human" && aiReplyServerEnabled()) {
-    scheduleAiReply({ tenantId: p.tenant_id, conversationId });
-  } else if (p.provider === "chatwoot" && convAssigneeType !== "human") {
-    // AI replies are off for this chat: the visitor gets ONE automatic "our team has your chat" message instead of silence.
-    // The run re-checks every rule (Admizz education only, nobody owns the chat, not already sent). Never throws.
-    scheduleHoldingMessage({ tenantId: p.tenant_id, conversationId }, realHoldingDeps);
-  }
+  // 5. Website chat and nobody handling it: start the reply this message is owed (src/lib/inbox/ai-reply/dispatch.ts decides which: a file
+  // with no words gets an acknowledgement; AI on = the AI answers after a short quiet period; AI off = the hand-off follow-up or the
+  // once-per-chat holding message). All of it runs in this server process, NOT through Inngest, so it keeps working when Inngest is over
+  // its limit. Each run re-checks every rule; this only avoids starting work that can't possibly run. Never throws.
+  dispatchVisitorTurn({
+    tenantId: p.tenant_id,
+    conversationId,
+    provider: p.provider,
+    aiAutonomy: convAiAutonomy,
+    assigneeType: convAssigneeType,
+    attachmentOnly: !(p.content_text ?? "").trim() && p.attachments.length > 0,
+  });
 }
 
 /**

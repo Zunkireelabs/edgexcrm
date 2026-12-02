@@ -5,6 +5,9 @@ import { logger } from "@/lib/logger";
 import { decideHoldingMessage, runHoldingMessage, scheduleHoldingMessage, type HoldingDeps } from "./holding";
 import { AI_REPLY_DEBOUNCE_MS, HOLDING_MESSAGE, SEARCH_TIMEOUT_MS } from "./config";
 import type { ChatState } from "./run";
+import { pinInsideOfficeHours } from "./office-hours-fixture";
+
+pinInsideOfficeHours(); // the messages depend on office hours: these tests expect the inside-hours wording
 
 const AI_OFF_META = { website_chat_ai: { enabled: false, siteId: "" } };
 const state = (over: Partial<ChatState> = {}): ChatState => ({

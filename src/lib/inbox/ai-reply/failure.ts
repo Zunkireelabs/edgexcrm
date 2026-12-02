@@ -6,7 +6,8 @@
 
 import { logger } from "@/lib/logger";
 import { ownerOf, requiresClaim } from "@/lib/inbox/claim-rules";
-import { AI_FAILED_MESSAGE, AI_REPLY_INDUSTRY, readAiReplyConfig } from "./config";
+import { AI_REPLY_INDUSTRY, readAiReplyConfig } from "./config";
+import { autoMessageText } from "./messages";
 import type { AiReplyDeps, ChatState } from "./run";
 
 export type FailureSkipReason =
@@ -60,7 +61,7 @@ export async function runFailureMessage(ev: { tenantId: string; conversationId: 
   const sendStart = Date.now();
   let sent = false;
   try {
-    const result = await deps.sendAi({ ...ev, text: AI_FAILED_MESSAGE, kind: "failure", reason: null, siteId });
+    const result = await deps.sendAi({ ...ev, text: autoMessageText("failure", state.channelMeta), kind: "failure", reason: null, siteId });
     sent = result.status !== "failed";
   } catch (err) {
     logger.warn({ conversationId: ev.conversationId, err: err instanceof Error ? err.message : String(err) }, "AI failure message was not sent");

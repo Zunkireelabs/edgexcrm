@@ -3,7 +3,8 @@
 
 import { logger } from "@/lib/logger";
 import { decideAiReply, type SkipReason } from "./decide";
-import { HANDOFF_MESSAGE, readAiReplyConfig, type NeedsHumanReason } from "./config";
+import { AI_RESUME_LINE, readAiReplyConfig, type NeedsHumanReason } from "./config";
+import { autoMessageText } from "./messages";
 import { buildQuestion, type ChatLine } from "./question";
 import { shrinkBlocks, type ZkBlock } from "./blocks";
 import { isSearchTimeout, type AskInput, type SearchAnswer } from "./search-client";
@@ -19,6 +20,8 @@ export interface ChatState {
     assigned_to_user_id: string | null;
   };
   lastAuthorType: string | null;
+  /** conversations.meta (needs_human, ai_resumed_at, ...). Optional so older callers and tests that do not care can leave it out. */
+  conversationMeta?: unknown;
   /** The newest message that is not a team-only note: lets the run notice that the visitor wrote again while the AI was thinking. */
   lastMessageId: string | null;
   /** The newest messages, oldest first. */
@@ -38,12 +41,23 @@ export interface AiReplyDeps {
   /** Asked again just before sending: a counsellor may have clicked Accept while the AI was thinking. */
   stillUnowned(tenantId: string, conversationId: string): Promise<boolean>;
   ask(input: AskInput): Promise<SearchAnswer>;
-  sendAi(args: { tenantId: string; conversationId: string; text: string; kind: "answer" | "handoff" | "holding" | "failure"; reason: NeedsHumanReason | null; siteId: string;
+  sendAi(args: { tenantId: string; conversationId: string; text: string; kind: "answer" | "handoff" | "holding" | "failure" | "handoff_wait" | "attachment"; reason: NeedsHumanReason | null; siteId: string;
     /** Cards for the widget only: handed to the channel adapter, never stored in EdgeX. */
     richBlocks?: ZkBlock[];
     /** With richBlocks: the answer's own words, without the cards' fallback lines. */
     richText?: string }): Promise<{ status: string }>;
   markHandoff(args: { tenantId: string; conversationId: string; reason: NeedsHumanReason }): Promise<void>;
+  /** The "While you wait for a counsellor..." line went out with an answer: record it so it is said once per resume. Optional. */
+  markResumeLineSent?(args: { tenantId: string; conversationId: string }): Promise<void>;
+}
+
+/** True when the AI resumed after a hand-off and has not yet said the "While you wait..." line (once per resume). */
+export function needsResumeLine(conversationMeta: unknown): boolean {
+  const meta = (conversationMeta ?? {}) as { ai_resumed_at?: unknown; ai_resume_line_sent_at?: unknown };
+  const resumed = Date.parse(typeof meta.ai_resumed_at === "string" ? meta.ai_resumed_at : "");
+  if (!Number.isFinite(resumed)) return false;
+  const said = Date.parse(typeof meta.ai_resume_line_sent_at === "string" ? meta.ai_resume_line_sent_at : "");
+  return !Number.isFinite(said) || said < resumed;
 }
 
 /** Where this run spent its time, for the one "AI reply timing" log line (see scheduler.ts). Never the visitor's words. */
@@ -84,7 +98,12 @@ export async function runAiReply(ev: { tenantId: string; conversationId: string 
   if (!decision.answer) return { done: "skipped", reason: decision.reason };
 
   const question = buildQuestion(state.lines);
-  if (!question) return { done: "skipped", reason: "no_question" };
+  if (!question) {
+    // Nothing to answer (for example a photo with no words: process-inbound answers those with an acknowledgement instead). Not silent in
+    // the logs, even though the visitor gets nothing from the AI here.
+    logger.info({ conversationId: ev.conversationId, attachmentOnly: attachmentOnly(state.lines) }, "AI reply skipped: no question to answer");
+    return { done: "skipped", reason: "no_question" };
+  }
 
   const base = { url: deps.env!.url, key: deps.env!.key, siteId: channelConfig.siteId, sessionId: ev.conversationId, question };
   const timing: RunTiming = { searchMs: null, mode: null, sendMs: null };
@@ -130,7 +149,7 @@ export async function runAiReply(ev: { tenantId: string; conversationId: string 
     const reason = answer.reason ?? "out_of_knowledge";
     const sendStart = Date.now();
     try {
-      await deps.sendAi({ ...ev, text: HANDOFF_MESSAGE, kind: "handoff", reason, siteId: channelConfig.siteId });
+      await deps.sendAi({ ...ev, text: autoMessageText("handoff", state.channelMeta), kind: "handoff", reason, siteId: channelConfig.siteId });
     } catch (err) {
       logger.warn({ conversationId: ev.conversationId, err: err instanceof Error ? err.message : String(err) }, "AI reply: hand-off message was not sent");
     }
@@ -142,8 +161,11 @@ export async function runAiReply(ev: { tenantId: string; conversationId: string 
 
   // Plain text is what Inbox stores. The cards (rich mode only) ride along to the widget and are never stored.
   const shrunk = shrinkBlocks(answer.answer, answer.blocks);
-  const text = deps.rich ? shrunk.text : answer.answer;
-  if (!text) return { done: "skipped", reason: "empty_answer", timing };
+  const bareText = deps.rich ? shrunk.text : answer.answer;
+  if (!bareText) return { done: "skipped", reason: "empty_answer", timing };
+  // The first answer after the AI resumed (a hand-off nobody picked up for 10 minutes) says so, once.
+  const resumeLine = needsResumeLine(state.conversationMeta);
+  const text = resumeLine ? `${AI_RESUME_LINE}\n\n${bareText}` : bareText;
 
   const sendStart = Date.now();
   const sent = await deps.sendAi({
@@ -152,9 +174,20 @@ export async function runAiReply(ev: { tenantId: string; conversationId: string 
     kind: "answer",
     reason: null,
     siteId: channelConfig.siteId,
-    ...(deps.rich && shrunk.blocks.length ? { richBlocks: shrunk.blocks, richText: answer.answer.trim() } : {}),
+    ...(deps.rich && shrunk.blocks.length ? { richBlocks: shrunk.blocks, richText: resumeLine ? `${AI_RESUME_LINE}\n\n${answer.answer.trim()}` : answer.answer.trim() } : {}),
   });
   timing.sendMs = Date.now() - sendStart;
   if (sent.status === "failed") return { done: "skipped", reason: "send_failed", timing };
+  if (resumeLine) await deps.markResumeLineSent?.(ev).catch((err) => logger.warn({ conversationId: ev.conversationId, err: err instanceof Error ? err.message : String(err) }, "Could not record the resume line (non-fatal)"));
   return { done: "answered", timing };
+}
+
+/** Is the visitor's newest turn only files (no words)? */
+function attachmentOnly(lines: ChatLine[]): boolean {
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const m = lines[i];
+    if (m.author_type === "system") continue;
+    return m.author_type === "customer" && !(m.content_text ?? "").trim() && m.has_attachments === true;
+  }
+  return false;
 }
