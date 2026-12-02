@@ -251,6 +251,19 @@ describe("chatwootAdapter.sendMessage", () => {
     expect(body(7)).toEqual({ content: "From a counselor", message_type: "outgoing", private: false });
   });
 
+  it("a counselor's first name rides as content_attributes.zk_sender (plain text, max 40); never on an AI message", async () => {
+    const lookup = () => json({ payload: [{ id: 41, inbox_id: 7, last_activity_at: 100 }] });
+    fetchMock.mockResolvedValueOnce(lookup()).mockResolvedValueOnce(json({ id: 1 })).mockResolvedValueOnce(lookup()).mockResolvedValueOnce(json({ id: 2 })).mockResolvedValueOnce(lookup()).mockResolvedValueOnce(json({ id: 3 }));
+    const body = (n: number) => JSON.parse(fetchMock.mock.calls[n][1].body);
+    await chatwootAdapter.sendMessage(channel, conversation, { text: "Hi", senderName: "Sneha" });
+    expect(body(1).content_attributes).toEqual({ zk_sender: "Sneha" });
+    await chatwootAdapter.sendMessage(channel, conversation, { text: "Hi", senderName: "<b>" + "x".repeat(60) });
+    expect(body(3).content_attributes.zk_sender).toHaveLength(40);
+    expect(body(3).content_attributes.zk_sender).not.toMatch(/[<>]/);
+    await chatwootAdapter.sendMessage(channel, conversation, { text: "AI", aiAuthored: true, senderName: "Sneha" });
+    expect(body(5).content_attributes).toEqual({ zk_ai: true });
+  });
+
   it("picks the most recently active conversation in THIS inbox, ignoring other inboxes", async () => {
     fetchMock
       .mockResolvedValueOnce(

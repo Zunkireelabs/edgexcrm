@@ -598,7 +598,8 @@
       // EdgeX marks its own AI messages (zk_ai); the widget never guesses from the words. Everything else is a person.
       if (attrs && attrs.zk_ai === true) out.ai = true;
       else {
-        var sender = m.sender && typeof m.sender === "object" ? cut(m.sender.name, 60) : "";
+        // The counselor's name comes only from EdgeX (zk_sender). Chatwoot's own `sender` is ignored: every reply may go out under one shared token.
+        var sender = attrs && typeof attrs.zk_sender === "string" ? cut(attrs.zk_sender, 40) : "";
         if (sender) out.sender = sender.split(/\s+/)[0];
       }
       if (attrs && attrs.zk_ask === "whatsapp") out.ask = "whatsapp";

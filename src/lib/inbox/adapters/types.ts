@@ -132,6 +132,8 @@ export interface SendMessageContent {
   richText?: string;
   /** The message was written by EdgeX's AI (answers and its automatic messages). The website chat labels it "Admizz AI". */
   aiAuthored?: boolean;
+  /** First name of the counselor who wrote the message (plain text, max 40). The website chat shows it; never a name guessed from the provider. */
+  senderName?: string;
   /** Ask the visitor for this detail right under the message (the widget shows the question). Only "whatsapp" so far. */
   ask?: "whatsapp";
 }

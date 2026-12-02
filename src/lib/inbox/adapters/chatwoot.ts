@@ -210,12 +210,13 @@ export const chatwootAdapter: ChannelAdapter = {
         // Cards for the widget, only when there are some. Chatwoot stores and returns it on the public messages API.
         // zk_ai marks EdgeX's own AI messages so the widget can label them "Admizz AI" (it never guesses from the text);
         // zk_ask makes the widget ask for a detail right under the message.
-        ...(content.richBlocks?.length || content.aiAuthored || content.ask
+        ...(content.richBlocks?.length || content.aiAuthored || content.ask || content.senderName
           ? {
               content_attributes: {
                 ...(content.richBlocks?.length ? { zk_blocks: content.richBlocks, ...(typeof content.richText === "string" ? { zk_text: content.richText } : {}) } : {}),
                 ...(content.aiAuthored ? { zk_ai: true } : {}),
                 ...(content.ask ? { zk_ask: content.ask } : {}),
+                ...(content.senderName && !content.aiAuthored ? { zk_sender: content.senderName.replace(/[\u0000-\u001f<>]/g, " ").trim().slice(0, 40) } : {}),
               },
             }
           : {}),

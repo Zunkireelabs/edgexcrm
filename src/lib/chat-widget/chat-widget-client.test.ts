@@ -147,11 +147,27 @@ describe("who a message is from", () => {
   });
   it("a person's message shows the sender's first name, and the initial as the avatar", async () => {
     await chatAfter();
-    reply(101, "Hello, this is Sneha", { sender: { name: "Sneha Rai", type: "user" } } as Partial<Msg>);
+    reply(101, "Hello, this is Sneha", { content_attributes: { zk_sender: "Sneha Rai" } } as Partial<Msg>);
     await vi.advanceTimersByTimeAsync(5000);
     expect(metas().some((m) => m.startsWith("Sneha · "))).toBe(true);
     expect(metas().some((m) => m.includes("Rai"))).toBe(false);
     expect(qa(".row .av").some((a) => a.textContent === "S")).toBe(true);
+  });
+  it("Chatwoot's own sender is ignored: a shared token's name never reaches the visitor", async () => {
+    await chatAfter();
+    reply(101, "A person here", { sender: { name: "Sadin Shared-Token", type: "user" } } as Partial<Msg>);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(metas().some((m) => m.includes("Sadin"))).toBe(false);
+    expect(metas().pop()!.startsWith("Admizz counselor · ")).toBe(true);
+  });
+  it("zk_sender is plain text, first name only, capped at 40 characters", async () => {
+    await chatAfter();
+    reply(101, "Hi", { content_attributes: { zk_sender: "<b>Mira</b> Thapa" } } as Partial<Msg>);
+    reply(102, "Hi again", { content_attributes: { zk_sender: "A".repeat(100) } } as Partial<Msg>);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(qa(".meta").every((n) => n.children.length === 0)).toBe(true);
+    expect(metas().some((m) => m.startsWith("A".repeat(40) + " · "))).toBe(true);
+    expect(metas().some((m) => m.startsWith("A".repeat(41)))).toBe(false);
   });
   it("a person with no sender name is 'Admizz counselor'", async () => {
     await chatAfter();
@@ -172,7 +188,7 @@ describe("who a message is from", () => {
     thread = [
       { id: 90, message_type: 0, content: "Hello", created_at: 1 },
       { id: 91, message_type: 1, content: "AI answer", created_at: 2, content_attributes: { zk_ai: true } },
-      { id: 92, message_type: 1, content: "Counselor answer", created_at: 3, sender: { name: "Anish Balami" } } as Msg,
+      { id: 92, message_type: 1, content: "Counselor answer", created_at: 3, sender: { name: "Token Owner" }, content_attributes: { zk_sender: "Anish Balami" } } as Msg,
     ];
     reload();
     await vi.advanceTimersByTimeAsync(100);

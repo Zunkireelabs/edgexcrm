@@ -411,6 +411,27 @@ describe("sendMessage — rich blocks", () => {
     expect(JSON.stringify(inserts[0])).not.toContain("Talk to a counselor");
   });
 
+  it("a counselor's reply on a website chat carries their profile first name (senderName); the AI's and other providers' do not", async () => {
+    for (const [provider, author, expected] of [
+      ["chatwoot", { type: "human_agent", userId: "user-1" }, "Sneha"],
+      ["chatwoot", { type: "ai_agent", aiMetadata: {} }, undefined],
+      ["whatsapp", { type: "human_agent", userId: "user-1" }, undefined],
+    ] as const) {
+      const adapterSendMock = vi.fn().mockResolvedValue({ providerMessageId: "cw-1", sentAt: new Date().toISOString() });
+      getAdapterMock.mockReset();
+      getAdapterMock.mockReturnValue({ capabilities: WHATSAPP_CAPABILITIES, sendMessage: adapterSendMock });
+      const fake = fakeSupabase({ lastInboundTs: new Date().toISOString(), conversationOverrides: { provider } });
+      (fake.db as unknown as Record<string, unknown>).auth = { admin: { getUserById: async () => ({ data: { user: { user_metadata: { name: "Sneha Rai" } } } }) } };
+      vi.resetModules();
+      vi.doMock("@/lib/supabase/server", () => ({ createServiceClient: () => Promise.resolve(fake.db) }));
+      vi.doMock("./adapters", () => ({ getAdapter: getAdapterMock }));
+      vi.doMock("./crypto", () => ({ decryptToken: decryptTokenMock }));
+      const { sendMessage } = await import("./send-message");
+      await sendMessage({ tenantId: "tenant-1", conversationId: "conv-1", content: "Hi", author: author as never });
+      expect(adapterSendMock.mock.calls[0][2].senderName).toBe(expected);
+    }
+  });
+
   it("tells the adapter a message is the AI's (aiAuthored) and passes the ask; a person's message is not", async () => {
     for (const [author, expectAi] of [[{ type: "ai_agent", aiMetadata: {} }, true], [{ type: "human_agent", userId: "u1" }, false]] as const) {
       const adapterSendMock = vi.fn().mockResolvedValue({ providerMessageId: "cw-1", sentAt: new Date().toISOString() });
