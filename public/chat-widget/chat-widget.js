@@ -82,6 +82,8 @@
   var STORAGE_KEY = "zk-chat:v2";
   var CONN_KEY = "zk-chat:v2:conn";
   var MUTE_KEY = "zk-chat:v2:mute";
+  var KEEP_MS = 7 * 24 * 3600 * 1000; // a visitor's chat is kept in this browser for 7 days since they last used it
+  var HISTORY_MAX = 50; // how many past messages are shown when a saved chat is reopened
   var POLL_MS = 5000; // how often a visitor checks for a counsellor's reply while the page is visible
   var TYPING_MAX_MS = 45000; // the typing dots never stay longer than this, even if no answer ever comes
   var POLL_MAX_MS = 30000; // slowest it backs off to while the server is failing
@@ -226,8 +228,43 @@
     };
   }
 
+  // ---------------------------------------------------------------- remembering the chat in this browser
+  // localStorage (shared by every tab, and kept after the browser closes), with an expiry so an old chat does not live forever.
+  // A value saved by an older version in sessionStorage is still read once, so a visitor mid-chat is not cut off by an update.
+  function readKept(key, legacyKey) {
+    try {
+      var v = JSON.parse(window.localStorage.getItem(key) || "null");
+      if (v && typeof v === "object") {
+        if (typeof v.expiresAt === "number" && v.expiresAt < Date.now()) {
+          window.localStorage.removeItem(key);
+          return null;
+        }
+        return v;
+      }
+    } catch {
+      /* storage can be blocked or hold junk */
+    }
+    try {
+      if (legacyKey) {
+        var old = JSON.parse(window.sessionStorage.getItem(legacyKey) || "null");
+        if (old && typeof old === "object") return old;
+      }
+    } catch {
+      /* ignore */
+    }
+    return null;
+  }
+  function writeKept(key, value) {
+    try {
+      if (value) window.localStorage.setItem(key, JSON.stringify(Object.assign({}, value, { expiresAt: Date.now() + KEEP_MS })));
+      else window.localStorage.removeItem(key);
+    } catch {
+      /* ignore */
+    }
+  }
+
   // ---------------------------------------------------------------- rich answers (cards and buttons from the AI)
-  // The server already shrinks these, but this code never trusts what it is handed: only three known types are drawn, every
+  // The server already shrinks these, but this code never trusts what it is handed: only known types are drawn, every
   // value is checked and cut, and everything is drawn with text nodes (never HTML). Anything odd is skipped; the text still shows.
   function cut(v, max) {
     return typeof v === "string" && v.trim() ? v.trim().slice(0, max) : "";
@@ -342,6 +379,22 @@
       base.checks = each(b.checks, 8, function (c) { var l = cut(c.label, 60); return l && typeof c.ok === "boolean" ? { label: l, ok: c.ok, detail: cut(c.detail, 300) } : null; });
       return base.verdict && base.checks.length ? base : null;
     }
+    if (b.type === "journey_cards") {
+      base.tiles = each(b.tiles, 6, function (t) { var ti = cut(t.title, 60), d = cut(t.description, 160); return ti && d ? { title: ti, description: d } : null; });
+      return base.tiles.length >= 2 ? base : null;
+    }
+    if (b.type === "choice_cards") {
+      base.multi = b.multi === true;
+      base.options = each(b.options, 8, function (o) { var l = cut(o.label, 60); return l ? { label: l, hint: cut(o.hint, 120) } : null; });
+      return base.options.length ? base : null;
+    }
+    if (b.type === "profile_summary") {
+      base.welcomeBack = b.welcomeBack === true;
+      base.rows = each(b.rows, 8, function (r) { var l = cut(r.label, 60), v = cut(r.value, 300); return l && v ? { label: l, value: v } : null; });
+      base.missing = (Array.isArray(b.missing) ? b.missing : []).map(function (m) { return cut(m, 60); }).filter(Boolean).slice(0, 6);
+      return base.rows.length ? base : null;
+    }
+    if (b.type === "lead_form") return { type: "lead_form" }; // only a signal: the widget opens its own details card
     if (b.type === "cost_calculator") {
       base.currency = cut(b.currency, 8);
       base.note = cut(b.note, 300);
@@ -356,6 +409,25 @@
     (Array.isArray(raw) ? raw : []).forEach(function (b) {
       var c = cleanBlock(b);
       if (c && out.length < 5) out.push(c);
+    });
+    return out;
+  }
+
+  /** A counsellor's attachments (Chatwoot's data_url / thumb_url, or an already cleaned file): https links only, at most 5, names cut. */
+  function cleanFiles(raw) {
+    var out = [];
+    (Array.isArray(raw) ? raw : []).forEach(function (a) {
+      if (!a || typeof a !== "object" || out.length >= 5) return;
+      var url = httpsUrl(a.url || a.data_url);
+      if (!url) return;
+      var thumb = httpsUrl(a.thumb || a.thumb_url);
+      var kind = (a.kind || a.file_type) === "image" ? "image" : "file";
+      var name = cut(a.name || a.file_name, 80);
+      if (!name) {
+        try { name = decodeURIComponent(new URL(url).pathname.split("/").pop() || ""); } catch { name = ""; }
+        name = cut(name, 80) || "File";
+      }
+      out.push({ kind: kind, url: url, thumb: thumb, name: name });
     });
     return out;
   }
@@ -382,19 +454,17 @@
     var fastUntil = 0; // right after the visitor sends, check every 2s so the first reply shows quickly
     var activeUntil = 0; // for 2 minutes after sending, keep checking even if the page is in the background
 
+    function connKey() {
+      return CONN_KEY + ":" + conn.inbox;
+    }
     function load() {
-      try {
-        var v = JSON.parse(window.sessionStorage.getItem(CONN_KEY) || "null");
-        if (v && v.inbox === conn.inbox && v.convId && v.sourceId && v.hash) return v;
-      } catch {
-        /* storage can be blocked */
-      }
-      return null;
+      var v = readKept(connKey(), CONN_KEY);
+      return v && v.inbox === conn.inbox && v.convId && v.sourceId && v.hash ? v : null;
     }
     function store() {
+      writeKept(connKey(), saved);
       try {
-        if (saved) window.sessionStorage.setItem(CONN_KEY, JSON.stringify(saved));
-        else window.sessionStorage.removeItem(CONN_KEY);
+        if (!saved) window.sessionStorage.removeItem(CONN_KEY);
       } catch {
         /* ignore */
       }
@@ -470,8 +540,26 @@
       return chatwootPath(saved.base, "/contacts/" + encodeURIComponent(saved.sourceId) + "/conversations/" + encodeURIComponent(saved.convId) + "/messages");
     }
 
-    function fail() {
-      hooks.notice(cfg.unavailableText);
+    /** A message that could not be sent keeps its words (the widget offers "Try again"); anything else just says so. */
+    function fail(text) {
+      if (text && hooks.sendFailed) hooks.sendFailed(text);
+      else hooks.notice(cfg.unavailableText);
+    }
+
+    /** What the visitor sees for one reply: its words, its cards, and any attachments (a picture or file with no words still shows). */
+    function agentPayload(m) {
+      var attrs = m.content_attributes && typeof m.content_attributes === "object" ? m.content_attributes : null;
+      var blocks = attrs ? cleanBlocks(attrs.zk_blocks) : [];
+      // With cards, show only the answer's own words above them (the stored text also repeats what the cards say).
+      var text = blocks.length && attrs && typeof attrs.zk_text === "string" ? attrs.zk_text : m.content || "";
+      var files = cleanFiles(m.attachments);
+      var out = { text: text };
+      if (blocks.length) out.blocks = blocks;
+      if (files.length) out.files = files;
+      return out;
+    }
+    function hasAnything(m) {
+      return Boolean(m.content) || (Array.isArray(m.attachments) && m.attachments.length > 0);
     }
 
     function post(text, retried) {
@@ -491,7 +579,7 @@
             store();
             return post(text, true);
           }
-          fail();
+          fail(text);
         });
     }
 
@@ -503,15 +591,11 @@
         .then(function (list) {
           delay = POLL_MS;
           (Array.isArray(list) ? list : [])
-            .filter(function (m) { return m.message_type === 1 && m.id > saved.lastId && m.content; })
+            .filter(function (m) { return m.message_type === 1 && m.id > saved.lastId && hasAnything(m); })
             .sort(function (a, b) { return a.id - b.id; })
             .forEach(function (m) {
               saved.lastId = m.id;
-              var attrs = m.content_attributes && typeof m.content_attributes === "object" ? m.content_attributes : null;
-              var blocks = attrs ? cleanBlocks(attrs.zk_blocks) : [];
-              // With cards, show only the answer's own words above them (the stored text also repeats what the cards say).
-              var text = blocks.length && attrs && typeof attrs.zk_text === "string" ? attrs.zk_text : m.content;
-              hooks.agentMessage(blocks.length ? { text: text, blocks: blocks } : { text: text });
+              hooks.agentMessage(agentPayload(m));
             });
           store();
         })
@@ -526,12 +610,51 @@
       timer = window.setTimeout(poll, ms);
     }
 
+    /** A saved chat (reload, or a new tab): fetch it once and show BOTH sides in order, the last HISTORY_MAX messages, then poll from the newest id. */
+    function loadHistory() {
+      return request("GET", messagesPath() + "?identifier_hash=" + encodeURIComponent(saved.hash)).then(function (list) {
+        var all = (Array.isArray(list) ? list : [])
+          .filter(function (m) { return (m.message_type === 0 || m.message_type === 1) && m.private !== true && typeof m.id === "number"; })
+          .sort(function (a, b) { return a.id - b.id; });
+        all.forEach(function (m) { if (m.message_type === 1 && m.id > saved.lastId) saved.lastId = m.id; });
+        var items = [];
+        all.slice(-HISTORY_MAX).forEach(function (m) {
+          var ts = typeof m.created_at === "number" ? m.created_at * 1000 : Date.now();
+          if (m.message_type === 0) {
+            var mine = typeof m.content === "string" ? m.content.trim() : "";
+            if (mine) items.push({ from: "visitor", text: mine, ts: ts });
+          } else if (hasAnything(m)) {
+            var p = agentPayload(m);
+            p.from = "agent";
+            p.ts = ts;
+            if (p.text || p.blocks || p.files) items.push(p);
+          }
+        });
+        store();
+        if (items.length && hooks.history) hooks.history(items);
+      });
+    }
+
+    var statusAsked = false;
     return {
       start: function (st, h) {
         state = st;
         hooks = h;
         saved = load();
-        if (saved) schedule(POLL_MS); // a visitor who reloaded the page keeps their conversation
+        if (!saved) return;
+        // a visitor who reloaded the page, or opened a new tab, keeps their conversation
+        loadHistory().catch(function () { /* the saved copy stays; polling carries on */ }).then(function () { schedule(POLL_MS); });
+      },
+      /** Is the team in? Asked once when the bubble first opens, before anything is sent: no contact or chat is created. Failure keeps the default. */
+      checkStatus: function () {
+        if (statusAsked) return;
+        statusAsked = true;
+        request("GET", api + "/api/public/chat/status?inbox=" + encodeURIComponent(conn.inbox))
+          .then(function (res) {
+            var d = res && res.data;
+            if (d && typeof d.online === "boolean" && hooks && hooks.online) hooks.online(d.online);
+          })
+          .catch(function () { /* keep the configured default */ });
       },
       send: function (text) {
         post(text, false);
@@ -635,6 +758,11 @@
       ".zkc-sc{overflow-x:auto;max-width:100%}.zkc-tb{border-collapse:collapse;font-size:12px;width:100%}.zkc-tb th,.zkc-tb td{text-align:left;padding:5px 8px;border-top:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}.zkc-tb thead th{border-top:0;color:var(--mute)}.zkc-tot th,.zkc-tot td{font-weight:700}",
       ".zkc-ac{border-top:1px solid var(--line);padding-top:6px;font-size:12.5px}.zkc-ac summary{cursor:pointer;font-weight:700}.zkc-ac p{margin:4px 0 0;overflow-wrap:anywhere}.zkc-m{border-top:1px solid var(--line);padding-top:7px;display:flex;flex-direction:column;gap:2px}.zkc-ol{list-style:decimal;padding-left:18px}.zkc-ol li{border-top:0;padding-top:0}",
       ".zk-link{font-size:12px;font-weight:700;color:var(--primary);text-decoration:underline}",
+      ".zk-tiles{display:flex;flex-direction:column;gap:7px}",
+      ".zk-tile{display:flex;flex-direction:column;gap:2px;width:100%;background:#fff;border:1.5px solid #DADFF3;border-radius:12px;padding:9px 12px;text-align:left;transition:background .15s,border-color .15s}.zk-tile:hover{background:var(--soft);border-color:#B9C2EE}.zk-tile b{font-size:13px;color:var(--primary)}.zk-tile span{font-size:12px;color:var(--mute)}",
+      ".zk-img{display:block;align-self:flex-start;margin:0 0 6px 38px;max-width:220px}.zk-img img{display:block;max-width:100%;max-height:200px;border-radius:12px;border:1px solid var(--line)}",
+      ".zk-file{display:block;align-self:flex-start;margin:0 0 6px 38px;overflow-wrap:anywhere}",
+      ".m .retry{display:block;margin-top:8px;background:var(--primary);color:#fff;font-weight:700;font-size:12px;border-radius:99px;padding:6px 14px}",
       ".zk-acts{display:flex;gap:7px;flex-wrap:wrap;margin-top:2px}.zk-acts button{font-size:12px;font-weight:600;color:var(--primary);background:#fff;border:1.5px solid #CFD6F2;border-radius:99px;padding:6px 12px}.zk-acts button:hover{background:#F0F2FE}",
       ".card{background:#fff;border-radius:18px;border-bottom-left-radius:6px;padding:14px;box-shadow:0 1px 3px rgba(0,19,83,.08);max-width:88%}",
       ".card p{font-size:13px;margin-bottom:10px}.card label{display:block;font-size:11.5px;font-weight:600;color:var(--mute);margin:8px 0 4px}",
@@ -720,21 +848,16 @@
     }
 
     var state = { open: false, view: "home", messages: [], typing: false, quick: [], visitor: null, unread: false, pending: null };
-    try {
-      var saved = JSON.parse(window.sessionStorage.getItem(STORAGE_KEY) || "null");
-      if (saved && Array.isArray(saved.messages)) {
-        state.messages = saved.messages;
-        state.visitor = saved.visitor || null;
-      }
-    } catch {
-      /* storage can be blocked; the chat still works for this page */
+    // Kept in this browser for 7 days (localStorage, shared by every tab), per inbox, so a new tab continues the same chat.
+    var storeKey = STORAGE_KEY + (cfg.connection && cfg.connection.inbox ? ":" + cfg.connection.inbox : "");
+    var savedChat = readKept(storeKey, STORAGE_KEY);
+    if (savedChat && Array.isArray(savedChat.messages)) {
+      state.messages = savedChat.messages.filter(function (m) { return m && m.kind !== "failed"; });
+      state.visitor = savedChat.visitor || null;
     }
     function save() {
-      try {
-        window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ messages: state.messages.slice(-80), visitor: state.visitor }));
-      } catch {
-        /* ignore */
-      }
+      // A "Try again" notice is never kept: it only makes sense on the page where the send failed.
+      writeKept(storeKey, { messages: state.messages.filter(function (m) { return m.kind !== "failed"; }).slice(-80), visitor: state.visitor });
     }
 
     var host = el("div", { id: "zk-chat-host" });
@@ -764,8 +887,13 @@
       state.view = v;
       render();
     }
+    var statusChecked = false;
     function open() {
       unlockAudio();
+      if (!statusChecked) {
+        statusChecked = true;
+        if (transport.checkStatus) transport.checkStatus(); // "away" shows from the start, not after the first message
+      }
       state.open = true;
       state.unread = false;
       zk.classList.add("open");
@@ -837,14 +965,46 @@
         cfg.online = isOnline;
         render();
       },
+      /** A send that failed keeps the visitor's words: a notice with a "Try again" button that sends them once more. */
+      sendFailed: function (text) {
+        setTyping(false);
+        pushMessage({ from: "agent", kind: "failed", text: cfg.unavailableText, retry: text });
+      },
+      /** A saved chat was fetched (reload or a new tab): show both sides in order instead of whatever this browser last stored. */
+      history: function (items) {
+        // Replies this browser had not seen yet (it already had a chat on screen): flag them like a live reply, without a sound.
+        var hadChat = state.messages.length > 0;
+        var known = state.messages.filter(function (x) { return x.from === "agent"; }).map(function (x) { return x.text; });
+        var fresh = items.filter(function (it) { return it.from === "agent" && known.indexOf(it.text || "") < 0; });
+        if (hadChat && fresh.length) {
+          live.textContent = cfg.agent.name + ": " + (fresh[fresh.length - 1].text || "");
+          if (!state.open || state.view !== "chat") {
+            state.unread = true;
+            badge.classList.add("on");
+          }
+        }
+        state.messages = items.map(function (it) {
+          var m = { id: uid(), ts: it.ts || Date.now(), from: it.from === "visitor" ? "visitor" : "agent", kind: "text", text: it.text || "" };
+          if (it.blocks) m.blocks = it.blocks;
+          if (it.files) m.files = it.files;
+          return m;
+        });
+        state.quick = [];
+        save();
+        if (msgsEl) renderMessages();
+        refreshComposer();
+      },
       agentMessage: function (reply) {
         state.typing = false;
         if (typingTimer) window.clearTimeout(typingTimer);
         typingTimer = null;
         state.quick = reply.quick || [];
         var blocks = cleanBlocks(reply.blocks);
+        var files = cleanFiles(reply.files);
         // Cards with no words of their own: draw the cards only, no empty bubble.
-        pushMessage({ from: "agent", kind: "text", text: reply.text, blocks: blocks.length ? blocks : undefined });
+        pushMessage({ from: "agent", kind: "text", text: reply.text, blocks: blocks.length ? blocks : undefined, files: files.length ? files : undefined });
+        // A "share your details" card from the AI opens the details form, but only when the visitor has not shared them yet.
+        if (!state.visitor && blocks.some(function (b) { return b.type === "lead_form"; })) ensureDetailsCard();
         ding();
         // After the first answer, ask for contact details once, so the team can follow up.
         if (cfg.contact.when === "after" && !state.visitor && !state.messages.some(function (x) { return x.kind === "details"; })) {
@@ -1076,16 +1236,22 @@
       msgsEl.appendChild(el("div", { class: "day", text: "Today" }));
       state.messages.forEach(function (m, i) {
         if (m.kind === "details") return msgsEl.appendChild(detailsCard(m));
+        if (m.kind === "failed") return msgsEl.appendChild(failedView(m));
         var mine = m.from === "visitor";
         var blocks = !mine ? cleanBlocks(m.blocks) : [];
-        if (m.text || !blocks.length) {
+        var files = !mine ? cleanFiles(m.files) : [];
+        if (m.text || (!blocks.length && !files.length)) {
           var row = el("div", { class: "row" + (mine ? " v" : "") }, [
             !mine ? el("div", { class: "av", text: cfg.agent.initials.charAt(0) }) : null,
             el("div", { class: "m " + (mine ? "v" : "a"), text: m.text }),
           ]);
           msgsEl.appendChild(row);
         }
-        blocks.forEach(function (b) { msgsEl.appendChild(blockView(b)); });
+        files.forEach(function (f) { msgsEl.appendChild(fileView(f)); });
+        blocks.forEach(function (b) {
+          var view = blockView(b);
+          if (view) msgsEl.appendChild(view);
+        });
         var next = state.messages[i + 1];
         if (!next || next.from !== m.from || next.kind === "details") {
           msgsEl.appendChild(el("div", { class: "meta" + (mine ? " v" : ""), text: (mine ? "" : cfg.agent.name + " · ") + clock(m.ts) }));
@@ -1098,8 +1264,46 @@
       if (nearBottom || state.typing) msgsEl.scrollTop = msgsEl.scrollHeight;
     }
 
+    /** A message that could not be sent: what the visitor typed is kept, and one tap sends it again. */
+    function failedView(m) {
+      var row = el("div", { class: "row" }, [
+        el("div", { class: "av", text: cfg.agent.initials.charAt(0) }),
+        el("div", { class: "m a" }, [
+          document.createTextNode(m.text),
+          m.retry
+            ? el("button", {
+                type: "button",
+                class: "retry",
+                text: "Try again",
+                onclick: function () {
+                  var again = m.retry;
+                  state.messages = state.messages.filter(function (x) { return x !== m; });
+                  save();
+                  renderMessages();
+                  unlockAudio();
+                  transport.send(again);
+                  if (isReal) setTyping(true);
+                },
+              })
+            : null,
+        ]),
+      ]);
+      return row;
+    }
+
+    /** A counsellor's picture (a thumbnail that opens in a new tab) or file (a download link). https only, text nodes only. */
+    function fileView(f) {
+      if (f.kind === "image") {
+        return el("a", { class: "zk-img", href: f.url, target: "_blank", rel: "noopener noreferrer", "aria-label": "Open " + f.name }, [
+          el("img", { src: f.thumb || f.url, alt: f.name, loading: "lazy", referrerpolicy: "no-referrer" }),
+        ]);
+      }
+      return el("a", { class: "zk-link zk-file", href: f.url, target: "_blank", rel: "noopener noreferrer", text: "\u2B07 " + f.name });
+    }
+
     /** A card or button row from the AI. Text nodes only; links open in a new tab; a tap sends its label as the visitor's message. */
     function blockView(b) {
+      if (b.type === "lead_form") return null; // only a signal (see agentMessage): no card of its own
       function link(label, url) {
         return el("a", { class: "zk-link", href: url, target: "_blank", rel: "noopener noreferrer", text: label });
       }
@@ -1170,6 +1374,24 @@
         return card([el("b", { class: "zkc-t", text: b.verdict }), el("ul", { class: "zkc-l" }, b.checks.map(function (c) {
           return el("li", {}, [el("b", { text: (c.ok ? "\u2713 " : "\u2717 ") + c.label }), c.detail ? el("span", { text: c.detail }) : null]);
         }))]);
+      }
+      // Tiles and options: a tap sends the label as the visitor's message, exactly like a chip (single choice, even for a multi-select card).
+      if (b.type === "journey_cards") {
+        return card([el("div", { class: "zk-tiles" }, b.tiles.map(function (t) {
+          return el("button", { type: "button", class: "zk-tile", onclick: function () { sendVisitor(t.title); } }, [el("b", { text: t.title }), el("span", { text: t.description })]);
+        }))]);
+      }
+      if (b.type === "choice_cards") {
+        return card([el("div", { class: "zk-tiles", role: "group", "aria-label": b.title || "Choose one" }, b.options.map(function (o) {
+          return el("button", { type: "button", class: "zk-tile", onclick: function () { sendVisitor(o.label); } }, [el("b", { text: o.label }), o.hint ? el("span", { text: o.hint }) : null]);
+        }))]);
+      }
+      if (b.type === "profile_summary") {
+        return card([
+          b.welcomeBack ? el("small", { class: "zkc-s", text: "Welcome back" }) : null,
+          el("dl", { class: "zkc-d" }, b.rows.reduce(function (acc, r) { acc.push(el("dt", { text: r.label }), el("dd", { text: r.value })); return acc; }, [])),
+          b.missing.length ? el("small", { class: "zkc-s", text: "Still to share: " + b.missing.join(", ") }) : null,
+        ]);
       }
       // cost_calculator: read only, a table of the parts and a total
       var total = b.parts.reduce(function (n, p) { return n + p.value; }, 0);
@@ -1260,5 +1482,5 @@
     if (host) host.style.display = hidden ? "none" : "";
   }
 
-  window.ZunkireeChat = { init: init, setHidden: setHidden, version: "0.2.1" };
+  window.ZunkireeChat = { init: init, setHidden: setHidden, version: "0.3.0" };
 })();

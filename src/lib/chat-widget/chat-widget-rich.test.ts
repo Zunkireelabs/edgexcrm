@@ -34,6 +34,7 @@ let outgoing: Reply[];
 beforeEach(() => {
   vi.useFakeTimers();
   window.sessionStorage.clear();
+  window.localStorage.clear();
   document.body.innerHTML = "";
   delete (window as unknown as { ZunkireeChat?: unknown }).ZunkireeChat;
   calls = [];
@@ -260,7 +261,6 @@ describe("more card types (display only)", () => {
       { type: "cost_calculator", currency: "AUD", parts: [{ label: "a", value: "5" }] },
       { type: "match_cards", items: [{ label: "A", tier: "certain", tierLabel: "x" }] },
       { type: "journey_cards", tiles: [{ title: "x" }] },
-      { type: "lead_form", fields: [] },
       { type: "stepper", steps: [] },
     ]);
     expect(qa(".zkc")).toHaveLength(0);

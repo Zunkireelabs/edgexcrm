@@ -114,3 +114,12 @@ export function closedSentence(now: number, hours: OfficeHours = DEFAULT_OFFICE_
   const next = nextOpening(now, hours);
   return next ? `We're closed now. A counsellor will reply from ${next}.` : "We're closed now. A counsellor will reply as soon as we're back.";
 }
+
+/**
+ * Is the website chat "online" for this channel right now? A channel with no AI chat settings (not the Admizz chat) is always online:
+ * the default hours are Admizz-specific. Shared by the session and status endpoints so they can never disagree.
+ */
+export function channelOnline(meta: unknown, now: number = Date.now()): boolean {
+  const configured = (meta as { website_chat_ai?: unknown } | null | undefined)?.website_chat_ai;
+  return configured ? isOpen(now, readOfficeHours(meta)) : true;
+}

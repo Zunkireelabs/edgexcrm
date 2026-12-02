@@ -15,7 +15,7 @@ import { checkRateLimit, CHAT_SESSION_INBOX_LIMIT, CHAT_SESSION_IP_LIMIT } from 
 import { decryptToken } from "../crypto";
 import { chatwootBaseUrl } from "../chatwoot-api";
 import { allowedOriginsFor } from "./settings";
-import { isOpen, readOfficeHours } from "../ai-reply/office-hours";
+import { channelOnline } from "../ai-reply/office-hours";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Db = SupabaseClient<any>;
@@ -108,7 +108,7 @@ export async function createChatSession(input: {
   const identifierHash = createHmac("sha256", secret).update(identifier).digest("hex");
   // Office hours only apply to a channel that has the AI chat settings (the Admizz website chat); every other channel is simply online.
   const meta = (data as ChannelRow).meta;
-  const online = meta?.website_chat_ai ? isOpen(Date.now(), readOfficeHours(meta)) : true;
+  const online = channelOnline(meta);
   return { ok: true, origin, session: { chatwootBaseUrl: chatwootBaseUrl(), inboxIdentifier, identifier, identifierHash, online } };
 }
 

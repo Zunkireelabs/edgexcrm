@@ -28,6 +28,8 @@ const CONFIG = {
 
 type Call = { method: string; url: string; body: Record<string, unknown> | null; init: RequestInit };
 let calls: Call[];
+let statusCalls: Call[];
+let statusHandler: (call: Call) => { status?: number; json?: unknown };
 let outgoing: Array<{ id: number; message_type: number; content: string }>;
 let handler: (call: Call) => { status?: number; json?: unknown } | undefined;
 
@@ -45,15 +47,25 @@ function defaultHandler(c: Call) {
 beforeEach(() => {
   vi.useFakeTimers();
   window.sessionStorage.clear();
+  window.localStorage.clear();
   document.body.innerHTML = "";
   delete (window as unknown as { ZunkireeChat?: unknown }).ZunkireeChat;
   calls = [];
+  statusCalls = [];
+  statusHandler = () => ({ json: { data: { online: true } } });
   outgoing = [];
   handler = defaultHandler;
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init: RequestInit) => {
       const call: Call = { method: init.method ?? "GET", url, body: init.body ? JSON.parse(init.body as string) : null, init };
+      // The "is the team in?" check happens every time the bubble opens and has its own tests below; the rest of this file is about
+      // the conversation, so it is recorded separately and `calls` stays "what the visitor's chat did".
+      if (url.includes("/api/public/chat/status")) {
+        statusCalls.push(call);
+        const s = statusHandler(call);
+        return new Response(JSON.stringify(s.json ?? {}), { status: s.status ?? 200 });
+      }
       calls.push(call);
       const r = handler(call) ?? { status: 404, json: {} };
       return new Response(JSON.stringify(r.json ?? {}), { status: r.status ?? 200 });
@@ -228,7 +240,9 @@ describe("receiving replies", () => {
     load().init(CONFIG);
     await vi.advanceTimersByTimeAsync(5000);
     expect(trail().some((t) => t.includes("/api/public/chat/session"))).toBe(false);
-    expect(trail()).toEqual([`GET /public/api/v1/inboxes/${INBOX}/contacts/src-1/conversations/5/messages?identifier_hash=hash-1`]);
+    // once at the start to show the whole conversation, then the ordinary check from the newest id
+    const get = `GET /public/api/v1/inboxes/${INBOX}/contacts/src-1/conversations/5/messages?identifier_hash=hash-1`;
+    expect(trail()).toEqual([get, get]);
   });
 });
 
@@ -401,6 +415,7 @@ describe("guidance for the visitor", () => {
     document.body.innerHTML = "";
     delete (window as unknown as { ZunkireeChat?: unknown }).ZunkireeChat;
     window.sessionStorage.clear();
+    window.localStorage.clear();
     openAndShareDetails({ ...WITH_TOPICS, guide: { afterDetails: "" } });
     await flush();
     expect(text()).not.toContain("What would you like to know?");

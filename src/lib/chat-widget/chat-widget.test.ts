@@ -39,6 +39,7 @@ function type(text: string) {
 beforeEach(() => {
   vi.useFakeTimers();
   window.sessionStorage.clear();
+  window.localStorage.clear();
   document.body.innerHTML = "";
   delete (window as unknown as { ZunkireeChat?: unknown }).ZunkireeChat;
 });
