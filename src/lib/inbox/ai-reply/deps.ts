@@ -34,7 +34,7 @@ export function realAiReplyDeps(): AiReplyDeps {
         db.from("tenants").select("ai_enabled, industry_id").eq("id", tenantId).maybeSingle(),
         db
           .from("messages")
-          .select("id, author_type, content_text")
+          .select("id, author_type, content_text, created_at")
           .eq("conversation_id", conversationId)
           .eq("tenant_id", tenantId)
           .order("created_at", { ascending: false })
@@ -42,7 +42,7 @@ export function realAiReplyDeps(): AiReplyDeps {
       ]);
       if (!tenant) return null;
 
-      const newestFirst = (recent ?? []) as { id: string; author_type: string; content_text: string | null }[];
+      const newestFirst = (recent ?? []) as { id: string; author_type: string; content_text: string | null; created_at: string | null }[];
       // The newest message that is not a system note decides "who spoke last".
       const lastReal = newestFirst.find((m) => m.author_type !== "system");
       return {

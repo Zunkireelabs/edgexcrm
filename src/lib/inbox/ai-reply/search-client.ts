@@ -63,16 +63,40 @@ export function parseBlockEvents(body: string): unknown[] {
   return blocks;
 }
 
+/** The ask ran out of time (as opposed to failing fast). Retrying the same slow search cannot win, so callers must not. */
+export class SearchTimeoutError extends Error {
+  constructor(public readonly timeoutMs: number) {
+    super(`zunkiree-search did not answer within ${timeoutMs} ms`);
+    this.name = "SearchTimeoutError";
+  }
+}
+
+export function isSearchTimeout(err: unknown): boolean {
+  return err instanceof SearchTimeoutError;
+}
+
+function isAbortLike(err: unknown): boolean {
+  const name = (err as { name?: unknown } | null)?.name;
+  return name === "TimeoutError" || name === "AbortError";
+}
+
 export async function askSearch(input: AskInput): Promise<SearchAnswer> {
   const doFetch = input.fetchImpl ?? fetch;
-  const res = await doFetch(`${input.url}/api/v1/query/stream`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-EdgeX-Key": input.key },
-    body: JSON.stringify({ site_id: input.siteId, session_id: input.sessionId, question: input.question, channel: input.rich ? "edgex_rich" : "text" }),
-    signal: AbortSignal.timeout(input.timeoutMs ?? (input.rich ? SEARCH_RICH_TIMEOUT_MS : SEARCH_TIMEOUT_MS)),
-  });
-  if (!res.ok) throw new Error(`zunkiree-search answered ${res.status}`);
-  const body = await res.text();
+  const timeoutMs = input.timeoutMs ?? (input.rich ? SEARCH_RICH_TIMEOUT_MS : SEARCH_TIMEOUT_MS);
+  let body: string;
+  try {
+    const res = await doFetch(`${input.url}/api/v1/query/stream`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-EdgeX-Key": input.key },
+      body: JSON.stringify({ site_id: input.siteId, session_id: input.sessionId, question: input.question, channel: input.rich ? "edgex_rich" : "text" }),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!res.ok) throw new Error(`zunkiree-search answered ${res.status}`);
+    body = await res.text();     // the timeout covers reading the stream too
+  } catch (err) {
+    if (isAbortLike(err)) throw new SearchTimeoutError(timeoutMs);
+    throw err;
+  }
   const parsed = parseDoneEvent(body);
   if (!parsed) throw new Error("zunkiree-search stream ended without a final answer");
   return { ...parsed, blocks: input.rich ? parseBlockEvents(body) : [] };

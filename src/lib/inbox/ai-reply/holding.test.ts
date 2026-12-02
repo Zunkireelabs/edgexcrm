@@ -1,4 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
+
+vi.mock("@/lib/logger", () => ({ logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() } }));
+import { logger } from "@/lib/logger";
 import { decideHoldingMessage, runHoldingMessage, scheduleHoldingMessage, type HoldingDeps } from "./holding";
 import { AI_REPLY_DEBOUNCE_MS, HOLDING_MESSAGE, SEARCH_TIMEOUT_MS } from "./config";
 import type { ChatState } from "./run";
@@ -130,5 +133,13 @@ describe("scheduleHoldingMessage", () => {
     const d = deps({ loadState: vi.fn().mockRejectedValue(new Error("db")) });
     expect(() => scheduleHoldingMessage({ tenantId: "t1", conversationId: "c-boom" }, () => d)).not.toThrow();
     await flush();
+  });
+});
+
+describe("holding skips are logged", () => {
+  it("logs the skip reason at info level (never the visitor's words)", async () => {
+    const d = deps({}, state({ lastAuthorType: "ai_agent" }));
+    scheduleHoldingMessage({ tenantId: "t1", conversationId: "skip-log-1" }, () => d);
+    await vi.waitFor(() => expect(logger.info).toHaveBeenCalledWith({ conversationId: "skip-log-1", skip: "visitor_not_last" }, "Holding message skipped"));
   });
 });

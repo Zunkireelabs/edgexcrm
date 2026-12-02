@@ -97,6 +97,7 @@ export function scheduleHoldingMessage(ev: { tenantId: string; conversationId: s
   void (async () => {
     try {
       const result = await runHoldingMessage(ev, deps(), opts);
+      if (result.done === "skipped") logger.info({ conversationId: ev.conversationId, skip: result.reason }, "Holding message skipped");
       if (result.done === "sent" || (result.done === "skipped" && result.reason === "already_sent")) {
         if (handled.size >= MAX_REMEMBERED) handled.clear();
         handled.add(ev.conversationId);

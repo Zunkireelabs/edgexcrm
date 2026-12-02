@@ -62,6 +62,7 @@ describe("rich answers settings", () => {
     expect(aiReplyRichEnabled({ INBOX_AI_REPLY_RICH: "true" })).toBe(true);
   });
   it("the rich time limit comes from SEARCH_RICH_TIMEOUT_MS when sensible, else the default", () => {
+    expect(SEARCH_RICH_TIMEOUT_MS).toBe(12_000);
     expect(richSearchTimeoutMs({})).toBe(SEARCH_RICH_TIMEOUT_MS);
     expect(richSearchTimeoutMs({ SEARCH_RICH_TIMEOUT_MS: "8000" })).toBe(8000);
     for (const bad of ["abc", "", "0", "500", "999999", "-5", "7.5"]) expect(richSearchTimeoutMs({ SEARCH_RICH_TIMEOUT_MS: bad })).toBe(SEARCH_RICH_TIMEOUT_MS);

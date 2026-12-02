@@ -12,19 +12,34 @@ export const AI_REPLY_INDUSTRY = "education_consultancy";
 export const MAX_QUESTION_CHARS = 500;
 
 /**
- * How long to wait for the Admizz AI before giving up and leaving the chat for a person (the visitor then gets the holding
- * message). Quiet period + this = the longest a visitor waits for SOME reply: keep the two together at 6 seconds or less: measured on stage, about 5 more seconds go to Chatwoot and sending, and a visitor should see a reply within 10.
+ * The longest a plain-text (retry) ask may take. The retry runs ONLY after the rich ask failed fast (HTTP error, connection error,
+ * bad stream), never after a timeout: after a timeout the same slow search would just time out again.
  *
- * The full wait in rich mode is: quiet period + rich search (SEARCH_RICH_TIMEOUT_MS) + ~5 s for Chatwoot and sending + the
- * widget's poll. If the rich ask fails, ONE more ask is made in text mode (this 4 s limit), so the worst case is both added.
+ * Worst case for the visitor: quiet period (2 s) + rich search (SEARCH_RICH_TIMEOUT_MS, default 12 s) + ~5 s for Chatwoot and sending
+ * + the widget's poll, about 25 s, well under the widget's 45 s typing-dots cap (chat-widget.js TYPING_MAX_MS). If the ask fails or
+ * times out the visitor still gets a reply (AI_FAILED_MESSAGE, see failure.ts), never silence.
  */
 export const SEARCH_TIMEOUT_MS = 4_000;
 
 /**
- * How long a RICH ask (cards + text) may take. PLACEHOLDER: the planner sets the final number after timing real rich calls
- * on stage. Override per environment with SEARCH_RICH_TIMEOUT_MS (see richSearchTimeoutMs).
+ * How long the ONE rich ask (cards + text) may take. Measured on stage the full search path (embeddings, vector search, rerank, model)
+ * takes 8-9 s, so 6 s could never win. Override per environment with SEARCH_RICH_TIMEOUT_MS, 1-60 s (see richSearchTimeoutMs).
  */
-export const SEARCH_RICH_TIMEOUT_MS = 10_000;
+export const SEARCH_RICH_TIMEOUT_MS = 12_000;
+
+/** Only the visitor's lines from this recent window go into the question (the newest line is always kept). */
+export const QUESTION_MAX_AGE_MS = 10 * 60_000;
+/** ...and at most this many lines: unanswered old messages must not pile up into one long question. */
+export const QUESTION_MAX_LINES = 3;
+
+/**
+ * Sent ONCE PER VISITOR TURN when the AI was on but could not answer (the search failed or was too slow, the answer was empty, or
+ * sending it failed). Not the holding message: that one stays once per chat and is for AI-off. The AI stays on for the next message.
+ */
+export const AI_FAILED_MESSAGE = "Sorry for the wait. A counsellor will reply here shortly.";
+
+/** conversations.meta.ai_failed = { at, reason }: the AI could not answer this chat's latest message (no new column). */
+export const AI_FAILED_META_KEY = "ai_failed";
 
 /** What the visitor is told when the AI hands the chat to the team. One constant so the team can change the wording later. */
 export const HANDOFF_MESSAGE = "Thanks, I've passed your question to our counsellors. One of them will reply here soon.";

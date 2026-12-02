@@ -6,7 +6,7 @@ import { decideAiReply, type SkipReason } from "./decide";
 import { HANDOFF_MESSAGE, readAiReplyConfig, type NeedsHumanReason } from "./config";
 import { buildQuestion, type ChatLine } from "./question";
 import { shrinkBlocks, type ZkBlock } from "./blocks";
-import type { AskInput, SearchAnswer } from "./search-client";
+import { isSearchTimeout, type AskInput, type SearchAnswer } from "./search-client";
 
 export interface ChatState {
   channelMeta: unknown;
@@ -38,7 +38,7 @@ export interface AiReplyDeps {
   /** Asked again just before sending: a counsellor may have clicked Accept while the AI was thinking. */
   stillUnowned(tenantId: string, conversationId: string): Promise<boolean>;
   ask(input: AskInput): Promise<SearchAnswer>;
-  sendAi(args: { tenantId: string; conversationId: string; text: string; kind: "answer" | "handoff" | "holding"; reason: NeedsHumanReason | null; siteId: string;
+  sendAi(args: { tenantId: string; conversationId: string; text: string; kind: "answer" | "handoff" | "holding" | "failure"; reason: NeedsHumanReason | null; siteId: string;
     /** Cards for the widget only: handed to the channel adapter, never stored in EdgeX. */
     richBlocks?: ZkBlock[];
     /** With richBlocks: the answer's own words, without the cards' fallback lines. */
@@ -46,10 +46,27 @@ export interface AiReplyDeps {
   markHandoff(args: { tenantId: string; conversationId: string; reason: NeedsHumanReason }): Promise<void>;
 }
 
+/** Where this run spent its time, for the one "AI reply timing" log line (see scheduler.ts). Never the visitor's words. */
+export interface RunTiming {
+  searchMs: number | null;
+  mode: "rich" | "text" | null;
+  sendMs: number | null;
+}
+
+export type SkipResult = SkipReason | "no_question" | "search_failed" | "taken_while_thinking" | "newer_message" | "empty_answer" | "send_failed";
+
 export type AiReplyResult =
-  | { done: "answered" }
-  | { done: "handed_over"; reason: NeedsHumanReason }
-  | { done: "skipped"; reason: SkipReason | "no_question" | "search_failed" | "taken_while_thinking" | "newer_message" | "empty_answer" | "send_failed" };
+  | { done: "answered"; timing?: RunTiming }
+  | { done: "handed_over"; reason: NeedsHumanReason; timing?: RunTiming }
+  | { done: "skipped"; reason: SkipResult; /** why a search_failed happened: "search_timeout" | "search_error" */ detail?: string; timing?: RunTiming };
+
+/** The reason code stored in conversations.meta.ai_failed and logged, or null when this result is not "the AI could not answer". */
+export function aiFailedReason(result: AiReplyResult): string | null {
+  if (result.done !== "skipped") return null;
+  if (result.reason === "search_failed") return result.detail ?? "search_error";
+  if (result.reason === "empty_answer" || result.reason === "send_failed") return result.reason;
+  return null;
+}
 
 export async function runAiReply(ev: { tenantId: string; conversationId: string }, deps: AiReplyDeps): Promise<AiReplyResult> {
   const state = await deps.loadState(ev.tenantId, ev.conversationId);
@@ -70,48 +87,65 @@ export async function runAiReply(ev: { tenantId: string; conversationId: string 
   if (!question) return { done: "skipped", reason: "no_question" };
 
   const base = { url: deps.env!.url, key: deps.env!.key, siteId: channelConfig.siteId, sessionId: ev.conversationId, question };
+  const timing: RunTiming = { searchMs: null, mode: null, sendMs: null };
+  const searchStart = Date.now();
   let answer: SearchAnswer | null = null;
   if (deps.rich) {
+    timing.mode = "rich";
     try {
       answer = await deps.ask({ ...base, rich: true, timeoutMs: deps.richTimeoutMs });
     } catch (err) {
-      // Never the visitor's words. The rich ask failed or was slow: try once more as plain text before giving up.
-      logger.warn({ conversationId: ev.conversationId, err: err instanceof Error ? err.message : String(err) }, "AI reply: the rich ask failed, asking again as text");
+      const message = err instanceof Error ? err.message : String(err);
+      if (isSearchTimeout(err)) {
+        // A timeout means the search itself is slow: asking again as text would run the SAME slow search and lose too. Stop here;
+        // the caller sends the visitor the "sorry for the wait" reply.
+        timing.searchMs = Date.now() - searchStart;
+        logger.warn({ conversationId: ev.conversationId, err: message }, "AI reply: the rich ask timed out (no text retry)");
+        return { done: "skipped", reason: "search_failed", detail: "search_timeout", timing };
+      }
+      // Never the visitor's words. A fast failure (HTTP error, connection error, bad stream): try once more as plain text.
+      logger.warn({ conversationId: ev.conversationId, err: message }, "AI reply: the rich ask failed fast, asking again as text");
     }
   }
   if (!answer) {
+    timing.mode = "text";
     try {
       answer = await deps.ask(base);
     } catch (err) {
-      // Never the visitor's words: ids and the error only. The chat simply waits for a person, as before.
+      // Never the visitor's words: ids and the error only.
+      timing.searchMs = Date.now() - searchStart;
       logger.warn({ conversationId: ev.conversationId, err: err instanceof Error ? err.message : String(err) }, "AI reply: the Admizz AI did not answer");
-      return { done: "skipped", reason: "search_failed" };
+      return { done: "skipped", reason: "search_failed", detail: isSearchTimeout(err) ? "search_timeout" : "search_error", timing };
     }
   }
+  timing.searchMs = Date.now() - searchStart;
 
   // The visitor wrote again while the AI was thinking: this answer covers only the older words, so drop it. The caller runs
   // again (after the quiet period) and answers everything at once.
-  if ((await deps.latestMessageId(ev.tenantId, ev.conversationId)) !== state.lastMessageId) return { done: "skipped", reason: "newer_message" };
+  if ((await deps.latestMessageId(ev.tenantId, ev.conversationId)) !== state.lastMessageId) return { done: "skipped", reason: "newer_message", timing };
 
-  if (!(await deps.stillUnowned(ev.tenantId, ev.conversationId))) return { done: "skipped", reason: "taken_while_thinking" };
+  if (!(await deps.stillUnowned(ev.tenantId, ev.conversationId))) return { done: "skipped", reason: "taken_while_thinking", timing };
 
   if (answer.needsHuman) {
     const reason = answer.reason ?? "out_of_knowledge";
+    const sendStart = Date.now();
     try {
       await deps.sendAi({ ...ev, text: HANDOFF_MESSAGE, kind: "handoff", reason, siteId: channelConfig.siteId });
     } catch (err) {
       logger.warn({ conversationId: ev.conversationId, err: err instanceof Error ? err.message : String(err) }, "AI reply: hand-off message was not sent");
     }
+    timing.sendMs = Date.now() - sendStart;
     // Flag the chat even if the message failed, so the team still sees that a person is needed.
     await deps.markHandoff({ ...ev, reason });
-    return { done: "handed_over", reason };
+    return { done: "handed_over", reason, timing };
   }
 
   // Plain text is what Inbox stores. The cards (rich mode only) ride along to the widget and are never stored.
   const shrunk = shrinkBlocks(answer.answer, answer.blocks);
   const text = deps.rich ? shrunk.text : answer.answer;
-  if (!text) return { done: "skipped", reason: "empty_answer" };
+  if (!text) return { done: "skipped", reason: "empty_answer", timing };
 
+  const sendStart = Date.now();
   const sent = await deps.sendAi({
     ...ev,
     text,
@@ -120,6 +154,7 @@ export async function runAiReply(ev: { tenantId: string; conversationId: string 
     siteId: channelConfig.siteId,
     ...(deps.rich && shrunk.blocks.length ? { richBlocks: shrunk.blocks, richText: answer.answer.trim() } : {}),
   });
-  if (sent.status === "failed") return { done: "skipped", reason: "send_failed" };
-  return { done: "answered" };
+  timing.sendMs = Date.now() - sendStart;
+  if (sent.status === "failed") return { done: "skipped", reason: "send_failed", timing };
+  return { done: "answered", timing };
 }
