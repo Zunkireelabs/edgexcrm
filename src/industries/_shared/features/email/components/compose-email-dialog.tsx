@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { CircleNotchIcon } from "@/components/icons";
 import {
   Dialog,
@@ -26,6 +26,14 @@ import { COMPANY_SENDER_ID, NO_REPLY_SENDER_ID } from "@/lib/email/company-sende
 import { brandedFooterHtml, brandedHeaderHtml, renderBrandedMessage } from "@/lib/email/template/branded-message";
 import { AttachDocumentsPicker, AttachmentChips, attachmentSummary, type AttachableDocument } from "./attach-documents-picker";
 import { ComposeEmailPreviewDialog } from "./compose-email-preview-dialog";
+import { getFeatureAccess } from "@/industries/_loader";
+import { FEATURES } from "@/industries/_registry";
+import { TemplateComposeBody } from "@/industries/education-consultancy/features/email-templates/components/template-compose-body";
+import { useTemplateValues } from "@/industries/education-consultancy/features/email-templates/hooks/use-template-values";
+import { initialTemplateState, renderInputOf, type TemplateState } from "@/industries/education-consultancy/features/email-templates/lib/state";
+import { fillInsIn, fillPlaceholders, renderTemplateEmail, unresolvedIn, type TemplateBrand } from "@/industries/education-consultancy/features/email-templates/lib/render";
+import { readyEmail } from "@/industries/education-consultancy/features/email-templates/lib/templates";
+import { cn } from "@/lib/utils";
 import type { EmailThread, Email } from "../hooks/use-email-threads";
 
 interface ComposeEmailDialogProps {
@@ -38,6 +46,8 @@ interface ComposeEmailDialogProps {
   leadFirstName?: string | null;
   leadLastName?: string | null;
   currentUserId?: string;
+  /** The tenant's industry: the ready-made email gallery shows only where the email-templates feature is on (education). */
+  industryId?: string | null;
   replyContext?: {
     thread: EmailThread;
     lastMessage: Email;
@@ -91,6 +101,7 @@ export function ComposeEmailDialog({
   leadFirstName,
   leadLastName,
   currentUserId = "",
+  industryId,
   replyContext,
   onSent,
 }: ComposeEmailDialogProps) {
@@ -144,6 +155,7 @@ export function ComposeEmailDialog({
         setSubject(defaultSubject ?? "");
         setBodyHtml("");
         setAttached([]);
+        setTpl(initialTemplateState());
         // The no-reply choice is never sticky: a new email starts from the usual default again.
         setFromAccountId((cur) => (cur === NO_REPLY_SENDER_ID ? "" : cur));
       }
@@ -165,13 +177,41 @@ export function ComposeEmailDialog({
   const hasSender = senders.some((s) => s.id === fromAccountId);
   // The branded layout applies only while the no-reply address is the chosen sender of a new email.
   const isNoReply = !isReply && fromAccountId === NO_REPLY_SENDER_ID && !!noReply;
+  // Ready-made emails + designs: education only, the no-reply sender only, a new email only. Everything else is unchanged.
+  const galleryOn = isNoReply && getFeatureAccess(industryId, FEATURES.EMAIL_TEMPLATES);
+  const [tpl, setTpl] = useState<TemplateState>(initialTemplateState);
+  const tplData = useTemplateValues(leadId, galleryOn);
+  const tplValues = useMemo<Record<string, string>>(() => {
+    const v: Record<string, string> = { ...(tplData?.values ?? {}) };
+    if (!v.first_name && leadFirstName) v.first_name = leadFirstName;
+    if (!v.last_name && leadLastName) v.last_name = leadLastName;
+    if (!v.company && noReply?.display_name) v.company = noReply.display_name;
+    return v;
+  }, [tplData, leadFirstName, leadLastName, noReply]);
+  const tplBrand: TemplateBrand | null = noReply
+    ? {
+        name: noReply.brand.name, logoUrl: noReply.brand.logoUrl, color: noReply.brand.color, accent: noReply.brand.accent,
+        helpEmail: noReply.brand.helpEmail, mailingAddress: noReply.mailing_address ?? null,
+        assetBase: typeof window !== "undefined" ? window.location.origin : null,
+      }
+    : null;
+  const tplCounsellor = tplData?.counselor ?? noReply?.display_name ?? null;
+  const tplMissing = useMemo(
+    () => (galleryOn
+      ? unresolvedIn([subject, tpl.eyebrow, tpl.heading, tpl.bodyHtml, tpl.ctaLabel, tpl.signoff, readyEmail(tpl.emailId).preheader].join(" "), tplValues)
+      : []),
+    [galleryOn, subject, tpl, tplValues],
+  );
+  const tplFillIns = useMemo(
+    () => (galleryOn ? fillInsIn([subject, tpl.eyebrow, tpl.heading, tpl.bodyHtml, tpl.ctaLabel, tpl.signoff].join(" ")) : []),
+    [galleryOn, subject, tpl],
+  );
   const canSend =
     hasSender &&
     fromAccountId &&
     to.trim() !== "" &&
     subject.trim() !== "" &&
-    bodyHtml.trim() !== "" &&
-    bodyHtml !== "<p></p>" &&
+    (galleryOn ? tplMissing.length === 0 && tplFillIns.length === 0 && tpl.bodyHtml.trim() !== "" : bodyHtml.trim() !== "" && bodyHtml !== "<p></p>") &&
     !attachBlocked;
 
   const parseEmails = (s: string): string[] =>
@@ -196,7 +236,10 @@ export function ComposeEmailDialog({
         cc: parseEmails(cc),
         bcc: parseEmails(bcc),
         subject: subject.trim(),
-        body_html: bodyHtml,
+        body_html: galleryOn ? tpl.bodyHtml : bodyHtml,
+        ...(galleryOn
+          ? { template: { email_id: tpl.emailId, design: tpl.design, eyebrow: tpl.eyebrow, heading: tpl.heading, body_html: tpl.bodyHtml, cta_label: tpl.ctaLabel, cta_url: tpl.ctaUrl, signoff: tpl.signoff } }
+          : {}),
         lead_id: isReply ? (replyContext.thread.lead_id ?? leadId) : leadId,
         contact_id: isReply ? (replyContext.thread.contact_id ?? contactId) : contactId,
       };
@@ -239,8 +282,8 @@ export function ComposeEmailDialog({
         from_name: selectedInbox?.display_name ?? null,
         to_emails: parseEmails(to),
         cc_emails: parseEmails(cc),
-        subject: subject.trim(),
-        body_html: bodyHtml,
+        subject: galleryOn ? fillPlaceholders(subject.trim(), tplValues) : subject.trim(),
+        body_html: galleryOn ? fillPlaceholders(tpl.bodyHtml, tplValues, true) : bodyHtml,
         sent_at: now,
         received_at: null,
         read_at: null,
@@ -262,7 +305,9 @@ export function ComposeEmailDialog({
 
   // The finished email for the Preview, built only while it is open: the very same function the server uses when it sends.
   const previewHtml =
-    previewOpen && isNoReply && noReply
+    previewOpen && galleryOn && tplBrand
+      ? renderTemplateEmail(renderInputOf(tpl, { brand: tplBrand, facts: tplData?.facts ?? {}, values: tplValues, counsellorName: tplCounsellor })).html
+      : previewOpen && isNoReply && noReply
       ? renderBrandedMessage({
           bodyHtml: fillLeadTokens(bodyHtml, leadFirstName, leadLastName),
           brand: noReply.brand,
@@ -278,6 +323,7 @@ export function ComposeEmailDialog({
     setBodyHtml("");
     setShowCcBcc(false);
     setAttached([]);
+    setTpl(initialTemplateState());
   };
 
   // Locked "From" display for reply mode
@@ -288,12 +334,17 @@ export function ComposeEmailDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[600px] max-h-[90vh] flex flex-col">
+      <DialogContent
+        className={cn("flex flex-col", galleryOn ? "h-[calc(100dvh-48px)] w-[min(1240px,calc(100vw-48px))] max-w-none sm:max-w-none" : "sm:max-w-[600px] max-h-[90vh]")}
+        data-testid={galleryOn ? "template-dialog" : undefined}
+      >
         <DialogHeader>
           <DialogTitle>{isReply ? "Reply" : "New email"}</DialogTitle>
         </DialogHeader>
 
-        <div className="flex-1 overflow-y-auto space-y-3 py-2">
+        <div className={cn("flex-1 py-2", galleryOn ? "flex min-h-0 flex-col gap-3 overflow-hidden [&>*:not([data-testid=template-compose-body])]:shrink-0" : "space-y-3 overflow-y-auto")}>
+          {/* From / To / Cc / Bcc / Subject. With the gallery: From and To side by side, the rest full width, to leave room for the email. */}
+          <div className={galleryOn ? "grid shrink-0 grid-cols-2 gap-x-3 gap-y-2 max-[640px]:grid-cols-1 [&>*:nth-child(n+3)]:col-span-2 max-[640px]:[&>*:nth-child(n+3)]:col-span-1" : "space-y-3"}>
           {/* From */}
           <div className="space-y-1.5">
             <Label className="text-xs text-muted-foreground">From</Label>
@@ -393,7 +444,15 @@ export function ComposeEmailDialog({
             />
           </div>
 
+          </div>
+
           {/* Body */}
+          {galleryOn && tplBrand && noReply ? (
+            <TemplateComposeBody
+              state={tpl} setState={setTpl} setSubject={setSubject} brand={tplBrand} facts={tplData?.facts ?? {}} values={tplValues}
+              counsellorName={tplCounsellor} from={`${noReply.display_name} <${noReply.email}>`} replyTo={noReply.brand.helpEmail}
+            />
+          ) : (
           <div className="space-y-1.5">
             <Label className="text-xs text-muted-foreground">Message</Label>
             {/* With the no-reply address the message sits inside the company layout: a fixed logo + colour bar above it and a
@@ -425,7 +484,21 @@ export function ComposeEmailDialog({
             </div>
           </div>
 
-          {attachLeadId && !isCompanyFrom && (
+          )}
+
+          {tplFillIns.length > 0 && (
+            <p role="alert" data-testid="template-fill-ins" className="shrink-0 text-xs text-destructive">
+              Fill in: {tplFillIns.join(", ")}. Replace the highlighted words before sending.
+            </p>
+          )}
+
+          {tplMissing.length > 0 && (
+            <p role="alert" data-testid="template-missing" className="shrink-0 text-xs text-destructive">
+              This lead has no value for {tplMissing.map((m) => `{{${m}}}`).join(", ")}. Edit the message, or add the missing detail (for example an application).
+            </p>
+          )}
+
+          {!galleryOn && attachLeadId && !isCompanyFrom && (
             <AttachDocumentsPicker leadId={attachLeadId} selected={attached} onChange={setAttached} disabled={sending} />
           )}
           <AttachmentChips items={attached} onRemove={(id) => setAttached((cur) => cur.filter((d) => d.id !== id))} />
@@ -435,13 +508,13 @@ export function ComposeEmailDialog({
             </p>
           )}
 
-          {isNoReply && (
+          {isNoReply && !galleryOn && (
             <p className="text-xs text-muted-foreground">
               Sent with the company layout: the logo and footer are added for you. Use Preview to see the finished email.
             </p>
           )}
 
-          {!isReply && (
+          {!isReply && !galleryOn && (
             <p className="text-xs text-muted-foreground">
               Use <code className="text-xs">{"{{first_name}}"}</code> and{" "}
               <code className="text-xs">{"{{last_name}}"}</code> to personalize

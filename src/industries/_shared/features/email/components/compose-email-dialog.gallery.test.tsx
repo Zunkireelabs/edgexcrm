@@ -1,0 +1,156 @@
+// @vitest-environment jsdom
+//
+// The New email pop-up with ready-made emails + designs: shown only for education + the no-reply sender + a new email.
+// Everything else keeps today's pop-up.
+
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from "vitest";
+import { render, screen, fireEvent, waitFor, cleanup, within } from "@testing-library/react";
+import "@testing-library/jest-dom/vitest";
+import { ComposeEmailDialog } from "./compose-email-dialog";
+import type { EmailThread } from "../hooks/use-email-threads";
+
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("./tiptap-editor", () => ({
+  TipTapEditor: ({ value, onChange }: { value: string; onChange: (v: string) => void }) => (
+    <textarea data-testid="body" value={value} onChange={(e) => onChange(e.target.value)} />
+  ),
+}));
+
+const BRAND = { name: "Admizz Education", logoUrl: "https://cdn.example.com/logo.png", color: "#0D1282", accent: "#FDED22", helpEmail: "hello@admizz.com" };
+const COMPANY = {
+  email: "hello@mail.admizz.com", display_name: "Admizz Education",
+  no_reply: { email: "no-reply@mail.admizz.com", display_name: "Admizz Education", brand: BRAND, mailing_address: "Putalisadak, Kathmandu" },
+};
+const NO_REPLY_LABEL = "Admizz Education <no-reply@mail.admizz.com>";
+let values: Record<string, string>;
+let sendBodies: Record<string, unknown>[];
+
+beforeAll(() => {
+  const proto = Element.prototype as unknown as Record<string, unknown>;
+  proto.hasPointerCapture ??= () => false;
+  proto.setPointerCapture ??= () => {};
+  proto.releasePointerCapture ??= () => {};
+  proto.scrollIntoView ??= () => {};
+});
+beforeEach(() => {
+  sendBodies = [];
+  values = { first_name: "Sita", last_name: "Sharma", university: "University of Melbourne", country: "Australia", course: "Master of IT", intake: "February 2027", counselor: "Rohan Karki", company: "Admizz Education" };
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: { body?: string }) => {
+    if (url.includes("/email/company-sender")) return { ok: true, json: async () => ({ data: COMPANY }) };
+    if (url.includes("/email/inboxes")) return { ok: true, json: async () => ({ data: [] }) };
+    if (url.includes("/email/template-values")) return { ok: true, json: async () => ({ data: { values, facts: { university: values.university, country: values.country }, counselor: "Rohan Karki" } }) };
+    if (url.includes("/email/send")) { sendBodies.push(JSON.parse(init!.body as string)); return { ok: true, json: async () => ({ data: { thread_id: "t", email_id: "e" } }) }; }
+    return { ok: false, json: async () => ({}) };
+  }));
+});
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+function renderDialog(props: Partial<React.ComponentProps<typeof ComposeEmailDialog>> = {}) {
+  return render(
+    <ComposeEmailDialog open onOpenChange={() => {}} defaultTo="sita@example.com" leadId="lead-1" leadFirstName="Sita" leadLastName="Sharma" industryId="education_consultancy" onSent={() => {}} {...props} />,
+  );
+}
+async function chooseFrom(label: string) {
+  const trigger = await screen.findByRole("combobox");
+  await waitFor(() => expect(trigger).toBeEnabled());
+  trigger.focus();
+  fireEvent.keyDown(trigger, { key: "Enter" });
+  fireEvent.click(await screen.findByRole("option", { name: label }));
+}
+
+describe("ready-made email gallery in the New email pop-up", () => {
+  it("shows the gallery only for education + the no-reply sender (wide pop-up, live email, gallery)", async () => {
+    renderDialog();
+    await waitFor(() => expect(screen.getByText("Admizz Education <hello@mail.admizz.com>")).toBeInTheDocument());
+    expect(screen.queryByTestId("template-gallery")).not.toBeInTheDocument(); // company address: today's pop-up
+    await chooseFrom(NO_REPLY_LABEL);
+    expect(await screen.findByTestId("template-gallery")).toBeInTheDocument();
+    expect(screen.getByTestId("template-live-email")).toBeInTheDocument();
+    expect(screen.getByTestId("template-dialog").className).toContain("100dvh-48px");
+  });
+
+  it("is hidden for a non-education tenant and for a reply", async () => {
+    const { unmount } = renderDialog({ industryId: "construction" });
+    await chooseFrom(NO_REPLY_LABEL);
+    await screen.findByTestId("no-reply-frame"); // today's branded frame
+    expect(screen.queryByTestId("template-gallery")).not.toBeInTheDocument();
+    unmount();
+    const thread = {
+      id: "t1", lead_id: "lead-1", contact_id: null, connected_email_account_id: null, subject: "Hi",
+      emails: [{ id: "e1", direction: "outbound", provider: "resend", from_email: "no-reply@mail.admizz.com", subject: "Hi", rfc_references: [], rfc_message_id: "m" }],
+    } as unknown as EmailThread;
+    renderDialog({ replyContext: { thread, lastMessage: thread.emails[0] } });
+    expect(screen.queryByTestId("template-gallery")).not.toBeInTheDocument();
+  });
+
+  it("picking a ready email fills the subject and the words; switching the design keeps edits; replace-confirm after edits", async () => {
+    renderDialog();
+    await chooseFrom(NO_REPLY_LABEL);
+    const gallery = await screen.findByTestId("template-gallery");
+    fireEvent.click(within(within(gallery).getByTestId("ready-visa")).getByRole("button", { name: "Use this" }));
+    await waitFor(() => expect(screen.getByPlaceholderText("Subject")).toHaveValue("Congratulations {{first_name}}, your visa is approved!"));
+    const live = screen.getByTestId("template-live-email");
+    expect(live.textContent).toContain("Congratulations,");
+
+    // edit the heading in place (read back on blur)
+    const heading = live.querySelector<HTMLElement>('[data-edit="heading"]')!;
+    heading.textContent = "My own heading";
+    fireEvent.blur(heading);
+    await waitFor(() => expect(screen.getByTestId("template-live-email").textContent).toContain("My own heading"));
+
+    // changing the design keeps the words
+    fireEvent.click(within(gallery).getByRole("tab", { name: "Designs" }));
+    fireEvent.click(within(within(gallery).getByTestId("design-note")).getByRole("button", { name: "Use this" }));
+    await waitFor(() => expect(screen.getByTestId("template-live-email").textContent).toContain("My own heading"));
+
+    // another ready email after edits asks first
+    fireEvent.click(within(gallery).getByRole("tab", { name: "Ready emails" }));
+    fireEvent.click(within(within(gallery).getByTestId("ready-docs")).getByRole("button", { name: "Use this" }));
+    expect(await screen.findByText("Replace your changes?")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Keep my changes" }));
+    expect(screen.getByTestId("template-live-email").textContent).toContain("My own heading");
+  });
+
+  it("Send posts the template block (ids, design, words) and the no-reply sender", async () => {
+    renderDialog();
+    await chooseFrom(NO_REPLY_LABEL);
+    const gallery = await screen.findByTestId("template-gallery");
+    fireEvent.click(within(within(gallery).getByTestId("ready-visa")).getByRole("button", { name: "Use this" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Send" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(sendBodies).toHaveLength(1));
+    const t = sendBodies[0].template as Record<string, string>;
+    expect(sendBodies[0].from_account_id).toBe("no-reply");
+    expect(t).toMatchObject({ email_id: "visa", design: "clean" });
+    expect(t.heading).toContain("{{first_name}}"); // the server fills it from the lead
+  });
+
+  it("blocks Send and names the placeholder when the lead has no value for it", async () => {
+    values = { first_name: "Sita", last_name: "Sharma", company: "Admizz Education", counselor: "Rohan Karki" }; // no university
+    renderDialog();
+    await chooseFrom(NO_REPLY_LABEL);
+    const gallery = await screen.findByTestId("template-gallery");
+    fireEvent.click(within(within(gallery).getByTestId("ready-offer")).getByRole("button", { name: "Use this" }));
+    expect(await screen.findByTestId("template-missing")).toHaveTextContent("{{university}}");
+    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+  });
+
+  it("shows [[fill-in]] words as amber chips and blocks Send, naming them, until they are replaced", async () => {
+    renderDialog();
+    await chooseFrom(NO_REPLY_LABEL);
+    const gallery = await screen.findByTestId("template-gallery");
+    fireEvent.click(within(within(gallery).getByTestId("ready-offer")).getByRole("button", { name: "Use this" }));
+    expect(await screen.findByTestId("template-fill-ins")).toHaveTextContent("Fill in: deadline");
+    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+    const live = screen.getByTestId("template-live-email");
+    const chip = live.querySelector<HTMLElement>('[data-fill="deadline"]')!;
+    expect(chip).not.toBeNull();
+    expect(chip.textContent).toBe("Fill in: deadline");
+    // replace the chip with real words (the editor reads them back on blur)
+    const body = live.querySelector<HTMLElement>('[data-edit="body"]')!;
+    chip.replaceWith("15 January 2027");
+    fireEvent.blur(body);
+    await waitFor(() => expect(screen.queryByTestId("template-fill-ins")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Send" })).toBeEnabled());
+  });
+});

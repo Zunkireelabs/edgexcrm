@@ -35,6 +35,8 @@ export async function GET() {
   return apiSuccess({
     email: sender.address,
     display_name: sender.name,
-    no_reply: noReply ? { email: noReply.sender.address, display_name: noReply.sender.name, brand: noReply.brand } : null,
+    no_reply: noReply
+      ? { email: noReply.sender.address, display_name: noReply.sender.name, brand: noReply.brand, mailing_address: noReply.mailingAddress ?? null }
+      : null,
   });
 }
