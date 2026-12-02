@@ -23,6 +23,18 @@ const COMPANY = {
 };
 const NO_REPLY_LABEL = "Admizz Education <no-reply@mail.admizz.com>";
 let values: Record<string, string>;
+let viewportWide = true;
+let mqListeners: (() => void)[] = [];
+/** matchMedia stand-in: only "(min-width: 1400px)" matters (the marketplace's side-by-side width). */
+function stubMatchMedia() {
+  window.matchMedia = ((query: string) => ({
+    get matches() { return query.includes("1400px") ? viewportWide : false; },
+    media: query, onchange: null,
+    addEventListener: (_: string, fn: () => void) => { mqListeners.push(fn); },
+    removeEventListener: (_: string, fn: () => void) => { mqListeners = mqListeners.filter((f) => f !== fn); },
+    addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false,
+  })) as unknown as typeof window.matchMedia;
+}
 let sendBodies: Record<string, unknown>[];
 
 beforeAll(() => {
@@ -33,6 +45,7 @@ beforeAll(() => {
   proto.scrollIntoView ??= () => {};
 });
 beforeEach(() => {
+  viewportWide = true; mqListeners = []; stubMatchMedia();
   sendBodies = [];
   values = { first_name: "Sita", last_name: "Sharma", university: "University of Melbourne", country: "Australia", course: "Master of IT", intake: "February 2027", counselor: "Rohan Karki", company: "Admizz Education" };
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: { body?: string }) => {
@@ -297,6 +310,48 @@ describe("ready-made email gallery in the New email pop-up", () => {
       fireEvent.click(within(within(panel).getByTestId("ready-visa")).getByRole("button", { name: "Use this" }));
       await waitFor(() => expect(screen.getByPlaceholderText("Subject")).toHaveValue("Congratulations {{first_name}}, your visa is approved!"));
       await waitFor(() => expect(screen.getByTestId("student-sees")).toHaveTextContent("Student sees: Congratulations Sita, your visa is approved!"));
+    });
+  });
+
+  describe("marketplace default by width", () => {
+    it(">= 1400px: opens by default, side by side", async () => {
+      viewportWide = true;
+      renderDialog();
+      await chooseFrom(NO_REPLY_LABEL);
+      expect(await screen.findByTestId("template-marketplace")).toBeInTheDocument();
+      expect(screen.getByTestId("template-dialog").className).toContain("left-[calc(50%-232px)]");
+    });
+
+    it("< 1400px: starts CLOSED (Send is never covered); the Templates button opens it as the overlay, X closes it", async () => {
+      viewportWide = false; stubMatchMedia();
+      renderDialog();
+      await chooseFrom(NO_REPLY_LABEL);
+      await screen.findByTestId("template-live-email");
+      expect(screen.queryByTestId("template-marketplace")).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Send" })).toBeInTheDocument();
+      fireEvent.click(screen.getByTestId("templates-toggle"));
+      const panel = await screen.findByTestId("template-marketplace");
+      expect(screen.getByTestId("template-dialog").className).not.toContain("left-[calc(50%-232px)]"); // overlay: the dialog stays centred
+      fireEvent.click(within(panel).getByRole("button", { name: "Close the template marketplace" }));
+      expect(screen.queryByTestId("template-marketplace")).not.toBeInTheDocument();
+    });
+
+    it("resizing across 1400px while open does not auto-toggle the panel", async () => {
+      viewportWide = true;
+      renderDialog();
+      await chooseFrom(NO_REPLY_LABEL);
+      await screen.findByTestId("template-marketplace");
+      viewportWide = false;
+      mqListeners.forEach((f) => f()); // the viewport shrinks below 1400px
+      await waitFor(() => expect(screen.getByTestId("template-dialog").className).not.toContain("left-[calc(50%-232px)]")); // layout switches to overlay
+      expect(screen.getByTestId("template-marketplace")).toBeInTheDocument(); // but it stays open
+      fireEvent.click(screen.getByTestId("templates-toggle"));
+      expect(screen.queryByTestId("template-marketplace")).not.toBeInTheDocument();
+      viewportWide = true;
+      mqListeners.forEach((f) => f()); // widening again does not reopen it either
+      await new Promise((r) => setTimeout(r, 30));
+      expect(screen.getByTestId("template-dialog").className).toContain("1100px"); // still the closed (wide, centred) layout
+      expect(screen.queryByTestId("template-marketplace")).not.toBeInTheDocument();
     });
   });
 });

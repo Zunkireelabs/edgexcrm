@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { CircleNotchIcon } from "@/components/icons";
 import {
   Dialog,
@@ -158,7 +158,7 @@ export function ComposeEmailDialog({
         setBodyHtml("");
         setAttached([]);
         setTpl(initialTemplateState());
-        setMarketOpen(true);
+        setMarketOpen(wideRef.current);
         // The no-reply choice is never sticky: a new email starts from the usual default again.
         setFromAccountId((cur) => (cur === NO_REPLY_SENDER_ID ? "" : cur));
       }
@@ -184,8 +184,11 @@ export function ComposeEmailDialog({
   const galleryOn = isNoReply && getFeatureAccess(industryId, FEATURES.EMAIL_TEMPLATES);
   const [tpl, setTpl] = useState<TemplateState>(initialTemplateState);
   // The Template marketplace: a floating panel next to the pop-up. Open by default; the Templates button and its X toggle it.
-  const [marketOpen, setMarketOpen] = useState(true);
+  // Only the INITIAL state depends on the width (>= 1400px: open, side by side; narrower: closed, so Send is never covered); resizing never auto-toggles it.
   const wide = useMediaQuery("(min-width: 1400px)");
+  const wideRef = useRef(wide);
+  useEffect(() => { wideRef.current = wide; });
+  const [marketOpen, setMarketOpen] = useState(wide);
   const tplData = useTemplateValues(leadId, galleryOn);
   const tplValues = useMemo<Record<string, string>>(() => {
     const v: Record<string, string> = { ...(tplData?.values ?? {}) };
