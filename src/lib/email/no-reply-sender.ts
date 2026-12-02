@@ -12,6 +12,8 @@ export type NoReplySender = {
   sender: VerifiedCompanySender;
   /** Everything the layout needs. */
   brand: BrandedBrand;
+  /** The footer mailing address (tenant_email_settings.mailing_address), if set. Used by the ready-made email designs. */
+  mailingAddress?: string | null;
 };
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -29,6 +31,7 @@ interface SettingsRow {
   template_color: string | null;
   template_accent: string | null;
   template_logo_url: string | null;
+  mailing_address?: string | null;
 }
 interface TenantRow {
   name: string | null;
@@ -47,7 +50,7 @@ export async function resolveNoReplySender(tenantId: string): Promise<NoReplySen
     const [settingsRes, tenantRes] = await Promise.all([
       supabase
         .from("tenant_email_settings")
-        .select("from_name, from_address, reply_to, domain_verified, no_reply_address, template_color, template_accent, template_logo_url")
+        .select("from_name, from_address, reply_to, domain_verified, no_reply_address, template_color, template_accent, template_logo_url, mailing_address")
         .eq("tenant_id", tenantId)
         .maybeSingle(),
       supabase.from("tenants").select("name, logo_url, primary_color").eq("id", tenantId).maybeSingle(),
@@ -71,6 +74,7 @@ export async function resolveNoReplySender(tenantId: string): Promise<NoReplySen
         accent: s.template_accent ?? null,
         helpEmail: replyTo,
       },
+      mailingAddress: typeof s.mailing_address === "string" && s.mailing_address.trim() ? s.mailing_address.trim() : null,
     };
   } catch {
     return null;

@@ -16,6 +16,7 @@ import { scopedClient, type ScopedClient } from "@/lib/supabase/scoped";
 import { getResendClient } from "./index";
 import { resolveVerifiedCompanySender, type VerifiedCompanySender } from "./sender";
 import { resolveNoReplySender } from "./no-reply-sender";
+import { prepareTemplateEmail } from "./template-send";
 import { renderBrandedMessage, type BrandedBrand } from "./template/branded-message";
 import { NO_REPLY_SENDER_ID } from "./company-sender-id";
 import { mintToken, getInboundDomains } from "./inbound/tokens";
@@ -122,6 +123,7 @@ export async function handleCompanySend(auth: AuthContext, body: Body): Promise<
 
   let sender: VerifiedCompanySender;
   let brand: BrandedBrand | null = null;
+  let mailingAddress: string | null = null;
   if (isNoReply) {
     const noReply = await resolveNoReplySender(auth.tenantId);
     if (!noReply) {
@@ -133,6 +135,7 @@ export async function handleCompanySend(auth: AuthContext, body: Body): Promise<
     }
     sender = noReply.sender;
     brand = noReply.brand;
+    mailingAddress = noReply.mailingAddress ?? null;
   } else {
     const company = await resolveVerifiedCompanySender(auth.tenantId);
     if (!company) {
@@ -229,6 +232,19 @@ export async function handleCompanySend(auth: AuthContext, body: Body): Promise<
     if (shouldRestrictToSelf(auth.permissions) && contact.assigned_to !== auth.userId) return apiForbidden();
   }
 
+  // ── 4b. Ready-made email (no-reply sender, education): rendered here by the same pure renderer the Preview uses ──
+  let templated: { html: string; text: string } | null = null;
+  if (body.template !== undefined && body.template !== null) {
+    const prepared = await prepareTemplateEmail({
+      auth, body, isNoReply, leadId: effectiveLeadId, db, brand: brand as BrandedBrand, mailingAddress,
+      senderName: sender.name, subject,
+    });
+    if (prepared instanceof Response) return prepared;
+    templated = { html: prepared.html, text: prepared.text };
+    subject = prepared.subject;
+    bodyHtml = prepared.storedBodyHtml;
+  }
+
   // ── 5. Suppression: never email an address that unsubscribed, bounced or complained ──
   try {
     const suppressed = await loadSuppressedEmails(db, auth.tenantId, allRecipients);
@@ -266,7 +282,7 @@ export async function handleCompanySend(auth: AuthContext, body: Body): Promise<
 
   // What actually goes out: the message as typed, or (no-reply) the same message inside the branded layout. The stored copy stays
   // the typed message.
-  const htmlToSend = brand ? renderBrandedMessage({ bodyHtml, brand, title: sendSubject }) : bodyHtml;
+  const htmlToSend = templated ? templated.html : brand ? renderBrandedMessage({ bodyHtml, brand, title: sendSubject }) : bodyHtml;
 
   const transportMode = getEmailTransportMode();
   const resend = transportMode === "resend" ? getResendClient() : null;
@@ -351,6 +367,7 @@ export async function handleCompanySend(auth: AuthContext, body: Body): Promise<
         ...(replyTo ? { replyTo } : {}),
         subject: sendSubject,
         html: htmlToSend,
+        ...(templated ? { text: templated.text } : {}),
         ...(Object.keys(headers).length > 0 ? { headers } : {}),
       });
       if (sendError || !data?.id) throw new Error(sendError?.message ?? "Resend returned no message id");

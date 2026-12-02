@@ -1,0 +1,105 @@
+import { describe, it, expect } from "vitest";
+import { renderTemplateEmail, fillPlaceholders, unresolvedIn, type RenderInput } from "./render";
+import { DESIGN_IDS, READY_EMAILS, type ReadyEmail } from "./templates";
+
+const brand = {
+  name: "Admizz Education", logoUrl: "https://cdn.example.com/logo.png", color: "#0D1475", accent: "#F2C230",
+  helpEmail: "hello@admizz.com", mailingAddress: "Putalisadak, Kathmandu", assetBase: "https://app.example.com",
+};
+const values = {
+  first_name: "Sita", last_name: "Sharma", university: "University of Melbourne", country: "Australia",
+  course: "Master of IT", intake: "February 2027", counselor: "Rohan Karki", company: "Admizz Education",
+};
+
+const input = (design: (typeof DESIGN_IDS)[number], e: ReadyEmail, over: Partial<RenderInput> = {}): RenderInput => ({
+  design,
+  content: { eyebrow: e.eyebrow, heading: e.heading, bodyHtml: e.bodyHtml, ctaLabel: e.ctaLabel, ctaUrl: e.ctaLabel ? "https://example.com/go" : "", signoff: e.signoff, preheader: e.preheader },
+  brand, facts: { university: values.university, country: values.country, course: values.course, intake: values.intake },
+  step: e.step, showFacts: e.facts, icon: e.icon, banner: e.banner, counsellor: { name: "Rohan Karki", role: "Counsellor" }, values, ...over,
+});
+
+describe("renderTemplateEmail: every design x every ready email", () => {
+  for (const design of DESIGN_IDS) {
+    for (const e of READY_EMAILS) {
+      it(`${design} / ${e.id} is email-safe`, () => {
+        const { html, text, unresolved } = renderTemplateEmail(input(design, e));
+        expect(html).not.toMatch(/<svg/i);
+        expect(html).not.toMatch(/data:/i);
+        for (const m of html.matchAll(/<img[^>]*\ssrc="([^"]*)"/gi)) expect(m[1]).toMatch(/^https:\/\//);
+        expect(html).not.toContain("{{");
+        expect(unresolved).toEqual([]);
+        // nothing internal
+        expect(html).not.toMatch(/ADM-\d+/);
+        expect(html).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i);
+        expect(text.length).toBeGreaterThan(10);
+        expect(text).not.toContain("{{");
+        expect(Buffer.byteLength(html)).toBeLessThan(100 * 1024);
+        expect(html).not.toContain("data-edit");
+      });
+    }
+  }
+});
+
+describe("renderTemplateEmail details", () => {
+  const visa = READY_EMAILS.find((e) => e.id === "visa")!;
+  const blank = READY_EMAILS.find((e) => e.id === "blank")!;
+
+  it("escapes eyebrow, heading and the button label; the button link must be https or mailto", () => {
+    const out = renderTemplateEmail(input("clean", blank, {
+      content: { ...input("clean", blank).content, eyebrow: "<b>x</b>", heading: "<img src=x onerror=1>", ctaLabel: "A<script>", ctaUrl: "https://ok.example.com/a" },
+    }));
+    expect(out.html).not.toContain("<img src=x");
+    expect(out.html).not.toContain("<script>");
+    expect(out.html).toContain("&lt;b&gt;x&lt;/b&gt;");
+    const bad = renderTemplateEmail(input("clean", blank, { content: { ...input("clean", blank).content, ctaLabel: "Go", ctaUrl: "javascript:alert(1)" } }));
+    expect(bad.html).not.toContain("javascript:");
+    expect(bad.html).not.toContain(">Go<");
+  });
+
+  it("renders no button when the label or the link is empty", () => {
+    const a = renderTemplateEmail(input("clean", visa, { content: { ...input("clean", visa).content, ctaUrl: "" } }));
+    expect(a.html).not.toContain("Book pre-departure session");
+    const b = renderTemplateEmail(input("clean", visa, { content: { ...input("clean", visa).content, ctaLabel: "" } }));
+    expect(b.html).not.toContain("bgcolor=\"#0D1475\" style=\"background:#0D1475;border-radius:8px\"");
+  });
+
+  it("Your application panel: journey only where the ready email has a step, rows without a value are hidden", () => {
+    expect(renderTemplateEmail(input("clean", visa)).html).toContain("Your application");
+    const docs = READY_EMAILS.find((e) => e.id === "docs")!;
+    expect(renderTemplateEmail(input("clean", docs)).html).not.toContain("Your application");
+    const partial = renderTemplateEmail(input("clean", visa, { facts: { university: "UniX", country: "", course: null, intake: undefined } })).html;
+    expect(partial).toContain("UniX");
+    expect(partial).not.toContain(">Country<");
+    const none = renderTemplateEmail(input("clean", READY_EMAILS.find((e) => e.id === "offer")!, { step: null, facts: {} })).html;
+    expect(none).not.toContain("Your application");
+  });
+
+  it("reports placeholders the lead has no value for, and leaves them visible", () => {
+    const out = renderTemplateEmail(input("clean", visa, { values: { ...values, university: "", country: undefined } }));
+    expect(out.unresolved.sort()).toEqual(["country", "university"]);
+    expect(out.html).toContain("{{university}}");
+  });
+
+  it("images are left out without a valid https asset base, and editable marks only appear in the preview", () => {
+    const none = renderTemplateEmail(input("celebrate", visa, { brand: { ...brand, assetBase: "http://insecure.example.com" } }));
+    expect(none.html).not.toContain("email-assets");
+    const ok = renderTemplateEmail(input("celebrate", visa));
+    expect(ok.html).toContain("https://app.example.com/api/public/email-assets/icon?name=plane");
+    expect(renderTemplateEmail(input("clean", visa, { editable: true })).html).toContain('data-edit="heading"');
+  });
+
+  it("fillPlaceholders / unresolvedIn", () => {
+    expect(fillPlaceholders("Hi {{ first_name }} {{x}}", { first_name: "A<" }, true)).toBe("Hi A&lt; {{x}}");
+    expect(unresolvedIn("{{a}} {{b}}", { a: "1" })).toEqual(["b"]);
+  });
+});
+
+describe("button colours", () => {
+  it("the button is filled with the first colour and its label uses the second (celebration: gold button, navy text)", () => {
+    const visa = READY_EMAILS.find((e) => e.id === "visa")!;
+    const celebrate = renderTemplateEmail(input("celebrate", visa)).html;
+    expect(celebrate).toMatch(/<td bgcolor="#F2C230" style="background:#F2C230;border-radius:8px"><a [^>]*color:#0D1475/);
+    const clean = renderTemplateEmail(input("clean", visa)).html;
+    expect(clean).toMatch(/<td bgcolor="#0D1475" style="background:#0D1475;border-radius:8px"><a [^>]*color:#ffffff/);
+  });
+});

@@ -8,6 +8,8 @@ export interface NoReplySenderInfo {
   email: string;
   display_name: string;
   brand: BrandedBrand;
+  /** Footer mailing address (printed in every email from this sender), when set. */
+  mailing_address?: string | null;
 }
 
 export interface CompanySender {

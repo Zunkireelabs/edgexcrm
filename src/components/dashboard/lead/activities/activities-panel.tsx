@@ -1061,6 +1061,7 @@ export const ActivitiesPanel = forwardRef<ActivitiesPanelRef, ActivitiesPanelPro
           leadFirstName={leadFirstName}
           leadLastName={leadLastName}
           currentUserId={currentUserId}
+          industryId={industryId}
           replyContext={replyContext ?? undefined}
           onSent={handleSent}
         />

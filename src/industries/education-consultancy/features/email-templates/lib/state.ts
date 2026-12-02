@@ -1,0 +1,44 @@
+import { readyEmail, type DesignId, type EmailId, type ReadyEmail } from "./templates";
+import type { RenderInput, TemplateBrand, TemplateContent, TemplateFacts } from "./render";
+
+/** What the person is editing in the pop-up: which ready email, which design, and the words (edited or not). */
+export interface TemplateState {
+  emailId: EmailId;
+  design: DesignId;
+  eyebrow: string;
+  heading: string;
+  bodyHtml: string;
+  ctaLabel: string;
+  ctaUrl: string;
+  signoff: string;
+  /** True once any word was edited: switching to another ready email then asks "Replace your changes?". */
+  edited: boolean;
+}
+
+export function stateFromReady(e: ReadyEmail, design: DesignId): TemplateState {
+  return { emailId: e.id, design, eyebrow: e.eyebrow, heading: e.heading, bodyHtml: e.bodyHtml, ctaLabel: e.ctaLabel, ctaUrl: "", signoff: e.signoff, edited: false };
+}
+
+/** Default when the pop-up opens with the no-reply sender: design Clean, email Write your own. */
+export const initialTemplateState = (): TemplateState => stateFromReady(readyEmail("blank"), "clean");
+
+export function contentOf(s: TemplateState, preheader: string): TemplateContent {
+  return { eyebrow: s.eyebrow, heading: s.heading, bodyHtml: s.bodyHtml, ctaLabel: s.ctaLabel, ctaUrl: s.ctaUrl, signoff: s.signoff, preheader };
+}
+
+export function renderInputOf(
+  s: TemplateState,
+  ctx: { brand: TemplateBrand; facts: TemplateFacts; values: Record<string, string | null | undefined>; counsellorName: string | null; editable?: boolean },
+): RenderInput {
+  const ready = readyEmail(s.emailId);
+  return {
+    design: s.design, content: contentOf(s, ready.preheader), brand: ctx.brand, facts: ctx.facts, step: ready.step, showFacts: ready.facts,
+    icon: ready.icon, banner: ready.banner, counsellor: ctx.counsellorName ? { name: ctx.counsellorName, role: "Counsellor" } : null,
+    values: ctx.values, editable: ctx.editable,
+  };
+}
+
+/** {{tokens}} as blue chips while editing; chips turn back into {{tokens}} when the words are read back. */
+export const chipify = (html: string): string =>
+  html.replace(/\{\{\s*(\w+)\s*\}\}/g, `<span data-var="$1" contenteditable="false" style="background:#EEF1FF;color:#2A3FC7;border-radius:4px;padding:0 3px;font-weight:600">{{$1}}</span>`);
+export const unchip = (html: string): string => html.replace(/<span data-var="(\w+)"[^>]*>[\s\S]*?<\/span>/g, "{{$1}}");
