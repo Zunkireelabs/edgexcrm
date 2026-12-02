@@ -6,7 +6,7 @@ import { shouldLeadBeVisibleToAssignee } from "@/lib/leads/branch-membership";
 import { getFeatureAccess } from "@/industries/_loader";
 import { FEATURES } from "@/industries/_registry";
 import { resolveNoReplySender } from "@/lib/email/no-reply-sender";
-import { loadTemplateValues } from "@/lib/email/template-send";
+import { loadSenderName, loadTemplateValues } from "@/lib/email/template-send";
 import { scopedClient } from "@/lib/supabase/scoped";
 
 /**
@@ -32,6 +32,7 @@ export async function GET(request: NextRequest) {
   if (!lead) return apiNotFound("Lead");
 
   const noReply = await resolveNoReplySender(auth.tenantId);
-  const { values, facts, counselor } = await loadTemplateValues(db, leadId, noReply?.sender.name ?? "");
-  return apiSuccess({ values, facts, counselor });
+  const { values, facts } = await loadTemplateValues(db, leadId, noReply?.sender.name ?? "");
+  const name = await loadSenderName(auth.userId);
+  return apiSuccess({ values, facts, sender: { name } });
 }

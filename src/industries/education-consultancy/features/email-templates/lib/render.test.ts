@@ -15,7 +15,7 @@ const input = (design: (typeof DESIGN_IDS)[number], e: ReadyEmail, over: Partial
   design,
   content: { eyebrow: e.eyebrow, heading: e.heading, bodyHtml: e.bodyHtml, ctaLabel: e.ctaLabel, ctaUrl: e.ctaLabel ? "https://example.com/go" : "", signoff: e.signoff, preheader: e.preheader },
   brand, facts: { university: values.university, country: values.country, course: values.course, intake: values.intake },
-  step: e.step, showFacts: e.facts, icon: e.icon, banner: e.banner, counsellor: { name: "Rohan Karki", role: "Counsellor" }, values, ...over,
+  step: e.step, showFacts: e.facts, icon: e.icon, banner: e.banner, sender: { name: "Rohan Karki" }, values, ...over,
 });
 
 describe("renderTemplateEmail: every design x every ready email", () => {
@@ -169,5 +169,92 @@ describe("logo header and footer", () => {
     const i = html.indexOf("height:32px");
     expect(i).toBeGreaterThan(-1);
     expect(html.indexOf("Admizz Education", i)).toBeGreaterThan(i); // footer text after the logo
+  });
+});
+
+describe("hidden preview line (preheader) never blocks", () => {
+  const visa = READY_EMAILS.find((e) => e.id === "visa")!;
+  const offer = READY_EMAILS.find((e) => e.id === "offer")!;
+  const noPlaceholderInBody = (e: ReadyEmail) => ({ ...input("clean", e).content, bodyHtml: "<p>Hello</p>", heading: "Hello", eyebrow: "", ctaLabel: "" });
+  it("every ready email has a placeholder-free fallback preview line", () => {
+    for (const e of READY_EMAILS) expect(e.preheaderFallback).not.toContain("{{");
+  });
+  for (const e of [visa, offer]) {
+    it(`${e.id}: a lead with no country / university, words replaced: nothing unresolved, the fallback preview line is used, no "{{"`, () => {
+      const out = renderTemplateEmail(input("clean", e, { content: { ...noPlaceholderInBody(e), preheader: e.preheader, preheaderFallback: e.preheaderFallback }, values: { ...values, country: "", university: "" } }));
+      expect(out.unresolved).toEqual([]);
+      expect(out.html).toContain(e.preheaderFallback);
+      expect(out.html).not.toContain("{{");
+    });
+    it(`${e.id}: with values the filled preview line is used`, () => {
+      const out = renderTemplateEmail(input("clean", e, { content: { ...noPlaceholderInBody(e), preheader: e.preheader, preheaderFallback: e.preheaderFallback } }));
+      expect(out.html).toContain(e.preheader.replace("{{country}}", "Australia").replace("{{university}}", "University of Melbourne"));
+    });
+  }
+  it("an email with no preview line at all renders no hidden gap", () => {
+    const blank = READY_EMAILS.find((x) => x.id === "blank")!;
+    expect(renderTemplateEmail(input("clean", blank)).html).not.toContain("display:none;max-height:0");
+  });
+});
+
+describe("journey connectors on narrow phones", () => {
+  it("connector cells keep a minimum width so the lines never disappear", () => {
+    const visa = READY_EMAILS.find((e) => e.id === "visa")!;
+    const html = renderTemplateEmail(input("note", visa)).html;
+    expect((html.match(/<td width="12" valign="top" style="min-width:12px;padding-top:12px">/g) ?? []).length).toBe(4);
+    expect((html.match(/<td width="40" align="center" valign="top"/g) ?? []).length).toBe(5);
+  });
+});
+
+describe("signature: the person who sends, never the company", () => {
+  const visa = READY_EMAILS.find((e) => e.id === "visa")!;
+  it("a sender with a name: initials badge + name on line 1, the company on line 2, no 'Counsellor' role", () => {
+    const out = renderTemplateEmail(input("clean", visa, { sender: { name: "Manish Sharma" } }));
+    expect(out.html).toContain(">MS<");
+    expect(out.html).toContain("Manish Sharma");
+    expect(out.html).not.toContain("Counsellor");
+    expect(out.html).not.toContain(">AE<"); // the company's initials are never a person's badge
+    expect(out.html).not.toContain("The Admizz Education team");
+    expect(out.text).toContain("Manish Sharma, Admizz Education");
+    expect(out.text).not.toContain("Counsellor");
+  });
+  it("a sender without a name: 'The {company} team', no initials badge, never the company in the person slot", () => {
+    for (const d of DESIGN_IDS) {
+      const out = renderTemplateEmail(input(d, visa, { sender: { name: null } }));
+      expect(out.html).toContain("The Admizz Education team");
+      expect(out.html).not.toContain('width="46" height="46"'); // no badge
+      expect(out.text).toContain("The Admizz Education team");
+    }
+  });
+});
+
+describe("button while writing (editable) vs sent", () => {
+  const visa = READY_EMAILS.find((e) => e.id === "visa")!;
+  const noLink = (over: Partial<RenderInput> = {}) => input("clean", visa, { content: { ...input("clean", visa).content, ctaUrl: "" }, ...over });
+  it("editable, label but no link: a dotted-outline button, editable label and the grey note", () => {
+    const html = renderTemplateEmail(noLink({ editable: true })).html;
+    expect(html).toContain("border:2px dotted");
+    expect(html).toContain('data-edit="cta"');
+    expect(html).toContain("Add a button link below, or this button won&#39;t be sent.");
+    expect(html).toContain("Book pre-departure session");
+  });
+  it("editable with a valid link: the normal filled button, no note", () => {
+    const html = renderTemplateEmail(input("clean", visa, { editable: true })).html;
+    expect(html).not.toContain("border:2px dotted");
+    expect(html).not.toContain("Add a button link below");
+    expect(html).toMatch(/<td bgcolor="#0D1475" style="background:#0D1475;border-radius:8px"><a /);
+  });
+  it("sent / Preview (not editable): no link means no button and never the note; the Personal note link too", () => {
+    for (const d of DESIGN_IDS) {
+      const html = renderTemplateEmail(input(d, visa, { content: { ...input(d, visa).content, ctaUrl: "" } })).html;
+      expect(html).not.toContain("Book pre-departure session");
+      expect(html).not.toContain("Add a button link below");
+      expect(html).not.toContain("dotted");
+    }
+  });
+  it("Personal note: the draft link is outlined while writing", () => {
+    const html = renderTemplateEmail(input("note", visa, { editable: true, content: { ...input("note", visa).content, ctaUrl: "" } })).html;
+    expect(html).toContain("border:2px dotted");
+    expect(html).toContain("Add a button link below");
   });
 });

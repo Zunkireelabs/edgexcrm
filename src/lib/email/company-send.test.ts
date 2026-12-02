@@ -32,7 +32,10 @@ vi.mock("@/lib/api/audit", () => ({ emitEvent: (a: unknown) => emitEventMock(a) 
 vi.mock("./index", () => ({
   getResendClient: () => ({ emails: { send: (p: unknown) => resendSendMock(p) } }),
 }));
-vi.mock("@/lib/supabase/queries", () => ({ resolveUserNames: async () => new Map([["user-9", "Rohan Karki"]]) }));
+const userNames: Record<string, string> = {};
+vi.mock("@/lib/supabase/queries", () => ({
+  resolveUserNames: async (ids: string[]) => new Map(ids.filter((i) => userNames[i]).map((i) => [i, userNames[i]])),
+}));
 vi.mock("./outbound/rate-limit", () => ({ acquireResendRateLimitSlot: async () => {} }));
 vi.mock("./outbound/suppression", () => ({
   normalizeEmail: (e: string) => e.trim().toLowerCase(),
@@ -618,10 +621,67 @@ describe("handleCompanySend — ready-made emails (template block)", () => {
     expect(JSON.stringify(second.json)).toContain("date");
   });
 
+  it("the hidden preview line never blocks: a lead with no country, body placeholder replaced, still sends (200) with the fallback preview line and no {{", async () => {
+    const { res } = await send(
+      tpl({ email_id: "visa", heading: "Congratulations, {{first_name}}!", body_html: "<p>Your visa is approved.</p>", eyebrow: "", cta_label: "", cta_url: "" }),
+      { application: { ...APP, country: null, countries: null } },
+    );
+    expect(res.status).toBe(200);
+    const html: string = resendSendMock.mock.calls[0][0].html;
+    expect(html).toContain("Your student visa has been granted. Here is what to do before you fly.");
+    expect(html).not.toContain("{{");
+  });
+
   it("without a template block the no-reply send is unchanged (branded layout, no text part)", async () => {
     await send(undefined);
     const sent = resendSendMock.mock.calls[0][0];
     expect(sent.html.startsWith("<!DOCTYPE html>")).toBe(true);
     expect(sent.text).toBeUndefined();
+  });
+
+  describe("signature and {{counselor}}", () => {
+    const welcome = (over: Row = {}) => tpl({
+      email_id: "welcome", design: "clean", eyebrow: "Welcome", heading: "Welcome, {{first_name}}",
+      body_html: "<p>{{counselor}} will be your counsellor.</p>", cta_label: "", cta_url: "", ...over,
+    });
+    beforeEach(() => { for (const k of Object.keys(userNames)) delete userNames[k]; });
+
+    it("the signature is the logged-in sender: their name, then the company; never 'Counsellor'", async () => {
+      userNames["user-1"] = "Manish Sharma";
+      const { res } = await send(tpl(), { application: APP });
+      expect(res.status).toBe(200);
+      const sent = resendSendMock.mock.calls[0][0];
+      expect(sent.html).toContain("Manish Sharma");
+      expect(sent.html).toContain(">MS<");
+      expect(sent.html).not.toContain("Counsellor");
+      expect(sent.text).toContain("Manish Sharma, Admizz Education");
+    });
+
+    it("a sender without a display name signs 'The {company} team' with no badge", async () => {
+      const { res } = await send(tpl(), { application: APP });
+      expect(res.status).toBe(200);
+      const sent = resendSendMock.mock.calls[0][0];
+      expect(sent.html).toContain("The Admizz Education team");
+      expect(sent.html).not.toContain('width="46" height="46"');
+      expect(sent.text).toContain("The Admizz Education team");
+    });
+
+    it("Welcome with no assignee is 422 (never the sender or the company as counsellor) and nothing is sent", async () => {
+      userNames["user-1"] = "Manish Sharma";
+      const { res, json } = await send(welcome(), { application: APP });
+      expect(res.status).toBe(422);
+      expect(JSON.stringify(json)).toContain("Assign a counsellor to this lead first");
+      expect(resendSendMock).not.toHaveBeenCalled();
+    });
+
+    it("Welcome with an assignee: the assignee is in the body, the sender in the signature", async () => {
+      userNames["user-1"] = "Manish Sharma";
+      userNames["assignee-1"] = "Rohan Karki";
+      const { res } = await send(welcome(), { application: APP, lead: { first_name: "Art", last_name: "Dutta", assigned_to: "assignee-1" } });
+      expect(res.status).toBe(200);
+      const html: string = resendSendMock.mock.calls[0][0].html;
+      expect(html).toContain("Rohan Karki will be your counsellor.");
+      expect(html).toContain("Manish Sharma");
+    });
   });
 });

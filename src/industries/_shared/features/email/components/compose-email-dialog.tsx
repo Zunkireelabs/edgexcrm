@@ -32,7 +32,6 @@ import { TemplateComposeBody } from "@/industries/education-consultancy/features
 import { useTemplateValues } from "@/industries/education-consultancy/features/email-templates/hooks/use-template-values";
 import { initialTemplateState, renderInputOf, type TemplateState } from "@/industries/education-consultancy/features/email-templates/lib/state";
 import { fillInsIn, fillPlaceholders, renderTemplateEmail, unresolvedIn, type TemplateBrand } from "@/industries/education-consultancy/features/email-templates/lib/render";
-import { readyEmail } from "@/industries/education-consultancy/features/email-templates/lib/templates";
 import { cn } from "@/lib/utils";
 import type { EmailThread, Email } from "../hooks/use-email-threads";
 
@@ -195,10 +194,11 @@ export function ComposeEmailDialog({
         assetBase: typeof window !== "undefined" ? window.location.origin : null,
       }
     : null;
-  const tplCounsellor = tplData?.counselor ?? noReply?.display_name ?? null;
+  // The signature is always the person who is sending, never the company.
+  const tplSender = tplData?.sender?.name ?? null;
   const tplMissing = useMemo(
     () => (galleryOn
-      ? unresolvedIn([subject, tpl.eyebrow, tpl.heading, tpl.bodyHtml, tpl.ctaLabel, tpl.signoff, readyEmail(tpl.emailId).preheader].join(" "), tplValues)
+      ? unresolvedIn([subject, tpl.eyebrow, tpl.heading, tpl.bodyHtml, tpl.ctaLabel, tpl.signoff].join(" "), tplValues)
       : []),
     [galleryOn, subject, tpl, tplValues],
   );
@@ -306,7 +306,7 @@ export function ComposeEmailDialog({
   // The finished email for the Preview, built only while it is open: the very same function the server uses when it sends.
   const previewHtml =
     previewOpen && galleryOn && tplBrand
-      ? renderTemplateEmail(renderInputOf(tpl, { brand: tplBrand, facts: tplData?.facts ?? {}, values: tplValues, counsellorName: tplCounsellor })).html
+      ? renderTemplateEmail(renderInputOf(tpl, { brand: tplBrand, facts: tplData?.facts ?? {}, values: tplValues, senderName: tplSender })).html
       : previewOpen && isNoReply && noReply
       ? renderBrandedMessage({
           bodyHtml: fillLeadTokens(bodyHtml, leadFirstName, leadLastName),
@@ -450,7 +450,7 @@ export function ComposeEmailDialog({
           {galleryOn && tplBrand && noReply ? (
             <TemplateComposeBody
               state={tpl} setState={setTpl} setSubject={setSubject} brand={tplBrand} facts={tplData?.facts ?? {}} values={tplValues}
-              counsellorName={tplCounsellor} from={`${noReply.display_name} <${noReply.email}>`} replyTo={noReply.brand.helpEmail}
+              senderName={tplSender} from={`${noReply.display_name} <${noReply.email}>`} replyTo={noReply.brand.helpEmail}
             />
           ) : (
           <div className="space-y-1.5">
@@ -494,7 +494,8 @@ export function ComposeEmailDialog({
 
           {tplMissing.length > 0 && (
             <p role="alert" data-testid="template-missing" className="shrink-0 text-xs text-destructive">
-              This lead has no value for {tplMissing.map((m) => `{{${m}}}`).join(", ")}. Edit the message, or add the missing detail (for example an application).
+              {tplMissing.includes("counselor") && <>Assign a counsellor to this lead first ({"{{counselor}}"}). </>}
+              {tplMissing.some((m) => m !== "counselor") && <>This lead has no value for {tplMissing.filter((m) => m !== "counselor").map((m) => `{{${m}}}`).join(", ")}. Edit the message, or add the missing detail (for example an application).</>}
             </p>
           )}
 
