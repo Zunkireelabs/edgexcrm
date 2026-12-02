@@ -136,3 +136,38 @@ describe("[[fill-in]] markers", () => {
     }
   });
 });
+
+describe("logo header and footer", () => {
+  const blank = READY_EMAILS.find((e) => e.id === "blank")!;
+  const wordmark = '<span style="font-family:Arial, Helvetica, sans-serif;font-size:16px;font-weight:bold;color:#10173A">Admizz Education</span>';
+  for (const design of DESIGN_IDS) {
+    it(`${design}: with a logo it is the logo ONLY (no wordmark beside it) and never has a fixed width`, () => {
+      const html = renderTemplateEmail(input(design, blank)).html;
+      expect(html).not.toContain(wordmark);
+      const logos = [...html.matchAll(/<img[^>]*logo\.png[^>]*>/g)].map((m) => m[0]);
+      expect(logos.length).toBeGreaterThan(0);
+      for (const tag of logos) {
+        expect(tag).not.toMatch(/\swidth="/);
+        expect(tag).toContain("width:auto");
+        expect(tag).toMatch(/max-width:(220|180)px/);
+      }
+    });
+    it(`${design}: without a logo the company name is shown as text`, () => {
+      const html = renderTemplateEmail(input(design, blank, { brand: { ...brand, logoUrl: null } })).html;
+      expect(html).not.toMatch(/<img[^>]*logo/);
+      if (design !== "note") expect(html).toContain(wordmark);
+    });
+  }
+  it("celebration and centered card keep the logo centered", () => {
+    for (const d of ["celebrate", "card"] as const) {
+      expect(renderTemplateEmail(input(d, blank)).html).toMatch(/<td class="px" align="center"[^>]*><table[^>]*align="center"[^>]*><tr><td><img src="https:\/\/cdn\.example\.com\/logo\.png"/);
+    }
+  });
+  it("Personal note: the logo sits above the footer text, not in a narrow side cell", () => {
+    const html = renderTemplateEmail(input("note", blank)).html;
+    expect(html).not.toMatch(/<td width="44"/);
+    const i = html.indexOf("height:32px");
+    expect(i).toBeGreaterThan(-1);
+    expect(html.indexOf("Admizz Education", i)).toBeGreaterThan(i); // footer text after the logo
+  });
+});

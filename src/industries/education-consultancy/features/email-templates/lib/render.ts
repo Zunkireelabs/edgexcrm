@@ -155,11 +155,12 @@ export function renderTemplateEmail(input: RenderInput): RenderedTemplate {
   };
 
   const logoUrl = safeLogoUrl(brand.logoUrl);
-  const logo = (h: number) =>
-    logoUrl ? `<img src="${escapeHtml(logoUrl)}" alt="${name}" height="${h}" style="display:block;height:${h}px;width:auto;border:0;outline:none">` : "";
+  // The logo keeps its own proportions: a height, width auto, a max-width, and NO width attribute that could stretch it.
+  const logo = (h: number, maxW: number) =>
+    logoUrl ? `<img src="${escapeHtml(logoUrl)}" alt="${name}" height="${h}" style="display:block;height:${h}px;width:auto;max-width:${maxW}px;border:0;outline:none">` : "";
   const wordmark = `<span style="font-family:${F};font-size:16px;font-weight:bold;color:#10173A">${name}</span>`;
   const head = (padX = 40, border = true, center = false) =>
-    `<tr><td class="px"${center ? ' align="center"' : ""} style="padding:22px ${padX}px 18px;${border ? "border-bottom:1px solid #EEF0F4" : ""}"><table role="presentation" cellpadding="0" cellspacing="0" border="0"${center ? ' align="center"' : ""}><tr>${logoUrl ? `<td>${logo(40)}</td><td style="padding-left:12px">${wordmark}</td>` : `<td>${wordmark}</td>`}</tr></table></td></tr>`;
+    `<tr><td class="px"${center ? ' align="center"' : ""} style="padding:22px ${padX}px 18px;${border ? "border-bottom:1px solid #EEF0F4" : ""}"><table role="presentation" cellpadding="0" cellspacing="0" border="0"${center ? ' align="center"' : ""}><tr><td>${logoUrl ? logo(44, 220) : wordmark}</td></tr></table></td></tr>`;
 
   const icon = (bg: string, fg: string, size = 56, align: "left" | "center" = "left") => {
     const px = Math.round(size * ICON_IN_CIRCLE);
@@ -263,7 +264,7 @@ export function renderTemplateEmail(input: RenderInput): RenderedTemplate {
       break;
     case "note":
       inner = shell("#FFFFFF",
-        `<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px"><tr><td class="px" style="padding:8px 24px;${BODYTD}"><p style="margin:0 0 14px;font-weight:bold;font-size:16px"${ed("heading")}>${heading}</p><div${ed("body")}>${bodyHtml}</div>${hasCta ? `<p style="margin:0 0 18px"><a href="${escapeHtml(ctaUrl as string)}" style="color:${color};font-weight:bold"${ed("cta")}>${ctaLabel} →</a></p>` : ""}${status()}${sig()}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:18px;border-top:2px solid ${accent}"><tr>${logoUrl ? `<td width="44" valign="top" style="padding-top:16px">${logo(34)}</td>` : ""}<td style="padding:14px 0 0 ${logoUrl ? 10 : 0}px">${foot()}</td></tr></table></td></tr></table>`);
+        `<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px"><tr><td class="px" style="padding:8px 24px;${BODYTD}"><p style="margin:0 0 14px;font-weight:bold;font-size:16px"${ed("heading")}>${heading}</p><div${ed("body")}>${bodyHtml}</div>${hasCta ? `<p style="margin:0 0 18px"><a href="${escapeHtml(ctaUrl as string)}" style="color:${color};font-weight:bold"${ed("cta")}>${ctaLabel} →</a></p>` : ""}${status()}${sig()}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:18px;border-top:2px solid ${accent}"><tr><td style="padding:16px 0 0 0">${logoUrl ? `<div style="margin:0 0 10px">${logo(32, 180)}</div>` : ""}${foot()}</td></tr></table></td></tr></table>`);
       break;
     case "letter":
     default:
