@@ -32,7 +32,6 @@ import { TemplateComposeBody } from "@/industries/education-consultancy/features
 import { useTemplateValues } from "@/industries/education-consultancy/features/email-templates/hooks/use-template-values";
 import { initialTemplateState, renderInputOf, type TemplateState } from "@/industries/education-consultancy/features/email-templates/lib/state";
 import { fillInsIn, fillPlaceholders, renderTemplateEmail, unresolvedIn, type TemplateBrand } from "@/industries/education-consultancy/features/email-templates/lib/render";
-import { readyEmail } from "@/industries/education-consultancy/features/email-templates/lib/templates";
 import { cn } from "@/lib/utils";
 import type { EmailThread, Email } from "../hooks/use-email-threads";
 
@@ -198,7 +197,7 @@ export function ComposeEmailDialog({
   const tplCounsellor = tplData?.counselor ?? noReply?.display_name ?? null;
   const tplMissing = useMemo(
     () => (galleryOn
-      ? unresolvedIn([subject, tpl.eyebrow, tpl.heading, tpl.bodyHtml, tpl.ctaLabel, tpl.signoff, readyEmail(tpl.emailId).preheader].join(" "), tplValues)
+      ? unresolvedIn([subject, tpl.eyebrow, tpl.heading, tpl.bodyHtml, tpl.ctaLabel, tpl.signoff].join(" "), tplValues)
       : []),
     [galleryOn, subject, tpl, tplValues],
   );

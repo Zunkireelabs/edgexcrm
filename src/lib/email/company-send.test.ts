@@ -618,6 +618,17 @@ describe("handleCompanySend — ready-made emails (template block)", () => {
     expect(JSON.stringify(second.json)).toContain("date");
   });
 
+  it("the hidden preview line never blocks: a lead with no country, body placeholder replaced, still sends (200) with the fallback preview line and no {{", async () => {
+    const { res } = await send(
+      tpl({ email_id: "visa", heading: "Congratulations, {{first_name}}!", body_html: "<p>Your visa is approved.</p>", eyebrow: "", cta_label: "", cta_url: "" }),
+      { application: { ...APP, country: null, countries: null } },
+    );
+    expect(res.status).toBe(200);
+    const html: string = resendSendMock.mock.calls[0][0].html;
+    expect(html).toContain("Your student visa has been granted. Here is what to do before you fly.");
+    expect(html).not.toContain("{{");
+  });
+
   it("without a template block the no-reply send is unchanged (branded layout, no text part)", async () => {
     await send(undefined);
     const sent = resendSendMock.mock.calls[0][0];

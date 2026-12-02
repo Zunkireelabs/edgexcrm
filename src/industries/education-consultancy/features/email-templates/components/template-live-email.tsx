@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { renderTemplateEmail } from "../lib/render";
 import { chipify, renderInputOf, unchip, type TemplateState } from "../lib/state";
 import type { TemplateBrand, TemplateFacts } from "../lib/render";
@@ -21,13 +21,22 @@ export function TemplateLiveEmail({
   counsellorName: string | null;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  // The DOM is redrawn only for changes from OUTSIDE (rev, design, ready email, link, brand): never while typing, so the cursor stays put.
+  // brand / facts are new objects on every render of the pop-up: key on their VALUES so typing never redraws the email.
+  const outsideKey = JSON.stringify([brand, facts, counsellorName]);
+  /* eslint-disable react-hooks/exhaustive-deps */
   const html = useMemo(() => {
     // values left empty on purpose: the words keep their {{placeholders}}, shown as chips.
     const out = renderTemplateEmail(renderInputOf(state, { brand, facts, values: {}, counsellorName, editable: true }));
     return chipify(out.html.replace(/^[\s\S]*<body[^>]*>/i, "").replace(/<\/body>[\s\S]*$/i, ""));
-  }, [state, brand, facts, counsellorName]);
+  }, [state.rev, state.design, state.emailId, state.ctaUrl, outsideKey]);
+  /* eslint-enable react-hooks/exhaustive-deps */
 
-  const read = () => {
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+
+  /** Reads the edited words back into the state. `redraw` (blur) also redraws the email from them; typing never does. */
+  const read = (redraw: boolean) => {
     const root = ref.current;
     if (!root) return;
     const patch: Partial<TemplateState> = {};
@@ -45,9 +54,11 @@ export function TemplateLiveEmail({
       const b = unchip(body.innerHTML);
       if (b !== state.bodyHtml) patch.bodyHtml = b;
     }
-    if (Object.keys(patch).length > 0) onChange({ ...patch, edited: true });
+    if (Object.keys(patch).length > 0) onChange({ ...patch, edited: true, ...(redraw ? { rev: state.rev + 1 } : {}) });
   };
 
+  // React 19 resets innerHTML whenever this OBJECT changes identity, even with the same string: keep it stable while typing.
+  const innerHtml = useMemo(() => ({ __html: html }), [html]);
   return (
     <>
       {/* Scoped reset: the app's CSS must not change how the email looks (see lib/live-email-css.ts). */}
@@ -55,9 +66,10 @@ export function TemplateLiveEmail({
       <div
         ref={ref}
         data-testid="template-live-email"
-        onBlur={read}
+        onInput={() => { if (timer.current) clearTimeout(timer.current); timer.current = setTimeout(() => read(false), 150); }}
+      onBlur={() => { if (timer.current) clearTimeout(timer.current); read(true); }}
         className={`${LIVE_EMAIL_CLASS} min-h-0 flex-1 overflow-y-auto rounded-md border bg-[#F3F4F7]`}
-        dangerouslySetInnerHTML={{ __html: html }}
+        dangerouslySetInnerHTML={innerHtml}
       />
     </>
   );

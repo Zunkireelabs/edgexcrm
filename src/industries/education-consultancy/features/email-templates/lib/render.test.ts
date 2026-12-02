@@ -171,3 +171,37 @@ describe("logo header and footer", () => {
     expect(html.indexOf("Admizz Education", i)).toBeGreaterThan(i); // footer text after the logo
   });
 });
+
+describe("hidden preview line (preheader) never blocks", () => {
+  const visa = READY_EMAILS.find((e) => e.id === "visa")!;
+  const offer = READY_EMAILS.find((e) => e.id === "offer")!;
+  const noPlaceholderInBody = (e: ReadyEmail) => ({ ...input("clean", e).content, bodyHtml: "<p>Hello</p>", heading: "Hello", eyebrow: "", ctaLabel: "" });
+  it("every ready email has a placeholder-free fallback preview line", () => {
+    for (const e of READY_EMAILS) expect(e.preheaderFallback).not.toContain("{{");
+  });
+  for (const e of [visa, offer]) {
+    it(`${e.id}: a lead with no country / university, words replaced: nothing unresolved, the fallback preview line is used, no "{{"`, () => {
+      const out = renderTemplateEmail(input("clean", e, { content: { ...noPlaceholderInBody(e), preheader: e.preheader, preheaderFallback: e.preheaderFallback }, values: { ...values, country: "", university: "" } }));
+      expect(out.unresolved).toEqual([]);
+      expect(out.html).toContain(e.preheaderFallback);
+      expect(out.html).not.toContain("{{");
+    });
+    it(`${e.id}: with values the filled preview line is used`, () => {
+      const out = renderTemplateEmail(input("clean", e, { content: { ...noPlaceholderInBody(e), preheader: e.preheader, preheaderFallback: e.preheaderFallback } }));
+      expect(out.html).toContain(e.preheader.replace("{{country}}", "Australia").replace("{{university}}", "University of Melbourne"));
+    });
+  }
+  it("an email with no preview line at all renders no hidden gap", () => {
+    const blank = READY_EMAILS.find((x) => x.id === "blank")!;
+    expect(renderTemplateEmail(input("clean", blank)).html).not.toContain("display:none;max-height:0");
+  });
+});
+
+describe("journey connectors on narrow phones", () => {
+  it("connector cells keep a minimum width so the lines never disappear", () => {
+    const visa = READY_EMAILS.find((e) => e.id === "visa")!;
+    const html = renderTemplateEmail(input("note", visa)).html;
+    expect((html.match(/<td width="12" valign="top" style="min-width:12px;padding-top:12px">/g) ?? []).length).toBe(4);
+    expect((html.match(/<td width="40" align="center" valign="top"/g) ?? []).length).toBe(5);
+  });
+});

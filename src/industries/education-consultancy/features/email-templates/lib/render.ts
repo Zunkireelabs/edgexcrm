@@ -31,6 +31,8 @@ export interface TemplateContent {
   ctaUrl: string;
   signoff: string;
   preheader: string;
+  /** Placeholder-free preview line used instead of `preheader` when it has a placeholder without a value. */
+  preheaderFallback?: string;
 }
 
 export interface TemplateFacts { university?: string | null; country?: string | null; course?: string | null; intake?: string | null }
@@ -138,13 +140,16 @@ export function renderTemplateEmail(input: RenderInput): RenderedTemplate {
 
   // Every word that can contain a placeholder, filled with the values (escaped); what is still missing is reported.
   const c = input.content;
-  const everything = [c.eyebrow, c.heading, c.bodyHtml, c.ctaLabel, c.signoff, c.preheader].join(" ");
+  // The hidden preview line (preheader) is NOT counted: staff cannot see or edit it, so it must never block Send.
+  const everything = [c.eyebrow, c.heading, c.bodyHtml, c.ctaLabel, c.signoff].join(" ");
   const needed = [...everything.matchAll(PH)].map((m) => m[1]);
   const unresolved = [...new Set(needed.filter((k) => !values[k] || !String(values[k]).trim()))];
   const t = (s: string) => escapeHtml(fillPlaceholders(s, values));
   const eyebrow = t(c.eyebrow), heading = t(c.heading), ctaLabel = t(c.ctaLabel), signoff = t(c.signoff);
   const bodyHtml = fillPlaceholders(c.bodyHtml, values, true);
-  const preheader = t(c.preheader);
+  // Preview line: the filled one when all of its placeholders have values, else the placeholder-free fallback; never "{{" or a gap.
+  const preheaderFilled = unresolvedIn(c.preheader, values).length === 0 ? fillPlaceholders(c.preheader, values) : fillPlaceholders(c.preheaderFallback ?? "", values);
+  const preheader = /\{\{/.test(preheaderFilled) ? "" : escapeHtml(preheaderFilled).replace(/\s{2,}/g, " ").trim();
   const ctaUrl = c.ctaUrl ? safeUrl(c.ctaUrl) : null;
   const hasCta = !!ctaLabel.trim() && !!ctaUrl;
 
@@ -191,8 +196,9 @@ export function renderTemplateEmail(input: RenderInput): RenderedTemplate {
     const cells: string[] = [];
     STEPS.forEach((s, i) => {
       const isDone = i < done, cur = i === done;
-      cells.push(`<td width="56" align="center" valign="top" style="width:56px;font-family:${F}">${dot(i, done)}<div style="margin-top:6px;font-size:11.5px;line-height:14px;white-space:nowrap;color:${cur ? color : isDone ? TXT : "#9AA1B2"};font-weight:${cur || isDone ? "bold" : "normal"}">${s}</div></td>`);
-      if (i < STEPS.length - 1) cells.push(`<td valign="top" style="padding-top:12px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td height="2" bgcolor="${i < done ? color : GREY}" style="height:2px;line-height:2px;font-size:0;background:${i < done ? color : GREY}">&nbsp;</td></tr></table></td>`);
+      cells.push(`<td width="40" align="center" valign="top" style="width:40px;font-family:${F}">${dot(i, done)}<div style="margin-top:6px;font-size:11.5px;line-height:14px;white-space:nowrap;color:${cur ? color : isDone ? TXT : "#9AA1B2"};font-weight:${cur || isDone ? "bold" : "normal"}">${s}</div></td>`);
+      if (i < STEPS.length - 1) // narrow phones: the connector cells keep a minimum width, so the lines between the dots never disappear
+      cells.push(`<td width="12" valign="top" style="min-width:12px;padding-top:12px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td height="2" bgcolor="${i < done ? color : GREY}" style="height:2px;line-height:2px;font-size:0;background:${i < done ? color : GREY}">&nbsp;</td></tr></table></td>`);
     });
     return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>${cells.join("")}</tr></table>`;
   };

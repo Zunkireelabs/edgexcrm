@@ -39,7 +39,7 @@ export function TemplateComposeBody({
 
   const patch = (p: Partial<TemplateState>) => setState((s) => ({ ...s, ...p }));
   const apply = (e: ReadyEmail) => {
-    setState((s) => stateFromReady(e, s.design));
+    setState((s) => stateFromReady(e, s.design, s.rev + 1));
     if (e.subject) setSubject(e.subject);
     setPendingEmail(null);
     setSheetOpen(false);

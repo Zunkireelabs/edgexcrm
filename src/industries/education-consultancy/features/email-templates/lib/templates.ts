@@ -40,6 +40,8 @@ export interface ReadyEmail {
   facts: boolean;
   subject: string;
   preheader: string;
+  /** Placeholder-free preview line used when the preheader's own placeholders have no value. It never blocks Send. */
+  preheaderFallback: string;
   eyebrow: string;
   heading: string;
   bodyHtml: string;
@@ -65,6 +67,7 @@ export const READY_EMAILS: ReadyEmail[] = [
     id: "visa", name: "Visa approved", category: "Visa", desc: "Congratulations and what to do before flying.", icon: "plane", banner: true, step: 4, facts: true,
     subject: "Congratulations {{first_name}}, your visa is approved!",
     preheader: "Your student visa for {{country}} is granted. Here is what to do before you fly.",
+    preheaderFallback: "Your student visa has been granted. Here is what to do before you fly.",
     eyebrow: "Visa approved", heading: "Congratulations, {{first_name}}! Your visa is approved.",
     bodyHtml:
       P("We are thrilled for you. Your student visa for {{country}} has been granted, and you are one big step closer to starting at {{university}}.") +
@@ -76,6 +79,7 @@ export const READY_EMAILS: ReadyEmail[] = [
     id: "offer", name: "Offer letter received", category: "Applications", desc: "An offer arrived: next steps and the deadline.", icon: "cap", banner: true, step: 3, facts: true,
     subject: "Great news: you have an offer from {{university}}",
     preheader: "{{university}} has offered you a place. Please read the next steps.",
+    preheaderFallback: "You have received an offer. Here are the next steps.",
     eyebrow: "Offer received", heading: "You have an offer from {{university}}",
     bodyHtml:
       P("Hi {{first_name}}, great news. {{university}} has offered you a place in the {{course}}.") +
@@ -87,6 +91,7 @@ export const READY_EMAILS: ReadyEmail[] = [
     id: "docs", name: "Documents needed", category: "Documents", desc: "Ask for missing documents, clearly listed.", icon: "file", banner: false, step: null, facts: false,
     subject: "{{first_name}}, we need a few documents from you",
     preheader: "A few documents are missing. Please upload them as soon as you can.",
+    preheaderFallback: "A few documents are missing. Please upload them as soon as you can.",
     eyebrow: "Action needed", heading: "A few documents are missing",
     bodyHtml:
       P("Hi {{first_name}}, to move your application forward we still need:") +
@@ -98,6 +103,7 @@ export const READY_EMAILS: ReadyEmail[] = [
     id: "submitted", name: "Application submitted", category: "Applications", desc: "Confirm the application and what happens next.", icon: "check", banner: false, step: 2, facts: true,
     subject: "Your application to {{university}} has been submitted",
     preheader: "Universities usually reply in 2 to 4 weeks. We will tell you the moment we hear.",
+    preheaderFallback: "Universities usually reply in 2 to 4 weeks. We will tell you the moment we hear.",
     eyebrow: "Submitted", heading: "Your application is on its way",
     bodyHtml:
       P("Hi {{first_name}}, we have submitted your application to {{university}} for the {{course}}.") +
@@ -109,6 +115,7 @@ export const READY_EMAILS: ReadyEmail[] = [
     id: "reminder", name: "Appointment reminder", category: "Reminders", desc: "Date, time, place and what to bring.", icon: "cal", banner: false, step: null, facts: false,
     subject: "Reminder: your counselling session",
     preheader: "Please bring your passport and certificates.",
+    preheaderFallback: "Please bring your passport and certificates.",
     eyebrow: "Reminder", heading: "See you soon, {{first_name}}",
     bodyHtml:
       DATE("[[month]]", "[[day]]", "[[weekday]]", "<b>[[time]]</b> · about 45 minutes<br>[[place]]") +
@@ -120,6 +127,7 @@ export const READY_EMAILS: ReadyEmail[] = [
     id: "welcome", name: "Welcome", category: "General", desc: "First email to a new student. Warm and short.", icon: "compass", banner: true, step: null, facts: false,
     subject: "Welcome to {{company}}, {{first_name}}",
     preheader: "Meet your counsellor and see what happens next on your study abroad journey.",
+    preheaderFallback: "Meet your counsellor and see what happens next on your study abroad journey.",
     eyebrow: "Welcome", heading: "Welcome, {{first_name}}",
     bodyHtml:
       P("Thank you for choosing {{company}} for your study abroad journey. We are glad to have you with us.") +
@@ -128,7 +136,8 @@ export const READY_EMAILS: ReadyEmail[] = [
   },
   {
     id: "blank", name: "Write your own", category: "General", desc: "Empty message in your chosen design.", icon: null, banner: false, step: null, facts: false,
-    subject: "", preheader: "", eyebrow: "", heading: "Hi {{first_name}},", bodyHtml: P("Write your message here."), ctaLabel: "", signoff: "Warm regards,",
+    subject: "", preheader: "",
+    preheaderFallback: "", eyebrow: "", heading: "Hi {{first_name}},", bodyHtml: P("Write your message here."), ctaLabel: "", signoff: "Warm regards,",
   },
 ];
 

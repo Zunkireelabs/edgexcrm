@@ -119,7 +119,7 @@ export async function prepareTemplateEmail(args: {
   };
   const rendered = renderTemplateEmail({
     design: t.design,
-    content: { eyebrow, heading, bodyHtml, ctaLabel, ctaUrl, signoff, preheader: ready.preheader },
+    content: { eyebrow, heading, bodyHtml, ctaLabel, ctaUrl, signoff, preheader: ready.preheader, preheaderFallback: ready.preheaderFallback },
     brand, facts, step: ready.step, showFacts: ready.facts, icon: ready.icon, banner: ready.banner,
     counsellor: { name: counselor, role: "Counsellor" }, values,
   });
