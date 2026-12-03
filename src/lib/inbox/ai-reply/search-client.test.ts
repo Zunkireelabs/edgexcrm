@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { askSearch, parseBlockEvents, parseDoneEvent } from "./search-client";
+import { askSearch, isSearchTimeout, parseBlockEvents, parseDoneEvent, SearchTimeoutError } from "./search-client";
 import { SEARCH_RICH_TIMEOUT_MS } from "./config";
 
 const sse = (...events: object[]) => events.map((e) => `data: ${JSON.stringify(e)}\n\n`).join("");
@@ -77,3 +77,32 @@ describe("askSearch in rich mode", () => {
     await expect(askSearch({ ...input, rich: true, fetchImpl: vi.fn().mockResolvedValue(new Response(sse({ type: "ui_block", block: { type: "course_results" } }), { status: 200 })) as unknown as typeof fetch })).rejects.toThrow("without a final answer");
   });
 });
+
+describe("askSearch: a timeout is told apart from a fast failure", () => {
+  const input = { url: "https://api.example.com", key: "secret", siteId: "admizz-edu", sessionId: "conv-1", question: "Study in the UK" };
+
+  it("a TimeoutError / AbortError from fetch becomes SearchTimeoutError", async () => {
+    for (const name of ["TimeoutError", "AbortError"]) {
+      const fetchImpl = vi.fn().mockRejectedValue(Object.assign(new Error("aborted"), { name }));
+      const err = await askSearch({ ...input, timeoutMs: 1234, fetchImpl: fetchImpl as unknown as typeof fetch }).catch((e) => e);
+      expect(isSearchTimeout(err)).toBe(true);
+      expect(err).toBeInstanceOf(SearchTimeoutError);
+      expect(err.timeoutMs).toBe(1234);
+    }
+  });
+  it("running out of time while READING the stream is also a timeout", async () => {
+    const res = { ok: true, status: 200, text: () => Promise.reject(Object.assign(new Error("aborted"), { name: "TimeoutError" })) };
+    const err = await askSearch({ ...input, fetchImpl: vi.fn().mockResolvedValue(res) as unknown as typeof fetch }).catch((e) => e);
+    expect(isSearchTimeout(err)).toBe(true);
+  });
+  it("an HTTP error, a connection error and a stream with no final answer are fast failures, not timeouts", async () => {
+    const http = await askSearch({ ...input, fetchImpl: vi.fn().mockResolvedValue(new Response("x", { status: 502 })) as unknown as typeof fetch }).catch((e) => e);
+    const conn = await askSearch({ ...input, fetchImpl: vi.fn().mockRejectedValue(new TypeError("fetch failed")) as unknown as typeof fetch }).catch((e) => e);
+    const bad = await askSearch({ ...input, fetchImpl: vi.fn().mockResolvedValue(new Response(sse({ type: "token", data: "Hi" }), { status: 200 })) as unknown as typeof fetch }).catch((e) => e);
+    for (const err of [http, conn, bad]) {
+      expect(err).toBeInstanceOf(Error);
+      expect(isSearchTimeout(err)).toBe(false);
+    }
+  });
+});
+

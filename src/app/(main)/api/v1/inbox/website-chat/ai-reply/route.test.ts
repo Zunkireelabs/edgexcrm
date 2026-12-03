@@ -87,3 +87,31 @@ describe("AI replies settings route", () => {
     expect((await put({ enabled: false, siteId: "" })).status).toBe(404);
   });
 });
+
+describe("AI replies settings route: office hours", () => {
+  const hours = { timezone: "Asia/Kathmandu", days: [1, 2, 3, 4, 5], open: "09:00", close: "17:00" };
+
+  it("saves office hours next to the AI key", async () => {
+    const res = await put({ enabled: true, siteId: "admizz-edu", officeHours: hours });
+    expect(res.status).toBe(200);
+    expect((updated!.meta as { website_chat_ai: unknown }).website_chat_ai).toEqual({ enabled: true, siteId: "admizz-edu", officeHours: hours });
+  });
+
+  it("a save that does not mention office hours keeps the ones already saved", async () => {
+    channel = { id: "ch-1", meta: { website_chat: { enabled: true }, website_chat_ai: { enabled: false, siteId: "", officeHours: hours } } };
+    const res = await put({ enabled: true, siteId: "admizz-edu" });
+    expect(res.status).toBe(200);
+    expect((updated!.meta as { website_chat_ai: unknown }).website_chat_ai).toEqual({ enabled: true, siteId: "admizz-edu", officeHours: hours });
+  });
+
+  it("refuses invalid office hours and writes nothing", async () => {
+    const res = await put({ enabled: false, siteId: "", officeHours: { ...hours, close: "08:00" } });
+    expect(res.status).toBe(422);
+    expect(updated).toBeNull();
+  });
+
+  it("is still admin only", async () => {
+    role = "staff";
+    expect((await put({ enabled: false, siteId: "", officeHours: hours })).status).toBe(403);
+  });
+});

@@ -21,13 +21,15 @@ const click = (el: Element | null) => (el as HTMLElement).click();
 const INBOX = "AbCdEfGhIjKlMnOpQrStUvWx";
 const CONFIG = {
   brand: { name: "Admizz Education" },
-  agent: { name: "Admizz counsellors", initials: "AE" },
+  agent: { name: "Admizz counselors", initials: "AE" },
   connection: { inbox: INBOX, api: "https://crm.example.com" },
   contact: { when: "before", defaultCountryCode: "+977" },
 };
 
 type Call = { method: string; url: string; body: Record<string, unknown> | null; init: RequestInit };
 let calls: Call[];
+let statusCalls: Call[];
+let statusHandler: (call: Call) => { status?: number; json?: unknown };
 let outgoing: Array<{ id: number; message_type: number; content: string }>;
 let handler: (call: Call) => { status?: number; json?: unknown } | undefined;
 
@@ -45,15 +47,25 @@ function defaultHandler(c: Call) {
 beforeEach(() => {
   vi.useFakeTimers();
   window.sessionStorage.clear();
+  window.localStorage.clear();
   document.body.innerHTML = "";
   delete (window as unknown as { ZunkireeChat?: unknown }).ZunkireeChat;
   calls = [];
+  statusCalls = [];
+  statusHandler = () => ({ json: { data: { online: true } } });
   outgoing = [];
   handler = defaultHandler;
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init: RequestInit) => {
       const call: Call = { method: init.method ?? "GET", url, body: init.body ? JSON.parse(init.body as string) : null, init };
+      // The "is the team in?" check happens every time the bubble opens and has its own tests below; the rest of this file is about
+      // the conversation, so it is recorded separately and `calls` stays "what the visitor's chat did".
+      if (url.includes("/api/public/chat/status")) {
+        statusCalls.push(call);
+        const s = statusHandler(call);
+        return new Response(JSON.stringify(s.json ?? {}), { status: s.status ?? 200 });
+      }
       calls.push(call);
       const r = handler(call) ?? { status: 404, json: {} };
       return new Response(JSON.stringify(r.json ?? {}), { status: r.status ?? 200 });
@@ -139,16 +151,15 @@ describe("the real transport", () => {
     expect(calls[1].body).toMatchObject({ phone_number: expected });
   });
 
-  it("keeps a number Chatwoot could never accept as text on the contact instead of failing", async () => {
-    // No default country code configured, and the number has no "+": we cannot make it international.
-    load().init({ ...CONFIG, contact: { when: "before", defaultCountryCode: "" } });
+  it("a number that cannot be made international is refused in the form, and nothing is sent", async () => {
+    // The country-code select always supplies a code, so what is left to refuse is a national part that is too short or too long.
+    load().init({ ...CONFIG, contact: { when: "before", defaultCountryCode: "+977" } });
     click(q(".launcher"));
     click(q(".start"));
-    fillForm({ name: "A", phone: "9800000000" });
-    typeAndSend("Hi");
+    fillForm({ name: "A", phone: "12345" });
     await flush();
-    expect(calls[1].body).not.toHaveProperty("phone_number");
-    expect(calls[1].body).toMatchObject({ custom_attributes: { whatsapp_as_typed: "9800000000" } });
+    expect(root().textContent).toContain("valid WhatsApp number");
+    expect(calls).toHaveLength(0);
   });
 
   it("retries once without the number when Chatwoot rejects it, and the chat still goes through", async () => {
@@ -161,19 +172,19 @@ describe("the real transport", () => {
 });
 
 describe("receiving replies", () => {
-  it("shows a counsellor's reply once, never the visitor's own message, and does not repeat it", async () => {
+  it("shows a counselor's reply once, never the visitor's own message, and does not repeat it", async () => {
     await chat();
     outgoing = [
       { id: 100, message_type: 0, content: "Hello there" },
-      { id: 101, message_type: 1, content: "Hi Sneha, counsellor here" },
+      { id: 101, message_type: 1, content: "Hi Sneha, counselor here" },
     ];
     await vi.advanceTimersByTimeAsync(5000);
     const texts = () => Array.from(root().querySelectorAll(".m")).map((m) => m.textContent);
-    expect(texts().filter((t) => t === "Hi Sneha, counsellor here")).toHaveLength(1);
+    expect(texts().filter((t) => t === "Hi Sneha, counselor here")).toHaveLength(1);
     expect(texts().filter((t) => t === "Hello there")).toHaveLength(1); // only the one the visitor sent
 
     await vi.advanceTimersByTimeAsync(5000); // the next check returns the same list
-    expect(texts().filter((t) => t === "Hi Sneha, counsellor here")).toHaveLength(1);
+    expect(texts().filter((t) => t === "Hi Sneha, counselor here")).toHaveLength(1);
 
     outgoing.push({ id: 102, message_type: 1, content: "Which course?" });
     await vi.advanceTimersByTimeAsync(5000);
@@ -228,7 +239,9 @@ describe("receiving replies", () => {
     load().init(CONFIG);
     await vi.advanceTimersByTimeAsync(5000);
     expect(trail().some((t) => t.includes("/api/public/chat/session"))).toBe(false);
-    expect(trail()).toEqual([`GET /public/api/v1/inboxes/${INBOX}/contacts/src-1/conversations/5/messages?identifier_hash=hash-1`]);
+    // once at the start to show the whole conversation, then the ordinary check from the newest id
+    const get = `GET /public/api/v1/inboxes/${INBOX}/contacts/src-1/conversations/5/messages?identifier_hash=hash-1`;
+    expect(trail()).toEqual([get, get]);
   });
 });
 
@@ -238,14 +251,14 @@ describe("when things go wrong", () => {
     await chat();
     expect(trail()).toEqual(["POST /api/public/chat/session"]);
     const text = root().textContent ?? "";
-    expect(text).toContain("We could not reach the team just now");
+    expect(text).toContain("We couldn't reach the team");
     expect(text).toContain("Hello there"); // their message stays on screen
   });
 
   it("tells the visitor when this website is not allowed, with no technical detail", async () => {
     handler = () => ({ status: 403, json: { error: { code: "FORBIDDEN", message: "This website is not allowed to use this chat" } } });
     await chat();
-    expect(root().textContent).toContain("We could not reach the team just now");
+    expect(root().textContent).toContain("We couldn't reach the team");
     expect(root().textContent).not.toContain("not allowed to use this chat");
   });
 
@@ -269,7 +282,7 @@ describe("when things go wrong", () => {
     handler = (c) => (c.method === "POST" && c.url.endsWith("/messages") ? { status: 500, json: {} } : defaultHandler(c));
     typeAndSend("Second");
     await flush();
-    expect(root().textContent).toContain("We could not reach the team just now");
+    expect(root().textContent).toContain("We couldn't reach the team");
   });
 });
 
@@ -286,17 +299,27 @@ describe("spam trap and details", () => {
     click(q(".start"));
     typeAndSend("Hi");
     await flush();
-    // Chatwoot's answer arrives and the form appears after the first reply: simulate the counsellor's reply.
+    // The first answer arrives and the questions start in the chat, one at a time; each answer is its own signed update of the same contact.
     outgoing = [{ id: 101, message_type: 1, content: "Hello!" }];
     await vi.advanceTimersByTimeAsync(5000);
     await vi.advanceTimersByTimeAsync(1000);
     calls.length = 0;
-    fillForm({ name: "Sneha", phone: "9800000000", email: "s@example.com" });
-    await flush();
-    expect(calls).toHaveLength(1);
-    expect(calls[0].method).toBe("PATCH");
-    expect(calls[0].url).toContain(`/contacts/src-1`);
-    expect(calls[0].body).toEqual({ identifier: "vis-1", identifier_hash: "hash-1", name: "Sneha", email: "s@example.com", phone_number: "+9779800000000" });
+    const answer = async (label: string, value: string) => {
+      q<HTMLInputElement>(`input[aria-label="${label}"]`)!.value = value;
+      click(Array.from(root().querySelectorAll(".askrow button")).find((b) => b.textContent === "Send") ?? null);
+      await vi.advanceTimersByTimeAsync(600);
+    };
+    await answer("Your name", "Sneha");
+    await answer("Your email", "s@example.com");
+    await answer("WhatsApp number", "9800000000");
+    const patches = calls.filter((c) => c.method === "PATCH");
+    expect(patches.every((c) => c.url.endsWith("/contacts/src-1"))).toBe(true);
+    expect(patches.map((c) => c.body)).toEqual([
+      { identifier: "vis-1", identifier_hash: "hash-1", name: "Sneha" },
+      { identifier: "vis-1", identifier_hash: "hash-1", email: "s@example.com" },
+      { identifier: "vis-1", identifier_hash: "hash-1", phone_number: "+9779800000000" },
+    ]);
+    expect(root().textContent).not.toContain("A counselor will reach you soon"); // saved quietly, no extra chat line
   });
 });
 
@@ -315,7 +338,8 @@ describe("without a connection", () => {
 // Guidance: a visitor is never left wondering what to do next.
 describe("guidance for the visitor", () => {
   const TOPICS = ["Study in the UK", "Visa help"];
-  const WITH_TOPICS = { ...CONFIG, topics: TOPICS };
+  // The post-form guide line is off by default now (less text); these tests cover it for a site that turns it on.
+  const WITH_TOPICS = { ...CONFIG, topics: TOPICS, guide: { afterDetails: "Thanks{name}! What would you like to know? Type your question below, and the team will reply right here.", composerHint: "Type your question here…" } };
   const text = () => root().textContent ?? "";
   // Count visible message bubbles only: the widget also keeps a hidden screen-reader line that repeats every team message.
   const count = (needle: string) => Array.from(root().querySelectorAll(".m")).filter((m) => m.textContent?.includes(needle)).length;
@@ -373,7 +397,7 @@ describe("guidance for the visitor", () => {
   it("never says 'got it' when the message did not go through", async () => {
     handler = () => ({ status: 503, json: {} });
     await chat({ name: "Sneha", phone: "9800000000" });
-    expect(text()).toContain("We could not reach the team just now");
+    expect(text()).toContain("We couldn't reach the team");
     expect(text()).not.toContain("Got it!");
   });
 
@@ -401,6 +425,7 @@ describe("guidance for the visitor", () => {
     document.body.innerHTML = "";
     delete (window as unknown as { ZunkireeChat?: unknown }).ZunkireeChat;
     window.sessionStorage.clear();
+    window.localStorage.clear();
     openAndShareDetails({ ...WITH_TOPICS, guide: { afterDetails: "" } });
     await flush();
     expect(text()).not.toContain("What would you like to know?");
@@ -423,9 +448,9 @@ describe("guidance for the visitor", () => {
     outgoing = [{ id: 101, message_type: 1, content: "Hello!" }];
     await vi.advanceTimersByTimeAsync(5000);
     await vi.advanceTimersByTimeAsync(1000);
-    fillForm({ name: "Sneha", phone: "9800000000" });
-    await flush();
+    await vi.advanceTimersByTimeAsync(1000);
     expect(text()).not.toContain("What would you like to know?");
+    expect(count("What's your name?")).toBe(1); // the questions come instead, in the chat
   });
 
   it("gives a bot nothing", async () => {
@@ -513,7 +538,7 @@ describe("notification sound", () => {
     handler = (c) => (c.method === "POST" && c.url.endsWith("/messages") ? { status: 500, json: {} } : defaultHandler(c));
     typeAndSend("Will this ding?");
     await flush();
-    expect(text()).toContain("We could not reach the team just now");
+    expect(text()).toContain("We couldn't reach the team");
     expect(notes()).toBe(before);
   });
 
@@ -601,5 +626,35 @@ describe("notification sound", () => {
     expect(text()).toContain("Good choice");
     expect(muteButton()).toBeNull();
     expect(FakeAudio.instances).toHaveLength(0);
+  });
+});
+
+describe("online / away from the session (office hours)", () => {
+  const text = () => root().textContent ?? "";
+  const withOnline = (online: unknown) => (c: Call) =>
+    c.url.endsWith("/api/public/chat/session") ? { json: { data: { ...SESSION.data, ...(online === undefined ? {} : { online }) } } } : defaultHandler(c);
+
+  it("shows the team as away when the server says online:false", async () => {
+    handler = withOnline(false);
+    await chat();
+    expect(text()).toContain("Away");
+    expect(text()).not.toContain("Online");
+  });
+  it("stays online when the server says online:true", async () => {
+    handler = withOnline(true);
+    await chat();
+    expect(text()).toContain("Online");
+    expect(text()).not.toContain("Away");
+  });
+  it("does not fail, and stays online, when an older server sends no online field", async () => {
+    handler = withOnline(undefined);
+    await chat();
+    expect(text()).toContain("Online");
+    expect(calls.some((c) => c.url.endsWith("/messages") && c.method === "POST")).toBe(true); // the message still went through
+  });
+  it("ignores a value that is not a real true/false", async () => {
+    handler = withOnline("no");
+    await chat();
+    expect(text()).toContain("Online");
   });
 });

@@ -9,6 +9,12 @@ import { apiNotFound, apiSuccess, apiValidationError } from "@/lib/api/response"
 import { guard, errorResponse } from "@/lib/inbox/website-chat/route-helpers";
 import { AI_REPLY_INDUSTRY, aiReplyServerEnabled, parseAiReplyInput } from "@/lib/inbox/ai-reply/config";
 
+/** What is already saved under website_chat_ai, so a save that does not mention office hours keeps them. */
+function existingAi(meta: Record<string, unknown> | null): Record<string, unknown> {
+  const raw = meta?.website_chat_ai;
+  return raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+}
+
 export async function PUT(request: NextRequest) {
   const g = await guard();
   if (!g.ok) return g.response;
@@ -26,7 +32,7 @@ export async function PUT(request: NextRequest) {
     // Only this key changes: the widget settings (meta.website_chat) and everything else on the channel are kept as they are.
     const { error } = await db
       .from("inbox_channels")
-      .update({ meta: { ...(row.meta ?? {}), website_chat_ai: parsed.value } })
+      .update({ meta: { ...(row.meta ?? {}), website_chat_ai: { ...existingAi(row.meta), ...parsed.value } } })
       .eq("id", row.id)
       .eq("tenant_id", g.auth.tenantId);
     if (error) throw new Error(error.message);

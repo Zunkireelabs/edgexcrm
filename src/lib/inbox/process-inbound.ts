@@ -12,9 +12,8 @@ import { normalizeEmail, normalizePhone } from "@/lib/leads/dedup";
 import { NotificationTypes, upsertThreadNotification } from "@/lib/notifications";
 import { resolveInboundRecipients } from "@/lib/inbox/inbound-recipients";
 import { aiReplyServerEnabled, readAiReplyConfig } from "@/lib/inbox/ai-reply/config";
-import { scheduleAiReply } from "@/lib/inbox/ai-reply/scheduler";
-import { scheduleHoldingMessage } from "@/lib/inbox/ai-reply/holding";
-import { realHoldingDeps } from "@/lib/inbox/ai-reply/holding-deps";
+import { dispatchVisitorTurn } from "@/lib/inbox/ai-reply/dispatch";
+import { updateCallbackTaskContact } from "@/lib/inbox/ai-reply/callback-task";
 import { decryptToken } from "./crypto";
 import { resolveAndStoreAttachments } from "./media";
 import type { InboundMediaDescriptor } from "./adapters/types";
@@ -149,7 +148,7 @@ async function processOneEvent(
   // 1. find-or-create conversation
   const { data: existingConv } = await supabase
     .from("conversations")
-    .select("id, lead_id, unread_count, assigned_to_user_id, assignee_type, ai_autonomy")
+    .select("id, lead_id, unread_count, assigned_to_user_id, assignee_type, ai_autonomy, contact_phone, contact_display_name, meta")
     .eq("channel_id", p.channel_id)
     .eq("external_contact_id", p.external_contact_id)
     .maybeSingle();
@@ -169,6 +168,10 @@ async function processOneEvent(
     convLeadId = c.lead_id;
     convAssigneeType = c.assignee_type;
     convAssignedToUserId = c.assigned_to_user_id;
+
+    // Website chat: the visitor may share a name, email or WhatsApp number AFTER the first message (the widget asks in the chat). The
+    // conversation was created without them, so pick them up from the newest message's sender; never overwrite what is already there.
+    await refreshContactDetails(supabase, p, existingConv as unknown as ContactRow);
 
     // Decision D retry: the conversation existed (created before any lead matched, or
     // before this phone's lead was ever created) but still has no lead_id. Try again on
@@ -369,16 +372,18 @@ async function processOneEvent(
     logger.warn({ err: notifyErr, conversation_id: conversationId }, "Failed to create inbox notification (non-fatal)");
   }
 
-  // 5. Website chat with AI replies on and nobody handling it: schedule an AI reply. It runs in this server process after a short
-  // quiet period (src/lib/inbox/ai-reply/scheduler.ts), NOT through Inngest, so it keeps working when Inngest is over its
-  // limit. The run re-checks every rule; this only avoids scheduling work that can't possibly run. Never throws.
-  if (p.provider === "chatwoot" && convAiAutonomy === "autonomous" && convAssigneeType !== "human" && aiReplyServerEnabled()) {
-    scheduleAiReply({ tenantId: p.tenant_id, conversationId });
-  } else if (p.provider === "chatwoot" && convAssigneeType !== "human") {
-    // AI replies are off for this chat: the visitor gets ONE automatic "our team has your chat" message instead of silence.
-    // The run re-checks every rule (Admizz education only, nobody owns the chat, not already sent). Never throws.
-    scheduleHoldingMessage({ tenantId: p.tenant_id, conversationId }, realHoldingDeps);
-  }
+  // 5. Website chat and nobody handling it: start the reply this message is owed (src/lib/inbox/ai-reply/dispatch.ts decides which: a file
+  // with no words gets an acknowledgement; AI on = the AI answers after a short quiet period; AI off = the hand-off follow-up or the
+  // once-per-chat holding message). All of it runs in this server process, NOT through Inngest, so it keeps working when Inngest is over
+  // its limit. Each run re-checks every rule; this only avoids starting work that can't possibly run. Never throws.
+  dispatchVisitorTurn({
+    tenantId: p.tenant_id,
+    conversationId,
+    provider: p.provider,
+    aiAutonomy: convAiAutonomy,
+    assigneeType: convAssigneeType,
+    attachmentOnly: !(p.content_text ?? "").trim() && p.attachments.length > 0,
+  });
 }
 
 /**
@@ -474,4 +479,40 @@ async function resolveLeadForContact(
   if (byPhone) return byPhone;
   if (!rawEmail) return null;
   return resolveLeadByEmail(supabase, tenantId, rawEmail);
+}
+
+export interface ContactRow {
+  id: string;
+  contact_phone: string | null;
+  contact_display_name: string | null;
+  meta: Record<string, unknown> | null;
+}
+
+/** Fill in a missing phone, name or email from the message's sender. A new phone also refreshes the callback task. Never throws. */
+export async function refreshContactDetails(
+  supabase: Awaited<ReturnType<typeof createServiceClient>>,
+  p: EventRow["payload"],
+  conv: ContactRow
+): Promise<void> {
+  try {
+    const phone = p.contact_phone?.trim() || null;
+    const name = p.contact_display_name?.trim() || null;
+    const email = p.contact_email?.trim() || null;
+    const patch: Record<string, unknown> = {};
+    if (phone && !conv.contact_phone) patch.contact_phone = phone;
+    if (name && !conv.contact_display_name) patch.contact_display_name = name;
+    if (email && !conv.meta?.contact_email) patch.meta = { ...(conv.meta ?? {}), contact_email: email };
+    if (Object.keys(patch).length === 0) return;
+    const { error } = await supabase.from("conversations").update(patch).eq("id", conv.id).eq("tenant_id", p.tenant_id);
+    if (error) throw new Error(error.message);
+    if (patch.contact_phone) {
+      await updateCallbackTaskContact(p.tenant_id, conv.id, {
+        name: conv.contact_display_name ?? name,
+        phone: patch.contact_phone as string,
+        email: (typeof conv.meta?.contact_email === "string" ? (conv.meta.contact_email as string) : null) ?? email,
+      });
+    }
+  } catch (err) {
+    logger.warn({ conversationId: conv.id, err: err instanceof Error ? err.message : String(err) }, "Could not refresh the visitor's contact details (non-fatal)");
+  }
 }

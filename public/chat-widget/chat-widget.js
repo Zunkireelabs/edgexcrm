@@ -3,7 +3,7 @@
  *
  * One file, no build step, no dependencies. Styles live in a shadow root, so the host page's CSS cannot
  * leak in and ours cannot leak out. Everything a tenant or project may change is in the theme config
- * (colours, logo, wording, topics, links); the screens do not change per project.
+ * (colors, logo, wording, topics, links); the screens do not change per project.
  *
  * Messages: with `connection: { inbox }` in the config the widget talks to a Chatwoot API inbox. It first asks the EdgeX
  * session endpoint (same origin as this script) for a visitor id and its signature, then calls Chatwoot's public client API
@@ -24,17 +24,22 @@
       primary: "#001353", // header, visitor bubbles, links
       primaryDark: "#0D1282", // header gradient end
       accent: "#FDED22", // launcher, send button, accents (must be readable with `primary` text on it)
-      logo: "", // a logo that reads on the primary colour (a white one); optional
+      logo: "", // a logo that reads on the primary color (a white one); optional
     },
     greeting: "Hi there, how can we help?",
+    // The AI's name, shown on its messages and in the header. Counselors show their own first name (or counselorName).
+    aiName: "Admizz AI",
+    counselorName: "Admizz counselor",
+    // ONE line when the chat opens. "" = none.
+    welcome: "Hi! I'm Admizz AI. Ask me anything about studying abroad.",
     startCard: { title: "Start a conversation", sub: "Ask us anything" },
     team: [{ initials: "A", color: "#31429C" }],
-    agent: { name: "Our team", initials: "AE" },
+    agent: { name: "Admizz AI", initials: "AI" },
     online: true,
-    onlineTitle: "Our team is online",
-    onlineSub: "Typically replies in a few minutes",
-    offlineTitle: "Our team is away",
-    offlineSub: "Leave a message and we will reply as soon as we can",
+    onlineTitle: "Online",
+    onlineSub: "",
+    offlineTitle: "Away",
+    offlineSub: "Leave a message and we'll reply as soon as we can",
     topicsTitle: "Popular topics",
     topics: [],
     link: null, // { label, sub, url }: one highlighted action under the topics, for example "Book a consultation"
@@ -47,11 +52,11 @@
     // answers on its own). "{name}" becomes ", Sneha" when we know the name, and nothing when we do not. Set a text to "" to turn it off.
     guide: {
       // Right after the contact form (when the form comes first and no question was typed yet).
-      afterDetails: "Thanks{name}! What would you like to know? Type your question below, and the team will reply right here.",
+      afterDetails: "",
       // Tappable topics under that message (the same list as the home screen). false = none.
       topics: true,
       // Hint inside the message box while waiting for the first question.
-      composerHint: "Type your question here…",
+      composerHint: "Ask your question here…",
       // There is no "after send" line any more: EdgeX sends the one holding message itself, so a site-set guide.afterSend is ignored.
     },
     // The short contact form that gives the team a way to reach the visitor (it becomes a lead).
@@ -63,9 +68,9 @@
       defaultCountryCode: "",
       when: "after",
       introBefore: "Before we start, how can we reach you?",
-      introAfter: "So a counsellor can follow up, share your details:",
+      introAfter: "How can we reach you?",
       holdNote: "Add your details to send your message.",
-      submit: "Share details",
+      submit: "Send",
       name: { show: true, required: true },
       phone: { show: true, required: true },
       email: { show: true, required: false },
@@ -76,13 +81,15 @@
     // { inbox: "<public inbox id>", api: "<EdgeX origin>" }. `api` defaults to the origin this script was loaded from.
     connection: null,
     // Shown in the chat when a message could not be sent or the chat could not start.
-    unavailableText: "We could not reach the team just now. Please try again in a moment.",
+    unavailableText: "We couldn't reach the team. Please try again.",
   };
 
   var STORAGE_KEY = "zk-chat:v2";
   var CONN_KEY = "zk-chat:v2:conn";
   var MUTE_KEY = "zk-chat:v2:mute";
-  var POLL_MS = 5000; // how often a visitor checks for a counsellor's reply while the page is visible
+  var KEEP_MS = 7 * 24 * 3600 * 1000; // a visitor's chat is kept in this browser for 7 days since they last used it
+  var HISTORY_MAX = 50; // how many past messages are shown when a saved chat is reopened
+  var POLL_MS = 5000; // how often a visitor checks for a counselor's reply while the page is visible
   var TYPING_MAX_MS = 45000; // the typing dots never stay longer than this, even if no answer ever comes
   var POLL_MAX_MS = 30000; // slowest it backs off to while the server is failing
   // The origin this script came from is EdgeX: the session endpoint lives there. Null when the script was not loaded by a tag.
@@ -191,12 +198,12 @@
       return { text: "Happy to help with that destination. Which level of study and which subject are you considering?", quick: ["Bachelor's", "Master's", "Not sure yet"] };
     }
     if (/scholarship|funding|fee/.test(t)) {
-      return { text: "Scholarships and costs depend on the country, university and course. Tell us what you are aiming for and a counsellor will walk you through the options.", quick: ["Study in the UK", "Study in the USA", "Another country"] };
+      return { text: "Scholarships and costs depend on the country, university and course. Tell us what you are aiming for and a counselor will walk you through the options.", quick: ["Study in the UK", "Study in the USA", "Another country"] };
     }
     if (/visa/.test(t)) {
       return { text: "We can help with visa questions. Which country are you applying for?", quick: ["UK", "USA", "Canada", "Australia"] };
     }
-    return { text: "Thanks for your message. A counsellor will take a look and reply here.", quick: [] };
+    return { text: "Thanks for your message. A counselor will take a look and reply here.", quick: [] };
   }
 
   function createMockTransport() {
@@ -216,18 +223,49 @@
           hooks.agentMessage(reply);
         }, 1700);
       },
-      submitDetails: function (d) {
-        later(function () { hooks.agentTyping(true); }, 300);
-        later(function () {
-          hooks.agentTyping(false);
-          hooks.agentMessage({ text: "Thanks" + (d.name ? ", " + d.name : "") + ". A counsellor will " + (d.phone ? "message you on WhatsApp" : "email you") + " shortly.", quick: [] });
-        }, 1300);
+      submitDetails: function () {
+        // The prototype keeps the details on the page only.
       },
     };
   }
 
+  // ---------------------------------------------------------------- remembering the chat in this browser
+  // localStorage (shared by every tab, and kept after the browser closes), with an expiry so an old chat does not live forever.
+  // A value saved by an older version in sessionStorage is still read once, so a visitor mid-chat is not cut off by an update.
+  function readKept(key, legacyKey) {
+    try {
+      var v = JSON.parse(window.localStorage.getItem(key) || "null");
+      if (v && typeof v === "object") {
+        if (typeof v.expiresAt === "number" && v.expiresAt < Date.now()) {
+          window.localStorage.removeItem(key);
+          return null;
+        }
+        return v;
+      }
+    } catch {
+      /* storage can be blocked or hold junk */
+    }
+    try {
+      if (legacyKey) {
+        var old = JSON.parse(window.sessionStorage.getItem(legacyKey) || "null");
+        if (old && typeof old === "object") return old;
+      }
+    } catch {
+      /* ignore */
+    }
+    return null;
+  }
+  function writeKept(key, value) {
+    try {
+      if (value) window.localStorage.setItem(key, JSON.stringify(Object.assign({}, value, { expiresAt: Date.now() + KEEP_MS })));
+      else window.localStorage.removeItem(key);
+    } catch {
+      /* ignore */
+    }
+  }
+
   // ---------------------------------------------------------------- rich answers (cards and buttons from the AI)
-  // The server already shrinks these, but this code never trusts what it is handed: only three known types are drawn, every
+  // The server already shrinks these, but this code never trusts what it is handed: only known types are drawn, every
   // value is checked and cut, and everything is drawn with text nodes (never HTML). Anything odd is skipped; the text still shows.
   function cut(v, max) {
     return typeof v === "string" && v.trim() ? v.trim().slice(0, max) : "";
@@ -342,6 +380,22 @@
       base.checks = each(b.checks, 8, function (c) { var l = cut(c.label, 60); return l && typeof c.ok === "boolean" ? { label: l, ok: c.ok, detail: cut(c.detail, 300) } : null; });
       return base.verdict && base.checks.length ? base : null;
     }
+    if (b.type === "journey_cards") {
+      base.tiles = each(b.tiles, 6, function (t) { var ti = cut(t.title, 60), d = cut(t.description, 160); return ti && d ? { title: ti, description: d } : null; });
+      return base.tiles.length >= 2 ? base : null;
+    }
+    if (b.type === "choice_cards") {
+      base.multi = b.multi === true;
+      base.options = each(b.options, 8, function (o) { var l = cut(o.label, 60); return l ? { label: l, hint: cut(o.hint, 120) } : null; });
+      return base.options.length ? base : null;
+    }
+    if (b.type === "profile_summary") {
+      base.welcomeBack = b.welcomeBack === true;
+      base.rows = each(b.rows, 8, function (r) { var l = cut(r.label, 60), v = cut(r.value, 300); return l && v ? { label: l, value: v } : null; });
+      base.missing = (Array.isArray(b.missing) ? b.missing : []).map(function (m) { return cut(m, 60); }).filter(Boolean).slice(0, 6);
+      return base.rows.length ? base : null;
+    }
+    if (b.type === "lead_form") return { type: "lead_form" }; // only a signal: the widget opens its own details card
     if (b.type === "cost_calculator") {
       base.currency = cut(b.currency, 8);
       base.note = cut(b.note, 300);
@@ -360,6 +414,25 @@
     return out;
   }
 
+  /** A counselor's attachments (Chatwoot's data_url / thumb_url, or an already cleaned file): https links only, at most 5, names cut. */
+  function cleanFiles(raw) {
+    var out = [];
+    (Array.isArray(raw) ? raw : []).forEach(function (a) {
+      if (!a || typeof a !== "object" || out.length >= 5) return;
+      var url = httpsUrl(a.url || a.data_url);
+      if (!url) return;
+      var thumb = httpsUrl(a.thumb || a.thumb_url);
+      var kind = (a.kind || a.file_type) === "image" ? "image" : "file";
+      var name = cut(a.name || a.file_name, 80);
+      if (!name) {
+        try { name = decodeURIComponent(new URL(url).pathname.split("/").pop() || ""); } catch { name = ""; }
+        name = cut(name, 80) || "File";
+      }
+      out.push({ kind: kind, url: url, thumb: thumb, name: name });
+    });
+    return out;
+  }
+
   // ---------------------------------------------------------------- real transport (Chatwoot API inbox, signed by EdgeX)
   /** Chatwoot only accepts international numbers ("+97798..."). Returns "" when we cannot make one. */
   function toE164(raw, defaultCode) {
@@ -368,6 +441,46 @@
     if (d.indexOf("00") === 0) d = "+" + d.slice(2);
     if (d.charAt(0) !== "+" && defaultCode) d = defaultCode + d.replace(/^0+/, "");
     return /^\+[1-9]\d{6,14}$/.test(d) ? d : "";
+  }
+
+  // The country-code choices for a WhatsApp number (Nepal first: the default), then "Other" where the visitor types +code.
+  var COUNTRY_CODES = [
+    ["+977", "Nepal"], ["+91", "India"], ["+880", "Bangladesh"], ["+94", "Sri Lanka"], ["+92", "Pakistan"], ["+971", "UAE"],
+    ["+974", "Qatar"], ["+966", "Saudi Arabia"], ["+61", "Australia"], ["+44", "UK"], ["+1", "USA"], ["+1", "Canada"],
+  ];
+
+  /**
+   * Turns what the visitor typed into an international number: the chosen (or typed) country code plus the national number
+   * (a leading 0 dropped), or a number typed with its own "+" / "00". Returns "" when it cannot be a real number:
+   * the national part must be 6 to 12 digits and the whole number at most 15 digits (E.164).
+   */
+  function buildE164(code, raw) {
+    var typed = String(raw || "").replace(/[^\d+]/g, "");
+    if (typed.indexOf("00") === 0) typed = "+" + typed.slice(2);
+    if (typed.charAt(0) === "+") return /^\+[1-9]\d{6,14}$/.test(typed) ? typed : "";
+    var c = String(code || "").replace(/[^\d]/g, "");
+    var national = typed.replace(/\D/g, "").replace(/^0+/, "");
+    if (!c || c.length > 4 || c.charAt(0) === "0") return "";
+    if (national.length < 6 || national.length > 12 || c.length + national.length > 15) return "";
+    return "+" + c + national;
+  }
+
+  /** A country-code select (default +977, or the site's defaultCountryCode when listed) with the number box next to it. */
+  function phoneField(defaultCode, placeholder, onEnter) {
+    var start = 0;
+    COUNTRY_CODES.forEach(function (c, i) { if (c[0] === defaultCode && start === 0 && i > 0) start = i; });
+    var select = el("select", { class: "cc", "aria-label": "Country code" }, COUNTRY_CODES.map(function (c, i) {
+      return el("option", { value: String(i), text: c[1] + " (" + c[0] + ")", selected: i === start });
+    }).concat([el("option", { value: "other", text: "Other: type +code" })]));
+    var other = el("input", { type: "text", class: "cc-other", inputmode: "tel", "aria-label": "Country code, for example +49", placeholder: "+code", maxlength: "5", style: "display:none" });
+    var number = el("input", { type: "tel", autocomplete: "tel-national", "aria-label": "WhatsApp number", placeholder: placeholder || "WhatsApp number", maxlength: "20" });
+    select.addEventListener("change", function () { other.style.display = select.value === "other" ? "" : "none"; });
+    if (onEnter) number.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); onEnter(); } });
+    function read() {
+      var code = select.value === "other" ? other.value : COUNTRY_CODES[Number(select.value)][0];
+      return buildE164(code, number.value);
+    }
+    return { node: el("div", { class: "phone" }, [el("div", { class: "phone-row" }, [select, number]), other]), input: number, read: read };
   }
 
   function createChatwootTransport(cfg) {
@@ -382,19 +495,17 @@
     var fastUntil = 0; // right after the visitor sends, check every 2s so the first reply shows quickly
     var activeUntil = 0; // for 2 minutes after sending, keep checking even if the page is in the background
 
+    function connKey() {
+      return CONN_KEY + ":" + conn.inbox;
+    }
     function load() {
-      try {
-        var v = JSON.parse(window.sessionStorage.getItem(CONN_KEY) || "null");
-        if (v && v.inbox === conn.inbox && v.convId && v.sourceId && v.hash) return v;
-      } catch {
-        /* storage can be blocked */
-      }
-      return null;
+      var v = readKept(connKey(), CONN_KEY);
+      return v && v.inbox === conn.inbox && v.convId && v.sourceId && v.hash ? v : null;
     }
     function store() {
+      writeKept(connKey(), saved);
       try {
-        if (saved) window.sessionStorage.setItem(CONN_KEY, JSON.stringify(saved));
-        else window.sessionStorage.removeItem(CONN_KEY);
+        if (!saved) window.sessionStorage.removeItem(CONN_KEY);
       } catch {
         /* ignore */
       }
@@ -429,6 +540,8 @@
       return request("POST", api + "/api/public/chat/session", { inbox: conn.inbox }).then(function (res) {
         var s = res && res.data;
         if (!s || !s.identifier || !s.identifierHash || !s.chatwootBaseUrl) throw new Error("bad session");
+        // Older servers do not send "online": only a real true/false changes the header (office hours, see ai-reply/office-hours.ts).
+        if (typeof s.online === "boolean" && hooks && hooks.online) hooks.online(s.online);
         var base = String(s.chatwootBaseUrl).replace(/\/+$/, "");
         function createContact(withPhone) {
           var body = { identifier: s.identifier, identifier_hash: s.identifierHash };
@@ -468,8 +581,34 @@
       return chatwootPath(saved.base, "/contacts/" + encodeURIComponent(saved.sourceId) + "/conversations/" + encodeURIComponent(saved.convId) + "/messages");
     }
 
-    function fail() {
-      hooks.notice(cfg.unavailableText);
+    /** A message that could not be sent keeps its words (the widget offers "Try again"); anything else just says so. */
+    function fail(text) {
+      if (text && hooks.sendFailed) hooks.sendFailed(text);
+      else hooks.notice(cfg.unavailableText);
+    }
+
+    /** What the visitor sees for one reply: its words, its cards, and any attachments (a picture or file with no words still shows). */
+    function agentPayload(m) {
+      var attrs = m.content_attributes && typeof m.content_attributes === "object" ? m.content_attributes : null;
+      var blocks = attrs ? cleanBlocks(attrs.zk_blocks) : [];
+      // With cards, show only the answer's own words above them (the stored text also repeats what the cards say).
+      var text = blocks.length && attrs && typeof attrs.zk_text === "string" ? attrs.zk_text : m.content || "";
+      var files = cleanFiles(m.attachments);
+      var out = { text: text };
+      // EdgeX marks its own AI messages (zk_ai); the widget never guesses from the words. Everything else is a person.
+      if (attrs && attrs.zk_ai === true) out.ai = true;
+      else {
+        // The counselor's name comes only from EdgeX (zk_sender). Chatwoot's own `sender` is ignored: every reply may go out under one shared token.
+        var sender = attrs && typeof attrs.zk_sender === "string" ? cut(attrs.zk_sender, 40) : "";
+        if (sender) out.sender = sender.split(/\s+/)[0];
+      }
+      if (attrs && attrs.zk_ask === "whatsapp") out.ask = "whatsapp";
+      if (blocks.length) out.blocks = blocks;
+      if (files.length) out.files = files;
+      return out;
+    }
+    function hasAnything(m) {
+      return Boolean(m.content) || (Array.isArray(m.attachments) && m.attachments.length > 0);
     }
 
     function post(text, retried) {
@@ -489,7 +628,7 @@
             store();
             return post(text, true);
           }
-          fail();
+          fail(text);
         });
     }
 
@@ -501,15 +640,11 @@
         .then(function (list) {
           delay = POLL_MS;
           (Array.isArray(list) ? list : [])
-            .filter(function (m) { return m.message_type === 1 && m.id > saved.lastId && m.content; })
+            .filter(function (m) { return m.message_type === 1 && m.id > saved.lastId && hasAnything(m); })
             .sort(function (a, b) { return a.id - b.id; })
             .forEach(function (m) {
               saved.lastId = m.id;
-              var attrs = m.content_attributes && typeof m.content_attributes === "object" ? m.content_attributes : null;
-              var blocks = attrs ? cleanBlocks(attrs.zk_blocks) : [];
-              // With cards, show only the answer's own words above them (the stored text also repeats what the cards say).
-              var text = blocks.length && attrs && typeof attrs.zk_text === "string" ? attrs.zk_text : m.content;
-              hooks.agentMessage(blocks.length ? { text: text, blocks: blocks } : { text: text });
+              hooks.agentMessage(agentPayload(m));
             });
           store();
         })
@@ -524,12 +659,52 @@
       timer = window.setTimeout(poll, ms);
     }
 
+    /** A saved chat (reload, or a new tab): fetch it once and show BOTH sides in order, the last HISTORY_MAX messages, then poll from the newest id. */
+    function loadHistory() {
+      return request("GET", messagesPath() + "?identifier_hash=" + encodeURIComponent(saved.hash)).then(function (list) {
+        var all = (Array.isArray(list) ? list : [])
+          .filter(function (m) { return (m.message_type === 0 || m.message_type === 1) && m.private !== true && typeof m.id === "number"; })
+          .sort(function (a, b) { return a.id - b.id; });
+        all.forEach(function (m) { if (m.message_type === 1 && m.id > saved.lastId) saved.lastId = m.id; });
+        var items = [];
+        all.slice(-HISTORY_MAX).forEach(function (m) {
+          var ts = typeof m.created_at === "number" ? m.created_at * 1000 : Date.now();
+          if (m.message_type === 0) {
+            var mine = typeof m.content === "string" ? m.content.trim() : "";
+            if (mine) items.push({ from: "visitor", text: mine, ts: ts });
+          } else if (hasAnything(m)) {
+            var p = agentPayload(m);
+            p.from = "agent";
+            p.ts = ts;
+            delete p.ask; // a question from the past is not asked again
+            if (p.text || p.blocks || p.files) items.push(p);
+          }
+        });
+        store();
+        if (items.length && hooks.history) hooks.history(items);
+      });
+    }
+
+    var statusAsked = false;
     return {
       start: function (st, h) {
         state = st;
         hooks = h;
         saved = load();
-        if (saved) schedule(POLL_MS); // a visitor who reloaded the page keeps their conversation
+        if (!saved) return;
+        // a visitor who reloaded the page, or opened a new tab, keeps their conversation
+        loadHistory().catch(function () { /* the saved copy stays; polling carries on */ }).then(function () { schedule(POLL_MS); });
+      },
+      /** Is the team in? Asked once when the bubble first opens, before anything is sent: no contact or chat is created. Failure keeps the default. */
+      checkStatus: function () {
+        if (statusAsked) return;
+        statusAsked = true;
+        request("GET", api + "/api/public/chat/status?inbox=" + encodeURIComponent(conn.inbox))
+          .then(function (res) {
+            var d = res && res.data;
+            if (d && typeof d.online === "boolean" && hooks && hooks.online) hooks.online(d.online);
+          })
+          .catch(function () { /* keep the configured default */ });
       },
       send: function (text) {
         post(text, false);
@@ -541,9 +716,9 @@
         if (d.email) body.email = d.email;
         var phone = toE164(d.phone, cfg.contact.defaultCountryCode);
         if (phone) body.phone_number = phone;
-        request("PATCH", chatwootPath(saved.base, "/contacts/" + encodeURIComponent(saved.sourceId)), body)
-          .then(function () { hooks.notice("Thanks" + (d.name ? ", " + d.name : "") + ". A counsellor will reach you soon."); })
-          .catch(fail);
+        if (!body.name && !body.email && !body.phone_number) return;
+        // Saved one field at a time as the visitor answers, so someone who stops after their name still counts. No chat message about it.
+        request("PATCH", chatwootPath(saved.base, "/contacts/" + encodeURIComponent(saved.sourceId)), body).catch(function () { /* they can still chat; EdgeX learns the details from the next message */ });
       },
     };
   }
@@ -633,12 +808,20 @@
       ".zkc-sc{overflow-x:auto;max-width:100%}.zkc-tb{border-collapse:collapse;font-size:12px;width:100%}.zkc-tb th,.zkc-tb td{text-align:left;padding:5px 8px;border-top:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}.zkc-tb thead th{border-top:0;color:var(--mute)}.zkc-tot th,.zkc-tot td{font-weight:700}",
       ".zkc-ac{border-top:1px solid var(--line);padding-top:6px;font-size:12.5px}.zkc-ac summary{cursor:pointer;font-weight:700}.zkc-ac p{margin:4px 0 0;overflow-wrap:anywhere}.zkc-m{border-top:1px solid var(--line);padding-top:7px;display:flex;flex-direction:column;gap:2px}.zkc-ol{list-style:decimal;padding-left:18px}.zkc-ol li{border-top:0;padding-top:0}",
       ".zk-link{font-size:12px;font-weight:700;color:var(--primary);text-decoration:underline}",
+      ".zk-tiles{display:flex;flex-direction:column;gap:7px}",
+      ".zk-tile{display:flex;flex-direction:column;gap:2px;width:100%;background:#fff;border:1.5px solid #DADFF3;border-radius:12px;padding:9px 12px;text-align:left;transition:background .15s,border-color .15s}.zk-tile:hover{background:var(--soft);border-color:#B9C2EE}.zk-tile b{font-size:13px;color:var(--primary)}.zk-tile span{font-size:12px;color:var(--mute)}",
+      ".zk-img{display:block;align-self:flex-start;margin:0 0 6px 38px;max-width:220px}.zk-img img{display:block;max-width:100%;max-height:200px;border-radius:12px;border:1px solid var(--line)}",
+      ".zk-file{display:block;align-self:flex-start;margin:0 0 6px 38px;overflow-wrap:anywhere}",
+      ".m .retry{display:block;margin-top:8px;background:var(--primary);color:#fff;font-weight:700;font-size:12px;border-radius:99px;padding:6px 14px}",
       ".zk-acts{display:flex;gap:7px;flex-wrap:wrap;margin-top:2px}.zk-acts button{font-size:12px;font-weight:600;color:var(--primary);background:#fff;border:1.5px solid #CFD6F2;border-radius:99px;padding:6px 12px}.zk-acts button:hover{background:#F0F2FE}",
       ".card{background:#fff;border-radius:18px;border-bottom-left-radius:6px;padding:14px;box-shadow:0 1px 3px rgba(0,19,83,.08);max-width:88%}",
       ".card p{font-size:13px;margin-bottom:10px}.card label{display:block;font-size:11.5px;font-weight:600;color:var(--mute);margin:8px 0 4px}",
       ".card input{width:100%;font:inherit;font-size:13.5px;border:1.5px solid #DADFF3;border-radius:10px;padding:9px 11px;background:#fff;color:var(--ink)}",
       ".card .go{margin-top:12px;width:100%;background:var(--primary);color:#fff;font-weight:700;border-radius:10px;padding:10px;text-align:center}",
       ".card .err{color:#B42318;font-size:11.5px;margin-top:6px}",
+      ".phone-row{display:flex;gap:6px}.phone-row select{font:inherit;font-size:13px;border:1.5px solid #DADFF3;border-radius:10px;padding:9px 6px;background:#fff;color:var(--ink);max-width:46%}.phone-row input{flex:1;min-width:0}.cc-other{margin-top:6px}",
+      ".askbox{min-width:210px}.askrow{display:flex;align-items:center;gap:12px;margin-top:10px}.askrow .go{margin-top:0;width:auto;padding:8px 18px}.askrow .skip{font-size:12px;font-weight:600;color:var(--mute);text-decoration:underline}",
+      ".av.ghost{background:transparent;box-shadow:none}.shared{font-size:11.5px;color:var(--mute);margin:2px 0 6px 38px}",
       ".card .hold{font-size:12px;color:var(--mute);background:var(--soft);border-radius:10px;padding:8px 10px}",
       ".composer{display:flex;align-items:flex-end;gap:9px;padding:11px 12px;background:#fff;border-top:1px solid var(--line);flex:none}",
       ".composer textarea{flex:1;resize:none;border:0;background:#F2F4FB;border-radius:20px;padding:11px 15px;font:inherit;font-size:13.5px;color:var(--ink);max-height:96px;line-height:1.35}",
@@ -718,21 +901,17 @@
     }
 
     var state = { open: false, view: "home", messages: [], typing: false, quick: [], visitor: null, unread: false, pending: null };
-    try {
-      var saved = JSON.parse(window.sessionStorage.getItem(STORAGE_KEY) || "null");
-      if (saved && Array.isArray(saved.messages)) {
-        state.messages = saved.messages;
-        state.visitor = saved.visitor || null;
-      }
-    } catch {
-      /* storage can be blocked; the chat still works for this page */
+    // Kept in this browser for 7 days (localStorage, shared by every tab), per inbox, so a new tab continues the same chat.
+    var storeKey = STORAGE_KEY + (cfg.connection && cfg.connection.inbox ? ":" + cfg.connection.inbox : "");
+    var savedChat = readKept(storeKey, STORAGE_KEY);
+    if (savedChat && Array.isArray(savedChat.messages)) {
+      state.messages = savedChat.messages.filter(function (m) { return m && m.kind !== "failed"; });
+      state.visitor = savedChat.visitor || null;
+      state.asked = savedChat.asked === true;
     }
     function save() {
-      try {
-        window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ messages: state.messages.slice(-80), visitor: state.visitor }));
-      } catch {
-        /* ignore */
-      }
+      // A "Try again" notice is never kept: it only makes sense on the page where the send failed.
+      writeKept(storeKey, { messages: state.messages.filter(function (m) { return m.kind !== "failed"; }).slice(-80), visitor: state.visitor, asked: state.asked === true });
     }
 
     var host = el("div", { id: "zk-chat-host" });
@@ -762,8 +941,13 @@
       state.view = v;
       render();
     }
+    var statusChecked = false;
     function open() {
       unlockAudio();
+      if (!statusChecked) {
+        statusChecked = true;
+        if (transport.checkStatus) transport.checkStatus(); // "away" shows from the start, not after the first message
+      }
       state.open = true;
       state.unread = false;
       zk.classList.add("open");
@@ -829,28 +1013,65 @@
       agentTyping: function (on) {
         setTyping(on);
       },
+      /** The server says whether the team is in (office hours). Only a real boolean counts; the header is redrawn when it changes. */
+      online: function (isOnline) {
+        if (typeof isOnline !== "boolean" || cfg.online === isOnline) return;
+        cfg.online = isOnline;
+        render();
+      },
+      /** A send that failed keeps the visitor's words: a notice with a "Try again" button that sends them once more. */
+      sendFailed: function (text) {
+        setTyping(false);
+        pushMessage({ from: "agent", kind: "failed", text: cfg.unavailableText, retry: text });
+      },
+      /** A saved chat was fetched (reload or a new tab): show both sides in order instead of whatever this browser last stored. */
+      history: function (items) {
+        // Replies this browser had not seen yet (it already had a chat on screen): flag them like a live reply, without a sound.
+        var hadChat = state.messages.length > 0;
+        var known = state.messages.filter(function (x) { return x.from === "agent"; }).map(function (x) { return x.text; });
+        var fresh = items.filter(function (it) { return it.from === "agent" && known.indexOf(it.text || "") < 0; });
+        if (hadChat && fresh.length) {
+          live.textContent = cfg.agent.name + ": " + (fresh[fresh.length - 1].text || "");
+          if (!state.open || state.view !== "chat") {
+            state.unread = true;
+            badge.classList.add("on");
+          }
+        }
+        state.messages = items.map(function (it) {
+          var m = { id: uid(), ts: it.ts || Date.now(), from: it.from === "visitor" ? "visitor" : "agent", kind: "text", text: it.text || "" };
+          if (it.blocks) m.blocks = it.blocks;
+          if (it.files) m.files = it.files;
+          if (it.ai) m.ai = true;
+          if (it.sender) m.sender = it.sender;
+          return m;
+        });
+        state.quick = [];
+        save();
+        if (msgsEl) renderMessages();
+        refreshComposer();
+      },
       agentMessage: function (reply) {
         state.typing = false;
         if (typingTimer) window.clearTimeout(typingTimer);
         typingTimer = null;
         state.quick = reply.quick || [];
         var blocks = cleanBlocks(reply.blocks);
+        var files = cleanFiles(reply.files);
         // Cards with no words of their own: draw the cards only, no empty bubble.
-        pushMessage({ from: "agent", kind: "text", text: reply.text, blocks: blocks.length ? blocks : undefined });
+        pushMessage({ from: "agent", kind: "text", ai: reply.ai === true ? true : undefined, sender: reply.sender || undefined, text: reply.text, blocks: blocks.length ? blocks : undefined, files: files.length ? files : undefined });
         ding();
-        // After the first answer, ask for contact details once, so the team can follow up.
-        if (cfg.contact.when === "after" && !state.visitor && !state.messages.some(function (x) { return x.kind === "details"; })) {
-          window.setTimeout(function () {
-            pushMessage({ from: "agent", kind: "details" });
-          }, 700);
-        }
+        // "We'll call you back": the server wants a number, so the WhatsApp question comes right under that message.
+        if (reply.ask === "whatsapp") askField("phone");
+        // A "share your details" card from the AI starts the questions, and so does the first answer: once per chat.
+        else if (blocks.some(function (b) { return b.type === "lead_form"; })) startDetailsFlow();
+        else if (cfg.contact.when === "after") window.setTimeout(startDetailsFlow, 700);
       },
     };
     transport.start(state, hooks);
 
     /** The message box hint: a clearer one until the visitor has asked their first question. */
     function idlePlaceholder() {
-      var asked = state.messages.some(function (x) { return x.from === "visitor"; });
+      var asked = state.messages.some(function (x) { return x.from === "visitor" && !x.local; });
       return isReal && !asked && cfg.guide.composerHint ? cfg.guide.composerHint : cfg.composerPlaceholder;
     }
 
@@ -860,6 +1081,96 @@
       if (state.messages.some(function (x) { return x.guide === "afterDetails"; })) return;
       state.quick = cfg.guide.topics === false ? [] : (cfg.topics || []).slice(0, 6);
       pushMessage({ from: "agent", kind: "text", guide: "afterDetails", text: fill(cfg.guide.afterDetails, state.visitor && state.visitor.name) });
+    }
+
+    // ---- details, asked in the chat one at a time (name, then email, then WhatsApp), each skippable, each saved at once.
+    var ASK_ORDER = ["name", "email", "phone"];
+    var ASK_TEXT = { name: "What's your name?", email: "What's your email?", phone: "What's your WhatsApp number?" };
+
+    function knownField(f) {
+      return !!(state.visitor && state.visitor[f]);
+    }
+    function openAsk() {
+      return state.messages.filter(function (x) { return x.kind === "ask" && x.status === "open"; })[0] || null;
+    }
+    /** Ask one question as an Admizz AI message with an input under it. Skipped when already known or already open. */
+    function askField(field) {
+      if (knownField(field)) return;
+      if (state.messages.some(function (x) { return x.kind === "ask" && x.field === field && x.status === "open"; })) return;
+      pushMessage({ from: "agent", kind: "ask", field: field, status: "open", ai: true, text: ASK_TEXT[field] });
+    }
+    /** The next question not yet answered or skipped in this flow. */
+    function askNext() {
+      if (openAsk()) return;
+      for (var i = 0; i < ASK_ORDER.length; i++) {
+        var f = ASK_ORDER[i];
+        if (knownField(f)) continue;
+        if (state.messages.some(function (x) { return x.kind === "ask" && x.field === f; })) continue; // answered or skipped already
+        askField(f);
+        return;
+      }
+    }
+    /** The questions start at most once per chat. Skipping all three means no more asking (except the callback request). */
+    function startDetailsFlow() {
+      if (state.asked || state.bot) return;
+      state.asked = true;
+      save();
+      askNext();
+    }
+    function answerAsk(m, value) {
+      if (m.status !== "open") return;
+      m.status = value ? "done" : "skipped";
+      m.draft = "";
+      if (value) {
+        var shown = value;
+        if (!state.visitor) state.visitor = { name: "", phone: "", email: "" };
+        state.visitor[m.field] = value;
+        var part = {};
+        part[m.field] = value;
+        transport.submitDetails(part); // this one field now, so a visitor who stops after their name still counts
+        pushMessage({ from: "visitor", kind: "text", local: true, text: shown });
+      } else {
+        save();
+        renderMessages();
+      }
+      window.setTimeout(askNext, 450);
+    }
+    /** The question and its input. Re-drawn with every message, so what is typed is kept in m.draft. */
+    function askView(m) {
+      var rows = [el("div", { class: "row" }, [el("div", { class: "av", text: "AI" }), el("div", { class: "m a", text: m.text })])];
+      if (m.status !== "open") return rows;
+      var err = el("div", { class: "err", role: "alert" });
+      var phone = m.field === "phone" ? phoneField(cfg.contact.defaultCountryCode, "WhatsApp number", function () { submit(); }) : null;
+      var input = phone
+        ? phone.input
+        : el("input", { type: m.field === "email" ? "email" : "text", autocomplete: m.field === "email" ? "email" : "name", "aria-label": m.field === "email" ? "Your email" : "Your name", placeholder: m.field === "email" ? "you@example.com" : "Your name", maxlength: m.field === "email" ? "200" : "120" });
+      if (m.draft) input.value = m.draft;
+      input.addEventListener("input", function () { m.draft = input.value; });
+      function submit() {
+        var v = input.value.trim();
+        if (m.field === "name") {
+          if (!v) return void (err.textContent = "Please type your name, or skip.");
+          return answerAsk(m, v.slice(0, 120));
+        }
+        if (m.field === "email") {
+          if (!EMAIL_PATTERN.test(v)) return void (err.textContent = "Please enter a valid email, or skip.");
+          return answerAsk(m, v);
+        }
+        var e164 = phone.read();
+        if (!e164) return void (err.textContent = "Please enter a valid number with its country code, or skip.");
+        answerAsk(m, e164);
+      }
+      if (!phone) input.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); submit(); } });
+      var form = el("div", { class: "askbox" }, [
+        phone ? phone.node : input,
+        el("div", { class: "askrow" }, [
+          el("button", { type: "button", class: "go", text: "Send", onclick: submit }),
+          el("button", { type: "button", class: "skip", text: "Skip", onclick: function () { answerAsk(m, null); } }),
+        ]),
+        err,
+      ]);
+      rows.push(el("div", { class: "row" }, [el("div", { class: "av ghost" }), el("div", { class: "card" }, [form])]));
+      return rows;
     }
 
     /** In "before" mode nothing is sent until the visitor has shared how to reach them. */
@@ -1001,10 +1312,10 @@
       panel.appendChild(
         el("div", { class: "bar" }, [
           el("button", { type: "button", class: "iconbtn", "aria-label": "Back", onclick: function () { setView("home"); } }, [svg(ICON.back, 20)]),
-          el("div", { class: "av" + (cfg.online ? " on" : ""), text: cfg.agent.initials }),
+          el("div", { class: "av" + (cfg.online ? " on" : ""), text: "AI" }),
           el("div", { class: "grow" }, [
-            el("b", { text: cfg.agent.name }),
-            el("small", { text: cfg.online ? "Online · " + cfg.onlineSub.toLowerCase() : cfg.offlineTitle }),
+            el("b", { text: cfg.aiName }),
+            el("small", { text: cfg.online ? cfg.onlineTitle : cfg.offlineTitle }),
           ]),
           soundOn
             ? el(
@@ -1053,12 +1364,24 @@
 
       if (!state.messages.length) {
         // A short welcome so the screen is never empty.
-        state.messages.push({ id: uid(), ts: Date.now(), from: "agent", kind: "text", text: "Hi! Thanks for reaching out to " + cfg.brand.name + "." + (needsDetails() ? "" : " How can we help?") });
-        save();
+        // One short line, from Admizz AI. Nothing else is said until the visitor writes.
+        if (cfg.welcome) {
+          state.messages.push({ id: uid(), ts: Date.now(), from: "agent", kind: "text", ai: true, text: cfg.welcome });
+          save();
+        }
       }
       if (needsDetails()) ensureDetailsCard();
       renderMessages();
       refreshComposer();
+    }
+
+    /** Who a message is from: "Admizz AI" for EdgeX's AI (the zk_ai flag), a counselor's first name, else "Admizz counselor". */
+    function senderName(m) {
+      if (m.ai) return cfg.aiName;
+      return m.sender || cfg.counselorName;
+    }
+    function avatarText(m) {
+      return m.ai ? "AI" : (m.sender || cfg.counselorName).charAt(0).toUpperCase();
     }
 
     function renderMessages() {
@@ -1068,19 +1391,29 @@
       msgsEl.appendChild(el("div", { class: "day", text: "Today" }));
       state.messages.forEach(function (m, i) {
         if (m.kind === "details") return msgsEl.appendChild(detailsCard(m));
+        if (m.kind === "failed") return msgsEl.appendChild(failedView(m));
+        if (m.kind === "ask") {
+          askView(m).forEach(function (n) { msgsEl.appendChild(n); });
+          return;
+        }
         var mine = m.from === "visitor";
         var blocks = !mine ? cleanBlocks(m.blocks) : [];
-        if (m.text || !blocks.length) {
+        var files = !mine ? cleanFiles(m.files) : [];
+        if (m.text || (!blocks.length && !files.length)) {
           var row = el("div", { class: "row" + (mine ? " v" : "") }, [
-            !mine ? el("div", { class: "av", text: cfg.agent.initials.charAt(0) }) : null,
+            !mine ? el("div", { class: "av", text: avatarText(m) }) : null,
             el("div", { class: "m " + (mine ? "v" : "a"), text: m.text }),
           ]);
           msgsEl.appendChild(row);
         }
-        blocks.forEach(function (b) { msgsEl.appendChild(blockView(b)); });
+        files.forEach(function (f) { msgsEl.appendChild(fileView(f)); });
+        blocks.forEach(function (b) {
+          var view = blockView(b);
+          if (view) msgsEl.appendChild(view);
+        });
         var next = state.messages[i + 1];
-        if (!next || next.from !== m.from || next.kind === "details") {
-          msgsEl.appendChild(el("div", { class: "meta" + (mine ? " v" : ""), text: (mine ? "" : cfg.agent.name + " · ") + clock(m.ts) }));
+        if (!next || next.from !== m.from || next.kind === "details" || next.kind === "ask" || (!mine && senderName(next) !== senderName(m))) {
+          msgsEl.appendChild(el("div", { class: "meta" + (mine ? " v" : ""), text: (mine ? "" : senderName(m) + " · ") + clock(m.ts) }));
         }
       });
       if (state.typing) msgsEl.appendChild(el("div", { class: "typing", "aria-label": cfg.agent.name + " is typing" }, [el("i"), el("i"), el("i")]));
@@ -1090,8 +1423,46 @@
       if (nearBottom || state.typing) msgsEl.scrollTop = msgsEl.scrollHeight;
     }
 
+    /** A message that could not be sent: what the visitor typed is kept, and one tap sends it again. */
+    function failedView(m) {
+      var row = el("div", { class: "row" }, [
+        el("div", { class: "av", text: cfg.agent.initials.charAt(0) }),
+        el("div", { class: "m a" }, [
+          document.createTextNode(m.text),
+          m.retry
+            ? el("button", {
+                type: "button",
+                class: "retry",
+                text: "Try again",
+                onclick: function () {
+                  var again = m.retry;
+                  state.messages = state.messages.filter(function (x) { return x !== m; });
+                  save();
+                  renderMessages();
+                  unlockAudio();
+                  transport.send(again);
+                  if (isReal) setTyping(true);
+                },
+              })
+            : null,
+        ]),
+      ]);
+      return row;
+    }
+
+    /** A counselor's picture (a thumbnail that opens in a new tab) or file (a download link). https only, text nodes only. */
+    function fileView(f) {
+      if (f.kind === "image") {
+        return el("a", { class: "zk-img", href: f.url, target: "_blank", rel: "noopener noreferrer", "aria-label": "Open " + f.name }, [
+          el("img", { src: f.thumb || f.url, alt: f.name, loading: "lazy", referrerpolicy: "no-referrer" }),
+        ]);
+      }
+      return el("a", { class: "zk-link zk-file", href: f.url, target: "_blank", rel: "noopener noreferrer", text: "\u2B07 " + f.name });
+    }
+
     /** A card or button row from the AI. Text nodes only; links open in a new tab; a tap sends its label as the visitor's message. */
     function blockView(b) {
+      if (b.type === "lead_form") return null; // only a signal (see agentMessage): no card of its own
       function link(label, url) {
         return el("a", { class: "zk-link", href: url, target: "_blank", rel: "noopener noreferrer", text: label });
       }
@@ -1163,24 +1534,42 @@
           return el("li", {}, [el("b", { text: (c.ok ? "\u2713 " : "\u2717 ") + c.label }), c.detail ? el("span", { text: c.detail }) : null]);
         }))]);
       }
+      // Tiles and options: a tap sends the label as the visitor's message, exactly like a chip (single choice, even for a multi-select card).
+      if (b.type === "journey_cards") {
+        return card([el("div", { class: "zk-tiles" }, b.tiles.map(function (t) {
+          return el("button", { type: "button", class: "zk-tile", onclick: function () { sendVisitor(t.title); } }, [el("b", { text: t.title }), el("span", { text: t.description })]);
+        }))]);
+      }
+      if (b.type === "choice_cards") {
+        return card([el("div", { class: "zk-tiles", role: "group", "aria-label": b.title || "Choose one" }, b.options.map(function (o) {
+          return el("button", { type: "button", class: "zk-tile", onclick: function () { sendVisitor(o.label); } }, [el("b", { text: o.label }), o.hint ? el("span", { text: o.hint }) : null]);
+        }))]);
+      }
+      if (b.type === "profile_summary") {
+        return card([
+          b.welcomeBack ? el("small", { class: "zkc-s", text: "Welcome back" }) : null,
+          el("dl", { class: "zkc-d" }, b.rows.reduce(function (acc, r) { acc.push(el("dt", { text: r.label }), el("dd", { text: r.value })); return acc; }, [])),
+          b.missing.length ? el("small", { class: "zkc-s", text: "Still to share: " + b.missing.join(", ") }) : null,
+        ]);
+      }
       // cost_calculator: read only, a table of the parts and a total
       var total = b.parts.reduce(function (n, p) { return n + p.value; }, 0);
       var money = function (n) { return b.currency + " " + n.toLocaleString("en-US", { maximumFractionDigits: 2 }); };
       return card([
         el("table", { class: "zkc-tb" }, [el("tbody", {}, b.parts.map(function (p) { return el("tr", {}, [el("th", { scope: "row", text: p.label }), el("td", { text: money(p.value) })]); }).concat([el("tr", { class: "zkc-tot" }, [el("th", { scope: "row", text: "Total" }), el("td", { text: money(total) })])]))]),
         b.note ? el("small", { class: "zkc-s", text: b.note }) : null,
-        el("small", { class: "zkc-s", text: "Estimates only. A counsellor can confirm." }),
+        el("small", { class: "zkc-s", text: "Estimates only. A counselor can confirm." }),
       ]);
     }
 
     function detailsCard() {
       var c = cfg.contact;
       if (state.visitor) {
-        var who = state.visitor.name ? ", " + state.visitor.name : "";
-        return el("div", { class: "row" }, [el("div", { class: "av", text: cfg.agent.initials.charAt(0) }), el("div", { class: "m a", text: "Details shared. Thank you" + who + "." })]);
+        return el("div", { class: "shared", text: "\u2713 Details shared" });
       }
       var nameIn = c.name.show ? el("input", { type: "text", autocomplete: "name", "aria-label": "Your name", placeholder: "Your full name", maxlength: "120" }) : null;
-      var phoneIn = c.phone.show ? el("input", { type: "tel", autocomplete: "tel", "aria-label": "WhatsApp number", placeholder: "WhatsApp number", maxlength: "30" }) : null;
+      var phoneCtl = c.phone.show ? phoneField(c.defaultCountryCode, "WhatsApp number") : null;
+      var phoneIn = phoneCtl ? phoneCtl.input : null;
       var emailIn = c.email.show ? el("input", { type: "email", autocomplete: "email", "aria-label": "Email", placeholder: "you@example.com", maxlength: "200" }) : null;
       var err = el("div", { class: "err", role: "alert" });
       // Spam trap: invisible to people, so only a script that fills every field will fill it.
@@ -1193,7 +1582,7 @@
       if (state.pending) kids.push(el("p", { class: "hold", text: c.holdNote }));
       kids = kids
         .concat(field("Your name", nameIn, c.name.required))
-        .concat(field("WhatsApp number", phoneIn, c.phone.required))
+        .concat(phoneCtl ? [el("label", { text: "WhatsApp number" + (c.phone.required ? "" : " (optional)") }), phoneCtl.node] : [])
         .concat(field("Email", emailIn, c.email.required))
         .concat([trap, err, el("button", { type: "submit", class: "go", text: c.submit })]);
 
@@ -1202,12 +1591,13 @@
         onsubmit: function (e) {
           e.preventDefault();
           var n = nameIn ? nameIn.value.trim() : "";
-          var p = phoneIn ? phoneIn.value.trim() : "";
+          var typedPhone = phoneIn ? phoneIn.value.trim() : "";
+          var p = phoneCtl ? phoneCtl.read() : "";
           var em = emailIn ? emailIn.value.trim() : "";
           var digits = p.replace(/\D/g, "");
           var problems = [];
           if (nameIn && c.name.required && !n) problems.push("your name");
-          if (phoneIn && (c.phone.required || p) && digits.length < 7) problems.push("a valid WhatsApp number");
+          if (phoneIn && (c.phone.required || typedPhone) && !p) problems.push("a valid WhatsApp number");
           if (emailIn && ((c.email.required && !em) || (em && !EMAIL_PATTERN.test(em)))) problems.push(em ? "a valid email" : "your email");
           if (problems.length) {
             err.textContent = "Please add " + problems.join(" and ") + ".";
@@ -1252,5 +1642,5 @@
     if (host) host.style.display = hidden ? "none" : "";
   }
 
-  window.ZunkireeChat = { init: init, setHidden: setHidden, version: "0.2.1" };
+  window.ZunkireeChat = { init: init, setHidden: setHidden, version: "0.3.0" };
 })();

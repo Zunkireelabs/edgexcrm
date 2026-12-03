@@ -8,6 +8,7 @@ import { logger } from "@/lib/logger";
 import { getAdapter } from "./adapters";
 import { decryptToken } from "./crypto";
 import { INBOX_MEDIA_BUCKET } from "./media";
+import { counselorFirstNameFor } from "./claim";
 import { getStorageProvider } from "@/lib/storage/provider";
 import type { InboxProvider, TemplateContent, OutboundMediaRef } from "./adapters/types";
 
@@ -61,6 +62,8 @@ export interface SendMessageInput {
   richBlocks?: unknown[];
   /** With richBlocks: the answer's own words only (the widget draws the cards under it). `content` stays the full plain text. */
   richText?: string;
+  /** Ask the visitor for this detail under the message (website chat only; ignored by every other channel). */
+  ask?: "whatsapp";
 }
 
 export interface SendMessageResult {
@@ -265,6 +268,12 @@ export async function sendMessage(input: SendMessageInput): Promise<SendMessageR
     }
   }
 
+  // The counselor's first name for the website chat (content_attributes.zk_sender), from their profile. Never blocks the send.
+  const senderName =
+    input.author.type === "human_agent" && conversation.provider === "chatwoot"
+      ? (await counselorFirstNameFor(supabase, input.author.userId)) ?? undefined
+      : undefined;
+
   // D4: an attachment must be uploaded to the provider FIRST — Meta hands back a media
   // id only AFTER it has the bytes, and a message can only ever reference an id, never
   // bytes inline. A failure here fails the whole send (there is nothing to send without
@@ -300,7 +309,7 @@ export async function sendMessage(input: SendMessageInput): Promise<SendMessageR
     const result = await adapter.sendMessage(
       channelForAdapter,
       conversationForAdapter,
-      { text: input.content, template: input.template, media, richBlocks: input.richBlocks, richText: input.richText }
+      { text: input.content, template: input.template, media, richBlocks: input.richBlocks, richText: input.richText, aiAuthored: input.author.type === "ai_agent", ask: input.ask, senderName }
     );
     providerMessageId = result.providerMessageId;
   } catch (err) {
