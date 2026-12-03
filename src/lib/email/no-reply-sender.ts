@@ -1,6 +1,7 @@
 import { createServiceClient } from "@/lib/supabase/server";
 import type { VerifiedCompanySender } from "./sender";
 import type { BrandedBrand } from "./template/branded-message";
+import { buildTemplateBrand } from "./template-brand";
 
 // The tenant's NO-REPLY sender (e.g. no-reply@mail.admizz.com): a second address on the SAME verified domain as the company
 // address, whose one-off emails are wrapped in the branded layout (template/branded-message.ts). One place decides whether it
@@ -64,17 +65,11 @@ export async function resolveNoReplySender(tenantId: string): Promise<NoReplySen
 
     const name = cleanName(s.from_name || t?.name || "EdgeX") || "EdgeX";
     const replyTo = isEmail(s.reply_to) ? s.reply_to : null;
+    const { brand, mailingAddress } = buildTemplateBrand(name, s, t);
     return {
       sender: { from: `${name} <${s.no_reply_address}>`, address: s.no_reply_address, name, replyTo },
-      brand: {
-        name,
-        // The layout's own logo link wins; the company logo is the fallback (the layout then falls back to the name).
-        logoUrl: s.template_logo_url || t?.logo_url || null,
-        color: s.template_color ?? t?.primary_color ?? null,
-        accent: s.template_accent ?? null,
-        helpEmail: replyTo,
-      },
-      mailingAddress: typeof s.mailing_address === "string" && s.mailing_address.trim() ? s.mailing_address.trim() : null,
+      brand,
+      mailingAddress,
     };
   } catch {
     return null;

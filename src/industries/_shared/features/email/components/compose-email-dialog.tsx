@@ -28,11 +28,14 @@ import { AttachDocumentsPicker, AttachmentChips, attachmentSummary, type Attacha
 import { ComposeEmailPreviewDialog } from "./compose-email-preview-dialog";
 import { getFeatureAccess } from "@/industries/_loader";
 import { FEATURES } from "@/industries/_registry";
+import { useMediaQuery } from "@/industries/education-consultancy/features/email-templates/hooks/use-media-query";
+import { TemplateMarketplace } from "@/industries/education-consultancy/features/email-templates/components/template-marketplace";
 import { TemplateComposeBody } from "@/industries/education-consultancy/features/email-templates/components/template-compose-body";
 import { useTemplateValues } from "@/industries/education-consultancy/features/email-templates/hooks/use-template-values";
 import { initialTemplateState, renderInputOf, type TemplateState } from "@/industries/education-consultancy/features/email-templates/lib/state";
 import { fillInsIn, fillPlaceholders, renderTemplateEmail, unresolvedIn, type TemplateBrand } from "@/industries/education-consultancy/features/email-templates/lib/render";
 import { cn } from "@/lib/utils";
+import { readyEmail, DESIGNS } from "@/industries/education-consultancy/features/email-templates/lib/templates";
 import type { EmailThread, Email } from "../hooks/use-email-threads";
 
 interface ComposeEmailDialogProps {
@@ -155,6 +158,8 @@ export function ComposeEmailDialog({
         setBodyHtml("");
         setAttached([]);
         setTpl(initialTemplateState());
+        // Read the width at the moment the pop-up opens (not a render-time copy), so the initial state is always right.
+        setMarketOpen(typeof window !== "undefined" && typeof window.matchMedia === "function" ? window.matchMedia("(min-width: 1400px)").matches : true);
         // The no-reply choice is never sticky: a new email starts from the usual default again.
         setFromAccountId((cur) => (cur === NO_REPLY_SENDER_ID ? "" : cur));
       }
@@ -176,21 +181,33 @@ export function ComposeEmailDialog({
   const hasSender = senders.some((s) => s.id === fromAccountId);
   // The branded layout applies only while the no-reply address is the chosen sender of a new email.
   const isNoReply = !isReply && fromAccountId === NO_REPLY_SENDER_ID && !!noReply;
-  // Ready-made emails + designs: education only, the no-reply sender only, a new email only. Everything else is unchanged.
-  const galleryOn = isNoReply && getFeatureAccess(industryId, FEATURES.EMAIL_TEMPLATES);
+  // Ready-made emails + designs: education only, a new email only, and the sender is the company address OR the no-reply address.
+  // Gmail / personal accounts and replies stay plain, exactly as today.
+  const isCompanyOwn = !isReply && fromAccountId === COMPANY_SENDER_ID && !!companySender;
+  const galleryOn = (isNoReply || isCompanyOwn) && getFeatureAccess(industryId, FEATURES.EMAIL_TEMPLATES);
+  // Who the designed email is "from": its address, name, look and footer address.
+  const tplSenderInfo = isNoReply && noReply
+    ? { email: noReply.email, display_name: noReply.display_name, brand: noReply.brand, mailing_address: noReply.mailing_address ?? null }
+    : isCompanyOwn && companySender
+      ? { email: companySender.email, display_name: companySender.display_name, brand: companySender.brand ?? { name: companySender.display_name, logoUrl: null, color: null, accent: null, helpEmail: null }, mailing_address: companySender.mailing_address ?? null }
+      : null;
   const [tpl, setTpl] = useState<TemplateState>(initialTemplateState);
+  // The Template marketplace: a floating panel next to the pop-up. Open by default; the Templates button and its X toggle it.
+  // Only the INITIAL state depends on the width (>= 1400px: open, side by side; narrower: closed, so Send is never covered); resizing never auto-toggles it.
+  const wide = useMediaQuery("(min-width: 1400px)");
+  const [marketOpen, setMarketOpen] = useState(wide);
   const tplData = useTemplateValues(leadId, galleryOn);
   const tplValues = useMemo<Record<string, string>>(() => {
     const v: Record<string, string> = { ...(tplData?.values ?? {}) };
     if (!v.first_name && leadFirstName) v.first_name = leadFirstName;
     if (!v.last_name && leadLastName) v.last_name = leadLastName;
-    if (!v.company && noReply?.display_name) v.company = noReply.display_name;
+    if (!v.company && tplSenderInfo?.display_name) v.company = tplSenderInfo.display_name;
     return v;
-  }, [tplData, leadFirstName, leadLastName, noReply]);
-  const tplBrand: TemplateBrand | null = noReply
+  }, [tplData, leadFirstName, leadLastName, tplSenderInfo?.display_name]);
+  const tplBrand: TemplateBrand | null = tplSenderInfo
     ? {
-        name: noReply.brand.name, logoUrl: noReply.brand.logoUrl, color: noReply.brand.color, accent: noReply.brand.accent,
-        helpEmail: noReply.brand.helpEmail, mailingAddress: noReply.mailing_address ?? null,
+        name: tplSenderInfo.brand.name, logoUrl: tplSenderInfo.brand.logoUrl, color: tplSenderInfo.brand.color, accent: tplSenderInfo.brand.accent,
+        helpEmail: tplSenderInfo.brand.helpEmail, mailingAddress: tplSenderInfo.mailing_address,
         assetBase: typeof window !== "undefined" ? window.location.origin : null,
       }
     : null;
@@ -335,8 +352,25 @@ export function ComposeEmailDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className={cn("flex flex-col", galleryOn ? "h-[calc(100dvh-48px)] w-[min(1240px,calc(100vw-48px))] max-w-none sm:max-w-none" : "sm:max-w-[600px] max-h-[90vh]")}
+        className={cn(
+          "flex flex-col",
+          galleryOn
+            ? cn(
+                "h-[calc(100dvh-48px)] max-w-none sm:max-w-none",
+                // panel open and room for both: the pop-up sits left and the panel right, the pair centred; otherwise the pop-up is centred and wider
+                marketOpen && wide ? "w-[min(880px,calc(100vw-48px-464px))] left-[calc(50%-232px)]" : "w-[min(1100px,calc(100vw-48px))]",
+              )
+            : "sm:max-w-[600px] max-h-[90vh]",
+        )}
         data-testid={galleryOn ? "template-dialog" : undefined}
+        onEscapeKeyDown={(e) => { if (galleryOn && marketOpen) { e.preventDefault(); setMarketOpen(false); } }}
+        aside={galleryOn && marketOpen && tplBrand && tplSenderInfo ? (
+          <TemplateMarketplace
+            state={tpl} setState={setTpl} setSubject={setSubject} brand={tplBrand} facts={tplData?.facts ?? {}} values={tplValues}
+            senderName={tplSender} from={`${tplSenderInfo.display_name} <${tplSenderInfo.email}>`} replyTo={tplSenderInfo.brand.helpEmail} onClose={() => setMarketOpen(false)}
+          />
+        ) : undefined}
+        asideClassName={wide ? "left-[calc(100%+24px)] top-0 h-full w-[440px]" : "bottom-1 right-1 top-1 w-[min(440px,calc(100%-8px))]"}
       >
         <DialogHeader>
           <DialogTitle>{isReply ? "Reply" : "New email"}</DialogTitle>
@@ -442,16 +476,18 @@ export function ComposeEmailDialog({
               readOnly={isReply}
               className={isReply ? "bg-muted/50 cursor-default" : ""}
             />
+            {galleryOn && subject.trim() !== "" && (
+              <p className="text-xs text-muted-foreground" data-testid="student-sees">
+                Student sees: <span className="text-foreground">{fillPlaceholders(subject, tplValues)}</span>
+              </p>
+            )}
           </div>
 
           </div>
 
           {/* Body */}
-          {galleryOn && tplBrand && noReply ? (
-            <TemplateComposeBody
-              state={tpl} setState={setTpl} setSubject={setSubject} brand={tplBrand} facts={tplData?.facts ?? {}} values={tplValues}
-              senderName={tplSender} from={`${noReply.display_name} <${noReply.email}>`} replyTo={noReply.brand.helpEmail}
-            />
+          {galleryOn && tplBrand && tplSenderInfo ? (
+            <TemplateComposeBody state={tpl} setState={setTpl} brand={tplBrand} facts={tplData?.facts ?? {}} values={tplValues} senderName={tplSender} />
           ) : (
           <div className="space-y-1.5">
             <Label className="text-xs text-muted-foreground">Message</Label>
@@ -523,8 +559,18 @@ export function ComposeEmailDialog({
           )}
         </div>
 
-        <div className="flex justify-end gap-2 pt-2 border-t">
-          {isNoReply && (
+        <div className="flex items-center justify-end gap-2 pt-2 border-t">
+          {galleryOn && (
+            <div className="mr-auto flex min-w-0 items-center gap-3">
+              <Button type="button" variant="outline" size="sm" aria-pressed={marketOpen} onClick={() => setMarketOpen((v) => !v)} data-testid="templates-toggle">
+                Templates
+              </Button>
+              <span className="hidden truncate text-xs text-muted-foreground sm:inline" data-testid="template-using">
+                Using <b className="text-foreground">{readyEmail(tpl.emailId).name}</b> · <b className="text-foreground">{DESIGNS.find((d) => d.id === tpl.design)?.name}</b> design
+              </span>
+            </div>
+          )}
+          {(isNoReply || galleryOn) && (
             <Button variant="outline" onClick={() => setPreviewOpen(true)}>
               Preview
             </Button>
@@ -539,13 +585,13 @@ export function ComposeEmailDialog({
         </div>
       </DialogContent>
 
-      {isNoReply && noReply && (
+      {(galleryOn ? tplSenderInfo : isNoReply ? noReply : null) && (
         <ComposeEmailPreviewDialog
           open={previewOpen}
           onOpenChange={setPreviewOpen}
-          subject={fillLeadTokens(subject, leadFirstName, leadLastName)}
-          from={`${noReply.display_name} <${noReply.email}>`}
-          replyTo={noReply.brand.helpEmail}
+          subject={galleryOn ? fillPlaceholders(subject, tplValues) : fillLeadTokens(subject, leadFirstName, leadLastName)}
+          from={galleryOn && tplSenderInfo ? `${tplSenderInfo.display_name} <${tplSenderInfo.email}>` : `${noReply?.display_name} <${noReply?.email}>`}
+          replyTo={galleryOn && tplSenderInfo ? tplSenderInfo.brand.helpEmail : (noReply?.brand.helpEmail ?? null)}
           html={previewHtml}
         />
       )}

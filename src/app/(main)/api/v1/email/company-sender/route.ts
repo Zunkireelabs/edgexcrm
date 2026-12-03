@@ -3,6 +3,7 @@ import { apiUnauthorized, apiForbidden, apiSuccess } from "@/lib/api/response";
 import { getFeatureAccess } from "@/industries/_loader";
 import { FEATURES } from "@/industries/_registry";
 import { resolveVerifiedCompanySender } from "@/lib/email/sender";
+import { resolveCompanyTemplateBrand } from "@/lib/email/template-brand";
 import { resolveNoReplySender } from "@/lib/email/no-reply-sender";
 
 /**
@@ -32,9 +33,13 @@ export async function GET() {
   if (!sender) return apiSuccess(null);
 
   const noReply = await resolveNoReplySender(auth.tenantId);
+  // The look of a designed email from the company address itself (same values as the no-reply layout; defaults when nothing is set).
+  const own = await resolveCompanyTemplateBrand(auth.tenantId, sender.name);
   return apiSuccess({
     email: sender.address,
     display_name: sender.name,
+    brand: own.brand,
+    mailing_address: own.mailingAddress,
     no_reply: noReply
       ? { email: noReply.sender.address, display_name: noReply.sender.name, brand: noReply.brand, mailing_address: noReply.mailingAddress ?? null }
       : null,

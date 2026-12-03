@@ -41,9 +41,18 @@ export function renderInputOf(
 }
 
 /** {{tokens}} as blue chips while editing; chips turn back into {{tokens}} when the words are read back. */
-export const chipify = (html: string): string =>
+export const chipify = (html: string, values: Record<string, string | null | undefined> = {}): string =>
   html
-    .replace(/\{\{\s*(\w+)\s*\}\}/g, `<span data-var="$1" contenteditable="false" style="background:#EEF1FF;color:#2A3FC7;border-radius:4px;padding:0 3px;font-weight:600">{{$1}}</span>`)
+    // A {{placeholder}} shows the lead's real value (dashed underline, the token on hover); with no value it is an amber "x missing" chip.
+    // The stored words keep the token: unchip() turns the chip back into {{name}}.
+    .replace(/\{\{\s*(\w+)\s*\}\}/g, (_m, k: string) => {
+      const v = values[k];
+      if (v && String(v).trim()) {
+        const safe = String(v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+        return `<span data-var="${k}" title="{{${k}}}" contenteditable="false" style="background:#EEF1FF;color:#2A3FC7;border-bottom:1px dashed #2A3FC7;border-radius:3px;padding:0 2px;font-weight:600">${safe}</span>`;
+      }
+      return `<span data-var="${k}" title="{{${k}}}" contenteditable="false" style="background:#FDF3E3;color:#B25E09;border:1px dashed #E0A458;border-radius:4px;padding:0 4px;font-weight:600">${k.replace(/_/g, " ")} missing</span>`;
+    })
     // [[fill-in]] markers: amber chips ("Fill in: deadline"); delete the chip and type the real words.
     .replace(/\[\[\s*([^\]]{1,60}?)\s*\]\]/g, `<span data-fill="$1" contenteditable="false" style="background:#FDF3E3;color:#B25E09;border:1px dashed #E0A458;border-radius:4px;padding:0 4px;font-weight:600">Fill in: $1</span>`);
 export const unchip = (html: string): string =>

@@ -15,6 +15,9 @@ export interface NoReplySenderInfo {
 export interface CompanySender {
   email: string;
   display_name: string;
+  /** The look of a designed email sent from the company address itself (logo, colours, help email). */
+  brand?: BrandedBrand;
+  mailing_address?: string | null;
   /** Only present when an admin has set the no-reply address up (Settings → Email Sender Identity). */
   no_reply?: NoReplySenderInfo | null;
 }

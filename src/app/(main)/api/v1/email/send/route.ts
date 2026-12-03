@@ -110,6 +110,9 @@ export async function POST(request: Request) {
     return apiError("ATTACHMENTS_UNSUPPORTED", "Attachments are not supported for the company sender yet", 400);
   }
 
+  // A designed (ready-made) email is only for the company / no-reply senders: never silently drop it on a Gmail send.
+  if (!isCompanySend && body.template !== undefined && body.template !== null) return apiForbidden();
+
   if (isCompanySend) return handleCompanySend(auth, body);
 
   if (!isStringArray(body.to) || body.to.length === 0) {

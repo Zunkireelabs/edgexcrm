@@ -44,10 +44,10 @@ export async function loadTemplateValues(db: ScopedClient, leadId: string | null
   if (leadId) {
     const { data: lead } = await db
       .from("leads")
-      .select("first_name, last_name, assigned_to, destinations")
+      .select("first_name, last_name, assigned_to, destinations, field_of_study, intake_term")
       .eq("id", leadId)
       .is("deleted_at", null)
-      .maybeSingle<{ first_name: string | null; last_name: string | null; assigned_to: string | null; destinations: string[] | null }>();
+      .maybeSingle<{ first_name: string | null; last_name: string | null; assigned_to: string | null; destinations: string[] | null; field_of_study: string | null; intake_term: string | null }>();
     if (lead) {
       if (lead.first_name) values.first_name = lead.first_name;
       if (lead.last_name) values.last_name = lead.last_name;
@@ -61,9 +61,12 @@ export async function loadTemplateValues(db: ScopedClient, leadId: string | null
         .maybeSingle<{ university_name: string | null; program_name: string | null; country: string | null; countries: string[] | null; intake_term: string | null }>();
       const country = app?.country || app?.countries?.[0] || lead.destinations?.[0] || "";
       if (app?.university_name) values.university = facts.university = app.university_name;
-      if (app?.program_name) values.course = facts.course = app.program_name;
+      // Latest application first; the lead's own fields are the backup when there is no application (read-only, no new columns).
+      const course = app?.program_name || lead.field_of_study?.trim() || "";
+      const intake = app?.intake_term || lead.intake_term?.trim() || "";
+      if (course) values.course = facts.course = course;
       if (country) values.country = facts.country = country;
-      if (app?.intake_term) values.intake = facts.intake = app.intake_term;
+      if (intake) values.intake = facts.intake = intake;
       if (lead.assigned_to) {
         const names = await resolveUserNames([lead.assigned_to]);
         const n = names.get(lead.assigned_to);
@@ -85,7 +88,8 @@ export interface PreparedTemplateEmail {
 export async function prepareTemplateEmail(args: {
   auth: AuthContext;
   body: Body;
-  isNoReply: boolean;
+  /** The company sender or the no-reply sender (the only senders that may send a designed email). */
+  isTemplateSender: boolean;
   leadId: string | null;
   db: ScopedClient;
   brand: BrandedBrand;
@@ -98,7 +102,7 @@ export async function prepareTemplateEmail(args: {
   if (!t || typeof t !== "object") return apiValidationError({ template: ["template must be an object"] });
 
   // 403: only the no-reply sender, only a new email, only where the feature is on.
-  if (!args.isNoReply || body.reply_context || !getFeatureAccess(auth.industryId, FEATURES.EMAIL_TEMPLATES)) return apiForbidden();
+  if (!args.isTemplateSender || body.reply_context || !getFeatureAccess(auth.industryId, FEATURES.EMAIL_TEMPLATES)) return apiForbidden();
 
   // 422: known lists, plain-text limits, a safe button link.
   if (!isEmailId(t.email_id)) return apiValidationError({ "template.email_id": ["Unknown ready email"] });

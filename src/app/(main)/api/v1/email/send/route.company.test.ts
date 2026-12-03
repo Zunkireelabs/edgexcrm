@@ -46,6 +46,15 @@ describe("POST /api/v1/email/send — from_account_id: 'company'", () => {
     expect(scopedClientMock).not.toHaveBeenCalled(); // the Gmail path (which needs the db for the account lookup) was never entered
   });
 
+  it("a designed (template) email from a Gmail account is refused with 403 and never sent; from the company sender it is handed off", async () => {
+    const gmail = { from_account_id: "11111111-1111-1111-1111-111111111111", to: ["a@b.com"], subject: "S", body_html: "<p>x</p>", template: { email_id: "visa", design: "clean" } };
+    expect((await POST(req(gmail))).status).toBe(403);
+    expect(handleCompanySendMock).not.toHaveBeenCalled();
+    const company = { ...gmail, from_account_id: "company" };
+    expect((await POST(req(company))).status).toBe(200);
+    expect(handleCompanySendMock).toHaveBeenCalledTimes(1);
+  });
+
   it("still validates subject and body for the company path", async () => {
     const res = await POST(req({ from_account_id: "company", to: ["a@b.com"], body_html: "<p>x</p>" }));
     expect(res.status).toBe(422);
