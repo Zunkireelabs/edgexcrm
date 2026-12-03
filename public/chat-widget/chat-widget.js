@@ -397,6 +397,14 @@
       return base.rows.length ? base : null;
     }
     if (b.type === "lead_form") return { type: "lead_form" }; // only a signal: the widget opens its own details card
+    if (b.type === "range_slider") {
+      var rn = function (v) { return typeof v === "number" && isFinite(v) && Math.abs(v) < 1e12 ? v : null; };
+      var lo = rn(b.min), hi = rn(b.max), stp = rn(b.step), un = cut(b.unit, 8), val = rn(b.value);
+      if (lo === null || hi === null || stp === null || !un || !(lo < hi) || !(stp > 0) || (hi - lo) / stp > 100000) return null;
+      base.min = lo; base.max = hi; base.step = stp; base.unit = un;
+      base.value = Math.min(hi, Math.max(lo, val === null ? (lo + hi) / 2 : val));
+      return base;
+    }
     if (b.type === "cost_calculator") {
       base.currency = cut(b.currency, 8);
       base.note = cut(b.note, 300);
@@ -810,6 +818,7 @@
       ".zkc-ac{border-top:1px solid var(--line);padding-top:6px;font-size:12.5px}.zkc-ac summary{cursor:pointer;font-weight:700}.zkc-ac p{margin:4px 0 0;overflow-wrap:anywhere}.zkc-m{border-top:1px solid var(--line);padding-top:7px;display:flex;flex-direction:column;gap:2px}.zkc-ol{list-style:decimal;padding-left:18px}.zkc-ol li{border-top:0;padding-top:0}",
       ".zk-link{font-size:12px;font-weight:700;color:var(--primary);text-decoration:underline}",
       ".zk-tiles{display:flex;flex-direction:column;gap:7px}",
+      ".zk-slider{display:flex;flex-direction:column;gap:8px}.zk-val{font-size:15px;font-weight:700;color:var(--primary)}.zk-range{width:100%;accent-color:var(--primary)}.zk-send{align-self:flex-start;font-size:12.5px;font-weight:600;color:#fff;background:var(--primary);border:0;border-radius:99px;padding:7px 16px}.zk-send:disabled{opacity:.6}",
       ".zk-tile{display:flex;flex-direction:column;gap:2px;width:100%;background:#fff;border:1.5px solid #DADFF3;border-radius:12px;padding:9px 12px;text-align:left;transition:background .15s,border-color .15s}.zk-tile:hover{background:var(--soft);border-color:#B9C2EE}.zk-tile b{font-size:13px;color:var(--primary)}.zk-tile span{font-size:12px;color:var(--mute)}",
       ".zk-img{display:block;align-self:flex-start;margin:0 0 6px 38px;max-width:220px}.zk-img img{display:block;max-width:100%;max-height:200px;border-radius:12px;border:1px solid var(--line)}",
       ".zk-file{display:block;align-self:flex-start;margin:0 0 6px 38px;overflow-wrap:anywhere}",
@@ -1408,7 +1417,21 @@
           msgsEl.appendChild(row);
         }
         files.forEach(function (f) { msgsEl.appendChild(fileView(f)); });
-        blocks.forEach(function (b) {
+        blocks.forEach(function (b, bi) {
+          // What the visitor did with a slider (the value, and that it was sent) is kept on the message, so a redraw does not undo it.
+          var kept = m.sliders && m.sliders[bi];
+          if (kept && b.type === "range_slider") {
+            if (typeof kept.value === "number") b.value = Math.min(b.max, Math.max(b.min, kept.value));
+            if (kept.sent === true) b.sent = true;
+          }
+          b.keep = function (patch) {
+            m.sliders = m.sliders || {};
+            var cur = m.sliders[bi] || {};
+            if (patch.value !== undefined) cur.value = patch.value;
+            if (patch.sent) cur.sent = true;
+            m.sliders[bi] = cur;
+            if (patch.sent) save();
+          };
           var view = blockView(b);
           if (view) msgsEl.appendChild(view);
         });
@@ -1552,6 +1575,35 @@
           el("dl", { class: "zkc-d" }, b.rows.reduce(function (acc, r) { acc.push(el("dt", { text: r.label }), el("dd", { text: r.value })); return acc; }, [])),
           b.missing.length ? el("small", { class: "zkc-s", text: "Still to share: " + b.missing.join(", ") }) : null,
         ]);
+      }
+      // A slider with the chosen value and a Send button: Send posts the value as the visitor's message (like a tap). Arrow keys,
+      // Home/End and PageUp/PageDown work on the native range input; the value is also read out by screen readers.
+      if (b.type === "range_slider") {
+        var fmt = function (n) { return n.toLocaleString("en-US", { maximumFractionDigits: 2 }); };
+        var word = /^[A-Za-z]{3}$/.test(b.unit); // "USD" goes after the number, a symbol such as "$" before it
+        var shownText = function (n) { return word ? fmt(n) + " " + b.unit : b.unit + fmt(n); };
+        // The chosen value and "sent" live on the block, so a redraw (a new message arriving) keeps what the visitor set.
+        var out = el("output", { class: "zk-val", "aria-live": "polite", text: shownText(b.value) });
+        var range = el("input", { type: "range", class: "zk-range", min: String(b.min), max: String(b.max), step: String(b.step), value: String(b.value), "aria-label": b.title || "Choose a value", "aria-valuetext": shownText(b.value), disabled: b.sent === true });
+        range.addEventListener("input", function () {
+          var n = Number(range.value);
+          b.value = n;
+          if (b.keep) b.keep({ value: n });
+          out.textContent = shownText(n);
+          range.setAttribute("aria-valuetext", shownText(n));
+        });
+        var go = el("button", { type: "button", class: "zk-send", text: b.sent ? "Sent" : "Send", disabled: b.sent === true });
+        go.addEventListener("click", function () {
+          var n = Number(range.value);
+          if (!isFinite(n)) return;
+          b.sent = true;
+          if (b.keep) b.keep({ value: n, sent: true });
+          go.disabled = true;
+          range.disabled = true;
+          go.textContent = "Sent";
+          sendVisitor(word ? String(n) + " " + b.unit : b.unit + String(n)); // "15000 USD" / "$15000": the search service reads it as the answer
+        });
+        return card([el("div", { class: "zk-slider" }, [out, range, go])]);
       }
       // cost_calculator: read only, a table of the parts and a total
       var total = b.parts.reduce(function (n, p) { return n + p.value; }, 0);

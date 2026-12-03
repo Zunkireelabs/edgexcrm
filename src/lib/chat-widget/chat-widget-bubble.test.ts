@@ -375,3 +375,69 @@ describe("is the team in? (status check)", () => {
     expect(statusCalls()).toHaveLength(0);
   });
 });
+
+describe("range_slider (the yearly budget)", () => {
+  const SLIDER = { type: "range_slider", title: "Your yearly budget", min: 10000, max: 80000, step: 1000, value: 45000, unit: "USD" };
+  const posted = () => calls.filter((c) => c.method === "POST" && c.url.endsWith("/messages")).map((c) => c.body);
+
+  it("draws a slider with the value shown, and Send posts '<value> <unit>' as the visitor's message", async () => {
+    await chat();
+    reply(101, "Next, set your yearly budget.", { content_attributes: { zk_blocks: [SLIDER], zk_text: "Next, set your yearly budget." } });
+    await vi.advanceTimersByTimeAsync(5000);
+    const range = q<HTMLInputElement>("input.zk-range")!;
+    expect([range.min, range.max, range.step, range.value]).toEqual(["10000", "80000", "1000", "45000"]);
+    expect(q("output.zk-val")!.textContent).toBe("45,000 USD");
+    range.value = "15000";
+    range.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(q("output.zk-val")!.textContent).toBe("15,000 USD");
+    expect(range.getAttribute("aria-valuetext")).toBe("15,000 USD");
+    calls.length = 0;
+    click(q(".zk-send"));
+    await flush();
+    expect(posted()).toEqual([expect.objectContaining({ content: "15000 USD" })]);
+    expect(q<HTMLButtonElement>(".zk-send")!.disabled).toBe(true);
+    expect(q(".zk-send")!.textContent).toBe("Sent");
+  });
+  it("a symbol unit goes before the number", async () => {
+    await chat();
+    reply(101, "Budget", { content_attributes: { zk_blocks: [{ ...SLIDER, unit: "$" }] } });
+    await vi.advanceTimersByTimeAsync(5000);
+    calls.length = 0;
+    click(q(".zk-send"));
+    await flush();
+    expect(posted()).toEqual([expect.objectContaining({ content: "$45000" })]);
+  });
+  it("is keyboard reachable (a native range input and a button) and has an accessible name", async () => {
+    await chat();
+    reply(101, "Budget", { content_attributes: { zk_blocks: [SLIDER] } });
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(q("input.zk-range")!.getAttribute("type")).toBe("range");
+    expect(q("input.zk-range")!.getAttribute("aria-label")).toBe("Your yearly budget");
+    expect(q(".zk-send")!.tagName).toBe("BUTTON");
+  });
+  it("keeps the chosen value when another message makes the chat redraw", async () => {
+    await chat();
+    reply(101, "Budget", { content_attributes: { zk_blocks: [SLIDER] } });
+    await vi.advanceTimersByTimeAsync(5000);
+    const range = q<HTMLInputElement>("input.zk-range")!;
+    range.value = "20000";
+    range.dispatchEvent(new Event("input", { bubbles: true }));
+    reply(102, "Another message");
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(q<HTMLInputElement>("input.zk-range")!.value).toBe("20000");
+  });
+  it("a slider with a broken range is not drawn, and the answer text still shows", async () => {
+    await chat();
+    reply(101, "Set your budget", { content_attributes: { zk_blocks: [{ ...SLIDER, min: 80000, max: 10000 }] } });
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(q("input.zk-range")).toBeNull();
+    expect(text()).toContain("Set your budget");
+  });
+  it("shows the value as text, never as HTML", async () => {
+    await chat();
+    reply(101, "Budget", { content_attributes: { zk_blocks: [{ ...SLIDER, title: "<img src=x onerror=alert(1)>", unit: "<b>" }] } });
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(qa("img")).toHaveLength(0);
+    expect(qa("b").filter((b) => b.textContent === "")).toHaveLength(0);
+  });
+});
