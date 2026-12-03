@@ -11,6 +11,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import {
   Select,
   SelectContent,
@@ -23,7 +24,7 @@ import { TipTapEditor } from "./tiptap-editor";
 import { useConnectedInboxes } from "../hooks/use-connected-inboxes";
 import { useCompanySender } from "../hooks/use-company-sender";
 import { COMPANY_SENDER_ID, NO_REPLY_SENDER_ID } from "@/lib/email/company-sender-id";
-import { brandedFooterHtml, brandedHeaderHtml, renderBrandedMessage } from "@/lib/email/template/branded-message";
+import { brandedFooterHtml, brandedHeaderHtml, brandedReplyHeaderHtml, brandedReplyTailHtml, renderBrandedMessage, renderBrandedReply } from "@/lib/email/template/branded-message";
 import { AttachDocumentsPicker, AttachmentChips, attachmentSummary, type AttachableDocument } from "./attach-documents-picker";
 import { ComposeEmailPreviewDialog } from "./compose-email-preview-dialog";
 import { getFeatureAccess } from "@/industries/_loader";
@@ -133,6 +134,8 @@ export function ComposeEmailDialog({
   const [bodyHtml, setBodyHtml] = useState("");
   const [sending, setSending] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
+  // Replies (education) get the light look by default; this switch sends the plain reply instead.
+  const [plainReply, setPlainReply] = useState(false);
 
   const isReply = !!replyContext;
 
@@ -152,6 +155,7 @@ export function ComposeEmailDialog({
         setSubject(buildReplySubject(replyContext.lastMessage.subject));
         setBodyHtml("");
         setAttached([]);
+        setPlainReply(false);
       } else {
         setTo(defaultTo ?? "");
         setSubject(defaultSubject ?? "");
@@ -184,19 +188,27 @@ export function ComposeEmailDialog({
   // Ready-made emails + designs: education only, a new email only, and the sender is the company address OR the no-reply address.
   // Gmail / personal accounts and replies stay plain, exactly as today.
   const isCompanyOwn = !isReply && fromAccountId === COMPANY_SENDER_ID && !!companySender;
-  const galleryOn = (isNoReply || isCompanyOwn) && getFeatureAccess(industryId, FEATURES.EMAIL_TEMPLATES);
+  // The user's own connected Gmail, for a NEW email: the same ready emails and designs; the brand comes from the server.
+  const gmailFrom = !isReply ? inboxes.find((i) => i.id === fromAccountId) ?? null : null;
+  const templatesFeature = getFeatureAccess(industryId, FEATURES.EMAIL_TEMPLATES);
+  const galleryOn = (isNoReply || isCompanyOwn || !!gmailFrom) && templatesFeature;
+  // Replies (Gmail and company address, education only) get a light branded look instead: logo, the message, signature, thin footer.
+  const replyLookAvailable = isReply && templatesFeature;
+  const [tpl, setTpl] = useState<TemplateState>(initialTemplateState);
+  const tplData = useTemplateValues(isReply ? attachLeadId : leadId, galleryOn || replyLookAvailable);
+  const serverBrand = tplData?.brand ?? null;
   // Who the designed email is "from": its address, name, look and footer address.
   const tplSenderInfo = isNoReply && noReply
-    ? { email: noReply.email, display_name: noReply.display_name, brand: noReply.brand, mailing_address: noReply.mailing_address ?? null }
+    ? { email: noReply.email, display_name: noReply.display_name, fromLabel: `${noReply.display_name} <${noReply.email}>`, brand: noReply.brand, mailing_address: noReply.mailing_address ?? null }
     : isCompanyOwn && companySender
-      ? { email: companySender.email, display_name: companySender.display_name, brand: companySender.brand ?? { name: companySender.display_name, logoUrl: null, color: null, accent: null, helpEmail: null }, mailing_address: companySender.mailing_address ?? null }
-      : null;
-  const [tpl, setTpl] = useState<TemplateState>(initialTemplateState);
+      ? { email: companySender.email, display_name: companySender.display_name, fromLabel: `${companySender.display_name} <${companySender.email}>`, brand: companySender.brand ?? { name: companySender.display_name, logoUrl: null, color: null, accent: null, helpEmail: null }, mailing_address: companySender.mailing_address ?? null }
+      : gmailFrom && serverBrand
+        ? { email: gmailFrom.email, display_name: serverBrand.name, fromLabel: gmailFrom.display_name ? `${gmailFrom.display_name} <${gmailFrom.email}>` : gmailFrom.email, brand: serverBrand, mailing_address: tplData?.mailing_address ?? null }
+        : null;
   // The Template marketplace: a floating panel next to the pop-up. Open by default; the Templates button and its X toggle it.
   // Only the INITIAL state depends on the width (>= 1400px: open, side by side; narrower: closed, so Send is never covered); resizing never auto-toggles it.
   const wide = useMediaQuery("(min-width: 1400px)");
   const [marketOpen, setMarketOpen] = useState(wide);
-  const tplData = useTemplateValues(leadId, galleryOn);
   const tplValues = useMemo<Record<string, string>>(() => {
     const v: Record<string, string> = { ...(tplData?.values ?? {}) };
     if (!v.first_name && leadFirstName) v.first_name = leadFirstName;
@@ -223,11 +235,21 @@ export function ComposeEmailDialog({
     () => (galleryOn ? fillInsIn([subject, tpl.eyebrow, tpl.heading, tpl.bodyHtml, tpl.ctaLabel, tpl.signoff].join(" ")) : []),
     [galleryOn, subject, tpl],
   );
+  // The light look is shown (and sent) only once the server's brand has arrived; until then / if that fails, the reply is plain.
+  const brandedReplyOn = replyLookAvailable && !plainReply && !!serverBrand;
+  const replySenderName = tplData?.sender?.name ?? null;
+  // Memoised: React 19 resets innerHTML when the {__html} object changes identity, even for the same string.
+  const replyHeaderMarkup = useMemo(() => (serverBrand ? { __html: brandedReplyHeaderHtml(serverBrand) } : undefined), [serverBrand]);
+  const replyTailMarkup = useMemo(
+    () => (serverBrand ? { __html: brandedReplyTailHtml({ brand: serverBrand, senderName: replySenderName, mailingAddress: tplData?.mailing_address ?? null }) } : undefined),
+    [serverBrand, replySenderName, tplData?.mailing_address],
+  );
   const canSend =
     hasSender &&
     fromAccountId &&
     to.trim() !== "" &&
     subject.trim() !== "" &&
+    (!galleryOn || !!tplSenderInfo) &&
     (galleryOn ? tplMissing.length === 0 && tplFillIns.length === 0 && tpl.bodyHtml.trim() !== "" : bodyHtml.trim() !== "" && bodyHtml !== "<p></p>") &&
     !attachBlocked;
 
@@ -257,6 +279,8 @@ export function ComposeEmailDialog({
         ...(galleryOn
           ? { template: { email_id: tpl.emailId, design: tpl.design, eyebrow: tpl.eyebrow, heading: tpl.heading, body_html: tpl.bodyHtml, cta_label: tpl.ctaLabel, cta_url: tpl.ctaUrl, signoff: tpl.signoff } }
           : {}),
+        // Replies (education): the light branded look unless "Plain reply" is on; the brand itself is resolved by the server.
+        ...(replyLookAvailable ? { reply_style: brandedReplyOn ? "branded" : "plain" } : {}),
         lead_id: isReply ? (replyContext.thread.lead_id ?? leadId) : leadId,
         contact_id: isReply ? (replyContext.thread.contact_id ?? contactId) : contactId,
       };
@@ -330,6 +354,11 @@ export function ComposeEmailDialog({
           brand: noReply.brand,
           title: fillLeadTokens(subject, leadFirstName, leadLastName),
         })
+      : previewOpen && brandedReplyOn && serverBrand
+      ? renderBrandedReply({
+          bodyHtml: fillLeadTokens(bodyHtml, leadFirstName, leadLastName), brand: serverBrand, senderName: replySenderName,
+          mailingAddress: tplData?.mailing_address ?? null, title: subject,
+        }).html
       : "";
 
   const resetForm = () => {
@@ -341,6 +370,7 @@ export function ComposeEmailDialog({
     setShowCcBcc(false);
     setAttached([]);
     setTpl(initialTemplateState());
+    setPlainReply(false);
   };
 
   // Locked "From" display for reply mode
@@ -358,27 +388,32 @@ export function ComposeEmailDialog({
             ? cn(
                 "h-[calc(100dvh-48px)] max-w-none sm:max-w-none",
                 // panel open and room for both: the pop-up sits left and the panel right, the pair centred; otherwise the pop-up is centred and wider
-                marketOpen && wide ? "w-[min(880px,calc(100vw-48px-464px))] left-[calc(50%-232px)]" : "w-[min(1100px,calc(100vw-48px))]",
+                marketOpen && wide ? "w-[min(880px,calc(100vw-48px-452px))] left-[calc(50%-226px)]" : "w-[min(1100px,calc(100vw-48px))]",
               )
-            : "sm:max-w-[600px] max-h-[90vh]",
+            : brandedReplyOn
+              // The light reply look: the same wide layout as the New email gallery; the logo, editor, signature and footer are ONE scrolling area.
+              ? "h-[min(calc(100dvh-48px),820px)] w-[min(880px,calc(100vw-48px))] max-w-none sm:max-w-none"
+              : "sm:max-w-[600px] max-h-[90vh]",
         )}
         data-testid={galleryOn ? "template-dialog" : undefined}
+        // A reply opens with the cursor in the message (not selected in the To field).
+        onOpenAutoFocus={replyLookAvailable ? (e) => e.preventDefault() : undefined}
         onEscapeKeyDown={(e) => { if (galleryOn && marketOpen) { e.preventDefault(); setMarketOpen(false); } }}
         aside={galleryOn && marketOpen && tplBrand && tplSenderInfo ? (
           <TemplateMarketplace
             state={tpl} setState={setTpl} setSubject={setSubject} brand={tplBrand} facts={tplData?.facts ?? {}} values={tplValues}
-            senderName={tplSender} from={`${tplSenderInfo.display_name} <${tplSenderInfo.email}>`} replyTo={tplSenderInfo.brand.helpEmail} onClose={() => setMarketOpen(false)}
+            senderName={tplSender} from={tplSenderInfo.fromLabel} replyTo={tplSenderInfo.brand.helpEmail} onClose={() => setMarketOpen(false)}
           />
         ) : undefined}
-        asideClassName={wide ? "left-[calc(100%+24px)] top-0 h-full w-[440px]" : "bottom-1 right-1 top-1 w-[min(440px,calc(100%-8px))]"}
+        asideClassName={wide ? "left-[calc(100%+12px)] top-0 h-full w-[440px]" : "bottom-1 right-1 top-1 w-[min(440px,calc(100%-8px))]"}
       >
         <DialogHeader>
           <DialogTitle>{isReply ? "Reply" : "New email"}</DialogTitle>
         </DialogHeader>
 
-        <div className={cn("flex-1 py-2", galleryOn ? "flex min-h-0 flex-col gap-3 overflow-hidden [&>*:not([data-testid=template-compose-body])]:shrink-0" : "space-y-3 overflow-y-auto")}>
+        <div className={cn("flex-1 py-2", galleryOn ? "flex min-h-0 flex-col gap-3 overflow-hidden [&>*:not([data-testid=template-compose-body])]:shrink-0" : brandedReplyOn ? "flex min-h-0 flex-col gap-3 overflow-hidden [&>*:not([data-testid=reply-message])]:shrink-0" : "space-y-3 overflow-y-auto")}>
           {/* From / To / Cc / Bcc / Subject. With the gallery: From and To side by side, the rest full width, to leave room for the email. */}
-          <div className={galleryOn ? "grid shrink-0 grid-cols-2 gap-x-3 gap-y-2 max-[640px]:grid-cols-1 [&>*:nth-child(n+3)]:col-span-2 max-[640px]:[&>*:nth-child(n+3)]:col-span-1" : "space-y-3"}>
+          <div className={galleryOn || brandedReplyOn ? "grid shrink-0 grid-cols-2 gap-x-3 gap-y-2 max-[640px]:grid-cols-1 [&>*:nth-child(n+3)]:col-span-2 max-[640px]:[&>*:nth-child(n+3)]:col-span-1" : "space-y-3"}>
           {/* From */}
           <div className="space-y-1.5">
             <Label className="text-xs text-muted-foreground">From</Label>
@@ -486,17 +521,28 @@ export function ComposeEmailDialog({
           </div>
 
           {/* Body */}
-          {galleryOn && tplBrand && tplSenderInfo ? (
+          {galleryOn && !(tplBrand && tplSenderInfo) ? (
+            // Your own Gmail: the look (logo, colours, footer) comes from the server, so wait for it instead of flashing a plain editor.
+            <p className="shrink-0 rounded-md border border-dashed px-3 py-6 text-center text-sm text-muted-foreground" data-testid="template-loading">Loading templates…</p>
+          ) : galleryOn && tplBrand && tplSenderInfo ? (
             <TemplateComposeBody state={tpl} setState={setTpl} brand={tplBrand} facts={tplData?.facts ?? {}} values={tplValues} senderName={tplSender} />
           ) : (
-          <div className="space-y-1.5">
-            <Label className="text-xs text-muted-foreground">Message</Label>
+          <div className={cn("space-y-1.5", brandedReplyOn && "flex min-h-0 flex-1 flex-col")} data-testid={brandedReplyOn ? "reply-message" : undefined}>
+            <div className="flex items-center justify-between">
+              <Label className="text-xs text-muted-foreground">Message</Label>
+              {replyLookAvailable && (
+                <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
+                  <Switch checked={plainReply} onCheckedChange={setPlainReply} aria-label="Plain reply" data-testid="plain-reply-switch" />
+                  Plain reply
+                </label>
+              )}
+            </div>
             {/* With the no-reply address the message sits inside the company layout: a fixed logo + colour bar above it and a
                 fixed footer below it, drawn from the same pieces the sent email is built from. The editor keeps the same place
                 in the tree either way, so switching sender never resets what was typed. */}
             <div
-              data-testid={isNoReply ? "no-reply-frame" : undefined}
-              className={isNoReply ? "overflow-hidden rounded-md border bg-white" : undefined}
+              data-testid={isNoReply ? "no-reply-frame" : brandedReplyOn ? "reply-frame" : undefined}
+              className={brandedReplyOn ? "min-h-0 flex-1 overflow-y-auto rounded-md border bg-white" : isNoReply ? "overflow-hidden rounded-md border bg-white" : undefined}
             >
               {isNoReply && noReply && (
                 <div
@@ -506,9 +552,25 @@ export function ComposeEmailDialog({
                   dangerouslySetInnerHTML={{ __html: brandedHeaderHtml(noReply.brand) }}
                 />
               )}
-              <div className={isNoReply ? "border-y border-dashed border-blue-400/70" : undefined}>
-                <TipTapEditor value={bodyHtml} onChange={setBodyHtml} minHeight={200} />
+              {brandedReplyOn && serverBrand && (
+                <div
+                  data-testid="reply-header"
+                  aria-hidden
+                  className="pointer-events-none select-none"
+                  dangerouslySetInnerHTML={replyHeaderMarkup}
+                />
+              )}
+              <div className={isNoReply ? "border-y border-dashed border-blue-400/70" : brandedReplyOn ? "border-y border-dashed border-blue-400/70" : undefined}>
+                <TipTapEditor value={bodyHtml} onChange={setBodyHtml} minHeight={brandedReplyOn ? 160 : 200} autoFocus={replyLookAvailable} stickyToolbar={brandedReplyOn} />
               </div>
+              {brandedReplyOn && serverBrand && (
+                <div
+                  data-testid="reply-footer"
+                  aria-hidden
+                  className="pointer-events-none select-none"
+                  dangerouslySetInnerHTML={replyTailMarkup}
+                />
+              )}
               {isNoReply && noReply && (
                 <div
                   data-testid="template-footer"
@@ -535,7 +597,7 @@ export function ComposeEmailDialog({
             </p>
           )}
 
-          {!galleryOn && attachLeadId && !isCompanyFrom && (
+          {attachLeadId && !isCompanyFrom && !brandedReplyOn && (
             <AttachDocumentsPicker leadId={attachLeadId} selected={attached} onChange={setAttached} disabled={sending} />
           )}
           <AttachmentChips items={attached} onRemove={(id) => setAttached((cur) => cur.filter((d) => d.id !== id))} />
@@ -570,7 +632,11 @@ export function ComposeEmailDialog({
               </span>
             </div>
           )}
-          {(isNoReply || galleryOn) && (
+          {brandedReplyOn && attachLeadId && !isCompanyFrom && (
+            // Attach lives in the footer bar so the email area keeps its height.
+            <div className="mr-auto"><AttachDocumentsPicker leadId={attachLeadId} selected={attached} onChange={setAttached} disabled={sending} /></div>
+          )}
+          {(isNoReply || galleryOn || brandedReplyOn) && (
             <Button variant="outline" onClick={() => setPreviewOpen(true)}>
               Preview
             </Button>
@@ -585,13 +651,13 @@ export function ComposeEmailDialog({
         </div>
       </DialogContent>
 
-      {(galleryOn ? tplSenderInfo : isNoReply ? noReply : null) && (
+      {(galleryOn ? tplSenderInfo : isNoReply ? noReply : brandedReplyOn ? serverBrand : null) && (
         <ComposeEmailPreviewDialog
           open={previewOpen}
           onOpenChange={setPreviewOpen}
           subject={galleryOn ? fillPlaceholders(subject, tplValues) : fillLeadTokens(subject, leadFirstName, leadLastName)}
-          from={galleryOn && tplSenderInfo ? `${tplSenderInfo.display_name} <${tplSenderInfo.email}>` : `${noReply?.display_name} <${noReply?.email}>`}
-          replyTo={galleryOn && tplSenderInfo ? tplSenderInfo.brand.helpEmail : (noReply?.brand.helpEmail ?? null)}
+          from={galleryOn && tplSenderInfo ? tplSenderInfo.fromLabel : isNoReply ? `${noReply?.display_name} <${noReply?.email}>` : lockedFromLabel}
+          replyTo={galleryOn && tplSenderInfo ? tplSenderInfo.brand.helpEmail : isNoReply ? (noReply?.brand.helpEmail ?? null) : (serverBrand?.helpEmail ?? null)}
           html={previewHtml}
         />
       )}

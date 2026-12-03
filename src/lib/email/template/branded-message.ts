@@ -7,6 +7,7 @@
 // an https URL, colours must be plain hex. Only `bodyHtml` is inserted as-is, because it is the rich text the person typed.
 
 import { DEFAULT_COLOR, FONT, escapeHtml, safeLogoUrl } from "../notify/base-layout";
+import { toPlain } from "./to-plain";
 
 export interface BrandedBrand {
   /** Company name: footer line 1, logo alt text, and the plain wordmark when there is no logo. */
@@ -128,4 +129,99 @@ ${brandedFooterRows(brand)}
 </td></tr></table>
 </body>
 </html>`;
+}
+
+
+// ── The light look for REPLIES ─────────────────────────────────────────────────────────────────────────────────────────────────
+// A reply is a conversation, not an announcement: a small logo top-left, the message the person typed, their signature (initials,
+// name, company) and one thin footer line. No banner, heading, button or colour bar. Same safety rules as above (https logo, hex
+// colours, every brand value escaped; only `bodyHtml` goes in as-is). The pop-up draws the top and the bottom from these same
+// pieces around the editor, so what you see is what is sent.
+
+const MUTED = "#6B7280";
+const initialsOf = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? "").join("");
+
+export interface BrandedReplyInput {
+  bodyHtml: string;
+  brand: BrandedBrand;
+  /** The logged-in staff member who sends. null/empty = no display name: "The {company} team", no initials badge. */
+  senderName: string | null;
+  /** Footer address (tenant_email_settings.mailing_address), when set. */
+  mailingAddress?: string | null;
+  title?: string;
+}
+
+/** Logo-only header (small, no bar) as a table row. */
+export function brandedReplyHeaderRows(brand: BrandedBrand): string {
+  const { color } = colors(brand);
+  const name = escapeHtml(brand.name);
+  const logo = safeLogoUrl(brand.logoUrl);
+  const mark = logo
+    ? `<img src="${escapeHtml(logo)}" alt="${name}" height="32" style="display:block;border:0;outline:none;text-decoration:none;height:32px;width:auto;max-width:180px">`
+    : `<span style="font-family:${FONT};font-size:17px;line-height:24px;font-weight:700;color:${color}">${name}</span>`;
+  return `<tr><td class="pad" style="padding:20px 32px 4px;background:#ffffff">${mark}</td></tr>`;
+}
+
+/** Signature block + thin footer as table rows (the part under the typed message). */
+export function brandedReplyTailRows(input: Pick<BrandedReplyInput, "brand" | "senderName" | "mailingAddress">): string {
+  const { brand } = input;
+  const { color } = colors(brand);
+  const company = escapeHtml(brand.name);
+  const person = input.senderName?.trim() || "";
+  const sig = person
+    ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td width="36" valign="middle"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td width="36" height="36" align="center" valign="middle" bgcolor="${color}" style="width:36px;height:36px;background:${color};border-radius:18px;color:#ffffff;font-family:${FONT};font-size:13px;font-weight:bold;line-height:36px">${escapeHtml(initialsOf(person))}</td></tr></table></td><td valign="middle" style="padding-left:12px;font-family:${FONT};font-size:13px;line-height:19px;color:${MUTED}"><div style="font-size:14px;font-weight:bold;color:${TEXT_COLOR}">${escapeHtml(person)}</div>${company}</td></tr></table>`
+    : `<div style="font-family:${FONT};font-size:14px;line-height:22px;color:${TEXT_COLOR}">The ${company} team</div>`;
+  const help = brand.helpEmail && EMAIL.test(brand.helpEmail.trim()) ? brand.helpEmail.trim() : null;
+  const address = input.mailingAddress?.trim() ? escapeHtml(input.mailingAddress.trim()) : "";
+  const parts = [company, help ? `<a href="mailto:${escapeHtml(help)}" style="color:${MUTED};text-decoration:underline">${escapeHtml(help)}</a>` : "", address].filter(Boolean);
+  return (
+    `<tr><td class="pad" style="padding:4px 32px 20px;background:#ffffff">${sig}</td></tr>` +
+    `<tr><td class="pad" style="padding:0 32px 22px;background:#ffffff"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="border-top:1px solid #E5E7EB;padding-top:12px;font-family:${FONT};font-size:12px;line-height:18px;color:${MUTED}">${parts.join(" &middot; ")}</td></tr></table></td></tr>`
+  );
+}
+
+export function brandedReplyHeaderHtml(brand: BrandedBrand): string {
+  return table(brandedReplyHeaderRows(brand));
+}
+export function brandedReplyTailHtml(input: Pick<BrandedReplyInput, "brand" | "senderName" | "mailingAddress">): string {
+  return table(brandedReplyTailRows(input));
+}
+
+/** The complete light reply: `{ html, text }`. `bodyHtml` is used as-is. */
+export function renderBrandedReply(input: BrandedReplyInput): { html: string; text: string } {
+  const { brand } = input;
+  const { color } = colors(brand);
+  const html = `<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="light">
+<title>${escapeHtml(input.title ?? brand.name)}</title>
+<style>
+.msg p{margin:0 0 12px}.msg ul,.msg ol{margin:0 0 12px;padding-left:22px}.msg a{color:${color}}
+@media only screen and (max-width:620px){.pad{padding-left:20px!important;padding-right:20px!important}}
+</style>
+</head>
+<body style="margin:0;padding:0;background:#ffffff">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#ffffff"><tr><td align="center" style="padding:0">
+<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;background:#ffffff;border-collapse:collapse">
+${brandedReplyHeaderRows(brand)}
+<tr><td class="msg pad" style="padding:16px 32px 20px;background:#ffffff;font-family:${FONT};font-size:15px;line-height:24px;color:${TEXT_COLOR}">${input.bodyHtml}</td></tr>
+${brandedReplyTailRows(input)}
+</table>
+</td></tr></table>
+</body>
+</html>`;
+  const help = brand.helpEmail && EMAIL.test(brand.helpEmail.trim()) ? brand.helpEmail.trim() : "";
+  const person = input.senderName?.trim() || "";
+  const text = [
+    toPlain(input.bodyHtml),
+    "",
+    person ? `${person}\n${brand.name}` : `The ${brand.name} team`,
+    "",
+    "--",
+    [brand.name, help, input.mailingAddress?.trim() ?? ""].filter(Boolean).join(" · "),
+  ].join("\n");
+  return { html, text };
 }

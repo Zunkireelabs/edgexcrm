@@ -448,6 +448,72 @@ describe("handleCompanySend — replying on a thread", () => {
   });
 });
 
+describe("handleCompanySend — the light branded look for a REPLY (reply_style)", () => {
+  const REPLY = { thread_id: "t-1", in_reply_to: "<abc@lead.mail>", references: ["<x@y>"] };
+  const THREAD = { replyThread: { id: "t-1", message_count: 2, lead_id: "lead-1", contact_id: null, connected_email_account_id: null }, priorCompanyEmail: true };
+  const reply = (over: Row = {}, cfg: FakeDbCfg = THREAD) => run({ reply_context: REPLY, subject: "Re: Hello", ...over }, cfg);
+
+  beforeEach(() => { userNames["user-1"] = "Manish Sharma"; });
+  afterEach(() => { delete userNames["user-1"]; });
+
+  it("branded: small logo, the typed message, the sender's signature and a thin footer; plain-text part too; no banner / heading / button", async () => {
+    const { res, log } = await reply({ reply_style: "branded" });
+    expect(res.status).toBe(200);
+    const sent = resendSendMock.mock.calls[0][0];
+    expect(sent.html).toContain("https://cdn.example.com/company-logo.png"); // the SERVER's logo
+    expect(sent.html).toContain("Hi Art Dutta");
+    expect(sent.html).toContain("Manish Sharma");
+    expect(sent.html).toContain("hello@admizz.com");
+    expect(sent.html).toContain("Putalisadak, Kathmandu");
+    expect(sent.html).not.toMatch(/<svg|data:|<h1|email-assets\/banner|\{\{/);
+    expect(sent.text).toContain("Hi Art Dutta");
+    expect(sent.text).toContain("Manish Sharma");
+    // threading + reply-capture headers unchanged, and the thread stores what was TYPED
+    expect(sent.headers).toEqual({ "In-Reply-To": "<abc@lead.mail>", References: "<x@y>" });
+    expect(log.find((l) => l.table === "emails" && l.op === "insert")!.payload!.body_html).toBe("<p>Hi Art Dutta</p>");
+  });
+
+  it("absent or plain reply_style is byte-identical to today: the typed message only, no text part", async () => {
+    for (const over of [{}, { reply_style: "plain" }, { reply_style: null }]) {
+      resendSendMock.mockClear();
+      const { res } = await reply(over);
+      expect(res.status).toBe(200);
+      const sent = resendSendMock.mock.calls[0][0];
+      expect(sent.html).toBe("<p>Hi Art Dutta</p>");
+      expect("text" in sent).toBe(false);
+    }
+  });
+
+  it("the brand never comes from the request body", async () => {
+    await reply({ reply_style: "branded", brand: { name: "Evil Corp", logoUrl: "https://evil.example/x.png", color: "#FF0000" }, logo_url: "https://evil.example/y.png" });
+    const sent = resendSendMock.mock.calls[0][0];
+    expect(sent.html).not.toMatch(/Evil|evil\.example|#FF0000/i);
+    expect(sent.html).toContain("https://cdn.example.com/company-logo.png");
+  });
+
+  it("only a reply gets it: a new email with reply_style branded stays plain", async () => {
+    const { res } = await run({ reply_style: "branded" });
+    expect(res.status).toBe(200);
+    expect(resendSendMock.mock.calls[0][0].html).toBe("<p>Hi Art Dutta</p>");
+  });
+
+  it("a non-education tenant stays plain even when asked", async () => {
+    const other = { ...AUTH, industryId: "construction" } as unknown as AuthContext;
+    const { db } = fakeDb(THREAD);
+    scopedClientMock.mockResolvedValue(db);
+    const { handleCompanySend } = await import("./company-send");
+    const res = await handleCompanySend(other, { from_account_id: "company", to: ["a@b.com"], subject: "Re: s", body_html: "<p>x</p>", reply_context: REPLY, reply_style: "branded" });
+    expect(res.status).toBe(200);
+    expect(resendSendMock.mock.calls[0][0].html).toBe("<p>x</p>");
+  });
+
+  it("422 for an unknown reply_style, and nothing is sent", async () => {
+    const { res } = await reply({ reply_style: "fancy" });
+    expect(res.status).toBe(422);
+    expect(resendSendMock).not.toHaveBeenCalled();
+  });
+});
+
 describe("handleCompanySend — the no-reply sender (branded layout)", () => {
   const noReply = (body: Row = {}, cfg: FakeDbCfg = {}) => run({ from_account_id: "no-reply", ...body }, cfg);
 
