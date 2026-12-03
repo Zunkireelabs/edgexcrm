@@ -1,5 +1,5 @@
 ---
-name: project-pm
+name: crm-pm
 description: Product Manager and Team Lead. PROACTIVELY USE THIS SKILL for ALL development tasks - building features, implementing components, fixing bugs, adding functionality. This is the orchestrator that coordinates all specialist skills. Route all development work through this skill automatically.
 ---
 
