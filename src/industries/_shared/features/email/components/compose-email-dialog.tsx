@@ -34,7 +34,7 @@ import { TemplateMarketplace } from "@/industries/education-consultancy/features
 import { TemplateComposeBody } from "@/industries/education-consultancy/features/email-templates/components/template-compose-body";
 import { useTemplateValues } from "@/industries/education-consultancy/features/email-templates/hooks/use-template-values";
 import { initialTemplateState, renderInputOf, type TemplateState } from "@/industries/education-consultancy/features/email-templates/lib/state";
-import { fillInsIn, fillPlaceholders, missingByPart, renderTemplateEmail, type TemplateBrand } from "@/industries/education-consultancy/features/email-templates/lib/render";
+import { fillInsByPart, fillPlaceholders, missingByPart, renderTemplateEmail, type TemplateBrand } from "@/industries/education-consultancy/features/email-templates/lib/render";
 import { cn } from "@/lib/utils";
 import { readyEmail, DESIGNS } from "@/industries/education-consultancy/features/email-templates/lib/templates";
 import type { EmailThread, Email } from "../hooks/use-email-threads";
@@ -242,10 +242,11 @@ export function ComposeEmailDialog({
     el?.scrollIntoView?.({ block: "center" });
     el?.focus();
   };
-  const tplFillIns = useMemo(
-    () => (galleryOn ? fillInsIn([subject, tpl.eyebrow, tpl.heading, tpl.bodyHtml, tpl.ctaLabel, tpl.signoff].join(" ")) : []),
+  const tplFillInParts = useMemo(
+    () => (galleryOn ? fillInsByPart({ subject, eyebrow: tpl.eyebrow, heading: tpl.heading, body: tpl.bodyHtml, cta: tpl.ctaLabel, signoff: tpl.signoff }) : []),
     [galleryOn, subject, tpl],
   );
+  const tplFillIns = useMemo(() => tplFillInParts.map((f) => f.name), [tplFillInParts]);
   // The light look is shown (and sent) only once the server's brand has arrived; until then / if that fails, the reply is plain.
   const brandedReplyOn = replyLookAvailable && !plainReply && !!serverBrand;
   const replySenderName = tplData?.sender?.name ?? null;
@@ -606,15 +607,33 @@ export function ComposeEmailDialog({
 
           )}
 
-          {tplFillIns.length > 0 && (
-            <p role="alert" data-testid="template-fill-ins" className="shrink-0 text-xs text-destructive">
-              Fill in: {tplFillIns.join(", ")}. Replace the highlighted words before sending.
-            </p>
+          {tplFillInParts.length > 0 && (
+            <div role="alert" data-testid="template-fill-ins" className="shrink-0 space-y-0.5 text-xs text-destructive">
+              {tplFillInParts.map((f) => (
+                <p key={f.name} data-testid={`fill-in-${f.name}`}>
+                  Fill in: {f.name} (in {f.where.join(", ")}). Replace the highlighted words before sending.{" "}
+                  {f.keys.map((k, n) => (
+                    <button key={k} type="button" onClick={() => showPart(k)} className="mr-2 font-medium underline underline-offset-2" data-testid={`show-fill-${f.name}-${k}`}>
+                      Show{f.keys.length > 1 ? ` ${f.where[n]}` : ""}
+                    </button>
+                  ))}
+                </p>
+              ))}
+            </div>
           )}
 
           {tplMissing.length > 0 && (
             <p role="alert" data-testid="template-missing" className="shrink-0 text-xs text-destructive">
-              {tplMissing.includes("counselor") && <>Assign a counsellor to this lead first ({"{{counselor}}"}). </>}
+              {tplMissingParts.filter((m) => m.name === "counselor").map((m) => (
+                <span key="counselor" data-testid="missing-counselor" className="block">
+                  Assign a counsellor to this lead first, or delete {"{{counselor}}"} from: {m.where.join(", ")}.{" "}
+                  {m.keys.map((k, i) => (
+                    <button key={k} type="button" onClick={() => showPart(k)} className="mr-2 font-medium underline underline-offset-2" data-testid={`show-counselor-${k}`}>
+                      Show{m.keys.length > 1 ? ` ${m.where[i]}` : ""}
+                    </button>
+                  ))}
+                </span>
+              ))}
               {tplMissingParts.filter((m) => m.name !== "counselor").map((m) => (
                 <span key={m.name} data-testid={`missing-${m.name}`} className="block">
                   {`{{${m.name}}}`} is still in: {m.where.join(", ")}. Delete it there or type the real words.{" "}

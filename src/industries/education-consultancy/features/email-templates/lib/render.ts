@@ -104,6 +104,20 @@ export function missingByPart(
   return [...out.values()];
 }
 
+type EmailParts = { subject?: string; eyebrow?: string; heading?: string; body?: string; cta?: string; signoff?: string };
+/** Which [[fill-in]] markers are left, and in which parts, e.g. [{ name: "deadline", where: ["Message"], keys: ["body"] }]. */
+export function fillInsByPart(parts: EmailParts): { name: string; where: string[]; keys: string[] }[] {
+  const out = new Map<string, { name: string; where: string[]; keys: string[] }>();
+  for (const key of Object.keys(PART_LABELS) as (keyof typeof PART_LABELS)[]) {
+    for (const name of fillInsIn(parts[key] ?? "")) {
+      const e = out.get(name) ?? { name, where: [], keys: [] };
+      e.where.push(PART_LABELS[key]); e.keys.push(key);
+      out.set(name, e);
+    }
+  }
+  return [...out.values()];
+}
+
 /** Replace {{x}} with its value (HTML-escaped when `html`); unknown / empty ones stay as {{x}}. */
 export function fillPlaceholders(s: string, values: Record<string, string | null | undefined>, html = false): string {
   return s.replace(PH, (m, k: string) => {

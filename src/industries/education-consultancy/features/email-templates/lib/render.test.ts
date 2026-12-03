@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { renderTemplateEmail, fillPlaceholders, missingByPart, unresolvedIn, type RenderInput } from "./render";
+import { renderTemplateEmail, fillInsByPart, fillPlaceholders, missingByPart, unresolvedIn, type RenderInput } from "./render";
 import { DESIGN_IDS, READY_EMAILS, type ReadyEmail } from "./templates";
 
 const brand = {
@@ -296,6 +296,34 @@ describe("missingByPart (where a missing {{token}} still is)", () => {
         if (parts.subject.includes(`{{${name}}}`)) expect(hit?.where).toEqual(["Subject"]);
         else expect(hit).toBeUndefined();
       }
+    }
+  });
+});
+
+describe("fillInsByPart ([[fill-in]] markers and where they are)", () => {
+  it("subject only / body / several in one part / none", () => {
+    expect(fillInsByPart({ subject: "Visa [[date]]", body: "ok" })).toEqual([{ name: "date", where: ["Subject"], keys: ["subject"] }]);
+    expect(fillInsByPart({ body: "<p>Accept by [[deadline]]</p>" })).toEqual([{ name: "deadline", where: ["Message"], keys: ["body"] }]);
+    expect(fillInsByPart({ body: "[[day]] at [[time]], [[place]] and [[day]]" })).toEqual([
+      { name: "day", where: ["Message"], keys: ["body"] },
+      { name: "time", where: ["Message"], keys: ["body"] },
+      { name: "place", where: ["Message"], keys: ["body"] },
+    ]);
+    expect(fillInsByPart({ subject: "Hi", body: "plain" })).toEqual([]);
+  });
+  it("every ready email: all its fill-ins are found, each with the right part", () => {
+    for (const e of READY_EMAILS) {
+      const parts = { subject: e.subject, eyebrow: e.eyebrow, heading: e.heading, body: e.bodyHtml, cta: e.ctaLabel, signoff: e.signoff };
+      const labels = { subject: "Subject", eyebrow: "Label", heading: "Heading", body: "Message", cta: "Button text", signoff: "Sign-off" } as const;
+      const expected = new Map<string, string[]>();
+      for (const [k, v] of Object.entries(parts)) for (const m of v.matchAll(/\[\[\s*([^\]]{1,60}?)\s*\]\]/g)) {
+        const w = expected.get(m[1].trim()) ?? [];
+        if (!w.includes(labels[k as keyof typeof labels])) w.push(labels[k as keyof typeof labels]);
+        expected.set(m[1].trim(), w);
+      }
+      const got = fillInsByPart(parts);
+      expect(got.map((g) => g.name).sort()).toEqual([...expected.keys()].sort());
+      for (const g of got) expect(g.where).toEqual(expected.get(g.name));
     }
   });
 });

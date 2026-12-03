@@ -735,6 +735,18 @@ describe("handleCompanySend — ready-made emails (template block)", () => {
     expect(resendSendMock).not.toHaveBeenCalled();
   });
 
+  it("fill-ins and a counsellor leftover are refused naming the place", async () => {
+    const sub = await send(tpl(), { application: APP }, { subject: "Visa [[date]]" });
+    expect(sub.res.status).toBe(422);
+    expect(JSON.stringify(sub.json)).toContain("Fill in: date (in Subject).");
+    const body = await send(tpl({ email_id: "offer", body_html: "<p>Accept by [[deadline]]</p>" }), { application: APP });
+    expect(JSON.stringify(body.json)).toContain("Fill in: deadline (in Message).");
+    const c = await send(tpl({ email_id: "welcome", heading: "Hello", body_html: "<p>{{counselor}} will help</p>", eyebrow: "", cta_label: "", cta_url: "" }), { application: APP });
+    expect(c.res.status).toBe(422);
+    expect(JSON.stringify(c.json)).toContain("Assign a counsellor to this lead first, or delete {{counselor}} from: Message.");
+    expect(resendSendMock).not.toHaveBeenCalled();
+  });
+
   it("422 and nothing sent while a [[fill-in]] marker is left in the words or the subject, naming it", async () => {
     const { res, json } = await send(tpl({ email_id: "offer", body_html: "<p>Accept by [[deadline]] at {{university}}</p>" }));
     expect(res.status).toBe(422);

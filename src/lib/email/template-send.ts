@@ -3,7 +3,7 @@ import { apiForbidden, apiValidationError } from "@/lib/api/response";
 import { getFeatureAccess } from "@/industries/_loader";
 import { FEATURES } from "@/industries/_registry";
 import { isDesignId, isEmailId, readyEmail } from "@/industries/education-consultancy/features/email-templates/lib/templates";
-import { fillInsIn, fillPlaceholders, missingByPart, renderTemplateEmail, type TemplateBrand } from "@/industries/education-consultancy/features/email-templates/lib/render";
+import { fillInsByPart, fillPlaceholders, missingByPart, renderTemplateEmail, type TemplateBrand } from "@/industries/education-consultancy/features/email-templates/lib/render";
 import { resolveUserNames } from "@/lib/supabase/queries";
 import type { ScopedClient } from "@/lib/supabase/scoped";
 import type { BrandedBrand } from "./template/branded-message";
@@ -134,16 +134,23 @@ export async function prepareTemplateEmail(args: {
     sender: { name: senderPerson }, values,
   });
   // [[fill-in]] markers left in the words (or the subject) must be replaced by a person first, and never reach a recipient.
-  const fillIns = [...new Set([...rendered.fillIns, ...fillInsIn(args.subject)])];
-  if (fillIns.length > 0 || rendered.html.includes("[[")) {
-    return apiValidationError({ template: [`Fill in: ${fillIns.join(", ") || "the highlighted words"}.`] });
+  const emailParts = { subject: args.subject, eyebrow, heading, body: bodyHtml, cta: ctaLabel, signoff };
+  const fillInParts = fillInsByPart(emailParts);
+  if (fillInParts.length > 0 || rendered.fillIns.length > 0 || rendered.html.includes("[[")) {
+    const text = fillInParts.length > 0
+      ? fillInParts.map((f) => `Fill in: ${f.name} (in ${f.where.join(", ")}).`).join(" ")
+      : `Fill in: ${rendered.fillIns.join(", ") || "the highlighted words"}.`;
+    return apiValidationError({ template: [text] });
   }
   // A placeholder the lead has no value for must never be sent as "an offer from ."
   const subjectFilled = fillPlaceholders(args.subject, values);
-  const missingParts = missingByPart({ subject: args.subject, eyebrow, heading, body: bodyHtml, cta: ctaLabel, signoff }, values);
+  const missingParts = missingByPart(emailParts, values);
   if (missingParts.length > 0) {
     const parts: string[] = [];
-    if (missingParts.some((m) => m.name === "counselor")) parts.push("Assign a counsellor to this lead first ({{counselor}}).");
+    if (missingParts.some((m) => m.name === "counselor")) {
+      const c = missingParts.find((m) => m.name === "counselor")!;
+      parts.push(`Assign a counsellor to this lead first, or delete {{counselor}} from: ${c.where.join(", ")}.`);
+    }
     for (const m of missingParts.filter((x) => x.name !== "counselor")) {
       parts.push(`{{${m.name}}} is still in: ${m.where.join(", ")}. Delete it there or type the real words (this lead has no value for it).`);
     }

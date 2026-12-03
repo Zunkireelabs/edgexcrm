@@ -237,8 +237,37 @@ describe("ready-made email gallery in the New email pop-up", () => {
     await chooseFrom(NO_REPLY_LABEL);
     const gallery = await screen.findByTestId("template-marketplace");
     fireEvent.click(within(within(gallery).getByTestId("ready-welcome")).getByRole("button", { name: "Use this" }));
-    expect(await screen.findByTestId("template-missing")).toHaveTextContent("Assign a counsellor to this lead first ({{counselor}})");
+    expect(await screen.findByTestId("template-missing")).toHaveTextContent("Assign a counsellor to this lead first, or delete {{counselor}} from: Message.");
     expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+  });
+
+  it("Offer letter: the deadline warning says Message and has a Show link that focuses the message", async () => {
+    values = { first_name: "Sita", last_name: "Sharma", university: "UniX", course: "MBA", company: "Admizz Education", counselor: "Rohan Karki" };
+    renderDialog();
+    await chooseFrom(NO_REPLY_LABEL);
+    const gallery = await screen.findByTestId("template-marketplace");
+    fireEvent.click(within(within(gallery).getByTestId("ready-offer")).getByRole("button", { name: "Use this" }));
+    const line = await screen.findByTestId("fill-in-deadline");
+    expect(line).toHaveTextContent("Fill in: deadline (in Message). Replace the highlighted words before sending.");
+    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+    fireEvent.click(screen.getByTestId("show-fill-deadline-body"));
+    expect(screen.getByTestId("template-live-email").querySelector('[data-edit="body"]')).toHaveFocus();
+  });
+
+  it("Welcome, lead with no counsellor: the line names Message with Show; deleting {{counselor}} clears it and Send turns on", async () => {
+    values = { first_name: "Sita", last_name: "Sharma", company: "Admizz Education" };
+    renderDialog();
+    await chooseFrom(NO_REPLY_LABEL);
+    const gallery = await screen.findByTestId("template-marketplace");
+    fireEvent.click(within(within(gallery).getByTestId("ready-welcome")).getByRole("button", { name: "Use this" }));
+    const line = await screen.findByTestId("missing-counselor");
+    expect(line).toHaveTextContent("Assign a counsellor to this lead first, or delete {{counselor}} from: Message.");
+    expect(screen.getByTestId("show-counselor-body")).toBeInTheDocument();
+    const body = screen.getByTestId("template-live-email").querySelector<HTMLElement>('[data-edit="body"]')!;
+    body.innerHTML = body.innerHTML.replace(/<span data-var="counselor"[^>]*>[\s\S]*?<\/span>/g, "Your counsellor");
+    fireEvent.blur(body);
+    await waitFor(() => expect(screen.queryByTestId("template-missing")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Send" })).toBeEnabled());
   });
 
   it("the signature in the live email is the person who is sending, never the company, and not 'Counsellor'", async () => {
