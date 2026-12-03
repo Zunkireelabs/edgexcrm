@@ -390,12 +390,14 @@ export function ComposeEmailDialog({
                 // panel open and room for both: the pop-up sits left and the panel right, the pair centred; otherwise the pop-up is centred and wider
                 marketOpen && wide ? "w-[min(880px,calc(100vw-48px-452px))] left-[calc(50%-226px)]" : "w-[min(1100px,calc(100vw-48px))]",
               )
-            : replyLookAvailable
-              // The light reply look adds a logo header and a signature + footer: fixed height, only the message area scrolls (Send never leaves the screen).
-              ? "sm:max-w-[600px] h-[min(calc(100dvh-48px),760px)]"
+            : brandedReplyOn
+              // The light reply look: the same wide layout as the New email gallery; the logo, editor, signature and footer are ONE scrolling area.
+              ? "h-[min(calc(100dvh-48px),820px)] w-[min(880px,calc(100vw-48px))] max-w-none sm:max-w-none"
               : "sm:max-w-[600px] max-h-[90vh]",
         )}
         data-testid={galleryOn ? "template-dialog" : undefined}
+        // A reply opens with the cursor in the message (not selected in the To field).
+        onOpenAutoFocus={replyLookAvailable ? (e) => e.preventDefault() : undefined}
         onEscapeKeyDown={(e) => { if (galleryOn && marketOpen) { e.preventDefault(); setMarketOpen(false); } }}
         aside={galleryOn && marketOpen && tplBrand && tplSenderInfo ? (
           <TemplateMarketplace
@@ -409,9 +411,9 @@ export function ComposeEmailDialog({
           <DialogTitle>{isReply ? "Reply" : "New email"}</DialogTitle>
         </DialogHeader>
 
-        <div className={cn("flex-1 py-2", galleryOn ? "flex min-h-0 flex-col gap-3 overflow-hidden [&>*:not([data-testid=template-compose-body])]:shrink-0" : replyLookAvailable ? "flex min-h-0 flex-col gap-3 overflow-hidden [&>*:not([data-testid=reply-message])]:shrink-0" : "space-y-3 overflow-y-auto")}>
+        <div className={cn("flex-1 py-2", galleryOn ? "flex min-h-0 flex-col gap-3 overflow-hidden [&>*:not([data-testid=template-compose-body])]:shrink-0" : brandedReplyOn ? "flex min-h-0 flex-col gap-3 overflow-hidden [&>*:not([data-testid=reply-message])]:shrink-0" : "space-y-3 overflow-y-auto")}>
           {/* From / To / Cc / Bcc / Subject. With the gallery: From and To side by side, the rest full width, to leave room for the email. */}
-          <div className={galleryOn ? "grid shrink-0 grid-cols-2 gap-x-3 gap-y-2 max-[640px]:grid-cols-1 [&>*:nth-child(n+3)]:col-span-2 max-[640px]:[&>*:nth-child(n+3)]:col-span-1" : "space-y-3"}>
+          <div className={galleryOn || brandedReplyOn ? "grid shrink-0 grid-cols-2 gap-x-3 gap-y-2 max-[640px]:grid-cols-1 [&>*:nth-child(n+3)]:col-span-2 max-[640px]:[&>*:nth-child(n+3)]:col-span-1" : "space-y-3"}>
           {/* From */}
           <div className="space-y-1.5">
             <Label className="text-xs text-muted-foreground">From</Label>
@@ -525,7 +527,7 @@ export function ComposeEmailDialog({
           ) : galleryOn && tplBrand && tplSenderInfo ? (
             <TemplateComposeBody state={tpl} setState={setTpl} brand={tplBrand} facts={tplData?.facts ?? {}} values={tplValues} senderName={tplSender} />
           ) : (
-          <div className={cn("space-y-1.5", replyLookAvailable && "min-h-0 flex-1 overflow-y-auto")} data-testid={replyLookAvailable ? "reply-message" : undefined}>
+          <div className={cn("space-y-1.5", brandedReplyOn && "flex min-h-0 flex-1 flex-col")} data-testid={brandedReplyOn ? "reply-message" : undefined}>
             <div className="flex items-center justify-between">
               <Label className="text-xs text-muted-foreground">Message</Label>
               {replyLookAvailable && (
@@ -540,7 +542,7 @@ export function ComposeEmailDialog({
                 in the tree either way, so switching sender never resets what was typed. */}
             <div
               data-testid={isNoReply ? "no-reply-frame" : brandedReplyOn ? "reply-frame" : undefined}
-              className={isNoReply || brandedReplyOn ? "overflow-hidden rounded-md border bg-white" : undefined}
+              className={brandedReplyOn ? "min-h-0 flex-1 overflow-y-auto rounded-md border bg-white" : isNoReply ? "overflow-hidden rounded-md border bg-white" : undefined}
             >
               {isNoReply && noReply && (
                 <div
@@ -559,7 +561,7 @@ export function ComposeEmailDialog({
                 />
               )}
               <div className={isNoReply ? "border-y border-dashed border-blue-400/70" : brandedReplyOn ? "border-y border-dashed border-blue-400/70" : undefined}>
-                <TipTapEditor value={bodyHtml} onChange={setBodyHtml} minHeight={200} />
+                <TipTapEditor value={bodyHtml} onChange={setBodyHtml} minHeight={brandedReplyOn ? 160 : 200} autoFocus={replyLookAvailable} stickyToolbar={brandedReplyOn} />
               </div>
               {brandedReplyOn && serverBrand && (
                 <div
@@ -595,7 +597,7 @@ export function ComposeEmailDialog({
             </p>
           )}
 
-          {attachLeadId && !isCompanyFrom && (
+          {attachLeadId && !isCompanyFrom && !brandedReplyOn && (
             <AttachDocumentsPicker leadId={attachLeadId} selected={attached} onChange={setAttached} disabled={sending} />
           )}
           <AttachmentChips items={attached} onRemove={(id) => setAttached((cur) => cur.filter((d) => d.id !== id))} />
@@ -629,6 +631,10 @@ export function ComposeEmailDialog({
                 Using <b className="text-foreground">{readyEmail(tpl.emailId).name}</b> · <b className="text-foreground">{DESIGNS.find((d) => d.id === tpl.design)?.name}</b> design
               </span>
             </div>
+          )}
+          {brandedReplyOn && attachLeadId && !isCompanyFrom && (
+            // Attach lives in the footer bar so the email area keeps its height.
+            <div className="mr-auto"><AttachDocumentsPicker leadId={attachLeadId} selected={attached} onChange={setAttached} disabled={sending} /></div>
           )}
           {(isNoReply || galleryOn || brandedReplyOn) && (
             <Button variant="outline" onClick={() => setPreviewOpen(true)}>
