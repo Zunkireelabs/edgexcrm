@@ -28,6 +28,24 @@ function cleanName(raw: unknown): string | null {
 }
 
 /**
+ * The first name a website-chat visitor sees on a counselor's reply: the first word of the profile name (never the email),
+ * plain text, at most 40 characters. null when there is no profile name or the lookup fails. Never throws.
+ */
+export async function counselorFirstNameFor(db: Db, userId: string): Promise<string | null> {
+  try {
+    const { data } = await db.auth.admin.getUserById(userId);
+    const meta = data?.user?.user_metadata as Record<string, unknown> | undefined;
+    const strip = (v: unknown) => cleanName(typeof v === "string" ? v.replace(/<[^>]*>/g, " ") : v);
+    const full = strip(meta?.name) ?? strip(meta?.full_name);
+    const first = full?.split(" ")[0]?.slice(0, 40) ?? "";
+    return first || null;
+  } catch (err) {
+    logger.warn({ err }, "claim: could not look up a counselor first name");
+    return null;
+  }
+}
+
+/**
  * A person's name for the grey notes and the "Manish is handling this chat" message: their profile name,
  * else the part of their email before the @, else a neutral fallback. Never throws.
  */

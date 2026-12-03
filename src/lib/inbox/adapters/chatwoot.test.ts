@@ -3,6 +3,8 @@ import { createHmac } from "crypto";
 import {
   CHATWOOT_SIGNATURE_TOLERANCE_SECONDS,
   chatwootAdapter,
+  clearChatwootConversationCache,
+  rememberChatwootConversation,
   chatwootChannelRef,
   chatwootChannelRefFromPayload,
   verifyChatwootSignature,
@@ -109,6 +111,11 @@ describe("chatwootAdapter.parseInboundEvent", () => {
     expect(chatwootAdapter.parseInboundEvent(visitorMessage({ private: true }))).toEqual([]);
   });
 
+  it("ignores the echo of an AI reply that carries cards, so no duplicate message is created", () => {
+    const echo = visitorMessage({ message_type: "outgoing", content: "Here you go", content_attributes: { zk_blocks: [{ type: "quick_chips", chips: [{ label: "x" }] }] } });
+    expect(chatwootAdapter.parseInboundEvent(echo)).toEqual([]);
+  });
+
   it("ignores events other than message_created", () => {
     expect(chatwootAdapter.parseInboundEvent(visitorMessage({ event: "conversation_created" }))).toEqual([]);
     expect(chatwootAdapter.parseInboundEvent(visitorMessage({ event: "message_updated" }))).toEqual([]);
@@ -185,6 +192,7 @@ describe("chatwootAdapter.sendMessage", () => {
   beforeEach(() => {
     vi.stubGlobal("fetch", fetchMock);
     fetchMock.mockReset();
+    clearChatwootConversationCache();
     process.env.INBOX_CHATWOOT_ENABLED = "true";
     process.env.CHATWOOT_BASE_URL = "https://inbox.example.test/";
   });
@@ -214,6 +222,96 @@ describe("chatwootAdapter.sendMessage", () => {
     expect(sendUrl).toBe("https://inbox.example.test/api/v1/accounts/3/conversations/41/messages");
     expect(sendInit.method).toBe("POST");
     expect(JSON.parse(sendInit.body)).toEqual({ content: "Thanks Sita!", message_type: "outgoing", private: false });
+  });
+
+  it("adds the cards as content_attributes.zk_blocks only when there are some", async () => {
+    const blocks = [{ type: "quick_chips", chips: [{ label: "Talk to a counselor" }] }];
+    fetchMock
+      .mockResolvedValueOnce(json({ payload: [{ id: 41, inbox_id: 7, last_activity_at: 100 }] }))
+      .mockResolvedValueOnce(json({ id: 9002 }))
+      .mockResolvedValueOnce(json({ payload: [{ id: 41, inbox_id: 7, last_activity_at: 100 }] }))
+      .mockResolvedValueOnce(json({ id: 9003 }));
+    await chatwootAdapter.sendMessage(channel, conversation, { text: "Here you go\n\nNext: Talk", richText: "Here you go", richBlocks: blocks });
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({
+      content: "Here you go\n\nNext: Talk", message_type: "outgoing", private: false, content_attributes: { zk_blocks: blocks, zk_text: "Here you go" },
+    });
+    await chatwootAdapter.sendMessage(channel, conversation, { text: "Plain", richBlocks: [] });
+    expect(JSON.parse(fetchMock.mock.calls[3][1].body)).toEqual({ content: "Plain", message_type: "outgoing", private: false });
+  });
+
+  it("marks EdgeX's own AI messages with content_attributes.zk_ai, and asks for WhatsApp only when told to", async () => {
+    const lookup = () => json({ payload: [{ id: 41, inbox_id: 7, last_activity_at: 100 }] });
+    fetchMock.mockResolvedValueOnce(lookup()).mockResolvedValueOnce(json({ id: 1 })).mockResolvedValueOnce(lookup()).mockResolvedValueOnce(json({ id: 2 })).mockResolvedValueOnce(lookup()).mockResolvedValueOnce(json({ id: 3 })).mockResolvedValueOnce(lookup()).mockResolvedValueOnce(json({ id: 4 }));
+    const body = (n: number) => JSON.parse(fetchMock.mock.calls[n][1].body);
+    await chatwootAdapter.sendMessage(channel, conversation, { text: "AI answer", aiAuthored: true });
+    expect(body(1)).toEqual({ content: "AI answer", message_type: "outgoing", private: false, content_attributes: { zk_ai: true } });
+    await chatwootAdapter.sendMessage(channel, conversation, { text: "Busy", aiAuthored: true, ask: "whatsapp" });
+    expect(body(3).content_attributes).toEqual({ zk_ai: true, zk_ask: "whatsapp" });
+    await chatwootAdapter.sendMessage(channel, conversation, { text: "AI with cards", aiAuthored: true, richText: "AI", richBlocks: [{ type: "quick_chips", chips: [{ label: "x" }] }] });
+    expect(body(5).content_attributes).toMatchObject({ zk_ai: true, zk_text: "AI", zk_blocks: [{ type: "quick_chips" }] });
+    // a person's message carries no flag at all
+    await chatwootAdapter.sendMessage(channel, conversation, { text: "From a counselor" });
+    expect(body(7)).toEqual({ content: "From a counselor", message_type: "outgoing", private: false });
+  });
+
+  it("a counselor's first name rides as content_attributes.zk_sender (plain text, max 40); never on an AI message", async () => {
+    const lookup = () => json({ payload: [{ id: 41, inbox_id: 7, last_activity_at: 100 }] });
+    fetchMock.mockResolvedValueOnce(lookup()).mockResolvedValueOnce(json({ id: 1 })).mockResolvedValueOnce(lookup()).mockResolvedValueOnce(json({ id: 2 })).mockResolvedValueOnce(lookup()).mockResolvedValueOnce(json({ id: 3 }));
+    const body = (n: number) => JSON.parse(fetchMock.mock.calls[n][1].body);
+    await chatwootAdapter.sendMessage(channel, conversation, { text: "Hi", senderName: "Sneha" });
+    expect(body(1).content_attributes).toEqual({ zk_sender: "Sneha" });
+    await chatwootAdapter.sendMessage(channel, conversation, { text: "Hi", senderName: "<b>" + "x".repeat(60) });
+    expect(body(3).content_attributes.zk_sender).toHaveLength(40);
+    expect(body(3).content_attributes.zk_sender).not.toMatch(/[<>]/);
+    await chatwootAdapter.sendMessage(channel, conversation, { text: "AI", aiAuthored: true, senderName: "Sneha" });
+    expect(body(5).content_attributes).toEqual({ zk_ai: true });
+  });
+
+  describe("the conversation the webhook just saw", () => {
+    it("is used directly: one API call (the post), no lookup", async () => {
+      rememberChatwootConversation("3", "7", "6", 77);
+      fetchMock.mockResolvedValueOnce(json({ id: 9100 }));
+      await chatwootAdapter.sendMessage(channel, conversation, { text: "Hi" });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(fetchMock.mock.calls[0][0]).toBe("https://inbox.example.test/api/v1/accounts/3/conversations/77/messages");
+    });
+    it("a numeric string id works; anything else is ignored (the lookup runs)", async () => {
+      rememberChatwootConversation("3", "7", "6", "78");
+      fetchMock.mockResolvedValueOnce(json({ id: 1 }));
+      await chatwootAdapter.sendMessage(channel, conversation, { text: "Hi" });
+      expect(fetchMock.mock.calls[0][0]).toContain("/conversations/78/messages");
+      clearChatwootConversationCache();
+      rememberChatwootConversation("3", "7", "6", "../x");
+      rememberChatwootConversation("3", "7", "6", undefined);
+      fetchMock.mockResolvedValueOnce(json({ payload: [{ id: 41, inbox_id: 7, last_activity_at: 1 }] })).mockResolvedValueOnce(json({ id: 2 }));
+      await chatwootAdapter.sendMessage(channel, conversation, { text: "Hi" });
+      expect(fetchMock.mock.calls[2][0]).toContain("/conversations/41/messages");
+    });
+    it("a remembered id Chatwoot refuses is dropped and the lookup runs, once", async () => {
+      rememberChatwootConversation("3", "7", "6", 77);
+      fetchMock
+        .mockResolvedValueOnce(json({ error: "not found" }, 404))
+        .mockResolvedValueOnce(json({ payload: [{ id: 41, inbox_id: 7, last_activity_at: 100 }] }))
+        .mockResolvedValueOnce(json({ id: 9101 }));
+      const r = await chatwootAdapter.sendMessage(channel, conversation, { text: "Hi" });
+      expect(r.providerMessageId).toBe("9101");
+      expect(fetchMock.mock.calls[2][0]).toContain("/conversations/41/messages");
+      // and the next message looks it up again only if nothing is remembered: the stale id is gone
+      fetchMock.mockResolvedValueOnce(json({ payload: [{ id: 41, inbox_id: 7, last_activity_at: 100 }] })).mockResolvedValueOnce(json({ id: 9102 }));
+      await chatwootAdapter.sendMessage(channel, conversation, { text: "Again" });
+      expect(fetchMock).toHaveBeenCalledTimes(5);
+    });
+    it("only a remembered id is retried: a failing lookup-based send still throws", async () => {
+      fetchMock.mockResolvedValueOnce(json({ payload: [{ id: 41, inbox_id: 7, last_activity_at: 100 }] })).mockResolvedValueOnce(json({ error: "x" }, 500));
+      await expect(chatwootAdapter.sendMessage(channel, conversation, { text: "Hi" })).rejects.toThrow();
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+    it("a different visitor's remembered conversation is never used", async () => {
+      rememberChatwootConversation("3", "7", "99", 77);
+      fetchMock.mockResolvedValueOnce(json({ payload: [{ id: 41, inbox_id: 7, last_activity_at: 100 }] })).mockResolvedValueOnce(json({ id: 3 }));
+      await chatwootAdapter.sendMessage(channel, conversation, { text: "Hi" });
+      expect(fetchMock.mock.calls[1][0]).toContain("/conversations/41/messages");
+    });
   });
 
   it("picks the most recently active conversation in THIS inbox, ignoring other inboxes", async () => {

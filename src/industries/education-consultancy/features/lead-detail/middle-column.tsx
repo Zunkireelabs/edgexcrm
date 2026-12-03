@@ -161,9 +161,9 @@ export const MiddleColumn = forwardRef<MiddleColumnHandle, MiddleColumnProps>(fu
   const sourceLabel = data?.source_name ?? (lead.intake_source ? lead.intake_source.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase()) : null);
   const feed = useMemo(() => (logged === null ? null : mergeFeed({
     notes: p.notes, logged, audits: p.audits, leadCreatedAt: lead.created_at, sourceLabel, nameOf,
-    intakeChannel: humanizeIntakeValue(lead.intake_medium), intakeCampaign: lead.intake_campaign,
+    intakeChannel: humanizeIntakeValue(lead.intake_medium), intakeCampaign: lead.intake_campaign, affiliate: data?.affiliate ?? null, heardFrom: data?.heard_from ?? null,
     emails: threads.flatMap((t) => t.emails), appNotes: appFeed.notes, appDocs: appFeed.docs,
-  })), [logged, p.notes, p.audits, appFeed, lead.created_at, lead.intake_medium, lead.intake_campaign, sourceLabel, nameOf, threads]);
+  })), [logged, p.notes, p.audits, appFeed, lead.created_at, lead.intake_medium, lead.intake_campaign, data?.affiliate, data?.heard_from, sourceLabel, nameOf, threads]);
 
   const merged = useMemo(() => (tasks === null ? null : mergeTasks(tasks, p.checklists)), [tasks, p.checklists]);
 
@@ -306,7 +306,7 @@ export const MiddleColumn = forwardRef<MiddleColumnHandle, MiddleColumnProps>(fu
         {activeTab === "applications" && (
           <div className={`px-4 pb-4 pt-1 ${CARD_FRAME}`}>
             <h3 className="m-0 mt-3 mb-2 px-1 text-[14px] font-medium leading-5 text-black/[.63]">Applications</h3>
-            <ApplicationsCard {...cardCommon} store={p.file.applications} canManage={p.canManageApplicationPanel ?? p.canManageApplications ?? p.isAdmin} disabled={p.consentEnabled && !p.consentSigned} />
+            <ApplicationsCard {...cardCommon} store={p.file.applications} canManage={p.canManageApplicationPanel ?? p.canManageApplications ?? p.isAdmin} disabled={p.consentEnabled && !p.consentSigned && !p.file.applications.isOwner} />
           </div>
         )}
 

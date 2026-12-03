@@ -24,4 +24,29 @@ describe("buildQuestion", () => {
     expect(out.length).toBeLessThanOrEqual(500);
     expect(out.endsWith("b".repeat(400))).toBe(true);
   });
+
+  describe("the cap: at most 3 lines, only from the last 10 minutes", () => {
+    const NOW = Date.parse("2026-12-02T10:00:00Z");
+    const at = (minAgo: number) => new Date(NOW - minAgo * 60_000).toISOString();
+    const line = (t: string, minAgo: number) => ({ author_type: "customer", content_text: t, created_at: at(minAgo) });
+
+    it("keeps only the last 3 lines", () => {
+      const msgs = [line("one", 5), line("two", 4), line("three", 3), line("four", 2), line("five", 1)];
+      expect(buildQuestion(msgs, 500, NOW)).toBe("three\nfour\nfive");
+    });
+    it("drops lines older than 10 minutes", () => {
+      const msgs = [line("stale", 30), line("also stale", 11), line("fresh", 2), line("hello", 0)];
+      expect(buildQuestion(msgs, 500, NOW)).toBe("fresh\nhello");
+    });
+    it("always keeps the newest line, even when it is older than 10 minutes", () => {
+      expect(buildQuestion([line("hello", 45)], 500, NOW)).toBe("hello");
+    });
+    it("a stale pile of unanswered messages no longer turns a 'hello' into a long question", () => {
+      const msgs = [line("what is the fee", 50), line("hello??", 40), line("anyone?", 35), line("hello", 0)];
+      expect(buildQuestion(msgs, 500, NOW)).toBe("hello");
+    });
+    it("lines without a time count as recent (older callers keep working)", () => {
+      expect(buildQuestion([c("a"), c("b"), c("c"), c("d")], 500, NOW)).toBe("b\nc\nd");
+    });
+  });
 });

@@ -1,0 +1,261 @@
+import { describe, it, expect } from "vitest";
+import { renderTemplateEmail, fillPlaceholders, unresolvedIn, type RenderInput } from "./render";
+import { DESIGN_IDS, READY_EMAILS, type ReadyEmail } from "./templates";
+
+const brand = {
+  name: "Admizz Education", logoUrl: "https://cdn.example.com/logo.png", color: "#0D1475", accent: "#F2C230",
+  helpEmail: "hello@admizz.com", mailingAddress: "Putalisadak, Kathmandu", assetBase: "https://app.example.com",
+};
+const values = {
+  first_name: "Sita", last_name: "Sharma", university: "University of Melbourne", country: "Australia",
+  course: "Master of IT", intake: "February 2027", counselor: "Rohan Karki", company: "Admizz Education",
+};
+
+const input = (design: (typeof DESIGN_IDS)[number], e: ReadyEmail, over: Partial<RenderInput> = {}): RenderInput => ({
+  design,
+  content: { eyebrow: e.eyebrow, heading: e.heading, bodyHtml: e.bodyHtml, ctaLabel: e.ctaLabel, ctaUrl: e.ctaLabel ? "https://example.com/go" : "", signoff: e.signoff, preheader: e.preheader },
+  brand, facts: { university: values.university, country: values.country, course: values.course, intake: values.intake },
+  step: e.step, showFacts: e.facts, icon: e.icon, banner: e.banner, sender: { name: "Rohan Karki" }, values, ...over,
+});
+
+describe("renderTemplateEmail: every design x every ready email", () => {
+  for (const design of DESIGN_IDS) {
+    for (const e of READY_EMAILS) {
+      it(`${design} / ${e.id} is email-safe`, () => {
+        const { html, text, unresolved } = renderTemplateEmail(input(design, e));
+        expect(html).not.toMatch(/<svg/i);
+        expect(html).not.toMatch(/data:/i);
+        for (const m of html.matchAll(/<img[^>]*\ssrc="([^"]*)"/gi)) expect(m[1]).toMatch(/^https:\/\//);
+        expect(html).not.toContain("{{");
+        expect(unresolved).toEqual([]);
+        // nothing internal
+        expect(html).not.toMatch(/ADM-\d+/);
+        expect(html).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i);
+        expect(text.length).toBeGreaterThan(10);
+        expect(text).not.toContain("{{");
+        // Gmail clips a message at ~102 KB: stay well under it for every email in every design (Gmail and hello@ share the renderer).
+        expect(Buffer.byteLength(html)).toBeLessThan(90 * 1024);
+        expect(html).not.toContain("data-edit");
+      });
+    }
+  }
+});
+
+describe("renderTemplateEmail details", () => {
+  const visa = READY_EMAILS.find((e) => e.id === "visa")!;
+  const blank = READY_EMAILS.find((e) => e.id === "blank")!;
+
+  it("escapes eyebrow, heading and the button label; the button link must be https or mailto", () => {
+    const out = renderTemplateEmail(input("clean", blank, {
+      content: { ...input("clean", blank).content, eyebrow: "<b>x</b>", heading: "<img src=x onerror=1>", ctaLabel: "A<script>", ctaUrl: "https://ok.example.com/a" },
+    }));
+    expect(out.html).not.toContain("<img src=x");
+    expect(out.html).not.toContain("<script>");
+    expect(out.html).toContain("&lt;b&gt;x&lt;/b&gt;");
+    const bad = renderTemplateEmail(input("clean", blank, { content: { ...input("clean", blank).content, ctaLabel: "Go", ctaUrl: "javascript:alert(1)" } }));
+    expect(bad.html).not.toContain("javascript:");
+    expect(bad.html).not.toContain(">Go<");
+  });
+
+  it("renders no button when the label or the link is empty", () => {
+    const a = renderTemplateEmail(input("clean", visa, { content: { ...input("clean", visa).content, ctaUrl: "" } }));
+    expect(a.html).not.toContain("Book pre-departure session");
+    const b = renderTemplateEmail(input("clean", visa, { content: { ...input("clean", visa).content, ctaLabel: "" } }));
+    expect(b.html).not.toContain("bgcolor=\"#0D1475\" style=\"background:#0D1475;border-radius:8px\"");
+  });
+
+  it("Your application panel: journey only where the ready email has a step, rows without a value are hidden", () => {
+    expect(renderTemplateEmail(input("clean", visa)).html).toContain("Your application");
+    const docs = READY_EMAILS.find((e) => e.id === "docs")!;
+    expect(renderTemplateEmail(input("clean", docs)).html).not.toContain("Your application");
+    const partial = renderTemplateEmail(input("clean", visa, { facts: { university: "UniX", country: "", course: null, intake: undefined } })).html;
+    expect(partial).toContain("UniX");
+    expect(partial).not.toContain(">Country<");
+    const none = renderTemplateEmail(input("clean", READY_EMAILS.find((e) => e.id === "offer")!, { step: null, facts: {} })).html;
+    expect(none).not.toContain("Your application");
+  });
+
+  it("reports placeholders the lead has no value for, and leaves them visible", () => {
+    const out = renderTemplateEmail(input("clean", visa, { values: { ...values, university: "", country: undefined } }));
+    expect(out.unresolved.sort()).toEqual(["country", "university"]);
+    expect(out.html).toContain("{{university}}");
+  });
+
+  it("images are left out without a valid https asset base, and editable marks only appear in the preview", () => {
+    const none = renderTemplateEmail(input("celebrate", visa, { brand: { ...brand, assetBase: "http://insecure.example.com" } }));
+    expect(none.html).not.toContain("email-assets");
+    const ok = renderTemplateEmail(input("celebrate", visa));
+    expect(ok.html).toContain("https://app.example.com/api/public/email-assets/icon?name=plane");
+    expect(renderTemplateEmail(input("clean", visa, { editable: true })).html).toContain('data-edit="heading"');
+  });
+
+  it("fillPlaceholders / unresolvedIn", () => {
+    expect(fillPlaceholders("Hi {{ first_name }} {{x}}", { first_name: "A<" }, true)).toBe("Hi A&lt; {{x}}");
+    expect(unresolvedIn("{{a}} {{b}}", { a: "1" })).toEqual(["b"]);
+  });
+});
+
+describe("button colours", () => {
+  it("the button is filled with the first colour and its label uses the second (celebration: gold button, navy text)", () => {
+    const visa = READY_EMAILS.find((e) => e.id === "visa")!;
+    const celebrate = renderTemplateEmail(input("celebrate", visa)).html;
+    expect(celebrate).toMatch(/<td bgcolor="#F2C230" style="background:#F2C230;border-radius:8px"><a [^>]*color:#0D1475/);
+    const clean = renderTemplateEmail(input("clean", visa)).html;
+    expect(clean).toMatch(/<td bgcolor="#0D1475" style="background:#0D1475;border-radius:8px"><a [^>]*color:#ffffff/);
+  });
+});
+
+describe("icon proportions", () => {
+  it("the PNG is shown at 50% of its round <td bgcolor> circle, and asks the route for that size", () => {
+    const visa = READY_EMAILS.find((e) => e.id === "visa")!;
+    const html = renderTemplateEmail(input("celebrate", visa)).html; // celebration circle is 64px
+    const m = html.match(/<td width="(\d+)" height="\d+" align="center" valign="middle" bgcolor="#F2C230"[^>]*><img src="[^"]*icon\?name=plane[^"]*size=(\d+)[^"]*" width="(\d+)"/);
+    expect(m).not.toBeNull();
+    const [, circle, size, shown] = m!;
+    expect(Number(shown) / Number(circle)).toBe(0.5);
+    expect(Number(size)).toBe(Number(shown));
+    expect(html).not.toMatch(/icon\?[^"]*bg=/); // transparent PNG: the circle is the email's own colour
+  });
+});
+
+describe("[[fill-in]] markers", () => {
+  const offer = READY_EMAILS.find((e) => e.id === "offer")!;
+  const reminder = READY_EMAILS.find((e) => e.id === "reminder")!;
+  it("no ready email carries made-up dates or 'add … here' phrases any more", () => {
+    for (const e of READY_EMAILS) expect(e.bodyHtml + e.heading + e.subject).not.toMatch(/Add the|Add place|00:00|MON|Weekday/);
+  });
+  it("are reported until replaced, then the email has none", () => {
+    expect(renderTemplateEmail(input("clean", offer)).fillIns).toEqual(["deadline"]);
+    expect(renderTemplateEmail(input("clean", reminder)).fillIns.sort()).toEqual(["day", "month", "place", "time", "weekday"]);
+    const filled = renderTemplateEmail(input("clean", offer, { content: { ...input("clean", offer).content, bodyHtml: offer.bodyHtml.replace("[[deadline]]", "15 January 2027") } }));
+    expect(filled.fillIns).toEqual([]);
+    expect(filled.html).not.toContain("[[");
+  });
+  it("every email without markers renders no [[ at all", () => {
+    for (const e of READY_EMAILS.filter((x) => !/\[\[/.test(x.bodyHtml))) {
+      for (const d of DESIGN_IDS) expect(renderTemplateEmail(input(d, e)).html).not.toContain("[[");
+    }
+  });
+});
+
+describe("logo header and footer", () => {
+  const blank = READY_EMAILS.find((e) => e.id === "blank")!;
+  const wordmark = '<span style="font-family:Arial, Helvetica, sans-serif;font-size:16px;font-weight:bold;color:#10173A">Admizz Education</span>';
+  for (const design of DESIGN_IDS) {
+    it(`${design}: with a logo it is the logo ONLY (no wordmark beside it) and never has a fixed width`, () => {
+      const html = renderTemplateEmail(input(design, blank)).html;
+      expect(html).not.toContain(wordmark);
+      const logos = [...html.matchAll(/<img[^>]*logo\.png[^>]*>/g)].map((m) => m[0]);
+      expect(logos.length).toBeGreaterThan(0);
+      for (const tag of logos) {
+        expect(tag).not.toMatch(/\swidth="/);
+        expect(tag).toContain("width:auto");
+        expect(tag).toMatch(/max-width:(220|180)px/);
+      }
+    });
+    it(`${design}: without a logo the company name is shown as text`, () => {
+      const html = renderTemplateEmail(input(design, blank, { brand: { ...brand, logoUrl: null } })).html;
+      expect(html).not.toMatch(/<img[^>]*logo/);
+      if (design !== "note") expect(html).toContain(wordmark);
+    });
+  }
+  it("celebration and centered card keep the logo centered", () => {
+    for (const d of ["celebrate", "card"] as const) {
+      expect(renderTemplateEmail(input(d, blank)).html).toMatch(/<td class="px" align="center"[^>]*><table[^>]*align="center"[^>]*><tr><td><img src="https:\/\/cdn\.example\.com\/logo\.png"/);
+    }
+  });
+  it("Personal note: the logo sits above the footer text, not in a narrow side cell", () => {
+    const html = renderTemplateEmail(input("note", blank)).html;
+    expect(html).not.toMatch(/<td width="44"/);
+    const i = html.indexOf("height:32px");
+    expect(i).toBeGreaterThan(-1);
+    expect(html.indexOf("Admizz Education", i)).toBeGreaterThan(i); // footer text after the logo
+  });
+});
+
+describe("hidden preview line (preheader) never blocks", () => {
+  const visa = READY_EMAILS.find((e) => e.id === "visa")!;
+  const offer = READY_EMAILS.find((e) => e.id === "offer")!;
+  const noPlaceholderInBody = (e: ReadyEmail) => ({ ...input("clean", e).content, bodyHtml: "<p>Hello</p>", heading: "Hello", eyebrow: "", ctaLabel: "" });
+  it("every ready email has a placeholder-free fallback preview line", () => {
+    for (const e of READY_EMAILS) expect(e.preheaderFallback).not.toContain("{{");
+  });
+  for (const e of [visa, offer]) {
+    it(`${e.id}: a lead with no country / university, words replaced: nothing unresolved, the fallback preview line is used, no "{{"`, () => {
+      const out = renderTemplateEmail(input("clean", e, { content: { ...noPlaceholderInBody(e), preheader: e.preheader, preheaderFallback: e.preheaderFallback }, values: { ...values, country: "", university: "" } }));
+      expect(out.unresolved).toEqual([]);
+      expect(out.html).toContain(e.preheaderFallback);
+      expect(out.html).not.toContain("{{");
+    });
+    it(`${e.id}: with values the filled preview line is used`, () => {
+      const out = renderTemplateEmail(input("clean", e, { content: { ...noPlaceholderInBody(e), preheader: e.preheader, preheaderFallback: e.preheaderFallback } }));
+      expect(out.html).toContain(e.preheader.replace("{{country}}", "Australia").replace("{{university}}", "University of Melbourne"));
+    });
+  }
+  it("an email with no preview line at all renders no hidden gap", () => {
+    const blank = READY_EMAILS.find((x) => x.id === "blank")!;
+    expect(renderTemplateEmail(input("clean", blank)).html).not.toContain("display:none;max-height:0");
+  });
+});
+
+describe("journey connectors on narrow phones", () => {
+  it("connector cells keep a minimum width so the lines never disappear", () => {
+    const visa = READY_EMAILS.find((e) => e.id === "visa")!;
+    const html = renderTemplateEmail(input("note", visa)).html;
+    expect((html.match(/<td width="12" valign="top" style="min-width:12px;padding-top:12px">/g) ?? []).length).toBe(4);
+    expect((html.match(/<td width="40" align="center" valign="top"/g) ?? []).length).toBe(5);
+  });
+});
+
+describe("signature: the person who sends, never the company", () => {
+  const visa = READY_EMAILS.find((e) => e.id === "visa")!;
+  it("a sender with a name: initials badge + name on line 1, the company on line 2, no 'Counsellor' role", () => {
+    const out = renderTemplateEmail(input("clean", visa, { sender: { name: "Manish Sharma" } }));
+    expect(out.html).toContain(">MS<");
+    expect(out.html).toContain("Manish Sharma");
+    expect(out.html).not.toContain("Counsellor");
+    expect(out.html).not.toContain(">AE<"); // the company's initials are never a person's badge
+    expect(out.html).not.toContain("The Admizz Education team");
+    expect(out.text).toContain("Manish Sharma, Admizz Education");
+    expect(out.text).not.toContain("Counsellor");
+  });
+  it("a sender without a name: 'The {company} team', no initials badge, never the company in the person slot", () => {
+    for (const d of DESIGN_IDS) {
+      const out = renderTemplateEmail(input(d, visa, { sender: { name: null } }));
+      expect(out.html).toContain("The Admizz Education team");
+      expect(out.html).not.toContain('width="46" height="46"'); // no badge
+      expect(out.text).toContain("The Admizz Education team");
+    }
+  });
+});
+
+describe("button while writing (editable) vs sent", () => {
+  const visa = READY_EMAILS.find((e) => e.id === "visa")!;
+  const noLink = (over: Partial<RenderInput> = {}) => input("clean", visa, { content: { ...input("clean", visa).content, ctaUrl: "" }, ...over });
+  it("editable, label but no link: a dotted-outline button, editable label and the grey note", () => {
+    const html = renderTemplateEmail(noLink({ editable: true })).html;
+    expect(html).toContain("border:2px dotted");
+    expect(html).toContain('data-edit="cta"');
+    expect(html).toContain("Add a button link below, or this button won&#39;t be sent.");
+    expect(html).toContain("Book pre-departure session");
+  });
+  it("editable with a valid link: the normal filled button, no note", () => {
+    const html = renderTemplateEmail(input("clean", visa, { editable: true })).html;
+    expect(html).not.toContain("border:2px dotted");
+    expect(html).not.toContain("Add a button link below");
+    expect(html).toMatch(/<td bgcolor="#0D1475" style="background:#0D1475;border-radius:8px"><a /);
+  });
+  it("sent / Preview (not editable): no link means no button and never the note; the Personal note link too", () => {
+    for (const d of DESIGN_IDS) {
+      const html = renderTemplateEmail(input(d, visa, { content: { ...input(d, visa).content, ctaUrl: "" } })).html;
+      expect(html).not.toContain("Book pre-departure session");
+      expect(html).not.toContain("Add a button link below");
+      expect(html).not.toContain("dotted");
+    }
+  });
+  it("Personal note: the draft link is outlined while writing", () => {
+    const html = renderTemplateEmail(input("note", visa, { editable: true, content: { ...input("note", visa).content, ctaUrl: "" } })).html;
+    expect(html).toContain("border:2px dotted");
+    expect(html).toContain("Add a button link below");
+  });
+});

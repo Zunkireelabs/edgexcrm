@@ -21,11 +21,13 @@ import { pulseMeta } from "./features/pulse/meta";
 import { processesMeta } from "./features/processes/meta";
 import { eduHomeMeta } from "./features/home/meta";
 import { savedLeadFiltersMeta } from "./features/saved-lead-filters/meta";
+import { emailTemplatesMeta } from "./features/email-templates/meta";
 import { aiConfig } from "./ai/agent";
 
 export const manifest: IndustryManifest = {
   id: INDUSTRIES.EDUCATION_CONSULTANCY,
   features: [
+    { meta: emailTemplatesMeta },
     { meta: insightsMeta },
     { meta: checkInMeta },
     { meta: formBuilderMeta },

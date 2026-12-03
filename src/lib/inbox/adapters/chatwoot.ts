@@ -109,8 +109,9 @@ export function chatwootChannelRefFromPayload(payload: unknown): string | null {
   return chatwootChannelRef(accountId, inboxId);
 }
 
-function nonEmpty(value: string | null | undefined): string | null {
-  const trimmed = value?.trim();
+function nonEmpty(value: string | number | null | undefined): string | null {
+  // created_at can arrive as epoch seconds (a number) from some Chatwoot versions: never let that crash the webhook
+  const trimmed = (typeof value === "number" ? String(value) : value)?.trim();
   return trimmed ? trimmed : null;
 }
 
@@ -197,14 +198,44 @@ export const chatwootAdapter: ChannelAdapter = {
     if (!/^\d+$/.test(contactId)) throw new Error("Invalid Chatwoot contact id on this conversation");
 
     const accountUrl = `${baseUrl}/api/v1/accounts/${accountId}`;
-    const chatwootConversationId = await findLatestChatwootConversationId(accountUrl, channel.access_token, contactId, inboxId);
-
-    const sent = await chatwootRequest<{ id?: number | string }>(
+    // The conversation the visitor last wrote in is known from the webhook (rememberChatwootConversation), which saves one API call
+    // per reply. A remembered id that Chatwoot refuses is dropped and looked up fresh, once.
+    const cacheKey = `${accountId}:${inboxId}:${contactId}`;
+    const remembered = rememberedConversation(cacheKey);
+    let chatwootConversationId = remembered ?? (await findLatestChatwootConversationId(accountUrl, channel.access_token, contactId, inboxId));
+    const post = (conversationId: number) =>
+      chatwootRequest<{ id?: number | string }>(
       "POST",
-      `${accountUrl}/conversations/${chatwootConversationId}/messages`,
-      channel.access_token,
-      { content: text, message_type: "outgoing", private: false }
+      `${accountUrl}/conversations/${conversationId}/messages`,
+      channel.access_token as string,
+      {
+        content: text,
+        message_type: "outgoing",
+        private: false,
+        // Cards for the widget, only when there are some. Chatwoot stores and returns it on the public messages API.
+        // zk_ai marks EdgeX's own AI messages so the widget can label them "Admizz AI" (it never guesses from the text);
+        // zk_ask makes the widget ask for a detail right under the message.
+        ...(content.richBlocks?.length || content.aiAuthored || content.ask || content.senderName
+          ? {
+              content_attributes: {
+                ...(content.richBlocks?.length ? { zk_blocks: content.richBlocks, ...(typeof content.richText === "string" ? { zk_text: content.richText } : {}) } : {}),
+                ...(content.aiAuthored ? { zk_ai: true } : {}),
+                ...(content.ask ? { zk_ask: content.ask } : {}),
+                ...(content.senderName && !content.aiAuthored ? { zk_sender: content.senderName.replace(/[\u0000-\u001f<>]/g, " ").trim().slice(0, 40) } : {}),
+              },
+            }
+          : {}),
+      }
     );
+    let sent: { id?: number | string };
+    try {
+      sent = await post(chatwootConversationId);
+    } catch (err) {
+      if (remembered === null) throw err;
+      conversationCache.delete(cacheKey);
+      chatwootConversationId = await findLatestChatwootConversationId(accountUrl, channel.access_token, contactId, inboxId);
+      sent = await post(chatwootConversationId);
+    }
     if (sent.id == null) throw new Error("Chatwoot accepted the message but returned no message id");
 
     return { providerMessageId: String(sent.id), sentAt: new Date().toISOString() };
@@ -215,6 +246,35 @@ interface ChatwootContactConversation {
   id: number;
   inbox_id: number;
   last_activity_at?: number;
+}
+
+const CONVERSATION_CACHE_TTL_MS = 30 * 60_000;
+const CONVERSATION_CACHE_MAX = 5000;
+const conversationCache = new Map<string, { id: number; at: number }>();
+
+/** The webhook saw a visitor message in this Chatwoot conversation: replies go there without another lookup. */
+export function rememberChatwootConversation(accountId: string | number, inboxId: string | number, contactId: string | number, conversationId: unknown, now = Date.now()): void {
+  const id = typeof conversationId === "number" ? conversationId : typeof conversationId === "string" && /^\d+$/.test(conversationId) ? Number(conversationId) : null;
+  if (id === null || !Number.isSafeInteger(id)) return;
+  const key = `${accountId}:${inboxId}:${contactId}`;
+  conversationCache.delete(key);
+  conversationCache.set(key, { id, at: now });
+  while (conversationCache.size > CONVERSATION_CACHE_MAX) conversationCache.delete(conversationCache.keys().next().value as string);
+}
+
+function rememberedConversation(key: string, now = Date.now()): number | null {
+  const e = conversationCache.get(key);
+  if (!e) return null;
+  if (now - e.at > CONVERSATION_CACHE_TTL_MS) {
+    conversationCache.delete(key);
+    return null;
+  }
+  return e.id;
+}
+
+/** Test helper. */
+export function clearChatwootConversationCache(): void {
+  conversationCache.clear();
 }
 
 /** The visitor's most recently active conversation in THIS inbox (a contact can have several). */

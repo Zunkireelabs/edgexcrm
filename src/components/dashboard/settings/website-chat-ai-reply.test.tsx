@@ -48,7 +48,7 @@ describe("WebsiteChatAiReply", () => {
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("AI replies saved"));
     const put = (fn.mock.calls as unknown as [string, RequestInit][])[0];
     expect(put[0]).toBe("/api/v1/inbox/website-chat/ai-reply");
-    expect(JSON.parse(put[1].body as string)).toEqual({ enabled: true, siteId: "admizz-edu" });
+    expect(JSON.parse(put[1].body as string)).toEqual({ enabled: true, siteId: "admizz-edu", officeHours: { timezone: "Asia/Kathmandu", days: [0, 1, 2, 3, 4, 5], open: "10:00", close: "18:00" } });
   });
 
   it("shows the server's reason when it refuses", async () => {
@@ -59,5 +59,45 @@ describe("WebsiteChatAiReply", () => {
     render(<WebsiteChatAiReply initial={OFF} />);
     fireEvent.click(await screen.findByRole("button", { name: "Save AI replies" }));
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Enter the Admizz AI site ID to turn AI replies on"));
+  });
+});
+
+describe("WebsiteChatAiReply: office hours", () => {
+  const HOURS = { timezone: "Asia/Kolkata", days: [1, 2, 3], open: "09:00", close: "17:30" };
+
+  it("shows the saved office hours", () => {
+    render(<WebsiteChatAiReply initial={{ ...OFF, officeHours: HOURS }} />);
+    expect(screen.getByLabelText("Opens")).toHaveValue("09:00");
+    expect(screen.getByLabelText("Closes")).toHaveValue("17:30");
+    expect(screen.getByLabelText("Time zone")).toHaveValue("Asia/Kolkata");
+    expect(screen.getByRole("checkbox", { name: "Mon" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Sun" })).not.toBeChecked();
+  });
+
+  it("falls back to the default hours (Sun-Fri 10:00-18:00 Nepal) when the server sent none", () => {
+    render(<WebsiteChatAiReply initial={OFF} />);
+    expect(screen.getByLabelText("Opens")).toHaveValue("10:00");
+    expect(screen.getByLabelText("Time zone")).toHaveValue("Asia/Kathmandu");
+    expect(screen.getByRole("checkbox", { name: "Sat" })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Fri" })).toBeChecked();
+  });
+
+  it("saves the edited hours with the rest", async () => {
+    const fn = stub({ status: 200, body: { data: {} } });
+    render(<WebsiteChatAiReply initial={{ ...OFF, officeHours: HOURS }} />);
+    fireEvent.change(screen.getByLabelText("Closes"), { target: { value: "18:00" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Thu" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Mon" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save AI replies" }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+    const put = (fn.mock.calls as unknown as [string, RequestInit][])[0];
+    expect(JSON.parse(put[1].body as string).officeHours).toEqual({ timezone: "Asia/Kolkata", days: [2, 3, 4], open: "09:00", close: "18:00" });
+  });
+
+  it("shows the server's reason when the hours are refused", async () => {
+    stub({ status: 422, body: { error: { message: "Validation failed", details: { officeHours: ["Closing time must be after the opening time"] } } } });
+    render(<WebsiteChatAiReply initial={{ ...OFF, officeHours: HOURS }} />);
+    fireEvent.click(screen.getByRole("button", { name: "Save AI replies" }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Closing time must be after the opening time"));
   });
 });

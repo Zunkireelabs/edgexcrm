@@ -3,6 +3,7 @@ import { heldClauses, heldCutoff } from "../held-cutoff";
 import { quietContactClauses, quietContactCutoff } from "../quiet-contact";
 import { workableSteps, type WorkableTerminal } from "../workable-clauses";
 import { operatorsForField } from "../operators";
+import { HEARD_FROM_AFFILIATE, HEARD_FROM_OPTIONS } from "../heard-from";
 import { FilterCompileError, type CompileCtx, type FieldDef, type FieldRegistry, type FilterCondition } from "../types";
 
 // Mirrors DEFAULT_FOLLOW_UP_STALE_DAYS in
@@ -85,6 +86,45 @@ function compileSource(cond: FilterCondition): string {
   }
   // is_not / is_none_of — NULL-inclusive negation rule.
   return or("intake_source.is.null", values.length === 1 ? `intake_source.neq.${pgVal(values[0])}` : `intake_source.not.in.(${values.map(pgVal).join(",")})`);
+}
+
+// ── heard_from: virtual — custom_fields.hear_about categories + the "affiliate" sentinel ─
+// A category X matches hear_about = X or hear_about starting "X:" (the website writes "Student referral: <name>"). The prefix
+// carries the colon so "Social media" never matches some other text by accident. "affiliate" matches a non-blank ref code on
+// the column or in custom_fields (the public submit route does not copy custom_fields.ref_code into leads.ref_code).
+// Negations are NULL-inclusive: a lead with no answer is "not" any category.
+
+const HEAR = "custom_fields->>hear_about";
+const CF_REF = "custom_fields->>ref_code";
+const HEARD_FROM_VALUES = new Set(HEARD_FROM_OPTIONS.map((o) => o.value));
+
+const nonBlank = (col: string) => and(`${col}.not.is.null`, `${col}.neq.${pgVal("")}`);
+const blank = (col: string) => or(`${col}.is.null`, `${col}.eq.${pgVal("")}`);
+const isAffiliate = () => or(nonBlank("ref_code"), nonBlank(CF_REF));
+const notAffiliate = () => and(blank("ref_code"), blank(CF_REF));
+
+function heardFromMatch(value: string): string {
+  if (value === HEARD_FROM_AFFILIATE) return isAffiliate();
+  return or(`${HEAR}.eq.${pgVal(value)}`, `${HEAR}.ilike.${pgLike(`${value}:`, "prefix")}`);
+}
+
+function heardFromMiss(value: string): string {
+  if (value === HEARD_FROM_AFFILIATE) return notAffiliate();
+  return or(`${HEAR}.is.null`, and(`${HEAR}.neq.${pgVal(value)}`, `${HEAR}.not.ilike.${pgLike(`${value}:`, "prefix")}`));
+}
+
+function compileHeardFrom(cond: FilterCondition): string {
+  if (cond.op === "is_empty") return and(blank(HEAR), notAffiliate());
+  if (cond.op === "is_not_empty") return or(nonBlank(HEAR), isAffiliate());
+
+  const values = asList(cond.value);
+  if (values.length === 0) throw new FilterCompileError(`${cond.op} requires at least one value`, "invalid_value");
+  for (const v of values) {
+    if (!HEARD_FROM_VALUES.has(v)) throw new FilterCompileError(`invalid heard_from value: ${JSON.stringify(v)}`, "invalid_value");
+  }
+
+  const isNeg = cond.op === "is_not" || cond.op === "is_none_of";
+  return isNeg ? and(...values.map(heardFromMiss)) : or(...values.map(heardFromMatch));
 }
 
 // ── assignees: virtual — the "unassigned" sentinel + UUID-validated ids, ───
@@ -383,6 +423,18 @@ export function leadFields(ctx: CompileCtx): FieldRegistry {
       sortable: true,
       sortColumns: ["intake_source"],
       sortNullsFirst: false,
+    },
+    {
+      key: "heard_from",
+      label: "Heard from",
+      type: "select",
+      source: { kind: "virtual", compile: compileHeardFrom },
+      operators: ["is", "is_not", "is_any_of", "is_none_of", "is_empty", "is_not_empty"],
+      group: "Basic",
+      filterable: true,
+      sortable: false,
+      // Education-only: the answer comes from the Admizz registration form's "How did you hear about us?" question.
+      industries: ["education_consultancy"],
     },
     {
       key: "assignees",

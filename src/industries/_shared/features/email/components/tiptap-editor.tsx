@@ -18,6 +18,10 @@ interface TipTapEditorProps {
   onChange: (html: string) => void;
   placeholder?: string;
   minHeight?: number;
+  /** Focus the editor (cursor at the end) when it opens. */
+  autoFocus?: boolean;
+  /** Inside a scrolling email area: no own border, and the toolbar stays pinned at the top of that area. */
+  stickyToolbar?: boolean;
 }
 
 export interface TipTapEditorHandle {
@@ -30,6 +34,8 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(fu
   onChange,
   placeholder = "Write your message...",
   minHeight = 200,
+  autoFocus = false,
+  stickyToolbar = false,
 }, ref) {
   const editor = useEditor({
     extensions: [
@@ -37,6 +43,7 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(fu
       Link.configure({ openOnClick: false }),
     ],
     content: "",
+    autofocus: autoFocus ? "end" : false,
     onUpdate({ editor: ed }) {
       onChange(ed.getHTML());
     },
@@ -72,9 +79,9 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(fu
   if (!editor) return null;
 
   return (
-    <div className="border rounded-md overflow-hidden">
+    <div className={stickyToolbar ? "overflow-clip" : "border rounded-md overflow-hidden"}>
       {/* Toolbar */}
-      <div className="flex items-center gap-0.5 border-b bg-muted/30 px-1 py-1">
+      <div className={stickyToolbar ? "sticky top-0 z-10 flex items-center gap-0.5 border-b bg-[#F7F8FA] px-1 py-1" : "flex items-center gap-0.5 border-b bg-muted/30 px-1 py-1"}>
         <ToolbarButton
           active={editor.isActive("bold")}
           onClick={() => editor.chain().focus().toggleBold().run()}

@@ -32,7 +32,13 @@ vi.mock("@/lib/leads/collaborators", () => ({ isLeadCollaborator: async () => fa
 vi.mock("@/lib/leads/profile-completeness", () => ({ checkLeadProfileCompleteness: async () => ({ complete: true, missing: [] }) }));
 // Fee gate: toggled per test (default = fee entered so the wiring tests stay focused on stage/pipeline).
 const feeState = vi.hoisted(() => ({ entered: true }));
-vi.mock("@/lib/leads/applications-readiness", () => ({ checkProcessingFeeEntered: async () => feeState.entered }));
+vi.mock("@/lib/leads/applications-readiness", () => ({
+  checkProcessingFeeEntered: async () => feeState.entered,
+  // EDGEX-183 owner bypass — the real helper's behaviour is covered in route.owner-bypass.test.ts; here admin is the caller.
+  ownerBypassesApplicationGates: (a: { role?: string }) => a.role === "owner",
+  OWNER_BYPASS_LABELS: { consent: "signed consent", profile: "complete profile", fee: "processing fee" },
+  recordOwnerGateBypass: async () => {},
+}));
 vi.mock("@/lib/leads/touch-updated-at", () => ({ touchLeadUpdatedAt: async () => {} }));
 vi.mock("@/lib/api/audit", () => ({ createAuditLog: async () => {}, emitEvent: async () => {} }));
 vi.mock("@/lib/logger", () => ({ createRequestLogger: () => ({ info() {}, error() {}, warn() {} }) }));

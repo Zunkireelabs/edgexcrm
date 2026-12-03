@@ -12,9 +12,11 @@ import { AddApplicationDialog } from "../components/add-application-dialog";
  *
  * `locked` = the tenant has an active consent template and it isn't signed yet: the "+" stays clickable so it can say
  * WHY (a dead button explains nothing), but opens the "complete the consent form first" notice instead of the form.
+ * `isOwner` (EDGEX-183): owners skip the consent notice and the profile pre-check pop-up — the create API lets
+ * them through those checks (and leaves an audit note), so the UI must not stop them first.
  */
-export function useLeadApplications(leadId: string, opts: { enabled?: boolean; locked?: boolean; leadName?: string } = {}) {
-  const { enabled = true, locked = false, leadName } = opts;
+export function useLeadApplications(leadId: string, opts: { enabled?: boolean; locked?: boolean; leadName?: string; isOwner?: boolean } = {}) {
+  const { enabled = true, locked = false, leadName, isOwner = false } = opts;
   const [applications, setApplications] = useState<Application[]>([]);
   const [stages, setStages] = useState<ApplicationStage[]>([]);
   const [loading, setLoading] = useState(enabled);
@@ -47,8 +49,12 @@ export function useLeadApplications(leadId: string, opts: { enabled?: boolean; l
   // open the form anyway — the create API still enforces the rule when saving.
   async function requestAdd() {
     if (checkingProfile) return;
-    if (locked) {
+    if (locked && !isOwner) {
       notify({ code: "CONSENT_REQUIRED" });
+      return;
+    }
+    if (isOwner) {
+      setAddOpen(true);
       return;
     }
     setCheckingProfile(true);
@@ -79,7 +85,7 @@ export function useLeadApplications(leadId: string, opts: { enabled?: boolean; l
     </>
   );
 
-  return { applications, setApplications, stages, loading, locked, checkingProfile, fetchApplications, requestAdd, dialogs };
+  return { applications, setApplications, stages, loading, locked, isOwner, checkingProfile, fetchApplications, requestAdd, dialogs };
 }
 
 export type ApplicationsApi = ReturnType<typeof useLeadApplications>;
