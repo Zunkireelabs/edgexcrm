@@ -3,7 +3,7 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
-import { GitMerge, X } from "lucide-react";
+import { GitMergeIcon, XIcon } from "@/components/icons";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -50,6 +50,8 @@ interface LeadTabsProps {
   submissionHistory?: LeadSubmissionSnapshot[];
   /** Keeps the parent's lead state in sync after the Student Details popup actually saves Study Interest/Academic fields, so the old Study Interest panel reflects it without a reload. */
   onLeadUpdate?: (patch: Partial<Lead>) => void;
+  /** Non-admin, non-assignee collaborator — disables Email/Phone in Student Details (mirrors ContactCard's inline-edit restriction). */
+  restrictContactFields?: boolean;
 }
 
 export interface LeadTabsRef {
@@ -63,7 +65,7 @@ export interface LeadTabsRef {
 
 export const LeadTabs = forwardRef<LeadTabsRef, LeadTabsProps>(
   function LeadTabs(
-    { lead, notes, activities, teamMemberEmails, teamMemberNames, customFields, activeTab, onTabChange, onNotesChange, onCustomFieldsChange, checklists, onChecklistsChange, isAdmin, canEdit, canManageNotes, currentUserId, industryId, tenantName, tenantLogoUrl, onSaveItinerary, projectBoardEnabled, submissionHistory, onLeadUpdate },
+    { lead, notes, activities, teamMemberEmails, teamMemberNames, customFields, activeTab, onTabChange, onNotesChange, onCustomFieldsChange, checklists, onChecklistsChange, isAdmin, canEdit, canManageNotes, currentUserId, industryId, tenantName, tenantLogoUrl, onSaveItinerary, projectBoardEnabled, submissionHistory, onLeadUpdate, restrictContactFields },
     ref
   ) {
     const activitiesPanelRef = useRef<ActivitiesPanelRef>(null);
@@ -248,6 +250,7 @@ export const LeadTabs = forwardRef<LeadTabsRef, LeadTabsProps>(
           openInEditMode={personalDetailsOpenInEditMode}
           isAdmin={isAdmin}
           missingBeforeApplications={missingBeforeApplications}
+          restrictContactFields={restrictContactFields}
         />
       )}
       </>
@@ -272,7 +275,7 @@ interface DuplicateSuggestion {
   };
 }
 
-function PossibleDuplicatesCard({ lead, onMerged }: { lead: Lead; onMerged?: () => void }) {
+export function PossibleDuplicatesCard({ lead, onMerged }: { lead: Lead; onMerged?: () => void }) {
   const [suggestions, setSuggestions] = useState<DuplicateSuggestion[]>([]);
   const [loading, setLoading] = useState(true);
   const [dismissing, setDismissing] = useState<string | null>(null);
@@ -451,7 +454,7 @@ function PossibleDuplicatesCard({ lead, onMerged }: { lead: Lead; onMerged?: () 
       <Card className="shadow-none rounded-lg py-0 border-amber-200 bg-amber-50/30">
         <CardHeader className="pt-4 pb-3">
           <CardTitle className="text-base flex items-center gap-2">
-            <GitMerge className="h-4 w-4 text-amber-600" />
+            <GitMergeIcon className="h-4 w-4 text-amber-600" />
             Possible duplicates
             <Badge variant="secondary" className="h-5 px-1.5 text-xs bg-amber-100 text-amber-700">
               {suggestions.length}
@@ -478,7 +481,7 @@ function PossibleDuplicatesCard({ lead, onMerged }: { lead: Lead; onMerged?: () 
                   className="h-7 px-2 text-xs"
                   onClick={() => handleMergeClick(s.other_lead)}
                 >
-                  <GitMerge className="h-3 w-3 mr-1" />
+                  <GitMergeIcon className="h-3 w-3 mr-1" />
                   Merge
                 </Button>
                 <Button
@@ -488,7 +491,7 @@ function PossibleDuplicatesCard({ lead, onMerged }: { lead: Lead; onMerged?: () 
                   disabled={dismissing === s.id}
                   onClick={() => handleDismiss(s.id)}
                 >
-                  <X className="h-3 w-3 mr-1" />
+                  <XIcon className="h-3 w-3 mr-1" />
                   Dismiss
                 </Button>
               </div>

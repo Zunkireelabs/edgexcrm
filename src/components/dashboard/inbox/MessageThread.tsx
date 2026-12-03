@@ -1,10 +1,23 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import { Send, Bot, CheckCheck, Clock, AlertCircle, ThumbsUp, Paperclip, Download, FileText, X } from "lucide-react";
+import {
+  PaperPlaneTiltIcon,
+  RobotIcon,
+  ChecksIcon,
+  ClockIcon,
+  WarningCircleIcon,
+  ThumbsUpIcon,
+  PaperclipIcon,
+  DownloadIcon,
+  FileTextIcon,
+  XIcon,
+} from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
+import { providerLabel } from "@/lib/inbox/provider-label";
+import { ownerOf, requiresClaim } from "@/lib/inbox/claim-rules";
 
 type ConversationRow = Record<string, unknown>;
 type MessageRow = Record<string, unknown>;
@@ -28,6 +41,11 @@ interface MessageThreadProps {
   userRole: string;
   onSend: (content: string, approveDraftId?: string, files?: File[]) => Promise<void>;
   onApproveDraft: (draftId: string) => Promise<void>;
+  /** Website chats only (they must be accepted before anyone can reply). Other channels never use these. */
+  ownerName?: string | null;
+  onAccept?: () => Promise<void>;
+  onTakeOver?: () => Promise<void>;
+  onHandover?: () => void;
 }
 
 function formatSize(bytes?: number): string {
@@ -47,7 +65,7 @@ function AttachmentView({ conversationId, messageId, attachment }: { conversatio
   if (attachment.error) {
     return (
       <div className="flex items-center gap-1.5 text-xs text-destructive bg-destructive/10 rounded-lg px-2 py-1.5">
-        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+        <WarningCircleIcon className="w-3.5 h-3.5 shrink-0" />
         <span>Attachment failed to load{attachment.filename ? `: ${attachment.filename}` : ""}</span>
       </div>
     );
@@ -98,10 +116,10 @@ function AttachmentView({ conversationId, messageId, attachment }: { conversatio
         if (u) window.open(u, "_blank", "noopener,noreferrer");
       }}
     >
-      <FileText className="w-4 h-4 shrink-0 text-muted-foreground" />
+      <FileTextIcon className="w-4 h-4 shrink-0 text-muted-foreground" />
       <span className="flex-1 truncate text-left">{attachment.filename ?? attachment.type}</span>
       <span className="text-muted-foreground shrink-0">{formatSize(attachment.size)}</span>
-      {loadingUrl ? <Clock className="w-3 h-3 shrink-0 animate-pulse" /> : <Download className="w-3 h-3 shrink-0" />}
+      {loadingUrl ? <ClockIcon className="w-3 h-3 shrink-0 animate-pulse" /> : <DownloadIcon className="w-3 h-3 shrink-0" />}
     </button>
   );
 }
@@ -122,10 +140,10 @@ function ImagePreviewLoader({ onVisible, loading }: { onVisible: () => void; loa
 
 function statusIcon(status: string) {
   if (status === "sent" || status === "delivered" || status === "read") {
-    return <CheckCheck className="w-3 h-3 text-blue-500" />;
+    return <ChecksIcon className="w-3 h-3 text-blue-500" />;
   }
-  if (status === "queued") return <Clock className="w-3 h-3 text-muted-foreground" />;
-  if (status === "failed") return <AlertCircle className="w-3 h-3 text-destructive" />;
+  if (status === "queued") return <ClockIcon className="w-3 h-3 text-muted-foreground" />;
+  if (status === "failed") return <WarningCircleIcon className="w-3 h-3 text-destructive" />;
   return null;
 }
 
@@ -137,26 +155,92 @@ export function MessageThread({
   conversation,
   messages,
   loading,
-  currentUserId: _currentUserId,
-  userRole: _userRole,
+  currentUserId,
+  userRole,
   onSend,
   onApproveDraft,
+  ownerName,
+  onAccept,
+  onTakeOver,
+  onHandover,
 }: MessageThreadProps) {
-  const [draft, setDraft] = useState("");
+  const conversationId = conversation.id as string;
+  // What the person has typed / attached belongs to the chat it was typed in. A background refresh never touches it,
+  // and switching chats can't send it to the wrong one.
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [filesByChat, setFilesByChat] = useState<Record<string, File[]>>({});
+  const draft = drafts[conversationId] ?? "";
+  const pendingFiles = filesByChat[conversationId] ?? [];
+  const setDraft = (v: string) => setDrafts((p) => ({ ...p, [conversationId]: v }));
+  const setPendingFiles = (u: File[] | ((prev: File[]) => File[])) =>
+    setFilesByChat((p) => {
+      const cur = p[conversationId] ?? [];
+      return { ...p, [conversationId]: typeof u === "function" ? u(cur) : u };
+    });
   const [sending, setSending] = useState(false);
-  const [pendingFiles, setPendingFiles] = useState<File[]>([]);
+  const [claiming, setClaiming] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const scrollerRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const conversationId = conversation.id as string;
+  // Scrolling: follow new messages only while the person is already at the bottom; otherwise offer a chip.
+  const nearBottom = useRef(true);
+  const lastCount = useRef(0);
+  const lastChat = useRef(conversationId);
+  const [unseen, setUnseen] = useState(0);
 
   const displayName = (conversation.contact_display_name as string | null)
     ?? (conversation.contact_phone as string | null)
     ?? "Unknown";
 
+  // Website chats must be accepted: "open" = a channel that doesn't need it (unchanged), "waiting" = nobody has it,
+  // "mine" = I accepted it, "locked" = someone else did (I can read, not reply).
+  const needsClaim = requiresClaim(conversation.provider as string | null);
+  const owner = ownerOf({
+    assignee_type: conversation.assignee_type as string | null,
+    assigned_to_user_id: conversation.assigned_to_user_id as string | null,
+  });
+  const mode: "open" | "waiting" | "mine" | "locked" = !needsClaim ? "open" : !owner ? "waiting" : owner === currentUserId ? "mine" : "locked";
+  const canReplyHere = mode === "open" || mode === "mine";
+  const isAdmin = userRole === "owner" || userRole === "admin";
+  const ownerLabel = ownerName || "A teammate";
+
+  const run = async (action?: () => Promise<void>) => {
+    if (!action || claiming) return;
+    setClaiming(true);
+    try {
+      await action();
+    } finally {
+      setClaiming(false);
+    }
+  };
+
+  const scrollToBottom = (smooth: boolean) => {
+    bottomRef.current?.scrollIntoView?.({ behavior: smooth ? "smooth" : "auto" });
+    nearBottom.current = true;
+    setUnseen(0);
+  };
+
+  const onScroll = () => {
+    const el = scrollerRef.current;
+    if (!el) return;
+    nearBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+    if (nearBottom.current) setUnseen(0);
+  };
+
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages]);
+    const before = lastCount.current;
+    const switched = lastChat.current !== conversationId;
+    lastCount.current = messages.length;
+    lastChat.current = conversationId;
+    if (switched || before === 0) {
+      scrollToBottom(false); // a chat just opened: start at the latest message
+    } else if (nearBottom.current) {
+      scrollToBottom(true);
+    } else if (messages.length > before) {
+      setUnseen((n) => n + (messages.length - before));
+    }
+  }, [messages, conversationId]);
 
   const handleSend = async () => {
     const content = draft.trim();
@@ -165,6 +249,7 @@ export function MessageThread({
     setDraft("");
     const files = pendingFiles;
     setPendingFiles([]);
+    nearBottom.current = true; // the person's own message should always be in view
     try {
       await onSend(content, undefined, files.length > 0 ? files : undefined);
     } finally {
@@ -193,14 +278,29 @@ export function MessageThread({
         <div className="flex-1 min-w-0">
           <p className="font-semibold text-sm truncate">{displayName}</p>
           <p className="text-xs text-muted-foreground">
-            {conversation.provider as string} · {conversation.external_contact_id as string}
+            {providerLabel(conversation.provider as string)}
+            {/* A Chatwoot contact id means nothing to a counselor; other providers show the phone/ID. */}
+            {conversation.provider !== "chatwoot" && <> · {conversation.external_contact_id as string}</>}
           </p>
         </div>
+        {mode === "waiting" && (
+          <span className="text-xs font-medium rounded-full px-2 py-0.5 bg-amber-100 text-amber-800">Waiting to accept</span>
+        )}
+        {mode === "mine" && (
+          <>
+            <span className="text-xs font-medium rounded-full px-2 py-0.5 bg-green-100 text-green-800">You&apos;re handling</span>
+            <Button type="button" variant="outline" size="sm" onClick={onHandover}>Hand over</Button>
+          </>
+        )}
+        {mode === "locked" && (
+          <span className="text-xs font-medium rounded-full px-2 py-0.5 bg-muted text-muted-foreground">{ownerLabel} handling</span>
+        )}
       </div>
 
       {/* Messages */}
-      <div className="flex-1 overflow-y-auto px-4 py-3 flex flex-col gap-2">
-        {loading ? (
+      <div className="relative flex-1 min-h-0">
+      <div ref={scrollerRef} onScroll={onScroll} className="h-full overflow-y-auto px-4 py-3 flex flex-col gap-2">
+        {loading && messages.length === 0 ? (
           <div className="flex items-center justify-center py-8 text-muted-foreground text-sm">
             Loading…
           </div>
@@ -221,6 +321,17 @@ export function MessageThread({
             const isOutbound = direction === "outbound";
             const isAi = authorType === "ai_agent";
 
+            // A grey team-only line ("Manish accepted this chat"). Never shown to the visitor.
+            if (authorType === "system") {
+              return (
+                <div key={id} className="self-center flex items-center gap-2 text-xs text-muted-foreground my-1 text-center" data-system-note>
+                  <span className="h-px w-6 bg-border" />
+                  <span>{content}</span>
+                  <span className="h-px w-6 bg-border" />
+                </div>
+              );
+            }
+
             return (
               <div
                 key={id}
@@ -231,8 +342,8 @@ export function MessageThread({
               >
                 {isAi && (
                   <div className="flex items-center gap-1 text-xs text-muted-foreground mb-0.5">
-                    <Bot className="w-3 h-3" />
-                    <span>AI suggested</span>
+                    <RobotIcon className="w-3 h-3" />
+                    <span data-ai-label>{isDraft ? "AI suggested" : "AI"}</span>
                   </div>
                 )}
                 {attachments.length > 0 && (
@@ -269,13 +380,13 @@ export function MessageThread({
                 <div className="flex items-center gap-1.5 px-1">
                   <span className="text-xs text-muted-foreground">{formatTime(ts)}</span>
                   {isOutbound && !isDraft && statusIcon(status)}
-                  {isDraft && (
+                  {isDraft && canReplyHere && (
                     <button
                       onClick={() => onApproveDraft(id)}
                       className="flex items-center gap-1 text-xs text-amber-700 hover:text-amber-900 font-medium"
                       title="Approve draft"
                     >
-                      <ThumbsUp className="w-3 h-3" />
+                      <ThumbsUpIcon className="w-3 h-3" />
                       Approve
                     </button>
                   )}
@@ -286,21 +397,63 @@ export function MessageThread({
         )}
         <div ref={bottomRef} />
       </div>
+      {unseen > 0 && (
+        <button
+          type="button"
+          onClick={() => scrollToBottom(true)}
+          className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-primary text-primary-foreground text-xs font-medium px-3 py-1.5 shadow-lg"
+          data-new-messages
+        >
+          New messages ↓
+        </button>
+      )}
+      </div>
 
-      {/* Composer */}
+      {/* Composer. On a website chat nobody has accepted (or someone else has), it is replaced by what to do next. */}
+      {mode === "waiting" ? (
+        <div className="px-4 py-3 border-t shrink-0">
+          <div className="rounded-lg bg-amber-50 text-amber-900 px-3 py-2.5 flex items-center justify-between gap-3 flex-wrap">
+            <span className="text-sm font-medium">Nobody is handling this chat yet.</span>
+            <Button type="button" size="sm" disabled={claiming} onClick={() => run(onAccept)}>
+              ✓ Accept this chat
+            </Button>
+          </div>
+        </div>
+      ) : mode === "locked" ? (
+        <div className="px-4 py-3 border-t shrink-0">
+          <div className="rounded-lg bg-amber-50 text-amber-900 px-3 py-2.5 flex items-center justify-between gap-3 flex-wrap">
+            <span className="text-sm">
+              🔒 <span className="font-medium">{ownerLabel} is handling this chat.</span> Ask them to hand it over to reply.
+            </span>
+            {isAdmin && (
+              <Button type="button" size="sm" variant="outline" disabled={claiming} onClick={() => run(onTakeOver)}>
+                Take over
+              </Button>
+            )}
+          </div>
+          {(draft.trim() || pendingFiles.length > 0) && (
+            <div className="mt-2 rounded-lg border bg-white px-3 py-2" data-unsent-draft>
+              <p className="text-xs text-muted-foreground mb-1">
+                Your unsent message is kept here so you can copy it{pendingFiles.length > 0 ? ` (${pendingFiles.length} attached file${pendingFiles.length > 1 ? "s" : ""} will need attaching again)` : ""}:
+              </p>
+              {draft.trim() && <p className="text-sm whitespace-pre-wrap break-words select-text">{draft}</p>}
+            </div>
+          )}
+        </div>
+      ) : (
       <div className="px-4 py-3 border-t shrink-0">
         {pendingFiles.length > 0 && (
           <div className="flex flex-wrap gap-1.5 mb-2">
             {pendingFiles.map((f, i) => (
               <span key={`${f.name}-${i}`} className="flex items-center gap-1 text-xs bg-muted rounded-full px-2 py-1">
-                <Paperclip className="w-3 h-3" />
+                <PaperclipIcon className="w-3 h-3" />
                 <span className="max-w-[140px] truncate">{f.name}</span>
                 <button
                   type="button"
                   onClick={() => setPendingFiles((prev) => prev.filter((_, idx) => idx !== i))}
                   className="text-muted-foreground hover:text-foreground"
                 >
-                  <X className="w-3 h-3" />
+                  <XIcon className="w-3 h-3" />
                 </button>
               </span>
             ))}
@@ -316,7 +469,7 @@ export function MessageThread({
             className="shrink-0 h-10 w-10"
             title="Attach a file"
           >
-            <Paperclip className="w-4 h-4" />
+            <PaperclipIcon className="w-4 h-4" />
           </Button>
           <Textarea
             ref={textareaRef}
@@ -333,10 +486,11 @@ export function MessageThread({
             disabled={(!draft.trim() && pendingFiles.length === 0) || sending}
             className="shrink-0 h-10 w-10"
           >
-            <Send className="w-4 h-4" />
+            <PaperPlaneTiltIcon className="w-4 h-4" />
           </Button>
         </div>
       </div>
+      )}
     </div>
   );
 }

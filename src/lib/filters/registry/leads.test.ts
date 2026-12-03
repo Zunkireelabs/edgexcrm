@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { compileFilter, planFilter, type QueryBuilder } from "../compile";
 import { FilterCompileError, type CompileCtx, type FilterCondition, type FilterTree } from "../types";
-import { leadFields } from "./leads";
+import { leadFields, withoutCollaboratorExclusion } from "./leads";
 import { legacyLeadsParamsToTree } from "../legacy-leads-params";
 
 // Spot-checks that the leads registry's legacy-facing fields (status, source,
@@ -245,9 +245,22 @@ describe("leads registry — legacy value-shape equivalence", () => {
     expect(plan).toEqual({ ok: true, embeds: ["lead_collaborators!inner(user_id)"] });
   });
 
-  it("collaborators: is_not_empty is safe on the !inner join (any surviving row already has >=1 collaborator) and still carries referencedTable", () => {
+  // Found by the Nov 2026 stage smoke test: as an !inner embed, is_not_empty 503'd ("Failed to fetch leads") for branch
+  // managers / counselors, whose queries run over the leads_visible_to_user() RPC (an embedded filter is resolved against
+  // pgrst_call there). It now reads the same mig 210 counter as is_empty — a plain base column, no embed, no join.
+  it("collaborators: is_not_empty compiles to the counter column (count > 0), NOT the !inner join — no embed added, no referencedTable", () => {
     const plan = planFilter(andTree(cond("c1", "collaborators", "is_not_empty")), registry, ctx);
-    expect(plan).toEqual({ ok: true, embeds: ["lead_collaborators!inner(user_id)"] });
+    expect(plan).toEqual({ ok: true, embeds: [] });
+
+    const b = compile(andTree(cond("c1", "collaborators", "is_not_empty")));
+    // A plain .or(...) with NO { referencedTable } option — the base-table path (is_empty does the same).
+    expect(b.calls).toEqual(["or(collaborator_count.gt.0)"]);
+  });
+
+  it("collaborators: is_not_empty never needs the embed, so it works beside is_any_of lifted to SQL (branch / own scope)", () => {
+    const tree = andTree(cond("c1", "collaborators", "is_not_empty"), cond("c2", "status", "is", "new"));
+    const plan = planFilter(tree, registry, ctx);
+    expect(plan).toEqual({ ok: true, embeds: [] });
   });
 
   it("collaborators: is_empty compiles to the mig 210 counter column, NOT the !inner join — no embed added, no referencedTable", () => {
@@ -270,10 +283,21 @@ describe("leads registry — legacy value-shape equivalence", () => {
     if (!plan.ok) expect(plan.errors.collaborators?.[0]).toMatch(/cannot mix/);
   });
 
-  it("collaborators: is_none_of is still rejected — not even in the field's operators list, since a count alone can't say WHO (stays out of scope even with mig 210's counter)", () => {
+  it("collaborators: is_none_of is offered (migration 282) but is NOT compilable as an embedded filter — planFilter still rejects it, so a request only works when the leads route lifts it out into SQL first (splitCollaboratorNoneOf)", () => {
+    expect(registry.collaborators.operators).toContain("is_none_of");
     const plan = planFilter(andTree(cond("c1", "collaborators", "is_none_of", ["11111111-2222-4333-8444-555555555555"])), registry, ctx);
     expect(plan.ok).toBe(false);
-    if (!plan.ok) expect(plan.errors.collaborators?.[0]).toMatch(/operator is_none_of is not allowed/);
+    if (!plan.ok) expect(plan.errors.collaborators?.[0]).toMatch(/is_none_of is not supported on relation fields/);
+  });
+
+  it("withoutCollaboratorExclusion drops only Collaborators' is_none_of (audience builders must not offer it)", () => {
+    const fields = withoutCollaboratorExclusion(Object.values(registry));
+    const collab = fields.find((f) => f.key === "collaborators")!;
+    expect(collab.operators).toEqual(["is_any_of", "is_not_empty", "is_empty"]);
+    // other fields keep theirs (Assigned to has none_of)
+    expect(fields.find((f) => f.key === "assignees")!.operators).toContain("is_none_of");
+    // the source registry object is not mutated
+    expect(registry.collaborators.operators).toContain("is_none_of");
   });
 
   it("tags has_all matches route.ts's .contains('tags', [tagFilter]) via the native path", () => {
@@ -467,5 +491,88 @@ describe("embed-kind fields must have a standing GRANT (see migration 212 + the 
     for (const relation of embedRelations) {
       expect(GRANTED_EMBED_RELATIONS.has(relation)).toBe(true);
     }
+  });
+});
+
+describe("heard_from — the Admizz registration form's 'hear about' answer (education only)", () => {
+  const src = registry.heard_from.source;
+  if (src.kind !== "virtual") throw new Error("expected virtual source");
+  const out = (op: FilterCondition["op"], value?: FilterCondition["value"]) => src.compile(cond("c1", "heard_from", op, value), ctx);
+  const HEAR = "custom_fields->>hear_about";
+  const CF_REF = "custom_fields->>ref_code";
+  const REF_SET = `or(and(ref_code.not.is.null,ref_code.neq.""),and(${CF_REF}.not.is.null,${CF_REF}.neq.""))`;
+  const REF_UNSET = `and(or(ref_code.is.null,ref_code.eq.""),or(${CF_REF}.is.null,${CF_REF}.eq.""))`;
+  const missOf = (v: string) => `or(${HEAR}.is.null,and(${HEAR}.neq.${v},${HEAR}.not.ilike."${v.replace(/"/g, "")}:%"))`;
+
+  it("is education-only, a Basic-group select, filterable and not sortable, with the six operators", () => {
+    const f = registry.heard_from;
+    expect(f.industries).toEqual(["education_consultancy"]);
+    expect(f.type).toBe("select");
+    expect(f.group).toBe("Basic");
+    expect(f.filterable).toBe(true);
+    expect(f.sortable).toBe(false);
+    expect(f.operators).toEqual(["is", "is_not", "is_any_of", "is_none_of", "is_empty", "is_not_empty"]);
+    const plan = (industryId: string | null) => planFilter(andTree(cond("c1", "heard_from", "is", "Social media")), registry, { ...ctx, industryId });
+    expect(plan("education_consultancy").ok).toBe(true);
+    expect(plan("it_agency").ok).toBe(false);
+    expect(plan("travel_agency").ok).toBe(false);
+    expect(plan(null).ok).toBe(false);
+  });
+
+  it("a category matches the bare value OR the value followed by a colon", () => {
+    expect(out("is", "Student referral")).toBe(`or(${HEAR}.eq."Student referral",${HEAR}.ilike."Student referral:%")`);
+    expect(out("is", "Social media")).toBe(`or(${HEAR}.eq."Social media",${HEAR}.ilike."Social media:%")`);
+    expect(out("is", "Seminar / Event")).toBe(`or(${HEAR}.eq."Seminar / Event",${HEAR}.ilike."Seminar / Event:%")`);
+    expect(out("is", "Direct / Google")).toBe(`or(${HEAR}.eq."Direct / Google",${HEAR}.ilike."Direct / Google:%")`);
+  });
+
+  it("Promoter / Branch / Employee use the same bare-or-'X:' shape", () => {
+    for (const v of ["Promoter", "Branch", "Employee"]) {
+      expect(out("is", v)).toBe(`or(${HEAR}.eq.${v},${HEAR}.ilike."${v}:%")`);
+      expect(out("is_not", v)).toBe(missOf(v));
+    }
+    expect(out("is_any_of", ["Promoter", "Employee"])).toBe(`or(or(${HEAR}.eq.Promoter,${HEAR}.ilike."Promoter:%"),or(${HEAR}.eq.Employee,${HEAR}.ilike."Employee:%"))`);
+  });
+
+  it("the colon rule: 'Branch' matches 'Branch' and 'Branch: Pokhara' but never other text that merely starts with it", () => {
+    const sql = out("is", "Branch");
+    expect(sql).toContain(`${HEAR}.eq.Branch`);
+    expect(sql).toContain(`${HEAR}.ilike."Branch:%"`);
+    // No bare prefix pattern (which would also match "Branches" or "Branch office"):
+    expect(sql).not.toMatch(/ilike\.?"?Branch%/);
+    expect(sql).not.toContain('ilike."Branch%');
+  });
+
+  it("'affiliate' matches a non-blank ref code on the column or in custom_fields", () => {
+    expect(out("is", "affiliate")).toBe(REF_SET);
+  });
+
+  it("is_any_of ORs the values together", () => {
+    expect(out("is_any_of", ["Social media", "affiliate"])).toBe(
+      `or(or(${HEAR}.eq."Social media",${HEAR}.ilike."Social media:%"),${REF_SET})`,
+    );
+  });
+
+  it("is_empty: no answer (null or blank) AND not an affiliate; is_not_empty is its inverse", () => {
+    expect(out("is_empty")).toBe(`and(or(${HEAR}.is.null,${HEAR}.eq.""),${REF_UNSET})`);
+    expect(out("is_not_empty")).toBe(`or(and(${HEAR}.not.is.null,${HEAR}.neq.""),${REF_SET})`);
+  });
+
+  it("is_not / is_none_of are NULL-inclusive (a lead with no answer is 'not' any category)", () => {
+    expect(out("is_not", "Social media")).toBe(missOf('"Social media"'));
+    expect(out("is_not", "affiliate")).toBe(REF_UNSET);
+    expect(out("is_none_of", ["Social media", "affiliate"])).toBe(`and(${missOf('"Social media"')},${REF_UNSET})`);
+  });
+
+  it("an unknown value throws invalid_value (fail-closed), as does an empty list", () => {
+    expect(() => out("is", "Newspaper")).toThrow(FilterCompileError);
+    expect(() => out("is_any_of", ["Social media", "Newspaper"])).toThrow(FilterCompileError);
+    expect(() => out("is_none_of", [])).toThrow(FilterCompileError);
+    try { out("is", "Newspaper"); } catch (e) { expect((e as FilterCompileError).code).toBe("invalid_value"); }
+  });
+
+  it("compiles through compileFilter as a single OR clause", () => {
+    const b = compile(andTree(cond("c1", "heard_from", "is", "Social media")));
+    expect(b.calls).toEqual([`or(${out("is", "Social media")})`]);
   });
 });

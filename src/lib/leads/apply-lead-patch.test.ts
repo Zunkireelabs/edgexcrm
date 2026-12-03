@@ -1,12 +1,15 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { AuthContext } from "@/lib/api/auth";
 import type { ResolvedPermissions } from "@/lib/api/permissions";
+import { resetDestinationCatalogCache } from "@/lib/leads/destination-catalog";
 
 const resolvePositionSlugMock = vi.fn(async () => null as string | null);
 const getLeadMembershipMock = vi.fn(async () => [] as Array<{ branch_id: string; assigned_to: string | null; is_origin: boolean }>);
 const syncOriginMembershipMock = vi.fn(async () => {});
 const addLeadCollaboratorMock = vi.fn(async () => {});
+const isLeadCollaboratorMock = vi.fn(async () => false);
 const assignDisplayIdsMock = vi.fn(async () => {});
+const ensureListPipelineMock = vi.fn(async () => null as string | null);
 const getPipelineLandingStageMock = vi.fn(async () => null as { id: string; slug: string } | null);
 const createAuditLogMock = vi.fn(async () => {});
 const emitEventMock = vi.fn(async () => "event-1");
@@ -29,12 +32,16 @@ vi.mock("@/lib/leads/branch-membership", () => ({
 }));
 vi.mock("@/lib/leads/collaborators", () => ({
   addLeadCollaborator: addLeadCollaboratorMock,
+  isLeadCollaborator: isLeadCollaboratorMock,
 }));
 vi.mock("@/industries/_shared/features/outreach/lib/stage-auto-enroll", () => ({
   onLeadsEnteredStageSafe: onLeadsEnteredStageMock,
 }));
 vi.mock("@/lib/leads/assign-display-ids", () => ({
   assignDisplayIds: assignDisplayIdsMock,
+}));
+vi.mock("@/lib/leads/ensure-list-pipeline", () => ({
+  ensureListPipeline: (...a: unknown[]) => (ensureListPipelineMock as unknown as (...x: unknown[]) => unknown)(...a),
 }));
 vi.mock("@/lib/leads/pipeline-stage", () => ({
   getPipelineLandingStage: getPipelineLandingStageMock,
@@ -56,6 +63,8 @@ vi.mock("@/lib/notifications", () => ({
 vi.mock("@/lib/email/send-lead-assigned", () => ({
   sendLeadAssignedEmail: sendLeadAssignedEmailMock,
 }));
+const suggestEmailDuplicatesMock = vi.hoisted(() => vi.fn(async () => 0));
+vi.mock("@/lib/leads/email-duplicate", () => ({ suggestEmailDuplicates: suggestEmailDuplicatesMock }));
 vi.mock("@/lib/email/email-forward", () => ({
   processEmailForwardRules: processEmailForwardRulesMock,
 }));
@@ -92,6 +101,7 @@ interface FakeDbOptions {
   tenantUsers?: RowMap; // keyed by user_id
   leadLists?: RowMap; // keyed by id
   pipelineStages?: RowMap; // keyed by id
+  countries?: Array<{ name: string }>; // the tenant's destination-country catalog (Settings → Destination Countries)
   leadAssignmentHistory?: Array<{ lead_id: string; to_user_id: string; from_user_id: string | null }>;
   tenants?: Record<string, unknown>;
   defaultBranchId?: string; // the tenant's is_default branch ("Global" for Admizz)
@@ -133,10 +143,19 @@ function makeFakeDb(opts: FakeDbOptions) {
       return { data: row, error: null };
     }
 
+    if (table === "countries") {
+      return { data: opts.countries ?? null, error: null };
+    }
+
     if (table === "pipeline_stages") {
       const id = state.eq.id as string | undefined;
-      const row = id ? (opts.pipelineStages ?? {})[id] ?? null : null;
-      return { data: row, error: null };
+      if (id) return { data: (opts.pipelineStages ?? {})[id] ?? null, error: null };
+      const slug = state.eq.slug as string | undefined;
+      if (slug) {
+        const match = Object.entries(opts.pipelineStages ?? {}).find(([, row]) => (row as { slug?: string }).slug === slug);
+        return { data: match ? { id: match[0], ...(match[1] as object) } : null, error: null };
+      }
+      return { data: null, error: null };
     }
 
     if (table === "lead_assignment_history") {
@@ -291,12 +310,15 @@ function fixtureAuth(overrides: Partial<AuthContext> = {}): AuthContext {
 const OPTS = { requestId: "req-1", ip: null, userAgent: null };
 
 beforeEach(() => {
+  resetDestinationCatalogCache();
   resolvePositionSlugMock.mockReset().mockResolvedValue(null);
   getLeadMembershipMock.mockReset().mockResolvedValue([]);
   syncOriginMembershipMock.mockClear();
   addLeadCollaboratorMock.mockClear();
+  isLeadCollaboratorMock.mockReset().mockResolvedValue(false);
   assignDisplayIdsMock.mockClear();
   getPipelineLandingStageMock.mockReset().mockResolvedValue(null);
+  ensureListPipelineMock.mockReset().mockResolvedValue(null);
   createAuditLogMock.mockClear();
   emitEventMock.mockClear();
   createNotificationsExceptMock.mockClear();
@@ -304,6 +326,7 @@ beforeEach(() => {
   sendLeadAssignedEmailMock.mockClear();
   processEmailForwardRulesMock.mockClear();
   onLeadsEnteredStageMock.mockClear();
+  suggestEmailDuplicatesMock.mockClear();
 });
 
 describe("applyLeadPatch — governance branches", () => {
@@ -321,6 +344,82 @@ describe("applyLeadPatch — governance branches", () => {
     const { applyLeadPatch } = await import("./apply-lead-patch");
     const outcome = await applyLeadPatch(auth, "lead-1", { assigned_to: "other-user", branch_id: "branch-2" }, OPTS);
     expect(outcome).toEqual({ kind: "forbidden" });
+  });
+
+  // EDGEX-174/175: non-assignee collaborators get a narrower allowance — status yes,
+  // assignment/stage/phone/email no — layered inside applyLeadPatch, not requireLeadAccess.
+  describe("non-assignee collaborator (EDGEX-174/175)", () => {
+    const leadRow = { id: "lead-1", pipeline_id: "pipe-1", assigned_to: "other-user", branch_id: null, list_id: null, status: "s" };
+    const stageFixture = { pipelineStages: { "stage-contacted": { slug: "contacted", pipeline_id: "pipe-1", is_terminal: false } } };
+
+    it("a non-collaborator, non-assignee own-scope member still gets a flat 403", async () => {
+      await setFakeDb({ leads: leadRow, ...stageFixture });
+      isLeadCollaboratorMock.mockResolvedValue(false);
+      const auth = fixtureAuth({ permissions: { leadScope: "own", canEditLeads: true } as ResolvedPermissions });
+      const { applyLeadPatch } = await import("./apply-lead-patch");
+      const outcome = await applyLeadPatch(auth, "lead-1", { status: "contacted" }, OPTS);
+      expect(outcome.kind).toBe("forbidden");
+    });
+
+    it("a collaborator may PATCH status", async () => {
+      await setFakeDb({ leads: leadRow, ...stageFixture });
+      isLeadCollaboratorMock.mockResolvedValue(true);
+      const auth = fixtureAuth({ permissions: { leadScope: "own", canEditLeads: true } as ResolvedPermissions });
+      const { applyLeadPatch } = await import("./apply-lead-patch");
+      const outcome = await applyLeadPatch(auth, "lead-1", { status: "contacted" }, OPTS);
+      expect(outcome.kind).toBe("ok");
+    });
+
+    // The Status dropdown (KeyInfoSection) actually PATCHes stage_id, not status — a
+    // collaborator must be able to change it. list_id is the separate Stage/Revert/
+    // Send-to-next control and stays blocked (see "forbidden from setting %s" below).
+    it("a collaborator may PATCH stage_id (what the Status dropdown actually sends)", async () => {
+      await setFakeDb({ leads: leadRow, ...stageFixture });
+      isLeadCollaboratorMock.mockResolvedValue(true);
+      const auth = fixtureAuth({ permissions: { leadScope: "own", canEditLeads: true } as ResolvedPermissions });
+      const { applyLeadPatch } = await import("./apply-lead-patch");
+      const outcome = await applyLeadPatch(auth, "lead-1", { stage_id: "stage-contacted" }, OPTS);
+      expect(outcome.kind).toBe("ok");
+    });
+
+    it.each([
+      ["list_id", "x"],
+      ["assigned_to", "x"],
+      ["branch_id", "x"],
+      ["owner_id", "x"],
+      ["entity_id", "x"],
+      ["pipeline_id", "x"],
+      ["phone", "+977 9800000000"],
+      ["email", "new@example.com"],
+    ])(
+      "a collaborator is forbidden from setting %s",
+      async (field, value) => {
+        await setFakeDb({ leads: leadRow, ...stageFixture });
+        isLeadCollaboratorMock.mockResolvedValue(true);
+        const auth = fixtureAuth({ permissions: { leadScope: "own", canEditLeads: true } as ResolvedPermissions });
+        const { applyLeadPatch } = await import("./apply-lead-patch");
+        const outcome = await applyLeadPatch(auth, "lead-1", { [field]: value }, OPTS);
+        expect(outcome.kind).toBe("forbidden");
+      },
+    );
+
+    it("a collaborator may PATCH other profile fields (first_name, custom_fields, tags)", async () => {
+      await setFakeDb({ leads: leadRow });
+      isLeadCollaboratorMock.mockResolvedValue(true);
+      const auth = fixtureAuth({ permissions: { leadScope: "own", canEditLeads: true } as ResolvedPermissions });
+      const { applyLeadPatch } = await import("./apply-lead-patch");
+      const outcome = await applyLeadPatch(auth, "lead-1", { first_name: "New Name", tags: ["vip"] }, OPTS);
+      expect(outcome.kind).toBe("ok");
+    });
+
+    it("the assignee (not just a collaborator) keeps full edit access, including phone/email", async () => {
+      await setFakeDb({ leads: { ...leadRow, assigned_to: "user-1" } });
+      isLeadCollaboratorMock.mockResolvedValue(false);
+      const auth = fixtureAuth({ permissions: { leadScope: "own", canEditLeads: true } as ResolvedPermissions });
+      const { applyLeadPatch } = await import("./apply-lead-patch");
+      const outcome = await applyLeadPatch(auth, "lead-1", { phone: "+977 9800000000", email: "new@example.com" }, OPTS);
+      expect(outcome.kind).toBe("ok");
+    });
   });
 
   it("§4.2 — a team-scoped manager CAN touch a lead assigned to their own branch member, even if the lead's own branch_id is stale/wrong", async () => {
@@ -408,8 +507,8 @@ describe("applyLeadPatch — governance branches", () => {
         list_id: "list-b", status: "s", lead_type: "lead",
       },
       leadLists: {
-        "list-a": { id: "list-a", slug: "list-a", name: "List A", pipeline_id: null, is_archive: false, sort_order: 10, access: { mode: "all" } },
-        "list-b": { id: "list-b", slug: "list-b", name: "List B", pipeline_id: null, is_archive: false, sort_order: 20, access: { mode: "all" } },
+        "list-a": { id: "list-a", slug: "list-a", name: "List A", pipeline_id: "pipe-x", is_archive: false, sort_order: 10, access: { mode: "all" } },
+        "list-b": { id: "list-b", slug: "list-b", name: "List B", pipeline_id: "pipe-x", is_archive: false, sort_order: 20, access: { mode: "all" } },
       },
       leadAssignmentHistory: [{ lead_id: "lead-1", to_user_id: "user-1", from_user_id: "prev-holder" }],
       tenantUsers: {
@@ -432,8 +531,8 @@ describe("applyLeadPatch — governance branches", () => {
     await setFakeDb({
       leads: { id: "lead-1", pipeline_id: "pipe-1", assigned_to: "user-1", branch_id: null, list_id: "list-b", status: "s" },
       leadLists: {
-        "list-a": { id: "list-a", slug: "list-a", name: "List A", pipeline_id: null, is_archive: false, sort_order: 10 },
-        "list-b": { id: "list-b", slug: "list-b", name: "List B", pipeline_id: null, is_archive: false, sort_order: 20 },
+        "list-a": { id: "list-a", slug: "list-a", name: "List A", pipeline_id: "pipe-x", is_archive: false, sort_order: 10 },
+        "list-b": { id: "list-b", slug: "list-b", name: "List B", pipeline_id: "pipe-x", is_archive: false, sort_order: 20 },
       },
       leadAssignmentHistory: [{ lead_id: "lead-1", to_user_id: "user-1", from_user_id: "prev-holder" }],
       tenantUsers: {
@@ -455,8 +554,8 @@ describe("applyLeadPatch — governance branches", () => {
     await setFakeDb({
       leads: { id: "lead-1", pipeline_id: "pipe-1", assigned_to: "user-1", branch_id: null, list_id: "list-b", status: "s" },
       leadLists: {
-        "list-a": { id: "list-a", slug: "list-a", name: "List A", pipeline_id: null, is_archive: false, sort_order: 10 },
-        "list-b": { id: "list-b", slug: "list-b", name: "List B", pipeline_id: null, is_archive: false, sort_order: 20 },
+        "list-a": { id: "list-a", slug: "list-a", name: "List A", pipeline_id: "pipe-x", is_archive: false, sort_order: 10 },
+        "list-b": { id: "list-b", slug: "list-b", name: "List B", pipeline_id: "pipe-x", is_archive: false, sort_order: 20 },
       },
       leadAssignmentHistory: [], // no prior handoff recorded for user-1
       tenantUsers: {
@@ -494,7 +593,7 @@ describe("applyLeadPatch — governance branches", () => {
       leads: { id: "lead-1", pipeline_id: "pipe-1", assigned_to: "user-1", branch_id: null, list_id: "list-qualified", status: "s" },
       leadLists: {
         "list-qualified": { id: "list-qualified", slug: "qualified", name: "Qualified", is_archive: false, sort_order: 10 },
-        "list-prospects": { id: "list-prospects", slug: "prospects", name: "Prospects", pipeline_id: null, is_archive: false, sort_order: 20, access: { mode: "all" } },
+        "list-prospects": { id: "list-prospects", slug: "prospects", name: "Prospects", pipeline_id: "pipe-x", is_archive: false, sort_order: 20, access: { mode: "all" } },
       },
     });
     const auth = fixtureAuth({ permissions: { leadScope: "own" } as ResolvedPermissions });
@@ -506,12 +605,26 @@ describe("applyLeadPatch — governance branches", () => {
     });
   });
 
+  it("prospect gate — one patch carrying the highest qualification AND the move passes (the rule merges incoming values)", async () => {
+    await setFakeDb({
+      leads: { id: "lead-1", pipeline_id: "pipe-1", assigned_to: "user-1", branch_id: null, list_id: "list-qualified", status: "s" },
+      leadLists: {
+        "list-qualified": { id: "list-qualified", slug: "qualified", name: "Qualified", is_archive: false, sort_order: 10 },
+        "list-prospects": { id: "list-prospects", slug: "prospects", name: "Prospects", pipeline_id: "pipe-x", is_archive: false, sort_order: 20, access: { mode: "all" } },
+      },
+    });
+    const auth = fixtureAuth({ permissions: { leadScope: "own" } as ResolvedPermissions });
+    const { applyLeadPatch } = await import("./apply-lead-patch");
+    const outcome = await applyLeadPatch(auth, "lead-1", { bachelor_gpa: "3.2", list_id: "list-prospects" }, OPTS);
+    expect(outcome.kind).toBe("ok");
+  });
+
   it("prospect gate — a backward move (revert) into Prospects skips the gate for a non-bypass member", async () => {
     await setFakeDb({
       leads: { id: "lead-1", pipeline_id: "pipe-1", assigned_to: "user-1", branch_id: null, list_id: "list-applications", status: "s", lead_type: "prospect" },
       leadLists: {
-        "list-prospects": { id: "list-prospects", slug: "prospects", name: "Prospects", pipeline_id: null, is_archive: false, sort_order: 20, access: { mode: "all" } },
-        "list-applications": { id: "list-applications", slug: "applications", name: "Applications", pipeline_id: null, is_archive: false, sort_order: 30, access: { mode: "all" } },
+        "list-prospects": { id: "list-prospects", slug: "prospects", name: "Prospects", pipeline_id: "pipe-x", is_archive: false, sort_order: 20, access: { mode: "all" } },
+        "list-applications": { id: "list-applications", slug: "applications", name: "Applications", pipeline_id: "pipe-x", is_archive: false, sort_order: 30, access: { mode: "all" } },
       },
       leadAssignmentHistory: [{ lead_id: "lead-1", to_user_id: "user-1", from_user_id: "prev-holder" }],
       tenantUsers: {
@@ -532,9 +645,9 @@ describe("applyLeadPatch — governance branches", () => {
     await setFakeDb({
       leads: { id: "lead-1", pipeline_id: "pipe-1", assigned_to: "user-1", branch_id: null, list_id: "list-staging", status: "s", lead_type: "lead" },
       leadLists: {
-        "list-prospects": { id: "list-prospects", slug: "prospects", name: "Prospects", pipeline_id: null, is_archive: false, sort_order: 20, access: { mode: "all" } },
+        "list-prospects": { id: "list-prospects", slug: "prospects", name: "Prospects", pipeline_id: "pipe-x", is_archive: false, sort_order: 20, access: { mode: "all" } },
         // staging list whose sort_order is (oddly) ABOVE Prospects — must still not look like a revert
-        "list-staging": { id: "list-staging", slug: "migration-qc", name: "Migration QC", pipeline_id: null, is_archive: false, is_staging: true, sort_order: 99, access: { mode: "all" } },
+        "list-staging": { id: "list-staging", slug: "migration-qc", name: "Migration QC", pipeline_id: "pipe-x", is_archive: false, is_staging: true, sort_order: 99, access: { mode: "all" } },
       },
     });
     const auth = fixtureAuth({ permissions: { leadScope: "own" } as ResolvedPermissions });
@@ -553,7 +666,7 @@ describe("applyLeadPatch — governance branches", () => {
     leads: { id: "lead-1", pipeline_id: "pipe-1", assigned_to: "user-1", branch_id: null, list_id: "list-qualified", status: "s" },
     leadLists: {
       "list-qualified": { id: "list-qualified", slug: "qualified", name: "Qualified", is_archive: false, sort_order: 10 },
-      "list-prospects": { id: "list-prospects", slug: "prospects", name: "Prospects", pipeline_id: null, is_archive: false, sort_order: 20, access: { mode: "all" } },
+      "list-prospects": { id: "list-prospects", slug: "prospects", name: "Prospects", pipeline_id: "pipe-x", is_archive: false, sort_order: 20, access: { mode: "all" } },
     },
   };
 
@@ -561,9 +674,9 @@ describe("applyLeadPatch — governance branches", () => {
     const APPLICATIONS_DB = (currentListId: string) => ({
       leads: { id: "lead-1", pipeline_id: "pipe-1", assigned_to: "user-1", branch_id: null, list_id: currentListId, status: "s", lead_type: "prospect" },
       leadLists: {
-        "list-prospects": { id: "list-prospects", slug: "prospects", name: "Prospects", pipeline_id: null, is_archive: false, sort_order: 20, access: { mode: "all" } },
-        "list-applications": { id: "list-applications", slug: "applications", name: "Applications", pipeline_id: null, is_archive: false, sort_order: 30, access: { mode: "all" } },
-        "list-enrolled": { id: "list-enrolled", slug: "enrolled", name: "Enrolled", pipeline_id: null, is_archive: false, sort_order: 40, access: { mode: "all" } },
+        "list-prospects": { id: "list-prospects", slug: "prospects", name: "Prospects", pipeline_id: "pipe-x", is_archive: false, sort_order: 20, access: { mode: "all" } },
+        "list-applications": { id: "list-applications", slug: "applications", name: "Applications", pipeline_id: "pipe-x", is_archive: false, sort_order: 30, access: { mode: "all" } },
+        "list-enrolled": { id: "list-enrolled", slug: "enrolled", name: "Enrolled", pipeline_id: "pipe-x", is_archive: false, sort_order: 40, access: { mode: "all" } },
       },
     });
 
@@ -683,6 +796,69 @@ describe("applyLeadPatch — governance branches", () => {
     expect(outcome.lead.pipeline_id).toBe("pipe-new");
     expect(outcome.lead.stage_id).toBe("stage-landing");
     expect(outcome.lead.status).toBe("new");
+  });
+
+  // Client report (Manish, Nov 2026): a Stage created from "Add/Edit stages" ("Enrolled") has no pipeline, so moving a
+  // lead into it used to write pipeline_id = NULL and fail ("Failed to update lead").
+  const ENROLLED_DB = {
+    leads: { id: "lead-1", pipeline_id: "pipe-old", assigned_to: "user-2", branch_id: null, list_id: "list-current", status: "new", stage_id: "stage-cur", lead_type: "lead" },
+    leadLists: {
+      "list-current": { id: "list-current", slug: "applications", name: "Applications", pipeline_id: "pipe-old", is_archive: false, sort_order: 30 },
+      "list-enrolled": { id: "list-enrolled", slug: "enrolled", name: "Enrolled", pipeline_id: null, is_archive: false, sort_order: 99, access: { mode: "all" } },
+    },
+  };
+
+  it("a move into a stage with no pipeline builds one first, then lands the lead on it", async () => {
+    await setFakeDb(ENROLLED_DB);
+    ensureListPipelineMock.mockResolvedValue("pipe-enrolled");
+    getPipelineLandingStageMock.mockResolvedValue({ id: "stage-new", slug: "new" });
+    const auth = fixtureAuth({ role: "owner", permissions: { baseTier: "owner", leadScope: "all" } as ResolvedPermissions });
+    const { applyLeadPatch } = await import("./apply-lead-patch");
+    const outcome = await applyLeadPatch(auth, "lead-1", { list_id: "list-enrolled" }, OPTS);
+
+    expect(ensureListPipelineMock).toHaveBeenCalledTimes(1);
+    expect(outcome.kind).toBe("ok");
+    if (outcome.kind !== "ok") return;
+    expect(outcome.lead.pipeline_id).toBe("pipe-enrolled");
+    expect(outcome.lead.stage_id).toBe("stage-new");
+    expect(outcome.lead.status).toBe("new");
+  });
+
+  it("if the stage's pipeline can't be built it says so clearly and never blanks the lead's pipeline", async () => {
+    const db = await setFakeDb(ENROLLED_DB);
+    ensureListPipelineMock.mockResolvedValue(null);
+    const auth = fixtureAuth({ role: "owner", permissions: { baseTier: "owner", leadScope: "all" } as ResolvedPermissions });
+    const { applyLeadPatch } = await import("./apply-lead-patch");
+    const outcome = await applyLeadPatch(auth, "lead-1", { list_id: "list-enrolled" }, OPTS);
+
+    expect(outcome.kind).toBe("validation");
+    expect(((db._updates.leads ?? []) as Array<Record<string, unknown>>).some((u) => u.pipeline_id === null)).toBe(false);
+  });
+
+  it("System Activity — a stage move records who holds the lead (even when the assignee didn't change), and undo data is untouched", async () => {
+    await setFakeDb({
+      leads: {
+        id: "lead-1", pipeline_id: "pipe-old", assigned_to: "user-2", branch_id: null,
+        list_id: "list-current", status: "qualified", stage_id: "stage-cur", lead_type: "lead", archive_reason: null, archived_at: null,
+      },
+      leadLists: {
+        "list-current": { id: "list-current", slug: "current", name: "Pre-qualified", pipeline_id: "pipe-old", is_archive: false, sort_order: 10 },
+        "list-target": { id: "list-target", slug: "qualified", name: "Qualified", pipeline_id: "pipe-new", is_archive: false, sort_order: 20, access: { mode: "all" } },
+      },
+      pipelineStages: { "stage-landing": { is_terminal: false } },
+    });
+    getPipelineLandingStageMock.mockResolvedValue({ id: "stage-landing", slug: "new" });
+    const auth = fixtureAuth({ role: "owner", permissions: { baseTier: "owner", leadScope: "all" } as ResolvedPermissions });
+    const { applyLeadPatch } = await import("./apply-lead-patch");
+    const outcome = await applyLeadPatch(auth, "lead-1", { list_id: "list-target" }, OPTS);
+
+    expect(outcome.kind).toBe("ok");
+    if (outcome.kind !== "ok") return;
+    expect(outcome.changes.assigned_to).toBeUndefined(); // the assignee did not change…
+    expect(outcome.changes.holder).toEqual({ old: null, new: "user-2" }); // …but the holder is still recorded
+    expect(outcome.previousValues).not.toHaveProperty("holder"); // undo only ever restores real columns
+    const logged = createAuditLogMock.mock.calls.at(-1) as unknown as [{ changes: Record<string, unknown> }];
+    expect(logged[0].changes.holder).toEqual({ old: null, new: "user-2" });
   });
 
   it("stage auto-enroll — a real stage change hands the move (from -> to) to the auto-enroll helper", async () => {
@@ -1059,3 +1235,216 @@ describe("applyLeadPatch — student record columns (migrations 236 + 239)", () 
   });
 });
 
+
+describe("applyLeadPatch — callback_due_at (EDGEX-87 call-back booking)", () => {
+  const CB_LEAD = { id: "lead-1", pipeline_id: "pipe-1", assigned_to: "user-1", branch_id: null, list_id: null, callback_due_at: null };
+  const written = (db: Awaited<ReturnType<typeof setFakeDb>>) => ((db._updates.leads ?? []) as Array<Record<string, unknown>>);
+  const inHours = (h: number) => new Date(Date.now() + h * 3_600_000).toISOString();
+
+  it("writes a valid future call-back and records it in the audit diff (old → new)", async () => {
+    const db = await setFakeDb({ leads: CB_LEAD });
+    const { applyLeadPatch } = await import("./apply-lead-patch");
+    const at = inHours(26);
+    const outcome = await applyLeadPatch(fixtureAuth(), "lead-1", { callback_due_at: at }, OPTS);
+    expect(outcome.kind).toBe("ok");
+    expect(written(db)[0]).toMatchObject({ callback_due_at: at });
+    if (outcome.kind === "ok") expect(outcome.changes.callback_due_at).toEqual({ old: null, new: at });
+  });
+
+  it("null clears it", async () => {
+    const db = await setFakeDb({ leads: { ...CB_LEAD, callback_due_at: inHours(2) } });
+    const { applyLeadPatch } = await import("./apply-lead-patch");
+    const outcome = await applyLeadPatch(fixtureAuth(), "lead-1", { callback_due_at: null }, OPTS);
+    expect(outcome.kind).toBe("ok");
+    expect(written(db)[0]).toMatchObject({ callback_due_at: null });
+  });
+
+  it("rejects a time more than 5 minutes in the past", async () => {
+    const db = await setFakeDb({ leads: CB_LEAD });
+    const { applyLeadPatch } = await import("./apply-lead-patch");
+    const outcome = await applyLeadPatch(fixtureAuth(), "lead-1", { callback_due_at: inHours(-1) }, OPTS);
+    expect(outcome).toMatchObject({ kind: "validation", errors: { callback_due_at: [expect.stringContaining("past")] } });
+    expect(written(db)).toHaveLength(0);
+  });
+
+  it("rejects a time more than 90 days ahead, and garbage", async () => {
+    const db = await setFakeDb({ leads: CB_LEAD });
+    const { applyLeadPatch } = await import("./apply-lead-patch");
+    const far = await applyLeadPatch(fixtureAuth(), "lead-1", { callback_due_at: inHours(24 * 91) }, OPTS);
+    expect(far).toMatchObject({ kind: "validation", errors: { callback_due_at: [expect.stringContaining("90 days")] } });
+    const bad = await applyLeadPatch(fixtureAuth(), "lead-1", { callback_due_at: "tomorrow-ish" }, OPTS);
+    expect(bad.kind).toBe("validation");
+    expect(written(db)).toHaveLength(0);
+  });
+
+  it("follows the existing edit rules: an own-scope counselor cannot book a call-back on someone else's lead", async () => {
+    const db = await setFakeDb({ leads: { ...CB_LEAD, assigned_to: "someone-else" } });
+    const { applyLeadPatch } = await import("./apply-lead-patch");
+    const outcome = await applyLeadPatch(fixtureAuth(), "lead-1", { callback_due_at: inHours(5) }, OPTS);
+    expect(outcome.kind).not.toBe("ok");
+    expect(written(db)).toHaveLength(0);
+  });
+});
+
+describe("applyLeadPatch — systemActor (smart assignment runs as the owner but must not look like the owner)", () => {
+  const LEAD = { id: "lead-1", pipeline_id: "pipe-1", assigned_to: null, branch_id: null, list_id: null, first_name: "Sujan", last_name: "Rai", email: null };
+  const ownerAuth = () => fixtureAuth({ userId: "owner-1", email: "owner@x.com", role: "owner", permissions: { baseTier: "owner", leadScope: "all", canAssignLeads: true } as ResolvedPermissions });
+  const actor = { key: "smart_assignment", label: "Smart assignment", decisionId: "dec-9" };
+  const ASHA = { asha: { user_id: "asha", branch_id: null, role: "staff", positions: { slug: "lead-caller" } } };
+
+  beforeEach(() => {
+    createAuditLogMock.mockClear();
+    createNotificationsExceptMock.mockClear();
+    addLeadCollaboratorMock.mockClear();
+  });
+
+  it("stamps via + decision_id on the AUDIT row (so the timeline can say 'Smart assignment'), not on the returned changes", async () => {
+    await setFakeDb({ leads: LEAD, tenantUsers: ASHA });
+    const { applyLeadPatch } = await import("./apply-lead-patch");
+    const outcome = await applyLeadPatch(ownerAuth(), "lead-1", { assigned_to: "asha" }, { ...OPTS, systemActor: actor });
+    expect(outcome.kind).toBe("ok");
+    await new Promise((r) => setTimeout(r, 0));
+    const audit = createAuditLogMock.mock.calls.map((c) => (c as unknown[])[0] as unknown as { changes: Record<string, { old: unknown; new: unknown }> }).find((a) => a.changes.assigned_to);
+    expect(audit?.changes.via).toEqual({ old: null, new: "smart_assignment" });
+    expect(audit?.changes.decision_id).toEqual({ old: null, new: "dec-9" });
+    if (outcome.kind === "ok") {
+      expect(outcome.changes.via).toBeUndefined();
+      expect(outcome.previousValues.via).toBeUndefined();
+    }
+  });
+
+  it("the assignee's notification reads 'Smart assignment assigned you <lead>' and the owner is not suppressed from it", async () => {
+    await setFakeDb({ leads: LEAD, tenantUsers: ASHA });
+    const { applyLeadPatch } = await import("./apply-lead-patch");
+    await applyLeadPatch(ownerAuth(), "lead-1", { assigned_to: "asha" }, { ...OPTS, systemActor: actor });
+    await new Promise((r) => setTimeout(r, 0));
+    const [except, notes] = createNotificationsExceptMock.mock.calls[0] as unknown as [string, Array<{ userId: string; message: string }>];
+    expect(except).toBe("");
+    expect(notes[0]).toMatchObject({ userId: "asha", message: "Smart assignment assigned you Sujan Rai" });
+  });
+
+  it("the owner is NOT added as a collaborator (only the new assignee is)", async () => {
+    await setFakeDb({ leads: LEAD, tenantUsers: ASHA });
+    const { applyLeadPatch } = await import("./apply-lead-patch");
+    await applyLeadPatch(ownerAuth(), "lead-1", { assigned_to: "asha" }, { ...OPTS, systemActor: actor });
+    const added = addLeadCollaboratorMock.mock.calls.map((c) => (c as unknown[])[3]);
+    expect(added).toContain("asha");
+    expect(added).not.toContain("owner-1");
+  });
+
+  it("a normal human edit is unchanged: no via stamp, the actor is suppressed from their own notification", async () => {
+    await setFakeDb({ leads: LEAD, tenantUsers: ASHA });
+    const { applyLeadPatch } = await import("./apply-lead-patch");
+    await applyLeadPatch(ownerAuth(), "lead-1", { assigned_to: "asha" }, OPTS);
+    await new Promise((r) => setTimeout(r, 0));
+    const audit = createAuditLogMock.mock.calls.map((c) => (c as unknown[])[0] as unknown as { changes: Record<string, unknown> }).find((a) => a.changes.assigned_to);
+    expect(audit?.changes.via).toBeUndefined();
+    expect((createNotificationsExceptMock.mock.calls[0] as unknown[])[0]).toBe("owner-1");
+  });
+});
+
+describe("applyLeadPatch — aiSuggested (Orca proposed it, the person ticked it)", () => {
+  const LEAD = { id: "lead-1", pipeline_id: "pipe-1", assigned_to: null, branch_id: null, list_id: null, first_name: "Sujan", last_name: "Rai", email: null, ielts_score: null };
+  const ownerAuth = () => fixtureAuth({ userId: "owner-1", email: "owner@x.com", role: "owner", permissions: { baseTier: "owner", leadScope: "all", canAssignLeads: true } as ResolvedPermissions });
+
+  beforeEach(() => createAuditLogMock.mockClear());
+
+  it("stamps ai_suggested on the AUDIT row only: the returned changes and undo's previousValues do not carry it", async () => {
+    await setFakeDb({ leads: LEAD, tenantUsers: {} });
+    const { applyLeadPatch } = await import("./apply-lead-patch");
+    const outcome = await applyLeadPatch(ownerAuth(), "lead-1", { ielts_score: "6.5" }, { ...OPTS, aiSuggested: true });
+    expect(outcome.kind).toBe("ok");
+    await new Promise((r) => setTimeout(r, 0));
+    const audit = createAuditLogMock.mock.calls.map((c) => (c as unknown[])[0] as unknown as { changes: Record<string, unknown> }).find((a) => a.changes.ielts_score);
+    expect(audit?.changes.ai_suggested).toEqual({ old: null, new: true });
+    if (outcome.kind === "ok") {
+      expect(outcome.changes.ai_suggested).toBeUndefined();
+      expect(outcome.previousValues.ai_suggested).toBeUndefined();
+      expect(Object.keys(outcome.previousValues)).toEqual(["ielts_score"]);
+    }
+  });
+
+  it("a normal edit has no ai_suggested stamp", async () => {
+    await setFakeDb({ leads: LEAD, tenantUsers: {} });
+    const { applyLeadPatch } = await import("./apply-lead-patch");
+    await applyLeadPatch(ownerAuth(), "lead-1", { ielts_score: "6.5" }, OPTS);
+    await new Promise((r) => setTimeout(r, 0));
+    const audit = createAuditLogMock.mock.calls.map((c) => (c as unknown[])[0] as unknown as { changes: Record<string, unknown> }).find((a) => a.changes.ielts_score);
+    expect(audit?.changes.ai_suggested).toBeUndefined();
+  });
+});
+
+// Client report (Manish / Admizz, Nov 2026): a lead's destinations were saved as "uk" / "nepal" while the tenant's
+// catalog spells "UK" / "Nepal", so no picker matched. Saving a lead's destinations re-spells them in the catalog's
+// spelling (lib/leads/destination-catalog.ts); a catalog problem must never block the save.
+describe("applyLeadPatch — destinations are saved in the tenant's catalog spelling", () => {
+  const ownerAuth = () => fixtureAuth({ role: "owner", permissions: { baseTier: "owner", leadScope: "all" } as ResolvedPermissions });
+  const LEAD = { id: "lead-1", pipeline_id: "pipe-1", assigned_to: "user-1", branch_id: null, list_id: null };
+
+  it("re-spells known destinations in the catalog's spelling (the Nepal-UK lead)", async () => {
+    await setFakeDb({ leads: LEAD, countries: [{ name: "Nepal" }, { name: "UK" }, { name: "USA" }] });
+    const { applyLeadPatch } = await import("./apply-lead-patch");
+    const outcome = await applyLeadPatch(ownerAuth(), "lead-1", { destinations: ["uk", "nepal"] }, OPTS);
+    expect(outcome.kind).toBe("ok");
+    if (outcome.kind !== "ok") return;
+    expect(outcome.lead.destinations).toEqual(["UK", "Nepal"]);
+  });
+
+  it("keeps a destination the catalog doesn't know, and still drops decoration/duplicates", async () => {
+    await setFakeDb({ leads: LEAD, countries: [{ name: "UK" }] });
+    const { applyLeadPatch } = await import("./apply-lead-patch");
+    const outcome = await applyLeadPatch(ownerAuth(), "lead-1", { destinations: ["🇬🇧 uk", "UK", "Narnia"] }, OPTS);
+    expect(outcome.kind).toBe("ok");
+    if (outcome.kind !== "ok") return;
+    expect(outcome.lead.destinations).toEqual(["UK", "Narnia"]);
+  });
+
+  it("a catalog that can't be read falls back to the old behaviour — the save still succeeds", async () => {
+    await setFakeDb({ leads: LEAD }); // no countries table rows -> lookup yields nothing
+    const { applyLeadPatch } = await import("./apply-lead-patch");
+    const outcome = await applyLeadPatch(ownerAuth(), "lead-1", { destinations: ["🇬🇧 uk"] }, OPTS);
+    expect(outcome.kind).toBe("ok");
+    if (outcome.kind !== "ok") return;
+    expect(outcome.lead.destinations).toEqual(["uk"]);
+  });
+});
+
+describe("applyLeadPatch — editing the email checks for a duplicate", () => {
+  const EMAIL_DB = {
+    leads: { id: "lead-1", pipeline_id: "pipe-1", assigned_to: "user-1", branch_id: null, list_id: null, email: "old@example.com" },
+  };
+  const owner = () => fixtureAuth({ role: "owner", permissions: { baseTier: "owner", leadScope: "all" } as ResolvedPermissions });
+
+  it("a changed email asks for a duplicate check with the new email, for this company and lead, and the edit still succeeds", async () => {
+    await setFakeDb(EMAIL_DB);
+    const { applyLeadPatch } = await import("./apply-lead-patch");
+    const outcome = await applyLeadPatch(owner(), "lead-1", { email: "new@example.com" }, OPTS);
+    expect(outcome.kind).toBe("ok");
+    expect(suggestEmailDuplicatesMock).toHaveBeenCalledTimes(1);
+    expect(suggestEmailDuplicatesMock).toHaveBeenCalledWith(expect.anything(), { tenantId: "tenant-1", leadId: "lead-1", email: "new@example.com" }, expect.any(Function));
+  });
+
+  it("an email saved unchanged does not run the check", async () => {
+    await setFakeDb(EMAIL_DB);
+    const { applyLeadPatch } = await import("./apply-lead-patch");
+    const outcome = await applyLeadPatch(owner(), "lead-1", { email: "old@example.com" }, OPTS);
+    expect(outcome.kind).toBe("ok");
+    expect(suggestEmailDuplicatesMock).not.toHaveBeenCalled();
+  });
+
+  it("an edit that does not touch the email does not run the check", async () => {
+    await setFakeDb(EMAIL_DB);
+    const { applyLeadPatch } = await import("./apply-lead-patch");
+    const outcome = await applyLeadPatch(owner(), "lead-1", { city: "Kathmandu" }, OPTS);
+    expect(outcome.kind).toBe("ok");
+    expect(suggestEmailDuplicatesMock).not.toHaveBeenCalled();
+  });
+
+  it("clearing the email does not run the check", async () => {
+    await setFakeDb(EMAIL_DB);
+    const { applyLeadPatch } = await import("./apply-lead-patch");
+    const outcome = await applyLeadPatch(owner(), "lead-1", { email: null }, OPTS);
+    expect(outcome.kind).toBe("ok");
+    expect(suggestEmailDuplicatesMock).not.toHaveBeenCalled();
+  });
+});

@@ -1,9 +1,12 @@
 "use client";
 
 import { useMemo } from "react";
-import { MessageSquare, Phone, User } from "lucide-react";
+import { ChatTextIcon, PhoneIcon, UserIcon } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import { providerLabel } from "@/lib/inbox/provider-label";
+import { ownerOf, requiresClaim } from "@/lib/inbox/claim-rules";
+import { readNeedsHuman } from "@/lib/inbox/ai-reply/config";
 
 type ConversationRow = Record<string, unknown>;
 
@@ -27,17 +30,8 @@ interface ConversationListProps {
   onFilterAssignee: (v: "all" | "mine" | "unassigned") => void;
   onFilterChannel: (v: string | "all") => void;
   currentUserId: string;
-}
-
-function providerLabel(provider: string) {
-  const map: Record<string, string> = {
-    sandbox: "Sandbox",
-    whatsapp: "WhatsApp",
-    messenger: "Messenger",
-    instagram: "Instagram",
-    email: "Email",
-  };
-  return map[provider] ?? provider;
+  /** user id -> name, to say who is handling a website chat. Optional. */
+  ownerNames?: Record<string, string>;
 }
 
 function formatRelative(ts: string | null | undefined): string {
@@ -66,7 +60,8 @@ export function ConversationList({
   onFilterStatus,
   onFilterAssignee,
   onFilterChannel,
-  currentUserId: _currentUserId,
+  currentUserId,
+  ownerNames,
 }: ConversationListProps) {
   const filtered = useMemo(() => {
     return conversations.filter((c) => {
@@ -80,7 +75,7 @@ export function ConversationList({
       {/* Header */}
       <div className="p-3 border-b">
         <div className="flex items-center gap-2 mb-2">
-          <MessageSquare className="w-4 h-4 text-muted-foreground" />
+          <ChatTextIcon className="w-4 h-4 text-muted-foreground" />
           <h2 className="font-semibold text-sm">Inbox</h2>
           {filtered.length > 0 && (
             <Badge variant="secondary" className="ml-auto text-xs h-5 px-1.5">
@@ -159,7 +154,7 @@ export function ConversationList({
       <div className="flex-1 overflow-y-auto">
         {filtered.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-full text-muted-foreground text-sm gap-1 py-8">
-            <MessageSquare className="w-6 h-6 opacity-30" />
+            <ChatTextIcon className="w-6 h-6 opacity-30" />
             <p>No conversations</p>
           </div>
         ) : (
@@ -171,6 +166,19 @@ export function ConversationList({
             const unread = (conv.unread_count as number | null) ?? 0;
             const provider = conv.provider as string;
             const isLinked = !!conv.lead_id;
+            // Website chats must be accepted: show whether this one is waiting, mine, or someone else's.
+            const claimOwner = requiresClaim(provider)
+              ? ownerOf({ assignee_type: conv.assignee_type as string | null, assigned_to_user_id: conv.assigned_to_user_id as string | null })
+              : undefined;
+            const needsHuman = readNeedsHuman(conv.meta) !== null;
+            const aiReplying = (conv.ai_autonomy as string | null) === "autonomous";
+            const claimChip =
+              claimOwner === undefined ? null
+              : claimOwner === null && needsHuman ? { text: "Needs a human", cls: "bg-red-100 text-red-800" }
+              : claimOwner === null && aiReplying ? { text: "AI replying", cls: "bg-blue-100 text-blue-800" }
+              : claimOwner === null ? { text: "Waiting to accept", cls: "bg-amber-100 text-amber-800" }
+              : claimOwner === currentUserId ? { text: "You're handling", cls: "bg-green-100 text-green-800" }
+              : { text: `${ownerNames?.[claimOwner] ?? "A teammate"} handling`, cls: "bg-muted text-muted-foreground" };
 
             return (
               <button
@@ -183,7 +191,7 @@ export function ConversationList({
               >
                 {/* Avatar */}
                 <div className="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center shrink-0 mt-0.5">
-                  <User className="w-4 h-4 text-gray-400" />
+                  <UserIcon className="w-4 h-4 text-gray-400" />
                 </div>
 
                 <div className="flex-1 min-w-0">
@@ -205,9 +213,14 @@ export function ConversationList({
                     <span className="text-xs text-muted-foreground/70 bg-muted px-1 rounded">
                       {providerLabel(provider)}
                     </span>
+                    {claimChip && (
+                      <span className={cn("text-xs px-1.5 rounded-full font-medium", claimChip.cls)} data-claim-chip>
+                        {claimChip.text}
+                      </span>
+                    )}
                     {isLinked && (
                       <span title="Linked to lead">
-                        <Phone className="w-3 h-3 text-green-600" />
+                        <PhoneIcon className="w-3 h-3 text-green-600" />
                       </span>
                     )}
                   </div>

@@ -2,13 +2,19 @@
 // Processes events of type 'inbox.inbound_received' from the events queue:
 //   1. Idempotent message insert (partial-unique ON CONFLICT DO NOTHING)
 //   2. find-or-create conversation (channel_id, external_contact_id)
-//   3. Decision D: phone auto-link via normalizePhone (single match only, tenant-scoped)
+//   3. Decision D: phone auto-link via normalizePhone, then (web chat) email auto-link via
+//      normalizeEmail — single match only, tenant-scoped, never creates a lead
 //   4. Bump unread_count + last_message_*
 
 import { createServiceClient } from "@/lib/supabase/server";
 import { logger } from "@/lib/logger";
-import { normalizePhone } from "@/lib/leads/dedup";
-import { NotificationTypes, getTenantAdminRecipients, upsertThreadNotification } from "@/lib/notifications";
+import { normalizeEmail, normalizePhone } from "@/lib/leads/dedup";
+import { NotificationTypes, upsertThreadNotification } from "@/lib/notifications";
+import { resolveInboundRecipients } from "@/lib/inbox/inbound-recipients";
+import { aiReplyServerEnabled, readAiReplyConfig } from "@/lib/inbox/ai-reply/config";
+import { dispatchVisitorTurn } from "@/lib/inbox/ai-reply/dispatch";
+import { lagMs, parseProviderTimestamp } from "@/lib/inbox/ai-reply/timing";
+import { updateCallbackTaskContact } from "@/lib/inbox/ai-reply/callback-task";
 import { decryptToken } from "./crypto";
 import { resolveAndStoreAttachments } from "./media";
 import type { InboundMediaDescriptor } from "./adapters/types";
@@ -19,9 +25,13 @@ interface InboundEventPayload {
   provider: string;
   external_contact_id: string;
   contact_phone: string | null;
+  /** Present for web chat (Chatwoot); absent on events queued before this field existed. */
+  contact_email?: string | null;
   contact_display_name: string | null;
   provider_message_id: string;
   provider_timestamp: string | null;
+  /** ms epoch when the Chatwoot webhook reached this server (timing logs only; absent on older events). */
+  received_at?: number | null;
   content_text: string | null;
   attachments: InboundMediaDescriptor[];
 }
@@ -138,10 +148,16 @@ async function processOneEvent(
     throw new Error("Invalid inbox.inbound_received payload: missing required fields");
   }
 
+  const t0 = Date.now();
+  const marks: Record<string, number> = {};
+  const mark = (name: string) => {
+    marks[name] = Date.now() - t0;
+  };
+
   // 1. find-or-create conversation
   const { data: existingConv } = await supabase
     .from("conversations")
-    .select("id, lead_id, unread_count, assigned_to_user_id, assignee_type")
+    .select("id, lead_id, unread_count, assigned_to_user_id, assignee_type, ai_autonomy, contact_phone, contact_display_name, meta")
     .eq("channel_id", p.channel_id)
     .eq("external_contact_id", p.external_contact_id)
     .maybeSingle();
@@ -151,14 +167,20 @@ async function processOneEvent(
   let convLeadId: string | null = null;
   let convAssigneeType = "unassigned";
   let convAssignedToUserId: string | null = null;
+  let convAiAutonomy = "off";
 
   if (existingConv) {
-    const c = existingConv as { id: string; lead_id: string | null; unread_count: number; assigned_to_user_id: string | null; assignee_type: string };
+    const c = existingConv as { id: string; lead_id: string | null; unread_count: number; assigned_to_user_id: string | null; assignee_type: string; ai_autonomy: string };
+    convAiAutonomy = c.ai_autonomy;
     conversationId = c.id;
     currentUnread = c.unread_count;
     convLeadId = c.lead_id;
     convAssigneeType = c.assignee_type;
     convAssignedToUserId = c.assigned_to_user_id;
+
+    // Website chat: the visitor may share a name, email or WhatsApp number AFTER the first message (the widget asks in the chat). The
+    // conversation was created without them, so pick them up from the newest message's sender; never overwrite what is already there.
+    await refreshContactDetails(supabase, p, existingConv as unknown as ContactRow);
 
     // Decision D retry: the conversation existed (created before any lead matched, or
     // before this phone's lead was ever created) but still has no lead_id. Try again on
@@ -168,7 +190,7 @@ async function processOneEvent(
     // against a concurrent manual link or another inbound event harmless (whichever write
     // lands second finds 0 rows and no-ops) rather than silently clobbering a human's choice.
     if (!convLeadId) {
-      const retryLeadId = await resolveLeadByPhone(supabase, p.tenant_id, p.contact_phone);
+      const retryLeadId = await resolveLeadForContact(supabase, p.tenant_id, p.contact_phone, p.contact_email ?? null);
       if (retryLeadId) {
         const { data: linked } = await supabase
           .from("conversations")
@@ -183,7 +205,8 @@ async function processOneEvent(
     }
   } else {
     // Create new conversation; attempt phone-based lead linkage (Decision D)
-    const resolvedLeadId = await resolveLeadByPhone(supabase, p.tenant_id, p.contact_phone);
+    const resolvedLeadId = await resolveLeadForContact(supabase, p.tenant_id, p.contact_phone, p.contact_email ?? null);
+    const newAiAutonomy = await initialAiAutonomy(supabase, p.provider, p.channel_id, p.tenant_id);
 
     const { data: newConv, error: createErr } = await supabase
       .from("conversations")
@@ -194,11 +217,14 @@ async function processOneEvent(
         external_contact_id: p.external_contact_id,
         contact_phone: p.contact_phone ?? null,
         contact_display_name: p.contact_display_name ?? null,
+        // Web chat visitors often give an email, not a phone: keep it on the conversation.
+        ...(p.contact_email ? { meta: { contact_email: p.contact_email } } : {}),
         lead_id: resolvedLeadId,
         unread_count: 0,
         last_message_at: p.provider_timestamp ?? new Date().toISOString(),
         last_message_preview: p.content_text?.slice(0, 200) ?? null,
         last_message_direction: "inbound",
+        ai_autonomy: newAiAutonomy,
       })
       .select("id")
       .single();
@@ -207,7 +233,7 @@ async function processOneEvent(
       // May be a race — try to fetch again
       const { data: raceConv } = await supabase
         .from("conversations")
-        .select("id, lead_id, unread_count, assigned_to_user_id, assignee_type")
+        .select("id, lead_id, unread_count, assigned_to_user_id, assignee_type, ai_autonomy")
         .eq("channel_id", p.channel_id)
         .eq("external_contact_id", p.external_contact_id)
         .maybeSingle();
@@ -215,7 +241,8 @@ async function processOneEvent(
       if (!raceConv) {
         throw new Error(`Failed to create conversation: ${createErr?.message}`);
       }
-      const r = raceConv as { id: string; lead_id: string | null; unread_count: number; assigned_to_user_id: string | null; assignee_type: string };
+      const r = raceConv as { id: string; lead_id: string | null; unread_count: number; assigned_to_user_id: string | null; assignee_type: string; ai_autonomy: string };
+      convAiAutonomy = r.ai_autonomy;
       conversationId = r.id;
       currentUnread = r.unread_count;
       convLeadId = r.lead_id;
@@ -225,9 +252,12 @@ async function processOneEvent(
       conversationId = (newConv as { id: string }).id;
       currentUnread = 0;
       convLeadId = resolvedLeadId;
+      convAiAutonomy = newAiAutonomy;
       // New conversations always start unassigned
     }
   }
+
+  mark("conversation");
 
   // 2. Idempotent message insert — ON CONFLICT DO NOTHING (partial unique on channel_id + provider_message_id)
   // Persist the message FIRST with attachments empty; media is resolved AFTER and
@@ -260,6 +290,7 @@ async function processOneEvent(
   if (isDuplicate) return;
 
   const messageId = (insertedMsg as { id: string }).id;
+  mark("message_inserted");
 
   // 2b. Resolve + persist any attachment descriptors (best-effort, never throws — see
   // media.ts). Only touches the network/channel token when there's actually media to
@@ -311,8 +342,25 @@ async function processOneEvent(
     }
   }
 
-  // 3. Bump unread_count + last_message_*
-  await supabase
+  // 2c. (runs BEFORE the unread bump and the notification, so the visitor's reply is not held up by them) Website chat and nobody handling it: start the reply this message is owed (src/lib/inbox/ai-reply/dispatch.ts decides which: a file
+  // with no words gets an acknowledgement; AI on = the AI answers after a short quiet period; AI off = the hand-off follow-up or the
+  // once-per-chat holding message). All of it runs in this server process, NOT through Inngest, so it keeps working when Inngest is over
+  // its limit. Each run re-checks every rule; this only avoids starting work that can't possibly run. Never throws.
+  dispatchVisitorTurn({
+    tenantId: p.tenant_id,
+    conversationId,
+    provider: p.provider,
+    aiAutonomy: convAiAutonomy,
+    assigneeType: convAssigneeType,
+    attachmentOnly: !(p.content_text ?? "").trim() && p.attachments.length > 0,
+    text: p.content_text,
+    receivedAt: typeof p.received_at === "number" ? p.received_at : undefined,
+    createdAtMs: parseProviderTimestamp(p.provider_timestamp),
+  });
+  mark("scheduled");
+
+  // 3. Bump unread_count + last_message_* (runs alongside step 4)
+  const bumpUnread = supabase
     .from("conversations")
     .update({
       unread_count: currentUnread + 1,
@@ -321,44 +369,33 @@ async function processOneEvent(
       last_message_direction: "inbound",
     })
     .eq("id", conversationId)
-    .eq("tenant_id", p.tenant_id);
+    .eq("tenant_id", p.tenant_id)
+    .then((r) => {
+      mark("unread_bumped");
+      return r;
+    });
 
   // 4. Fire bell notification (non-fatal)
   try {
-    const recipientIds = new Set<string>();
-
-    if (convAssigneeType === "human" && convAssignedToUserId) {
-      recipientIds.add(convAssignedToUserId);
-    }
-
-    if (convLeadId) {
-      const { data: leadRow } = await supabase
-        .from("leads")
-        .select("assigned_to")
-        .eq("id", convLeadId)
-        .eq("tenant_id", p.tenant_id)
-        .maybeSingle();
-      if ((leadRow as { assigned_to?: string | null } | null)?.assigned_to) {
-        recipientIds.add((leadRow as { assigned_to: string }).assigned_to);
-      }
-    }
-
-    if (recipientIds.size === 0) {
-      const admins = await getTenantAdminRecipients(supabase, p.tenant_id);
-      admins.forEach((id) => recipientIds.add(id));
-    }
+    const { userIds: recipientIds, title: notificationTitle } = await resolveInboundRecipients(supabase, {
+      tenantId: p.tenant_id,
+      provider: p.provider,
+      assigneeType: convAssigneeType,
+      assignedToUserId: convAssignedToUserId,
+      leadId: convLeadId,
+    });
 
     const preview = p.content_text?.slice(0, 200) ?? "";
     const senderLabel = p.contact_display_name || p.contact_phone || "Unknown";
     const link = `/inbox?conversation=${conversationId}`;
 
     await Promise.all(
-      [...recipientIds].map((userId) =>
+      recipientIds.map((userId) =>
         upsertThreadNotification({
           tenantId: p.tenant_id,
           userId,
           type: NotificationTypes.INBOX_MESSAGE_RECEIVED,
-          title: "New message",
+          title: notificationTitle,
           message: `${senderLabel}: ${preview}`,
           link,
         })
@@ -367,6 +404,29 @@ async function processOneEvent(
   } catch (notifyErr) {
     logger.warn({ err: notifyErr, conversation_id: conversationId }, "Failed to create inbox notification (non-fatal)");
   }
+  mark("notified");
+  await bumpUnread;
+
+  // One line per visitor message: where this function spent its time (ms since it started). Ids and numbers only, never the visitor's words.
+  logger.info(
+    { conversationId, queuedMs: lagMs(typeof p.received_at === "number" ? p.received_at : null, t0), stepsMs: marks },
+    "Inbound processing timing"
+  );
+}
+
+/**
+ * A brand-new website chat starts with AI on ("autonomous") when its channel has AI replies switched on and the server is set
+ * up for it; everything else starts off, as before. A lookup that fails means "off".
+ */
+async function initialAiAutonomy(
+  supabase: Awaited<ReturnType<typeof createServiceClient>>,
+  provider: string,
+  channelId: string,
+  tenantId: string
+): Promise<"autonomous" | "off"> {
+  if (provider !== "chatwoot" || !aiReplyServerEnabled()) return "off";
+  const { data } = await supabase.from("inbox_channels").select("meta").eq("id", channelId).eq("tenant_id", tenantId).maybeSingle();
+  return readAiReplyConfig((data as { meta?: unknown } | null)?.meta).enabled ? "autonomous" : "off";
 }
 
 // Builds a Postgres POSIX regex (the `~` operator) that matches a phone value whose
@@ -410,4 +470,77 @@ async function resolveLeadByPhone(
 
   if (!matches || matches.length !== 1) return null;
   return (matches[0] as { id: string }).id;
+}
+
+// Web chat: match an incoming email to exactly ONE existing lead via the generated
+// normalized_email column (same column lib/leads/dedup.ts resolves on).
+// 0 or >1 matches → null. Never auto-creates a lead.
+async function resolveLeadByEmail(
+  supabase: Awaited<ReturnType<typeof createServiceClient>>,
+  tenantId: string,
+  rawEmail: string | null
+): Promise<string | null> {
+  const normalized = normalizeEmail(rawEmail);
+  if (!normalized) return null;
+
+  const { data: matches } = await supabase
+    .from("leads")
+    .select("id")
+    .eq("tenant_id", tenantId)
+    .is("deleted_at", null)
+    .eq("is_final", true)
+    .eq("normalized_email", normalized);
+
+  if (!matches || matches.length !== 1) return null;
+  return (matches[0] as { id: string }).id;
+}
+
+// Phone first (existing behaviour, unchanged); email only when the phone gave no single
+// match AND the provider supplied an email, so WhatsApp traffic issues no extra query.
+async function resolveLeadForContact(
+  supabase: Awaited<ReturnType<typeof createServiceClient>>,
+  tenantId: string,
+  rawPhone: string | null,
+  rawEmail: string | null
+): Promise<string | null> {
+  const byPhone = await resolveLeadByPhone(supabase, tenantId, rawPhone);
+  if (byPhone) return byPhone;
+  if (!rawEmail) return null;
+  return resolveLeadByEmail(supabase, tenantId, rawEmail);
+}
+
+export interface ContactRow {
+  id: string;
+  contact_phone: string | null;
+  contact_display_name: string | null;
+  meta: Record<string, unknown> | null;
+}
+
+/** Fill in a missing phone, name or email from the message's sender. A new phone also refreshes the callback task. Never throws. */
+export async function refreshContactDetails(
+  supabase: Awaited<ReturnType<typeof createServiceClient>>,
+  p: EventRow["payload"],
+  conv: ContactRow
+): Promise<void> {
+  try {
+    const phone = p.contact_phone?.trim() || null;
+    const name = p.contact_display_name?.trim() || null;
+    const email = p.contact_email?.trim() || null;
+    const patch: Record<string, unknown> = {};
+    if (phone && !conv.contact_phone) patch.contact_phone = phone;
+    if (name && !conv.contact_display_name) patch.contact_display_name = name;
+    if (email && !conv.meta?.contact_email) patch.meta = { ...(conv.meta ?? {}), contact_email: email };
+    if (Object.keys(patch).length === 0) return;
+    const { error } = await supabase.from("conversations").update(patch).eq("id", conv.id).eq("tenant_id", p.tenant_id);
+    if (error) throw new Error(error.message);
+    if (patch.contact_phone) {
+      await updateCallbackTaskContact(p.tenant_id, conv.id, {
+        name: conv.contact_display_name ?? name,
+        phone: patch.contact_phone as string,
+        email: (typeof conv.meta?.contact_email === "string" ? (conv.meta.contact_email as string) : null) ?? email,
+      });
+    }
+  } catch (err) {
+    logger.warn({ conversationId: conv.id, err: err instanceof Error ? err.message : String(err) }, "Could not refresh the visitor's contact details (non-fatal)");
+  }
 }

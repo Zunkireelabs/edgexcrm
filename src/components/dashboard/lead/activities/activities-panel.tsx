@@ -4,11 +4,25 @@ import { useState, useEffect, useMemo, useCallback, useRef, useImperativeHandle,
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import {
-  Phone, Mail, Calendar, Clock, FileText, CheckSquare, ChevronDown,
-  ArrowRight, Archive, CheckCircle2, Pencil, Users, UserMinus, UserPlus,
-  GitMerge, Check,
-  type LucideIcon,
-} from "lucide-react";
+  PhoneIcon,
+  EnvelopeSimpleIcon,
+  CalendarIcon,
+  ClockIcon,
+  FileTextIcon,
+  CheckSquareIcon,
+  CaretDownIcon,
+  ArrowRightIcon,
+  ArchiveIcon,
+  CheckCircleIcon,
+  PencilSimpleIcon,
+  UsersIcon,
+  UserMinusIcon,
+  UserPlusIcon,
+  GitMergeIcon,
+  CheckIcon,
+  PaperclipIcon,
+} from "@/components/icons";
+import type { Icon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -29,13 +43,19 @@ import { ChecklistCard } from "../management-panel";
 import { TaskList, type TaskListRef } from "@/components/dashboard/tasks/task-list";
 import { type EmailThread, type Email } from "@/industries/_shared/features/email/hooks/use-email-threads";
 import { useConnectedInboxes } from "@/industries/_shared/features/email/hooks/use-connected-inboxes";
+import { useCompanySender } from "@/industries/_shared/features/email/hooks/use-company-sender";
 import { getFeatureAccess } from "@/industries/_loader";
+import { changedFieldLabels } from "./describe-audit-event";
 import { describeSubmission, humanizeIntakeValue } from "./lead-activity-labels";
+import {
+  applicationParts, directDocumentItems, feedDocumentLine, hideAutoAttachedText,
+  type DirectDocumentItem, type FeedDocument,
+} from "./application-feed-labels";
+import { openFeedDocument } from "./open-feed-document";
 import { FEATURES } from "@/industries/_registry";
 import { LeadCadenceStrip } from "@/industries/_shared/features/outreach/ui/lead-cadence-strip";
 import { LeadSubscriptionsTab } from "@/industries/_shared/features/outreach/ui/lead-subscriptions-tab";
 import { ApplicantDocumentsCard } from "@/industries/education-consultancy/features/applicant-documents/documents-card";
-import { FINANCIAL_COLUMNS, QUALIFICATION_DETAIL_COLUMNS } from "@/lib/leads/student-record-columns";
 
 // Lazy-load compose dialog so TipTap only loads when the modal is opened
 const ComposeEmailDialog = dynamic(
@@ -79,19 +99,26 @@ interface ActivitiesPanelProps {
   threadsLoading: boolean;
   /** Gates whether a project-linked task's chip links to the cockpit — resolved server-side via getFeatureAccess, never re-derived here. */
   projectBoardEnabled?: boolean;
+  /** Renders ONE sub-tab body without the sub-tab row (the education lead detail owns its own tab row and shows Emails this way). */
+  forcedTab?: SubTab;
+  /** Keeps a host's own merged feed in sync with what this panel logs / deletes. */
+  onActivityLogged?: (activity: LeadActivityRecord) => void;
+  onActivityDeleted?: (activityId: string) => void;
+  /** Host-provided empty state for the Emails body (no threads, no logged emails). Gets the panel's own compose / log actions. */
+  emailsEmpty?: (a: { canCompose: boolean; compose: () => void; logPast: () => void }) => React.ReactNode;
 }
 
 const SUB_TABS: { id: SubTab; label: string; icon: React.ReactNode }[] = [
-  { id: "all", label: "Activity", icon: <Clock className="h-4 w-4" /> },
-  { id: "notes", label: "Notes", icon: <FileText className="h-4 w-4" /> },
-  { id: "emails", label: "Emails", icon: <Mail className="h-4 w-4" /> },
-  { id: "calls", label: "Calls", icon: <Phone className="h-4 w-4" /> },
-  { id: "tasks", label: "Tasks", icon: <CheckSquare className="h-4 w-4" /> },
-  { id: "meetings", label: "Meetings", icon: <Calendar className="h-4 w-4" /> },
+  { id: "all", label: "Activity", icon: <ClockIcon className="h-4 w-4" /> },
+  { id: "notes", label: "Notes", icon: <FileTextIcon className="h-4 w-4" /> },
+  { id: "emails", label: "Emails", icon: <EnvelopeSimpleIcon className="h-4 w-4" /> },
+  { id: "calls", label: "Calls", icon: <PhoneIcon className="h-4 w-4" /> },
+  { id: "tasks", label: "Tasks", icon: <CheckSquareIcon className="h-4 w-4" /> },
+  { id: "meetings", label: "Meetings", icon: <CalendarIcon className="h-4 w-4" /> },
   // Last in the row (client request, Oct 2026). Only shown where the tenant has the documents feature.
-  { id: "documents", label: "Documents", icon: <FileText className="h-4 w-4" /> },
+  { id: "documents", label: "Documents", icon: <FileTextIcon className="h-4 w-4" /> },
   // Everything the lead is subscribed to: outreach sequences (running / queued / past) and campaigns. Only where Outreach exists.
-  { id: "subscribed", label: "Subscribed", icon: <Mail className="h-4 w-4" /> },
+  { id: "subscribed", label: "Subscribed", icon: <EnvelopeSimpleIcon className="h-4 w-4" /> },
 ];
 
 export interface ActivitiesPanelRef {
@@ -101,6 +128,8 @@ export interface ActivitiesPanelRef {
   openTasks: (focus?: boolean) => void;
   /** Switch to the Documents sub-tab (only exists for tenants with the documents feature). */
   openDocuments: () => void;
+  /** Open the Compose email dialog (a fresh email, not a reply). */
+  openCompose: () => void;
 }
 
 /**
@@ -131,8 +160,12 @@ export const ActivitiesPanel = forwardRef<ActivitiesPanelRef, ActivitiesPanelPro
   setThreads,
   threadsLoading,
   projectBoardEnabled,
+  forcedTab,
+  onActivityLogged,
+  onActivityDeleted,
+  emailsEmpty,
 }: ActivitiesPanelProps, ref) {
-  const [activeTab, setActiveTab] = useState<SubTab>("all");
+  const [activeTab, setActiveTab] = useState<SubTab>(forcedTab ?? "all");
   const notesTabRef = useRef<NotesTabRef>(null);
   const taskListRef = useRef<TaskListRef>(null);
 
@@ -144,6 +177,7 @@ export const ActivitiesPanel = forwardRef<ActivitiesPanelRef, ActivitiesPanelPro
       }
     },
     openDocuments: () => setActiveTab("documents"),
+    openCompose: () => { setReplyContext(null); setComposeOpen(true); },
     openTasks: (focus = false) => {
       setActiveTab("tasks");
       if (focus) {
@@ -164,6 +198,7 @@ export const ActivitiesPanel = forwardRef<ActivitiesPanelRef, ActivitiesPanelPro
       created_at: string;
       updated_at: string | null;
       university_name: string | null;
+      program_name: string | null;
       created_by: string | null;
       notes_updated_by: string | null;
       notes_updated_at: string | null;
@@ -179,8 +214,13 @@ export const ActivitiesPanel = forwardRef<ActivitiesPanelRef, ActivitiesPanelPro
       user_id: string | null;
       created_at: string;
       university_name: string | null;
+      program_name: string | null;
+      /** Files attached to this note (so the feed can show what was attached). */
+      documents: FeedDocument[];
     }[]
   >([]);
+  // Files added straight to an application (no note) — each shows as its own "Document added" entry.
+  const [appDirectDocs, setAppDirectDocs] = useState<DirectDocumentItem[]>([]);
 
   const hasEmail = getFeatureAccess(industryId, FEATURES.EMAIL);
   const hasOutreach = getFeatureAccess(industryId, FEATURES.OUTREACH);
@@ -196,6 +236,15 @@ export const ActivitiesPanel = forwardRef<ActivitiesPanelRef, ActivitiesPanelPro
 
   // Connected inboxes for EmailThreadCard (needed to identify own emails for participant display)
   const { inboxes: ownConnectedInboxes } = useConnectedInboxes();
+  // The company address counts as "ours" when labelling who sent a message in a thread.
+  const { companySender } = useCompanySender();
+  const ownSenderAddresses = companySender
+    ? [
+        ...ownConnectedInboxes,
+        { id: "company", email: companySender.email },
+        ...(companySender.no_reply ? [{ id: "no-reply", email: companySender.no_reply.email }] : []),
+      ]
+    : ownConnectedInboxes;
 
   // Fetch logged activities
   const fetchActivities = useCallback(async () => {
@@ -225,6 +274,7 @@ export const ActivitiesPanel = forwardRef<ActivitiesPanelRef, ActivitiesPanelPro
           created_at: string;
           updated_at: string | null;
           university_name: string | null;
+          program_name: string | null;
           created_by: string | null;
           notes_updated_by: string | null;
           notes_updated_at: string | null;
@@ -234,7 +284,9 @@ export const ActivitiesPanel = forwardRef<ActivitiesPanelRef, ActivitiesPanelPro
             content: string;
             user_id: string | null;
             created_at: string;
+            documents?: FeedDocument[];
           }[];
+          application_documents?: FeedDocument[];
         }[];
         setAppNotes(apps.filter((a): a is typeof apps[number] & { notes: string } => Boolean(a.notes && a.notes.trim())));
         setAppNoteEntries(
@@ -246,9 +298,12 @@ export const ActivitiesPanel = forwardRef<ActivitiesPanelRef, ActivitiesPanelPro
               user_id: n.user_id,
               created_at: n.created_at,
               university_name: a.university_name,
+              program_name: a.program_name ?? null,
+              documents: n.documents ?? [],
             }))
           )
         );
+        setAppDirectDocs(directDocumentItems(apps));
       }
     } catch {
       // silent — non-critical
@@ -267,6 +322,7 @@ export const ActivitiesPanel = forwardRef<ActivitiesPanelRef, ActivitiesPanelPro
 
   const handleActivityLogged = (activity: LeadActivityRecord) => {
     setLoggedActivities((prev) => [activity, ...prev]);
+    onActivityLogged?.(activity);
   };
 
   const handleDeleteActivity = async (activityId: string) => {
@@ -280,6 +336,7 @@ export const ActivitiesPanel = forwardRef<ActivitiesPanelRef, ActivitiesPanelPro
       if (!res.ok) throw new Error();
 
       setLoggedActivities((prev) => prev.filter((a) => a.id !== activityId));
+      onActivityDeleted?.(activityId);
       toast.success("Activity deleted");
     } catch {
       toast.error("Failed to delete activity");
@@ -315,7 +372,7 @@ export const ActivitiesPanel = forwardRef<ActivitiesPanelRef, ActivitiesPanelPro
       const matchingInbox = ownConnectedInboxes.find((i) => i.email === optimisticEmail.from_email);
       const newThread: EmailThread = {
         id: result.thread_id,
-        connected_email_account_id: matchingInbox?.id ?? "",
+        connected_email_account_id: matchingInbox?.id ?? null,
         gmail_thread_id: "",
         lead_id: leadId,
         contact_id: null,
@@ -494,7 +551,7 @@ export const ActivitiesPanel = forwardRef<ActivitiesPanelRef, ActivitiesPanelPro
   return (
     <div className="space-y-4">
       {/* Sub-tabs */}
-      <div className="border-b">
+      {!forcedTab && <div className="border-b">
         <div className="flex gap-1 -mb-px overflow-x-auto">
           {visibleTabs.map((tab) => (
             <button
@@ -520,10 +577,12 @@ export const ActivitiesPanel = forwardRef<ActivitiesPanelRef, ActivitiesPanelPro
             </button>
           ))}
         </div>
-      </div>
+      </div>}
 
       {/* Action buttons */}
-      {(activeTab === "calls" || activeTab === "emails" || activeTab === "meetings" || (activeTab === "notes" && mergedIntoNotes)) && (
+      {/* (Education lead detail: an empty Emails tab shows only its empty-state button, not a second Compose.) */}
+      {(activeTab === "calls" || activeTab === "emails" || activeTab === "meetings" || (activeTab === "notes" && mergedIntoNotes))
+        && !(forcedTab === "emails" && emailsEmpty && !hasEmailContent && !isEmailsTabLoading) && (
         <div className="flex justify-end">
           {getActionButtons()}
         </div>
@@ -599,7 +658,7 @@ export const ActivitiesPanel = forwardRef<ActivitiesPanelRef, ActivitiesPanelPro
       {/* Emails sub-tab — threads (top) + logged emails (below, "Past activity") */}
       {activeTab === "emails" && (
         <>
-          {hasOutreach && (
+          {hasOutreach && !forcedTab && (
             <div className="mb-3">
               <LeadCadenceStrip
                 leadId={leadId}
@@ -617,10 +676,12 @@ export const ActivitiesPanel = forwardRef<ActivitiesPanelRef, ActivitiesPanelPro
                 <p className="text-muted-foreground">Loading emails...</p>
               </CardContent>
             </Card>
+          ) : !hasEmailContent && emailsEmpty ? (
+            emailsEmpty({ canCompose: hasEmail, compose: () => { setReplyContext(null); setComposeOpen(true); }, logPast: () => handleLogActivity("email") })
           ) : !hasEmailContent ? (
             <Card className="shadow-none rounded-lg py-0">
               <CardContent className="p-8 text-center">
-                <Mail className="h-8 w-8 text-muted-foreground mx-auto mb-2" />
+                <EnvelopeSimpleIcon className="h-8 w-8 text-muted-foreground mx-auto mb-2" />
                 <p className="text-muted-foreground">{getEmptyMessage()}</p>
               </CardContent>
             </Card>
@@ -635,7 +696,7 @@ export const ActivitiesPanel = forwardRef<ActivitiesPanelRef, ActivitiesPanelPro
                       thread={thread}
                       currentUserId={currentUserId}
                       teamMemberEmails={teamMemberEmails}
-                      ownConnectedInboxes={ownConnectedInboxes}
+                      ownConnectedInboxes={ownSenderAddresses}
                       onReply={handleReply}
                       onThreadRead={handleThreadRead}
                       leadId={leadId}
@@ -671,6 +732,22 @@ export const ActivitiesPanel = forwardRef<ActivitiesPanelRef, ActivitiesPanelPro
         </>
       )}
 
+      {/* Education lead detail: the old "Subscribed" tab lives at the bottom of Emails. */}
+      {forcedTab === "emails" && hasOutreach && (
+        <div className="mt-6">
+          <h3 className="mb-2 text-[14px] font-medium leading-5 text-black/[.63]">Sequences &amp; campaigns</h3>
+          <LeadSubscriptionsTab
+            leadId={leadId}
+            isAdmin={isAdmin}
+            currentUserId={currentUserId}
+            leadFirstName={leadFirstName}
+            leadLastName={leadLastName}
+            leadEmail={leadEmail}
+            plainHeaders
+          />
+        </div>
+      )}
+
       {/* Activity list (calls, meetings only — "all" tab uses unified timeline below) */}
       {(activeTab === "calls" || activeTab === "meetings") && (
         <>
@@ -683,7 +760,7 @@ export const ActivitiesPanel = forwardRef<ActivitiesPanelRef, ActivitiesPanelPro
           ) : filteredActivities.length === 0 ? (
             <Card className="shadow-none rounded-lg py-0">
               <CardContent className="p-8 text-center">
-                <Clock className="h-8 w-8 text-muted-foreground mx-auto mb-2" />
+                <ClockIcon className="h-8 w-8 text-muted-foreground mx-auto mb-2" />
                 <p className="text-muted-foreground">{getEmptyMessage()}</p>
               </CardContent>
             </Card>
@@ -724,8 +801,9 @@ export const ActivitiesPanel = forwardRef<ActivitiesPanelRef, ActivitiesPanelPro
               | { kind: "system"; id: string; at: string; event: LeadActivity }
               | { kind: "note"; id: string; at: string; note: LeadNote }
               | { kind: "activity"; id: string; at: string; record: LeadActivityRecord }
-              | { kind: "app_note"; id: string; at: string; content: string; institution: string | null; authorId: string | null }
-              | { kind: "app_note_entry"; id: string; at: string; content: string; institution: string | null; authorId: string | null; applicationId: string };
+              | { kind: "app_note"; id: string; at: string; content: string; institution: string | null; course: string | null; authorId: string | null }
+              | { kind: "app_note_entry"; id: string; at: string; content: string; institution: string | null; course: string | null; documents: FeedDocument[]; authorId: string | null; applicationId: string }
+              | { kind: "app_document"; id: string; at: string; item: DirectDocumentItem };
 
             // Audit events (skip note_added — replaced by actual note items below)
             const sysItems: UnifiedItem[] = systemActivities
@@ -749,7 +827,7 @@ export const ActivitiesPanel = forwardRef<ActivitiesPanelRef, ActivitiesPanelPro
             // moving this entry in the timeline.
             const appNoteItems: UnifiedItem[] = appNotes.map((a) => ({
               kind: "app_note", id: `appnote-${a.id}`, at: a.notes_updated_at ?? a.created_at,
-              content: a.notes, institution: a.university_name,
+              content: a.notes, institution: a.university_name, course: applicationParts(a).course,
               authorId: a.notes_updated_by ?? a.created_by,
             }));
 
@@ -758,17 +836,22 @@ export const ActivitiesPanel = forwardRef<ActivitiesPanelRef, ActivitiesPanelPro
             // that an application update be traceable back to its application.
             const appNoteEntryItems: UnifiedItem[] = appNoteEntries.map((n) => ({
               kind: "app_note_entry", id: `appnote-entry-${n.id}`, at: n.created_at,
-              content: n.content, institution: n.university_name,
-              authorId: n.user_id, applicationId: n.application_id,
+              content: n.content, institution: n.university_name, course: applicationParts(n).course,
+              documents: n.documents, authorId: n.user_id, applicationId: n.application_id,
             }));
 
-            const all: UnifiedItem[] = [...sysItems, ...noteItems, ...activityItems, ...appNoteItems, ...appNoteEntryItems]
+            // Files added straight to an application (not through a note).
+            const appDocumentItems: UnifiedItem[] = appDirectDocs.map((d) => ({
+              kind: "app_document", id: `appdoc-${d.id}`, at: d.at, item: d,
+            }));
+
+            const all: UnifiedItem[] = [...sysItems, ...noteItems, ...activityItems, ...appNoteItems, ...appNoteEntryItems, ...appDocumentItems]
               .sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime());
 
             if (all.length === 0) return (
               <Card className="shadow-none rounded-lg py-0">
                 <CardContent className="p-8 text-center">
-                  <Clock className="h-8 w-8 text-muted-foreground mx-auto mb-2" />
+                  <ClockIcon className="h-8 w-8 text-muted-foreground mx-auto mb-2" />
                   <p className="text-muted-foreground">{getEmptyMessage()}</p>
                 </CardContent>
               </Card>
@@ -819,7 +902,7 @@ export const ActivitiesPanel = forwardRef<ActivitiesPanelRef, ActivitiesPanelPro
                           <div key={item.id} className="flex gap-3">
                             <div className="flex flex-col items-center">
                               <div className="h-6 w-6 rounded-full border border-border bg-background flex items-center justify-center shrink-0">
-                                <FileText className="h-3.5 w-3.5 text-muted-foreground" />
+                                <FileTextIcon className="h-3.5 w-3.5 text-muted-foreground" />
                               </div>
                               {!isLast && <div className="w-px bg-border flex-1 mt-1" />}
                             </div>
@@ -843,7 +926,7 @@ export const ActivitiesPanel = forwardRef<ActivitiesPanelRef, ActivitiesPanelPro
                       if (item.kind === "activity") {
                         const a = item.record;
                         const actor = resolveActorLabel(a.user_id, currentUserId, teamMemberNames, teamMemberEmails);
-                        const Icon = a.activity_type === "call" ? Phone : Calendar;
+                        const Icon = a.activity_type === "call" ? PhoneIcon : CalendarIcon;
                         const meetingMode = a.metadata?.meeting_mode as string | undefined;
                         const meetingModeLabel = meetingMode === "online" ? "Online" : meetingMode === "in_person" ? "In Person" : null;
                         const label = a.activity_type === "call"
@@ -877,14 +960,12 @@ export const ActivitiesPanel = forwardRef<ActivitiesPanelRef, ActivitiesPanelPro
                           <div key={item.id} className="flex gap-3">
                             <div className="flex flex-col items-center">
                               <div className="h-6 w-6 rounded-full border border-border bg-background flex items-center justify-center shrink-0">
-                                <FileText className="h-3.5 w-3.5 text-muted-foreground" />
+                                <FileTextIcon className="h-3.5 w-3.5 text-muted-foreground" />
                               </div>
                               {!isLast && <div className="w-px bg-border flex-1 mt-1" />}
                             </div>
                             <div className="min-w-0 pb-3 flex-1">
-                              <p className="text-sm text-foreground">
-                                Application note{item.institution ? ` · Course: ${item.institution}` : ""}
-                              </p>
+                              <AppFeedTitle label="Application note" university={item.institution} course={item.course} />
                               <p className="text-xs text-muted-foreground mt-0.5 whitespace-pre-wrap break-words">
                                 {item.content}
                               </p>
@@ -905,30 +986,47 @@ export const ActivitiesPanel = forwardRef<ActivitiesPanelRef, ActivitiesPanelPro
                           <div key={item.id} className="flex gap-3">
                             <div className="flex flex-col items-center">
                               <div className="h-6 w-6 rounded-full border border-border bg-background flex items-center justify-center shrink-0">
-                                <FileText className="h-3.5 w-3.5 text-muted-foreground" />
+                                <FileTextIcon className="h-3.5 w-3.5 text-muted-foreground" />
                               </div>
                               {!isLast && <div className="w-px bg-border flex-1 mt-1" />}
                             </div>
                             <div className="min-w-0 pb-3 flex-1">
-                              <p className="text-sm text-foreground">
-                                Note added
-                                {item.institution && (
-                                  <>
-                                    {" · "}
-                                    <Link href={`/applications/${item.applicationId}`} className="hover:underline">
-                                      Course: {item.institution}
-                                    </Link>
-                                  </>
-                                )}
-                              </p>
-                              <p className="text-xs text-muted-foreground mt-0.5 whitespace-pre-wrap break-words">
-                                {item.content}
-                              </p>
+                              <AppFeedTitle label="Note added" university={item.institution} course={item.course} applicationId={item.applicationId} />
+                              {!hideAutoAttachedText(item.content, item.documents) && (
+                                <p className="text-xs text-muted-foreground mt-0.5 whitespace-pre-wrap break-words">
+                                  {item.content}
+                                </p>
+                              )}
+                              <AppFeedFiles documents={item.documents} />
                               <p className="text-xs text-muted-foreground mt-0.5">
                                 {[
                                   formatTimeOnly(item.at),
                                   resolveActorLabel(item.authorId, currentUserId, teamMemberNames, teamMemberEmails),
                                 ]
+                                  .filter(Boolean)
+                                  .join(" · ")}
+                              </p>
+                            </div>
+                          </div>
+                        );
+                      }
+                      if (item.kind === "app_document") {
+                        const d = item.item;
+                        return (
+                          <div key={item.id} className="flex gap-3">
+                            <div className="flex flex-col items-center">
+                              <div className="h-6 w-6 rounded-full border border-border bg-background flex items-center justify-center shrink-0">
+                                <PaperclipIcon className="h-3.5 w-3.5 text-muted-foreground" />
+                              </div>
+                              {!isLast && <div className="w-px bg-border flex-1 mt-1" />}
+                            </div>
+                            <div className="min-w-0 pb-3 flex-1">
+                              <AppFeedTitle label="Document added" university={d.university} course={d.course} applicationId={d.applicationId} />
+                              <p className="text-xs text-muted-foreground mt-0.5 break-words">
+                                <FeedFileLink documentId={d.id} label={d.line} />
+                              </p>
+                              <p className="text-xs text-muted-foreground mt-0.5">
+                                {[formatTimeOnly(d.at), resolveActorLabel(d.authorId, currentUserId, teamMemberNames, teamMemberEmails)]
                                   .filter(Boolean)
                                   .join(" · ")}
                               </p>
@@ -963,6 +1061,7 @@ export const ActivitiesPanel = forwardRef<ActivitiesPanelRef, ActivitiesPanelPro
           leadFirstName={leadFirstName}
           leadLastName={leadLastName}
           currentUserId={currentUserId}
+          industryId={industryId}
           replyContext={replyContext ?? undefined}
           onSent={handleSent}
         />
@@ -972,6 +1071,58 @@ export const ActivitiesPanel = forwardRef<ActivitiesPanelRef, ActivitiesPanelPro
 });
 
 // System activity item — monochrome timeline node
+// "Note added · University of East London · BA Hons Hospitality" — the university links to the application (when
+// there is one), and the course is the application's program name.
+function AppFeedTitle({
+  label, university, course, applicationId,
+}: { label: string; university: string | null; course: string | null; applicationId?: string }) {
+  return (
+    <p className="text-sm text-foreground">
+      {label}
+      {university && (
+        <>
+          {" · "}
+          {applicationId ? (
+            <Link href={`/applications/${applicationId}`} className="hover:underline">{university}</Link>
+          ) : (
+            university
+          )}
+        </>
+      )}
+      {course && <>{" · "}{course}</>}
+    </p>
+  );
+}
+
+// A file's "name · type" that opens the file in a new tab. The server checks access and logs the download.
+function FeedFileLink({ documentId, label }: { documentId: string; label: string }) {
+  return (
+    <button
+      type="button"
+      onClick={() => openFeedDocument(documentId)}
+      title="Open file"
+      className="min-w-0 truncate text-left hover:underline hover:text-foreground"
+    >
+      {label}
+    </button>
+  );
+}
+
+// Files attached to an application note: name · type, one per line; click to open.
+function AppFeedFiles({ documents }: { documents: FeedDocument[] }) {
+  if (documents.length === 0) return null;
+  return (
+    <ul className="mt-1 space-y-0.5" data-testid="app-feed-files">
+      {documents.map((d) => (
+        <li key={d.id} className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <PaperclipIcon className="h-3 w-3 shrink-0" />
+          <FeedFileLink documentId={d.id} label={feedDocumentLine(d)} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function SystemActivityItem({
   activity,
   teamMemberEmails,
@@ -988,7 +1139,11 @@ function SystemActivityItem({
   isLast: boolean;
 }) {
   const time = formatTimeOnly(activity.created_at);
-  const actor = resolveActorLabel(activity.user_id, currentUserId, teamMemberNames, teamMemberEmails);
+  // Smart assignment writes as the tenant owner (audit user_id), but the audit row carries `via`: show the rule, not the owner.
+  const actor =
+    activity.changes?.via?.new === "smart_assignment"
+      ? "Smart assignment"
+      : resolveActorLabel(activity.user_id, currentUserId, teamMemberNames, teamMemberEmails);
   const description = getSystemActivityDescription(activity, teamMemberEmails, teamMemberNames);
   const isSubmission = activity.action === "lead.submission";
   const Icon = getSystemActivityIcon(activity);
@@ -1038,7 +1193,7 @@ function SystemActivityItem({
           <div className="min-w-0 pb-3 flex-1">
             <CollapsibleTrigger className="flex items-center gap-1 text-sm text-foreground hover:underline underline-offset-2 cursor-pointer text-left">
               <span className="min-w-0">{description}</span>
-              <ChevronDown
+              <CaretDownIcon
                 className={`h-3 w-3 text-muted-foreground transition-transform duration-150 shrink-0 ${open ? "rotate-180" : ""}`}
               />
             </CollapsibleTrigger>
@@ -1145,7 +1300,7 @@ function SubmissionDetail({ submission }: { submission: LeadSubmission }) {
           <span className="text-muted-foreground">Files:</span>
           {Object.keys(fileUrls).map((key) => (
             <div key={key} className="flex items-center gap-1 text-foreground">
-              <FileText className="h-3 w-3 shrink-0" />
+              <FileTextIcon className="h-3 w-3 shrink-0" />
               <span className="truncate">{key}</span>
             </div>
           ))}
@@ -1159,30 +1314,30 @@ function SubmissionDetail({ submission }: { submission: LeadSubmission }) {
   );
 }
 
-function getSystemActivityIcon(activity: LeadActivity): LucideIcon {
+function getSystemActivityIcon(activity: LeadActivity): Icon {
   const changes = activity.changes || {};
 
   if (activity.action === "lead.submission") {
     const isFirst = (changes as Record<string, { new?: unknown }>).is_first?.new === true;
-    return isFirst ? UserPlus : FileText;
+    return isFirst ? UserPlusIcon : FileTextIcon;
   }
-  if (activity.action === "lead.merged") return GitMerge;
-  if (activity.action === "lead.note_added") return FileText;
-  if (activity.action === "lead.note_edited") return Pencil;
-  if (activity.action === "lead.branch_revoked") return UserMinus;
-  if (activity.action === "lead.branch_shared" || activity.action === "lead.branch_assigned") return Users;
+  if (activity.action === "lead.merged") return GitMergeIcon;
+  if (activity.action === "lead.note_added") return FileTextIcon;
+  if (activity.action === "lead.note_edited") return PencilSimpleIcon;
+  if (activity.action === "lead.branch_revoked") return UserMinusIcon;
+  if (activity.action === "lead.branch_shared" || activity.action === "lead.branch_assigned") return UsersIcon;
 
   const ch = changes as Record<string, { old?: unknown; new?: unknown }>;
   if (ch.list) {
     const reason = ch.archive_reason?.new as string | null;
-    if (reason) return Archive;
+    if (reason) return ArchiveIcon;
     const to = ch.list.new as string | null;
-    if (to?.toLowerCase() === "qualified") return CheckCircle2;
-    return ArrowRight;
+    if (to?.toLowerCase() === "qualified") return CheckCircleIcon;
+    return ArrowRightIcon;
   }
-  if (ch.assigned_to) return Users;
-  if (activity.action === "lead.updated") return Pencil;
-  return Check;
+  if (ch.assigned_to) return UsersIcon;
+  if (activity.action === "lead.updated") return PencilSimpleIcon;
+  return CheckIcon;
 }
 
 function resolveActorLabel(
@@ -1241,7 +1396,7 @@ function groupByDay(
   return groups;
 }
 
-function getSystemActivityDescription(
+export function getSystemActivityDescription(
   activity: LeadActivity,
   teamMemberEmails: Record<string, string>,
   teamMemberNames: Record<string, string> = {}
@@ -1265,6 +1420,18 @@ function getSystemActivityDescription(
 
   if (activity.action === "lead.note_edited") {
     return "Note edited";
+  }
+
+  // The audit row stores the collaborator's user id; resolve it so the line says who. If the id can't be
+  // resolved (account gone, not in the team list) the line stays as it was.
+  if (activity.action === "lead.collaborator_added") {
+    const name = nameOf(changes.collaborator?.new);
+    return name ? `Collaborator added: ${name}` : "Collaborator added";
+  }
+
+  if (activity.action === "lead.collaborator_removed") {
+    const name = nameOf(changes.collaborator?.old);
+    return name ? `Collaborator removed: ${name}` : "Collaborator removed";
   }
 
   if (activity.action === "lead.branch_shared") {
@@ -1291,7 +1458,12 @@ function getSystemActivityDescription(
     const to = changes.list.new as string | null;
     const reason = changes.archive_reason?.new as string | null;
     if (reason) return `Archived · ${reason}`;
-    return from ? `Moved from "${from}" to "${to}"` : `Added to "${to}"`;
+    // Who the lead is assigned to (client request): a reassignment in the same move wins; otherwise the
+    // holder recorded at move time. Rows from before that was recorded simply have neither — show nothing.
+    const reassigned = nameOf(changes.assigned_to?.new);
+    const holder = nameOf(changes.holder?.new);
+    const who = reassigned ? ` · assigned to ${reassigned}` : holder ? ` · with ${holder}` : "";
+    return (from ? `Moved from "${from}" to "${to}"` : `Added to "${to}"`) + who;
   }
 
   if (changes.status || changes.stage_id) {
@@ -1309,47 +1481,7 @@ function getSystemActivityDescription(
 
   // Generic lead.updated: build "Updated name, destinations, …" from the changed fields
   if (activity.action === "lead.updated" && Object.keys(changes).length > 0) {
-    const FIELD_LABELS: Record<string, string> = {
-      first_name: "name",
-      last_name: "name",
-      phone: "phone",
-      email: "email",
-      destinations: "destinations",
-      field_of_study: "field of study",
-      degree_level: "degree level",
-      tags: "tags",
-      intake_source: "source",
-      source: "source",
-      custom_fields: "details",
-      notes: "notes",
-      status: "stage",
-      stage_id: "stage",
-      city: "city",
-      country: "country",
-      company_name: "company",
-      designation: "designation",
-      salutation: "salutation",
-      preferred_contact_method: "contact method",
-      // The structured address is saved as several columns; one edit should read as one "address".
-      full_address: "address",
-      address_province: "address",
-      address_district: "address",
-      address_municipality: "address",
-      address_ward: "address",
-      address_tole: "address",
-      // Qualification details (migration 236) and financial details (migration 239): one label each, not 19 + 4 raw column names.
-      ...Object.fromEntries(QUALIFICATION_DETAIL_COLUMNS.map((c) => [c, "qualification details"])),
-      ...Object.fromEntries(FINANCIAL_COLUMNS.map((c) => [c, "financial details"])),
-    };
-    const seen = new Set<string>();
-    const labels: string[] = [];
-    for (const key of Object.keys(changes)) {
-      const label = FIELD_LABELS[key] ?? key.replace(/_/g, " ");
-      if (!seen.has(label)) {
-        seen.add(label);
-        labels.push(label);
-      }
-    }
+    const labels = changedFieldLabels(changes);
     if (labels.length > 0) return `Updated ${labels.join(", ")}`;
   }
 

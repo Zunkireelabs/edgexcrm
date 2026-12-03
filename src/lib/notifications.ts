@@ -84,6 +84,7 @@ export const NotificationTypes = {
   LEAD_CREATED: "lead.created",
   LEAD_STAGE_CHANGED: "lead.stage_changed",
   FEE_CLAIMED: "lead.fee_claimed",
+  CONSENT_SIGNED: "lead.consent_signed",
   INBOX_MESSAGE_RECEIVED: "inbox.message_received",
   INBOX_ASSIGNED: "inbox.assigned",
   NOTE_MENTION: "note.mention",
@@ -95,6 +96,7 @@ export const NotificationTypes = {
   LEAVE_REQUESTED: "leave.requested",
   LEAVE_APPROVED: "leave.approved",
   LEAVE_REJECTED: "leave.rejected",
+  LEAD_NUDGE: "lead.nudge",
 } as const;
 
 /**

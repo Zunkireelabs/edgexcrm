@@ -1,7 +1,7 @@
 // Channel adapter contract — every provider implements this interface.
 // The send/receive code never branches on provider name; it reads capability flags instead.
 
-export type InboxProvider = 'whatsapp' | 'messenger' | 'instagram' | 'sandbox' | 'email';
+export type InboxProvider = 'whatsapp' | 'messenger' | 'instagram' | 'sandbox' | 'email' | 'chatwoot';
 
 export interface ChannelCapabilities {
   /** Hours the session window stays open after last customer message (24 for WhatsApp) */
@@ -57,6 +57,8 @@ export interface NormalizedInbound {
   contactPhone: string | null;
   /** Display name from provider (may be absent) */
   contactDisplayName: string | null;
+  /** Email the visitor gave, when the provider has one (web chat). Optional so existing adapters are unchanged. */
+  contactEmail?: string | null;
   /** External message ID for idempotency */
   providerMessageId: string;
   /** ISO timestamp from provider (may be absent) */
@@ -121,6 +123,19 @@ export interface SendMessageContent {
   /** An already-uploaded media reference to send instead of/alongside free text.
    *  `text`, when present, is sent as the media's caption. */
   media?: OutboundMediaRef;
+  /**
+   * Cards for a widget that can draw them (website chat via Chatwoot only). Already whitelisted and shrunk by the AI reply
+   * code; never stored in EdgeX. Every other adapter ignores this field.
+   */
+  richBlocks?: unknown[];
+  /** With richBlocks: the answer's own words without the cards' fallback lines, so the widget does not say everything twice. */
+  richText?: string;
+  /** The message was written by EdgeX's AI (answers and its automatic messages). The website chat labels it "Admizz AI". */
+  aiAuthored?: boolean;
+  /** First name of the counselor who wrote the message (plain text, max 40). The website chat shows it; never a name guessed from the provider. */
+  senderName?: string;
+  /** Ask the visitor for this detail right under the message (the widget shows the question). Only "whatsapp" so far. */
+  ask?: "whatsapp";
 }
 
 export interface SendResult {
@@ -184,4 +199,18 @@ export interface ChannelAdapter {
     mimeType: string,
     filename: string | null
   ): Promise<{ providerMediaId: string }>;
+
+  /**
+   * Optional: the provider credential to send with when a specific EdgeX person is replying, so
+   * the customer sees THAT person (website chat shows the sender's name). `channel.access_token`
+   * is the channel's own (decrypted) credential. Return null to keep using it. May throw:
+   * sendMessage() catches that and falls back to the channel's credential, so a reply is never
+   * blocked by this. Only called for human replies.
+   */
+  resolveSenderToken?(args: {
+    channel: InboxChannel;
+    userId: string;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    db: import("@supabase/supabase-js").SupabaseClient<any>;
+  }): Promise<string | null>;
 }

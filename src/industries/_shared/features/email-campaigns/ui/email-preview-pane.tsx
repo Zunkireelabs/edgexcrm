@@ -7,17 +7,25 @@
 // blast-content-preview-dialog.tsx (read-only "what did we send" view) can
 // reuse the exact same look without duplicating the iframe/pager logic.
 
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { CaretLeftIcon, CaretRightIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import type { EmailBlastPreviewResponse } from "../lib/types";
 
+/** The part of a blast preview the pane actually draws: the samples and who it is from. (Lets the New email pop-up reuse it.) */
+export type EmailPreviewData = Pick<EmailBlastPreviewResponse, "samples" | "sender">;
+
 interface EmailPreviewPaneProps {
-  preview: EmailBlastPreviewResponse;
+  preview: EmailPreviewData;
   sampleIdx: number;
   onSampleIdxChange: (idx: number) => void;
+  /** Replaces the small print under the preview (the default is written for campaigns). */
+  footnote?: string;
 }
 
-export function EmailPreviewPane({ preview, sampleIdx, onSampleIdxChange }: EmailPreviewPaneProps) {
+const DEFAULT_FOOTNOTE =
+  "Structural preview — Gmail / Outlook / Apple Mail may render some CSS differently. Merge fields are filled from a real sendable recipient.";
+
+export function EmailPreviewPane({ preview, sampleIdx, onSampleIdxChange, footnote }: EmailPreviewPaneProps) {
   const samples = preview.samples;
   // Clamp on read so a freshly-built preview with fewer samples can never
   // leave the switcher pointing past the end (no effect / no reset needed).
@@ -40,7 +48,7 @@ export function EmailPreviewPane({ preview, sampleIdx, onSampleIdxChange }: Emai
                 onClick={() => onSampleIdxChange(Math.max(0, clampedIdx - 1))}
                 aria-label="Previous sample"
               >
-                <ChevronLeft className="h-3.5 w-3.5" />
+                <CaretLeftIcon className="h-3.5 w-3.5" />
               </Button>
               <span className="tabular-nums text-muted-foreground">
                 Sample {clampedIdx + 1} of {samples.length}
@@ -54,7 +62,7 @@ export function EmailPreviewPane({ preview, sampleIdx, onSampleIdxChange }: Emai
                 onClick={() => onSampleIdxChange(Math.min(samples.length - 1, clampedIdx + 1))}
                 aria-label="Next sample"
               >
-                <ChevronRight className="h-3.5 w-3.5" />
+                <CaretRightIcon className="h-3.5 w-3.5" />
               </Button>
             </div>
           )}
@@ -90,8 +98,7 @@ export function EmailPreviewPane({ preview, sampleIdx, onSampleIdxChange }: Emai
       </div>
 
       <p className="shrink-0 border-t px-4 py-2 text-[11px] leading-snug text-muted-foreground">
-        Structural preview — Gmail / Outlook / Apple Mail may render some CSS differently. Merge fields are filled from a
-        real sendable recipient.
+        {footnote ?? DEFAULT_FOOTNOTE}
       </p>
     </div>
   );

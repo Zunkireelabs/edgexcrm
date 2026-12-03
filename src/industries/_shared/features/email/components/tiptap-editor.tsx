@@ -4,7 +4,13 @@ import { useEffect, forwardRef, useImperativeHandle } from "react";
 import { useEditor, EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Link from "@tiptap/extension-link";
-import { Bold, Italic, Link2, List, ListOrdered } from "lucide-react";
+import {
+  TextBIcon,
+  TextItalicIcon,
+  LinkSimpleIcon,
+  ListIcon,
+  ListNumbersIcon,
+} from "@/components/icons";
 import { Button } from "@/components/ui/button";
 
 interface TipTapEditorProps {
@@ -12,6 +18,10 @@ interface TipTapEditorProps {
   onChange: (html: string) => void;
   placeholder?: string;
   minHeight?: number;
+  /** Focus the editor (cursor at the end) when it opens. */
+  autoFocus?: boolean;
+  /** Inside a scrolling email area: no own border, and the toolbar stays pinned at the top of that area. */
+  stickyToolbar?: boolean;
 }
 
 export interface TipTapEditorHandle {
@@ -24,6 +34,8 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(fu
   onChange,
   placeholder = "Write your message...",
   minHeight = 200,
+  autoFocus = false,
+  stickyToolbar = false,
 }, ref) {
   const editor = useEditor({
     extensions: [
@@ -31,6 +43,7 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(fu
       Link.configure({ openOnClick: false }),
     ],
     content: "",
+    autofocus: autoFocus ? "end" : false,
     onUpdate({ editor: ed }) {
       onChange(ed.getHTML());
     },
@@ -66,29 +79,29 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(fu
   if (!editor) return null;
 
   return (
-    <div className="border rounded-md overflow-hidden">
+    <div className={stickyToolbar ? "overflow-clip" : "border rounded-md overflow-hidden"}>
       {/* Toolbar */}
-      <div className="flex items-center gap-0.5 border-b bg-muted/30 px-1 py-1">
+      <div className={stickyToolbar ? "sticky top-0 z-10 flex items-center gap-0.5 border-b bg-[#F7F8FA] px-1 py-1" : "flex items-center gap-0.5 border-b bg-muted/30 px-1 py-1"}>
         <ToolbarButton
           active={editor.isActive("bold")}
           onClick={() => editor.chain().focus().toggleBold().run()}
           aria-label="Bold"
         >
-          <Bold className="h-3.5 w-3.5" />
+          <TextBIcon className="h-3.5 w-3.5" />
         </ToolbarButton>
         <ToolbarButton
           active={editor.isActive("italic")}
           onClick={() => editor.chain().focus().toggleItalic().run()}
           aria-label="Italic"
         >
-          <Italic className="h-3.5 w-3.5" />
+          <TextItalicIcon className="h-3.5 w-3.5" />
         </ToolbarButton>
         <ToolbarButton
           active={editor.isActive("link")}
           onClick={setLink}
           aria-label="Link"
         >
-          <Link2 className="h-3.5 w-3.5" />
+          <LinkSimpleIcon className="h-3.5 w-3.5" />
         </ToolbarButton>
         <div className="w-px h-4 bg-border mx-0.5" />
         <ToolbarButton
@@ -96,14 +109,14 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(fu
           onClick={() => editor.chain().focus().toggleBulletList().run()}
           aria-label="Bullet list"
         >
-          <List className="h-3.5 w-3.5" />
+          <ListIcon className="h-3.5 w-3.5" />
         </ToolbarButton>
         <ToolbarButton
           active={editor.isActive("orderedList")}
           onClick={() => editor.chain().focus().toggleOrderedList().run()}
           aria-label="Numbered list"
         >
-          <ListOrdered className="h-3.5 w-3.5" />
+          <ListNumbersIcon className="h-3.5 w-3.5" />
         </ToolbarButton>
       </div>
 

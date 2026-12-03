@@ -185,6 +185,12 @@ When closing a session, push this block's content into a new dated session entry
 
 ---
 
+## Website chat rich answers (cards + buttons) built, not merged — 2026-11-30
+
+Branch `feature/website-chat-rich-answers` + zunkiree-search `feature/edgex-rich-answers` (`edgex_rich` channel); flag `INBOX_AI_REPLY_RICH` OFF by default; no migration; nothing pushed; stage verification still to do (see FEATURE-CATALOG row `website-chat-rich-answers`).
+
+Phase 2a, branch `feature/chat-more-card-types` (2026-11-30, nothing pushed): nine more display-only card types in the website chat widget (`blocks.ts` + `chat-widget.js`), IELTS-twice fix; EdgeX only, no migration, no new env.
+
 ## Applicant Document Intelligence — Phase 1 (schema + R2 storage + core API) SHIPPED TO STAGE — 2026-09-11
 
 **Branch:** `feature/applicant-documents-phase1` (merged, PR #530). **Migration:** `231_applicant_documents.sql`, applied to stage DB via `deploy-staging.yml` on merge commit `6036215b`.

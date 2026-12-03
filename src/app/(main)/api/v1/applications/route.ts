@@ -12,23 +12,40 @@ import {
 import { validate, required, maxLength } from "@/lib/api/validation";
 import { createRequestLogger } from "@/lib/logger";
 import { scopedClient } from "@/lib/supabase/scoped";
-import { createServiceClient } from "@/lib/supabase/server";
+import { createClient, createServiceClient } from "@/lib/supabase/server";
+import { EMPTY_TREE } from "@/lib/filters/types";
+import { resolveApplicationsScope } from "@/industries/education-consultancy/features/application-tracking/lib/applications-scope";
+import { runApplicationsQuery, type ApplicationsBuilder } from "@/industries/education-consultancy/features/application-tracking/lib/applications-query";
 import { getFeatureAccess } from "@/industries/_loader";
 import { FEATURES } from "@/industries/_registry";
 import { createAuditLog, emitEvent } from "@/lib/api/audit";
 import { shouldRestrictToSelf, canManageApplications } from "@/lib/api/permissions";
 import { getLeadMembership } from "@/lib/leads/branch-membership";
 import { checkLeadProfileCompleteness } from "@/lib/leads/profile-completeness";
-import { checkProcessingFeeEntered } from "@/lib/leads/applications-readiness";
+import {
+  checkProcessingFeeEntered,
+  ownerBypassesApplicationGates,
+  OWNER_BYPASS_LABELS,
+  recordOwnerGateBypass,
+} from "@/lib/leads/applications-readiness";
 import { alignStageToCountryPipeline } from "@/lib/applications/pipeline-resolution";
 import { normalizeDestinations, normalizeFieldOfStudy, normalizeDegreeLevel } from "@/lib/leads/destination-normalize";
+
+// GET keeps its response shape and params (stage_id, status, country, lead_id, assigned_to, page,
+// pageSize) but scopes through the ONE rule the board uses (EDGEX-141 Phase 3, B1):
+// resolveApplicationsScope (own = collaborator-aware visible leads; branch = branch members; all)
+// and runApplicationsQuery's chunked, paged reads. Before this, own scope used leads.assigned_to only
+// (missing collaborator-visible leads, one unbounded `.in("lead_id", …)`), and branch scope was
+// missing entirely (a branch user got every application in the tenant).
+const LIST_SELECT =
+  "*, leads!applications_lead_id_fkey(id,first_name,last_name,email), application_stages!applications_stage_id_fkey(id,name,slug,color,position,terminal_type)";
+const ORDER_SELECT = "id, created_at, leads!applications_lead_id_fkey!inner(id)";
 
 export async function GET(request: NextRequest) {
   const auth = await authenticateRequest();
   if (!auth) return apiUnauthorized();
   if (!getFeatureAccess(auth.industryId, FEATURES.APPLICATION_TRACKING)) return apiForbidden();
 
-  const db = await scopedClient(auth);
   const { searchParams } = new URL(request.url);
 
   const stageId = searchParams.get("stage_id");
@@ -36,50 +53,54 @@ export async function GET(request: NextRequest) {
   const country = searchParams.get("country");
   const leadId = searchParams.get("lead_id");
   const assignedTo = searchParams.get("assigned_to");
-  const page = Math.max(1, parseInt(searchParams.get("page") ?? "1", 10));
-  const pageSize = Math.min(100, Math.max(1, parseInt(searchParams.get("pageSize") ?? "50", 10)));
+  const page = Math.max(1, parseInt(searchParams.get("page") ?? "1", 10) || 1);
+  const pageSize = Math.min(100, Math.max(1, parseInt(searchParams.get("pageSize") ?? "50", 10) || 50));
 
-  let query = db
-    .from("applications")
-    .select(
-      "*, leads!applications_lead_id_fkey(id,first_name,last_name,email), application_stages!applications_stage_id_fkey(id,name,slug,color,position,terminal_type)",
-      { count: "exact" }
-    )
-    .is("deleted_at", null);
-
-  if (stageId) query = query.eq("stage_id", stageId);
-  if (status) query = query.eq("status", status);
-  if (country) query = query.contains("countries", [country]);
-  if (leadId) query = query.eq("lead_id", leadId);
-
-  // Counselor scoping: only applications belonging to their own leads
-  if (shouldRestrictToSelf(auth.permissions)) {
-    // Get lead IDs assigned to this counselor
-    const { data: assignedLeads } = await db
-      .from("leads")
-      .select("id")
-      .eq("assigned_to", auth.userId)
-      .is("deleted_at", null);
-    const assignedLeadIds = ((assignedLeads ?? []) as unknown as { id: string }[]).map((l) => l.id);
-    if (assignedLeadIds.length === 0) {
-      return apiPaginated([], { page, pageSize, total: 0, totalPages: 0 });
-    }
-    query = query.in("lead_id", assignedLeadIds);
-  } else if (assignedTo) {
-    query = query.eq("assigned_to", assignedTo);
+  const supabase = await createServiceClient();
+  const userClient = await createClient();
+  const resolved = await resolveApplicationsScope({ user: userClient, service: supabase }, auth);
+  if (resolved.error) {
+    console.error("[api/applications] own-scope lead visibility query failed", { tenantId: auth.tenantId, userId: auth.userId, error: resolved.error });
   }
 
+  // The assigned_to param is honoured for wider scopes only (an own-scope caller sees their own set).
+  const refine = (b: ApplicationsBuilder): ApplicationsBuilder => {
+    let q = b;
+    if (stageId) q = q.eq("stage_id", stageId);
+    if (status) q = q.eq("status", status);
+    if (country) q = q.contains("countries", [country]);
+    if (leadId) q = q.eq("lead_id", leadId);
+    if (assignedTo && resolved.kind !== "own") q = q.eq("assigned_to", assignedTo);
+    return q;
+  };
+
+  // 1) The ordered id index of everything in scope (paged + chunked, never capped at 1000).
+  const index = await runApplicationsQuery({
+    supabase, tenantId: auth.tenantId, scope: resolved.scope, tree: EMPTY_TREE, refine,
+    ctx: { tz: "UTC", now: new Date(), industryId: auth.industryId, permissions: {} },
+    mode: "rows", select: ORDER_SELECT, sort: "newest",
+  });
+  if (!index.ok || index.mode !== "rows") return apiError("DB_ERROR", "Failed to fetch applications", 500);
+
+  const total = index.rows.length;
   const from = (page - 1) * pageSize;
-  const to = from + pageSize - 1;
+  const pageIds = index.rows.slice(from, from + pageSize).map((r) => r.id);
 
-  const { data, error, count } = await query
-    .order("created_at", { ascending: false })
-    .range(from, to);
+  // 2) Full rows for this page only, in index order.
+  let data: Record<string, unknown>[] = [];
+  if (pageIds.length > 0) {
+    const { data: rows, error } = await supabase
+      .from("applications")
+      .select(LIST_SELECT)
+      .eq("tenant_id", auth.tenantId)
+      .in("id", pageIds)
+      .is("deleted_at", null);
+    if (error) return apiError("DB_ERROR", "Failed to fetch applications", 500);
+    const byId = new Map(((rows ?? []) as unknown as Record<string, unknown>[]).map((r) => [String(r.id), r]));
+    data = pageIds.map((id) => byId.get(id)).filter((r): r is Record<string, unknown> => !!r);
+  }
 
-  if (error) return apiError("DB_ERROR", "Failed to fetch applications", 500);
-
-  const total = count ?? 0;
-  return apiPaginated(data ?? [], {
+  return apiPaginated(data, {
     page,
     pageSize,
     total,
@@ -141,6 +162,11 @@ export async function POST(request: NextRequest) {
   // lead-detail PANEL route uses canCreateOrReorderApplications instead.
   if (!canManageApplications(auth.permissions)) return apiForbidden();
 
+  // EDGEX-183: owners skip the three create-time gates below. We still evaluate them (read-only) so we know
+  // which ones would have blocked — that list becomes the audit note after the create.
+  const isOwner = ownerBypassesApplicationGates(auth);
+  const bypassed: string[] = [];
+
   // Consent gate — only enforced if the tenant has an ACTIVE consent template
   const { data: consentTpl } = await supabase.from("consent_templates")
     .select("is_active").eq("tenant_id", auth.tenantId).maybeSingle();
@@ -148,24 +174,31 @@ export async function POST(request: NextRequest) {
     const { data: signed } = await supabase.from("lead_consents")
       .select("id").eq("tenant_id", auth.tenantId).eq("lead_id", leadRow.id)
       .eq("status", "signed").is("deleted_at", null).limit(1).maybeSingle();
-    if (!signed) return apiError("CONSENT_REQUIRED", "Student consent must be signed before creating an application", 409);
+    if (!signed) {
+      if (!isOwner) return apiError("CONSENT_REQUIRED", "Student consent must be signed before creating an application", 409);
+      bypassed.push(OWNER_BYPASS_LABELS.consent);
+    }
   }
 
   // Profile-completeness gate — client request 2026-09-23: name/email/phone/
-  // study info + a document must be on file before a lead can formally apply.
+  // the consent-form fields (no documents) must be on file before a lead can formally apply.
   const profileCheck = await checkLeadProfileCompleteness(supabase, auth.tenantId, leadRow.id);
   if (!profileCheck.complete) {
-    return apiError(
-      "PROFILE_INCOMPLETE",
-      `Complete the student profile before creating an application. Missing: ${profileCheck.missing.join(", ")}`,
-      409,
-    );
+    if (!isOwner) {
+      return apiError(
+        "PROFILE_INCOMPLETE",
+        `Complete the student profile before creating an application. Missing: ${profileCheck.missing.join(", ")}`,
+        409,
+      );
+    }
+    bypassed.push(OWNER_BYPASS_LABELS.profile);
   }
 
   // Processing-fee gate (client request 2026-11-01): a fee must be entered (reported by a
   // counsellor, paid or waived) — an admin's verification is NOT required.
   if (!(await checkProcessingFeeEntered(supabase, auth.tenantId, leadRow.id))) {
-    return apiError("FEE_REQUIRED", "Enter the processing fee before creating an application", 409);
+    if (!isOwner) return apiError("FEE_REQUIRED", "Enter the processing fee before creating an application", 409);
+    bypassed.push(OWNER_BYPASS_LABELS.fee);
   }
 
   // Resolve stage: use supplied stage_id or default to the 'shortlisted' (is_default) stage
@@ -327,6 +360,8 @@ export async function POST(request: NextRequest) {
   }
 
   await Promise.all(auditEvents);
+  // EDGEX-183: audit note only when an owner actually skipped a check that would have blocked.
+  await recordOwnerGateBypass(auth, leadRow.id, bypassed, requestId);
   log.info({ applicationId: createdRow.id }, "Application created");
   return apiSuccess(created, 201);
 }

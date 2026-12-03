@@ -8,6 +8,7 @@ import { logger } from "@/lib/logger";
 import { getAdapter } from "./adapters";
 import { decryptToken } from "./crypto";
 import { INBOX_MEDIA_BUCKET } from "./media";
+import { counselorFirstNameFor } from "./claim";
 import { getStorageProvider } from "@/lib/storage/provider";
 import type { InboxProvider, TemplateContent, OutboundMediaRef } from "./adapters/types";
 
@@ -54,6 +55,15 @@ export interface SendMessageInput {
   template?: TemplateContent;
   /** A single file to send alongside/instead of text — see OutboundAttachmentInput. */
   attachment?: OutboundAttachmentInput;
+  /**
+   * Cards for the website chat widget (already shrunk, see ai-reply/blocks.ts). Passed to the adapter only: NOT stored in
+   * EdgeX's database, so Inbox keeps showing `content` as plain text.
+   */
+  richBlocks?: unknown[];
+  /** With richBlocks: the answer's own words only (the widget draws the cards under it). `content` stays the full plain text. */
+  richText?: string;
+  /** Ask the visitor for this detail under the message (website chat only; ignored by every other channel). */
+  ask?: "whatsapp";
 }
 
 export interface SendMessageResult {
@@ -88,6 +98,12 @@ interface ChannelRow {
 }
 
 export async function sendMessage(input: SendMessageInput): Promise<SendMessageResult> {
+  // Where the time goes around the provider post, for one "sendMessage timing" log line (ms since start; ids and numbers only).
+  const t0 = Date.now();
+  const marks: Record<string, number> = {};
+  const mark = (name: string) => {
+    marks[name] = Date.now() - t0;
+  };
   const supabase = await createServiceClient();
 
   // Load conversation + channel
@@ -114,6 +130,7 @@ export async function sendMessage(input: SendMessageInput): Promise<SendMessageR
   }
   const channel = ch as ChannelRow;
 
+  mark("loaded");
   const adapter = getAdapter(conversation.provider as InboxProvider);
 
   // Session-window guard: enforce for providers that require templates outside the window.
@@ -216,7 +233,7 @@ export async function sendMessage(input: SendMessageInput): Promise<SendMessageR
     }
   }
 
-  const channelForAdapter = {
+  let channelForAdapter = {
     id: channel.id,
     tenant_id: channel.tenant_id,
     provider: channel.provider as InboxProvider,
@@ -237,6 +254,32 @@ export async function sendMessage(input: SendMessageInput): Promise<SendMessageR
     contact_display_name: conversation.contact_display_name,
     lead_id: conversation.lead_id,
   };
+
+  // Reply AS the person who is replying when the provider supports it (website chat: so the
+  // visitor sees that counselor's name). Never blocks the send: any problem falls back to the
+  // channel's own credential.
+  if (adapter.resolveSenderToken && input.author.type === "human_agent") {
+    try {
+      const senderToken = await adapter.resolveSenderToken({
+        channel: channelForAdapter,
+        userId: input.author.userId,
+        db: supabase,
+      });
+      // A new object, so the one handed to the adapter above is never changed behind its back.
+      if (senderToken) channelForAdapter = { ...channelForAdapter, access_token: senderToken };
+    } catch (err) {
+      logger.warn(
+        { err, channelId: channel.id, userId: input.author.userId },
+        "sendMessage: could not resolve the replying person's identity, using the channel identity"
+      );
+    }
+  }
+
+  // The counselor's first name for the website chat (content_attributes.zk_sender), from their profile. Never blocks the send.
+  const senderName =
+    input.author.type === "human_agent" && conversation.provider === "chatwoot"
+      ? (await counselorFirstNameFor(supabase, input.author.userId)) ?? undefined
+      : undefined;
 
   // D4: an attachment must be uploaded to the provider FIRST — Meta hands back a media
   // id only AFTER it has the bytes, and a message can only ever reference an id, never
@@ -265,6 +308,8 @@ export async function sendMessage(input: SendMessageInput): Promise<SendMessageR
     }
   }
 
+  mark("prepared");
+
   // Attempt delivery
   let providerMessageId: string | null = null;
   let finalStatus = "sent";
@@ -273,9 +318,10 @@ export async function sendMessage(input: SendMessageInput): Promise<SendMessageR
     const result = await adapter.sendMessage(
       channelForAdapter,
       conversationForAdapter,
-      { text: input.content, template: input.template, media }
+      { text: input.content, template: input.template, media, richBlocks: input.richBlocks, richText: input.richText, aiAuthored: input.author.type === "ai_agent", ask: input.ask, senderName }
     );
     providerMessageId = result.providerMessageId;
+    mark("posted");
   } catch (err) {
     finalStatus = "failed";
     const errMsg = err instanceof Error ? err.message : String(err);
@@ -318,27 +364,30 @@ export async function sendMessage(input: SendMessageInput): Promise<SendMessageR
     }
   }
 
-  // Update message to sent + store provider_message_id (+ our own attachment copy, if any)
-  await supabase
-    .from("messages")
-    .update({
-      status: finalStatus,
-      provider_message_id: providerMessageId,
-      ...(storedAttachment && { attachments: [storedAttachment] }),
-    })
-    .eq("id", messageId)
-    .eq("tenant_id", input.tenantId);
-
-  // Bump conversation last_message_*
-  await supabase
-    .from("conversations")
-    .update({
-      last_message_at: new Date().toISOString(),
-      last_message_preview: input.content.slice(0, 200),
-      last_message_direction: "outbound",
-    })
-    .eq("id", input.conversationId)
-    .eq("tenant_id", input.tenantId);
+  // Update message to sent + store provider_message_id (+ our own attachment copy, if any), and bump conversation last_message_*.
+  // The two writes touch different tables, so they run together.
+  await Promise.all([
+    supabase
+      .from("messages")
+      .update({
+        status: finalStatus,
+        provider_message_id: providerMessageId,
+        ...(storedAttachment && { attachments: [storedAttachment] }),
+      })
+      .eq("id", messageId)
+      .eq("tenant_id", input.tenantId),
+    supabase
+      .from("conversations")
+      .update({
+        last_message_at: new Date().toISOString(),
+        last_message_preview: input.content.slice(0, 200),
+        last_message_direction: "outbound",
+      })
+      .eq("id", input.conversationId)
+      .eq("tenant_id", input.tenantId),
+  ]);
+  mark("finalized");
+  logger.info({ conversationId: input.conversationId, provider: conversation.provider, stepsMs: marks }, "sendMessage timing");
 
   return { messageId, providerMessageId, status: finalStatus };
 }

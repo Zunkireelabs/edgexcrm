@@ -6,7 +6,12 @@ import { isLeadCollaborator } from "@/lib/leads/collaborators";
 import { shouldRestrictToSelf } from "@/lib/api/permissions";
 import { canCreateOrReorderApplications } from "@/lib/api/applications";
 import { checkLeadProfileCompleteness } from "@/lib/leads/profile-completeness";
-import { checkProcessingFeeEntered } from "@/lib/leads/applications-readiness";
+import {
+  checkProcessingFeeEntered,
+  ownerBypassesApplicationGates,
+  OWNER_BYPASS_LABELS,
+  recordOwnerGateBypass,
+} from "@/lib/leads/applications-readiness";
 import { alignStageToCountryPipeline } from "@/lib/applications/pipeline-resolution";
 import {
   apiSuccess,
@@ -102,6 +107,40 @@ export async function GET(_request: NextRequest, context: RouteContext) {
     for (const app of apps) {
       app.application_notes = notesByApp.get(app.id as string) ?? [];
     }
+
+    // Files on these applications, so the Activity feed can show what was attached (client request, 2026-11-03):
+    // `documents` under the note a file was attached to, and `application_documents` for files added straight to
+    // the application (no note). Best effort, like the Notes tab's own route: if this lookup fails the notes
+    // still load, just without their files — a missing file line must never hide a note.
+    // Only for tenants that have the documents feature — the same gate the documents routes apply — so file
+    // names never reach a tenant that doesn't use documents.
+    const withDocuments = getFeatureAccess(auth.industryId, FEATURES.APPLICANT_DOCUMENTS);
+    const { data: docsData, error: docsError } = withDocuments
+      ? await db
+          .from("applicant_documents")
+          .select("id, name, document_type, original_filename, application_id, application_note_id, uploaded_by, created_at")
+          .in("application_id", appIds)
+          .is("deleted_at", null)
+          .order("created_at", { ascending: true })
+      : { data: null, error: { message: "documents feature off" } };
+    if (!docsError) {
+      const byNote = new Map<string, Record<string, unknown>[]>();
+      const byApp = new Map<string, Record<string, unknown>[]>();
+      for (const doc of (docsData ?? []) as unknown as Record<string, unknown>[]) {
+        const noteId = doc.application_note_id as string | null;
+        const target = noteId ? byNote : byApp;
+        const key = noteId ?? (doc.application_id as string);
+        const bucket = target.get(key) ?? [];
+        bucket.push(doc);
+        target.set(key, bucket);
+      }
+      for (const app of apps) {
+        for (const note of (app.application_notes as Record<string, unknown>[])) {
+          note.documents = byNote.get(note.id as string) ?? [];
+        }
+        app.application_documents = byApp.get(app.id as string) ?? [];
+      }
+    }
   }
 
   return apiSuccess(apps);
@@ -148,6 +187,11 @@ export async function POST(request: NextRequest, context: RouteContext) {
   // No auto-assign on create — managers/admins must not silently become the assignee.
   if (!canCreateOrReorderApplications(auth, leadRow)) return apiForbidden();
 
+  // EDGEX-183: owners skip the three create-time gates below. We still evaluate them (read-only) so we know
+  // which ones would have blocked — that list becomes the audit note after the create.
+  const isOwner = ownerBypassesApplicationGates(auth);
+  const bypassed: string[] = [];
+
   // Consent gate — only enforced if the tenant has an ACTIVE consent template
   const { data: consentTpl } = await supabase.from("consent_templates")
     .select("is_active").eq("tenant_id", auth.tenantId).maybeSingle();
@@ -155,24 +199,31 @@ export async function POST(request: NextRequest, context: RouteContext) {
     const { data: signed } = await supabase.from("lead_consents")
       .select("id").eq("tenant_id", auth.tenantId).eq("lead_id", id)
       .eq("status", "signed").is("deleted_at", null).limit(1).maybeSingle();
-    if (!signed) return apiError("CONSENT_REQUIRED", "Student consent must be signed before creating an application", 409);
+    if (!signed) {
+      if (!isOwner) return apiError("CONSENT_REQUIRED", "Student consent must be signed before creating an application", 409);
+      bypassed.push(OWNER_BYPASS_LABELS.consent);
+    }
   }
 
   // Profile-completeness gate — client request 2026-09-23: name/email/phone/
-  // study info + a document must be on file before a lead can formally apply.
+  // the consent-form fields (no documents) must be on file before a lead can formally apply.
   const profileCheck = await checkLeadProfileCompleteness(supabase, auth.tenantId, id);
   if (!profileCheck.complete) {
-    return apiError(
-      "PROFILE_INCOMPLETE",
-      `Complete the student profile before creating an application. Missing: ${profileCheck.missing.join(", ")}`,
-      409,
-    );
+    if (!isOwner) {
+      return apiError(
+        "PROFILE_INCOMPLETE",
+        `Complete the student profile before creating an application. Missing: ${profileCheck.missing.join(", ")}`,
+        409,
+      );
+    }
+    bypassed.push(OWNER_BYPASS_LABELS.profile);
   }
 
   // Processing-fee gate (client request 2026-11-01): a fee must be entered (reported by a
   // counsellor, paid or waived) — an admin's verification is NOT required.
   if (!(await checkProcessingFeeEntered(supabase, auth.tenantId, id))) {
-    return apiError("FEE_REQUIRED", "Enter the processing fee before creating an application", 409);
+    if (!isOwner) return apiError("FEE_REQUIRED", "Enter the processing fee before creating an application", 409);
+    bypassed.push(OWNER_BYPASS_LABELS.fee);
   }
 
   let body: Record<string, unknown>;
@@ -321,6 +372,8 @@ export async function POST(request: NextRequest, context: RouteContext) {
     touchLeadUpdatedAt(supabase, auth.tenantId, leadRow.id),
   ]);
 
+  // EDGEX-183: audit note only when an owner actually skipped a check that would have blocked.
+  await recordOwnerGateBypass(auth, leadRow.id, bypassed, requestId);
   log.info({ applicationId: createdRow.id }, "Application created via lead panel");
   return apiSuccess(created, 201);
 }

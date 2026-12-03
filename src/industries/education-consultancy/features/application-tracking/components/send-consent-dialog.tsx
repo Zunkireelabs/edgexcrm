@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { Copy, Loader2, Upload } from "lucide-react";
+import { CopyIcon, CircleNotchIcon, UploadIcon } from "@/components/icons";
 import {
   Dialog,
   DialogContent,
@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import { useBlockingNotice } from "@/components/dashboard/blocking-notice";
+import { uploadErrorMessage } from "./upload-error-message";
 
 interface SendConsentDialogProps {
   open: boolean;
@@ -114,11 +115,20 @@ export function SendConsentDialog({
           file_name: file.name,
           file_size: file.size,
           mime_type: file.type || "application/octet-stream",
-          field_name: "consent_document",
-          session_id: "consent",
+          // A UNIQUE, lead-scoped path for every upload (<slug>/<leadId>/consent-document-<uuid>.<ext>). The route builds
+          // the storage path from these two values and storage refuses to overwrite an existing object, so the old
+          // constants ("consent" / "consent_document") made every upload after the first one fail for the whole tenant.
+          // Never add `upsert` to "fix" that: it would silently replace another student's signed consent.
+          field_name: `consent-document-${crypto.randomUUID()}`,
+          session_id: leadId,
         }),
       });
-      if (!urlRes.ok) { toast.error("Failed to get upload URL"); return; }
+      if (!urlRes.ok) {
+        // Show the real reason (file too large, type not accepted, rate limited…) instead of a vague generic message.
+        const errBody = await urlRes.json().catch(() => null);
+        toast.error(uploadErrorMessage(errBody));
+        return;
+      }
       const urlJson = await urlRes.json();
       const { path, token, public_url } = urlJson.data as { path: string; token: string; public_url: string };
 
@@ -210,12 +220,12 @@ export function SendConsentDialog({
                   Send the student a secure link to review and sign the consent document.
                 </p>
                 <Button onClick={() => handleSend("email")} disabled={sending} className="w-full">
-                  {sending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+                  {sending && <CircleNotchIcon className="h-4 w-4 mr-2 animate-spin" />}
                   Send Consent Link
                 </Button>
                 {allowCopyOnly && (
                   <Button variant="outline" onClick={() => handleSend("none")} disabled={sending} className="w-full">
-                    <Copy className="h-4 w-4 mr-2" />
+                    <CopyIcon className="h-4 w-4 mr-2" />
                     Copy link instead
                   </Button>
                 )}
@@ -242,7 +252,7 @@ export function SendConsentDialog({
                     className="flex-1 px-3 py-2 text-xs border rounded-lg bg-muted font-mono truncate"
                   />
                   <Button size="sm" variant="outline" onClick={handleCopyLink}>
-                    <Copy className="h-3.5 w-3.5" />
+                    <CopyIcon className="h-3.5 w-3.5" />
                   </Button>
                 </div>
                 <Button variant="outline" className="w-full" onClick={onSuccess}>
@@ -293,10 +303,10 @@ export function SendConsentDialog({
               ) : (
                 <label className="flex items-center justify-center gap-2 border-2 border-dashed rounded-lg p-4 cursor-pointer hover:bg-muted/20 transition-colors">
                   {uploading ? (
-                    <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+                    <CircleNotchIcon className="h-4 w-4 animate-spin text-muted-foreground" />
                   ) : (
                     <>
-                      <Upload className="h-4 w-4 text-muted-foreground" />
+                      <UploadIcon className="h-4 w-4 text-muted-foreground" />
                       <span className="text-sm text-muted-foreground">Click to upload PDF or image</span>
                     </>
                   )}
@@ -323,7 +333,7 @@ export function SendConsentDialog({
                 disabled={saving || uploading || !signerName.trim() || !documentUrl}
                 className="flex-1"
               >
-                {saving && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+                {saving && <CircleNotchIcon className="h-4 w-4 mr-2 animate-spin" />}
                 Record Consent
               </Button>
             </div>

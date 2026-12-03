@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { X, UserPlus } from "lucide-react";
+import { XIcon, UserPlusIcon } from "@/components/icons";
 import { toast } from "sonner";
 import {
   Select,
@@ -29,9 +29,10 @@ interface CollaboratorsBlockProps {
   leadId: string;
   teamMembers?: TeamMember[];
   canManage?: boolean;
+  currentUserId?: string;
 }
 
-export function CollaboratorsBlock({ leadId, teamMembers = [], canManage = false }: CollaboratorsBlockProps) {
+export function CollaboratorsBlock({ leadId, teamMembers = [], canManage = false, currentUserId }: CollaboratorsBlockProps) {
   const [collaborators, setCollaborators] = useState<Collaborator[]>([]);
   const [loading, setLoading] = useState(true);
   const [removingId, setRemovingId] = useState<string | null>(null);
@@ -111,7 +112,7 @@ export function CollaboratorsBlock({ leadId, teamMembers = [], canManage = false
               key={c.user_id}
               className="flex items-center gap-2 rounded-md border border-border px-2 py-1.5 bg-muted/30"
             >
-              {canManage && confirmId === c.user_id ? (
+              {(canManage || c.user_id === currentUserId) && confirmId === c.user_id ? (
                 <>
                   <span className="text-xs text-muted-foreground flex-1">
                     Remove <span className="font-medium text-foreground">{c.name}</span>?
@@ -132,14 +133,14 @@ export function CollaboratorsBlock({ leadId, teamMembers = [], canManage = false
                 </>
               ) : (
                 <>
-                  {canManage && (
+                  {(canManage || c.user_id === currentUserId) && (
                     <button
                       onClick={() => setConfirmId(c.user_id)}
                       disabled={!!removingId}
                       className="flex-shrink-0 rounded-full p-0.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors disabled:opacity-40"
                       aria-label={`Remove ${c.name}`}
                     >
-                      <X className="h-3 w-3" />
+                      <XIcon className="h-3 w-3" />
                     </button>
                   )}
                   <div className="flex items-center gap-1.5 min-w-0">
@@ -178,7 +179,7 @@ export function CollaboratorsBlock({ leadId, teamMembers = [], canManage = false
             disabled={!selectedUserId || adding}
             onClick={handleAdd}
           >
-            <UserPlus className="h-3.5 w-3.5" />
+            <UserPlusIcon className="h-3.5 w-3.5" />
           </Button>
         </div>
       )}

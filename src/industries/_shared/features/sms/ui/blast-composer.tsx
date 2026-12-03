@@ -14,10 +14,11 @@ import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { AdvancedFilterBar } from "@/components/filters/advanced-filter-bar";
 import type { FilterOption, HierarchicalFieldGroups } from "@/components/filters/types";
-import { leadFields } from "@/lib/filters/registry/leads";
+import { leadFields, withoutCollaboratorExclusion } from "@/lib/filters/registry/leads";
 import { useEduTaxonomy } from "@/hooks/use-edu-taxonomy";
 import { EMPTY_TREE, type CompileCtx, type FilterCondition, type FilterTree } from "@/lib/filters/types";
 import { conditionSchema } from "@/lib/filters/schema";
+import { HEARD_FROM_OPTIONS } from "@/lib/filters/heard-from";
 import { PROSPECT_INDUSTRIES } from "@/industries/it-agency/leads/prospect-industries";
 import { isOffFunnelLeadList } from "@/lib/leads/list-funnel";
 import { CharacterCounter } from "./character-counter";
@@ -107,6 +108,8 @@ export function buildAudienceOptionOverrides(input: {
     // leads-table.tsx, fetched via useEduTaxonomy() below.
     field_of_study: input.fieldsOfStudy.map((name) => ({ value: name, label: name })),
     degree_level: input.studyLevels.map((name) => ({ value: name, label: name })),
+    // heard_from: fixed list (src/lib/filters/heard-from.ts); without it the select shows an empty dropdown (same F-11 class).
+    heard_from: HEARD_FROM_OPTIONS.map((o) => ({ value: o.value, label: o.label })),
     source: input.sourceFacet.map((o) => ({ value: o.name, label: o.name })),
     assignees: input.assigneeFacet
       .filter((o) => o.name !== "unassigned")
@@ -191,7 +194,7 @@ export function BlastComposer({ blast, onSent, canSendSms, sandboxed, isAdmin }:
     () => leadFields({ tz: "UTC", now: new Date(0), industryId: "education_consultancy", permissions: {} } satisfies CompileCtx),
     []
   );
-  const fields = useMemo(() => Object.values(registry), [registry]);
+  const fields = useMemo(() => withoutCollaboratorExclusion(Object.values(registry)), [registry]);
 
   // Audience picker option lists (F-11 fix — SMS-FIX-F11-BRIEF.md). This is a
   // from-scratch page with no leads/team data already loaded, unlike

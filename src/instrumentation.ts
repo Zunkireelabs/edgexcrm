@@ -23,6 +23,11 @@ export async function register() {
     // heartbeat after every pass, so GET /api/health/runners can flag a stopped / wedged timer.
     // See src/lib/ops/runner-timer.ts for the registry (name + interval) and the staleness rule.
 
+    // Website chat safety net: every minute, answer Admizz chats whose visitor message got no reply (a restart lost its timer) and retry
+    // inbound events nobody processed. Not Inngest, not in the heartbeat registry — its own once-per-process guard. See ai-reply/sweeper.ts.
+    const { startAiReplySweeper } = await import("@/lib/inbox/ai-reply/sweeper");
+    startAiReplySweeper();
+
     // Email blasts (queued / mid-send / waiting out the daily cap) — src/lib/email/outbound/blast-runner.ts
     startRunnerTimer("email-blast", async () => {
       const { runEmailBlastQueue } = await import("@/lib/email/outbound/blast-runner");

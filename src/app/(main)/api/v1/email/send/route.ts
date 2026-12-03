@@ -23,6 +23,12 @@ import { sendMessage } from "@/industries/_shared/features/email/lib/gmail-clien
 import { decryptAccountTokens, persistRefreshedToken } from "@/industries/_shared/features/email/lib/token-crypto";
 import { mintToken, getInboundDomains } from "@/lib/email/inbound/tokens";
 import { resolveReplyToLabel } from "@/lib/email/reply-to-label";
+import { COMPANY_SENDER_ID, NO_REPLY_SENDER_ID } from "@/lib/email/company-sender-id";
+import { handleCompanySend } from "@/lib/email/company-send";
+import { prepareTemplateEmail } from "@/lib/email/template-send";
+import { resolveTenantTemplateBrand } from "@/lib/email/template-brand";
+import { parseReplyStyle, prepareBrandedReply, wantsBrandedReply } from "@/lib/email/branded-reply";
+import { parseAttachmentIds, resolveDocumentAttachments, type ResolvedAttachment } from "@/lib/email/document-attachments";
 import type { ConnectedEmailAccount } from "@/types/database";
 
 function isStringArray(val: unknown): val is string[] {
@@ -91,12 +97,31 @@ export async function POST(request: Request) {
 
   const body = await request.json();
 
+  // "company" (or "no-reply") selects the tenant's verified company sender instead of a connected Gmail account
+  // (src/lib/email/company-send.ts). Everything below this branch is the Gmail path, unchanged.
+  const isCompanySend = body.from_account_id === COMPANY_SENDER_ID || body.from_account_id === NO_REPLY_SENDER_ID;
+
   const validation = validate(body, {
-    from_account_id: [required("from_account_id"), isUUID()],
+    from_account_id: isCompanySend ? [required("from_account_id")] : [required("from_account_id"), isUUID()],
     subject: [required("subject"), maxLength(500)],
     body_html: [required("body_html"), maxLength(200000)],
   });
   if (!validation.valid) return apiValidationError(validation.errors);
+
+  // EDGEX-183: saved-document attachments are Gmail-only for now; never silently drop them.
+  if (isCompanySend && Array.isArray(body.attachment_document_ids) && body.attachment_document_ids.length > 0) {
+    return apiError("ATTACHMENTS_UNSUPPORTED", "Attachments are not supported for the company sender yet", 400);
+  }
+
+  // A designed (ready-made) email is for a NEW email only, from any sender (the user's own Gmail included). On a reply it is never
+  // silently dropped: 403. (A reply gets the light look instead, see reply_style.)
+  const hasTemplate = body.template !== undefined && body.template !== null;
+  if (!isCompanySend && hasTemplate && body.reply_context) return apiForbidden();
+  if (!isCompanySend && !parseReplyStyle(body.reply_style)) {
+    return apiValidationError({ reply_style: ['reply_style must be "branded" or "plain"'] });
+  }
+
+  if (isCompanySend) return handleCompanySend(auth, body);
 
   if (!isStringArray(body.to) || body.to.length === 0) {
     return apiValidationError({ to: ["to must be a non-empty array of email addresses"] });
@@ -176,6 +201,28 @@ export async function POST(request: Request) {
     };
   }
 
+  // EDGEX-183: attach the lead's saved documents. Resolved (and size-checked) BEFORE the inbound-spine wiring and the Gmail
+  // send, so any failure sends nothing and leaves nothing to clean up. Emails without ids skip all of this.
+  let attachments: ResolvedAttachment[] = [];
+  const parsedAttachments = parseAttachmentIds(body.attachment_document_ids);
+  if (!parsedAttachments.ok) {
+    return parsedAttachments.field
+      ? apiValidationError({ attachment_document_ids: [parsedAttachments.message] })
+      : apiError(parsedAttachments.code, parsedAttachments.message, parsedAttachments.status);
+  }
+  if (parsedAttachments.ids.length > 0) {
+    if (!getFeatureAccess(auth.industryId, FEATURES.APPLICANT_DOCUMENTS)) return apiForbidden();
+    const attachLeadId = body.lead_id ?? thread?.lead_id ?? null;
+    if (typeof attachLeadId !== "string" || attachLeadId === "") return apiNotFound("Attachment");
+    const resolvedAttachments = await resolveDocumentAttachments(db, auth, { ids: parsedAttachments.ids, leadId: attachLeadId });
+    if (!resolvedAttachments.ok) {
+      logger.warn({ code: resolvedAttachments.code, requested: parsedAttachments.ids.length }, "Email attachments rejected; nothing sent");
+      return apiError(resolvedAttachments.code, resolvedAttachments.message, resolvedAttachments.status);
+    }
+    attachments = resolvedAttachments.attachments;
+    logger.info({ attachmentCount: attachments.length, totalBytes: attachments.reduce((n, a) => n + a.content.byteLength, 0) }, "Email attachments resolved");
+  }
+
   // Server-side merge-field interpolation before send + store
   let subject = body.subject as string;
   let bodyHtml = body.body_html as string;
@@ -183,9 +230,9 @@ export async function POST(request: Request) {
   const effectiveLeadId = body.lead_id ?? thread?.lead_id ?? null;
   const effectiveContactId = body.contact_id ?? thread?.contact_id ?? null;
 
+  // Counselor scoping: use membership-aware visibility (covers per-branch assignees)
+  let allowInterpolation = true;
   if (effectiveLeadId && typeof effectiveLeadId === "string") {
-    // Counselor scoping: use membership-aware visibility (covers per-branch assignees)
-    let allowInterpolation = true;
     if (shouldRestrictToSelf(auth.permissions)) {
       // Per-lead check avoids enumerating all assigned IDs into memory (URL overflow risk).
       allowInterpolation = await shouldLeadBeVisibleToAssignee(db.raw(), auth.tenantId, effectiveLeadId, auth.userId);
@@ -198,6 +245,7 @@ export async function POST(request: Request) {
         .eq("id", effectiveLeadId)
         .single<{ first_name?: string; last_name?: string }>();
 
+      if (!lead && hasTemplate) return apiNotFound("Lead");
       if (lead) {
         const replace = (s: string) =>
           s
@@ -207,6 +255,32 @@ export async function POST(request: Request) {
         bodyHtml = replace(bodyHtml);
       }
     }
+  }
+
+  // Ready-made email from the user's own Gmail (a new email, education): the same pure renderer and validation as the company
+  // address (422 for missing values / fill-ins / no counsellor). Built BEFORE any inbound wiring, so a failure sends nothing and
+  // leaves nothing to clean up. The brand always comes from the server.
+  let htmlToSend = bodyHtml;
+  let textToSend: string | undefined;
+  if (hasTemplate) {
+    // Never show a lead's details to someone who may not see that lead.
+    if (typeof effectiveLeadId === "string" && !allowInterpolation) return apiForbidden();
+    const resolved = await resolveTenantTemplateBrand(auth.tenantId);
+    const prepared = await prepareTemplateEmail({
+      auth, body, isTemplateSender: true, leadId: typeof effectiveLeadId === "string" ? effectiveLeadId : null, db,
+      brand: resolved.brand, mailingAddress: resolved.mailingAddress, senderName: resolved.brand.name, subject,
+    });
+    if (prepared instanceof Response) return prepared;
+    htmlToSend = prepared.html;
+    textToSend = prepared.text;
+    subject = prepared.subject;
+    bodyHtml = prepared.storedBodyHtml; // what is stored on the thread: the typed message, as the company path stores it
+  } else if (thread && wantsBrandedReply(auth, parseReplyStyle(body.reply_style) ?? "plain", true)) {
+    // Light look for a reply (education): logo, the typed message, the sender's signature, a thin footer. Threading unchanged.
+    const resolved = await resolveTenantTemplateBrand(auth.tenantId);
+    const reply = await prepareBrandedReply({ auth, bodyHtml, subject, brand: resolved.brand, mailingAddress: resolved.mailingAddress });
+    htmlToSend = reply.html;
+    textToSend = reply.text;
   }
 
   // Build the references chain for reply: [...lastMessage.rfc_references, lastMessage.rfc_message_id]
@@ -305,11 +379,13 @@ export async function POST(request: Request) {
       cc: isStringArray(body.cc) ? body.cc : [],
       bcc: isStringArray(body.bcc) ? body.bcc : [],
       subject,
-      bodyHtml,
+      bodyHtml: htmlToSend,
+      ...(textToSend !== undefined && { bodyText: textToSend }),
       threadId: thread?.gmail_thread_id,
       inReplyTo: replyInReplyTo,
       references: replyReferences.length > 0 ? replyReferences : undefined,
       replyTo,
+      ...(attachments.length > 0 && { attachments }),
     });
   } catch (err) {
     logger.error({ err, from_account_id: account.id }, "Gmail send failed");
