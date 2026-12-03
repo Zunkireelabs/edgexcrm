@@ -13,6 +13,7 @@
 
 import { logger } from "@/lib/logger";
 import { AI_REPLY_DEBOUNCE_MS } from "./config";
+import { lagMs } from "./timing";
 import { realAiReplyDeps } from "./deps";
 import { handleAiFailure } from "./failure";
 import { realFailureDeps } from "./failure-deps";
@@ -21,6 +22,9 @@ import { aiFailedReason, runAiReply, type AiReplyResult } from "./run";
 export interface AiReplyRequest {
   tenantId: string;
   conversationId: string;
+  /** When the webhook reached this server (ms), and the visitor message's own created_at (ms, null when unknown). For the timing line only. */
+  receivedAt?: number;
+  createdAtMs?: number | null;
 }
 
 export interface SchedulerOptions {
@@ -77,7 +81,18 @@ export function createAiReplyScheduler(opts: SchedulerOptions) {
       running.delete(key);
       const now = Date.now();
       logger.info(
-        { conversationId: key, debounceMs: startedAt - scheduledAt, searchMs: timing.searchMs, mode: timing.mode, outcome, sendMs: timing.sendMs, totalMs: now - scheduledAt },
+        {
+          conversationId: key,
+          debounceMs: startedAt - scheduledAt,
+          searchMs: timing.searchMs,
+          mode: timing.mode,
+          outcome,
+          sendMs: timing.sendMs,
+          totalMs: now - scheduledAt,
+          // webhookLagMs: Chatwoot created the message -> our server got the webhook. endToEndMs: created -> this reply finished sending.
+          webhookLagMs: lagMs(ev.createdAtMs, ev.receivedAt),
+          endToEndMs: lagMs(ev.createdAtMs, now),
+        },
         "AI reply timing"
       );
     }
@@ -86,7 +101,7 @@ export function createAiReplyScheduler(opts: SchedulerOptions) {
     if (rerun || queued) schedule(queued ?? ev);
   }
 
-  function schedule(ev: AiReplyRequest): void {
+  function schedule(ev: AiReplyRequest, debounceMs?: number): void {
     const key = ev.conversationId;
     const existing = timers.get(key);
     if (existing) clearTimeout(existing);
@@ -96,7 +111,7 @@ export function createAiReplyScheduler(opts: SchedulerOptions) {
       setTimeout(() => {
         timers.delete(key);
         void execute(ev, scheduledAt);
-      }, delay)
+      }, debounceMs ?? delay)
     );
   }
 
@@ -109,8 +124,8 @@ const shared = createAiReplyScheduler({
 });
 
 /** Ask for an AI reply to this chat. Returns at once; the reply is sent after the quiet period. Never throws. */
-export function scheduleAiReply(ev: AiReplyRequest): void {
-  shared.schedule(ev);
+export function scheduleAiReply(ev: AiReplyRequest, opts?: { debounceMs?: number }): void {
+  shared.schedule(ev, opts?.debounceMs);
 }
 
 /** Is a reply for this chat already waiting or running in this process? (The restart-recovery sweeper skips those.) */

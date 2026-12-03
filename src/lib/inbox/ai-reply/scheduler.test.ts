@@ -133,7 +133,27 @@ describe("AI reply scheduler", () => {
       const s = createAiReplyScheduler({ run, debounceMs: 2000 });
       s.schedule(ev("c9"));
       await vi.advanceTimersByTimeAsync(2000);
-      expect(timingCalls()).toEqual([{ conversationId: "c9", debounceMs: 2000, searchMs: 2500, mode: "rich", outcome: "answered", sendMs: 300, totalMs: 2000 }]);
+      expect(timingCalls()).toEqual([{ conversationId: "c9", debounceMs: 2000, searchMs: 2500, mode: "rich", outcome: "answered", sendMs: 300, totalMs: 2000, webhookLagMs: null, endToEndMs: null }]);
+    });
+    it("with the webhook's arrival and the message's created_at it adds webhookLagMs and endToEndMs", async () => {
+      const t0 = Date.now();
+      const run = vi.fn().mockResolvedValue({ done: "answered", timing: { searchMs: 100, mode: "rich", sendMs: 100 } });
+      const s = createAiReplyScheduler({ run, debounceMs: 2000 });
+      s.schedule({ ...ev("c9"), createdAtMs: t0 - 1500, receivedAt: t0 + 500 });
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(timingCalls()[0]).toMatchObject({ webhookLagMs: 2000, endToEndMs: 3500 });
+    });
+    it("a per-call debounce of 0 runs at once (taps); others keep the configured quiet period", async () => {
+      const run = vi.fn().mockResolvedValue({ done: "answered" });
+      const s = createAiReplyScheduler({ run, debounceMs: 2000 });
+      s.schedule(ev("tap"), 0);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(run).toHaveBeenCalledTimes(1);
+      s.schedule(ev("typed"));
+      await vi.advanceTimersByTimeAsync(1999);
+      expect(run).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(run).toHaveBeenCalledTimes(2);
     });
     it("outcomes: handed_over, skipped:<reason>, failed:<reason> (with the failure message's send time)", async () => {
       const cases: [AiReplyResult, string][] = [
@@ -157,7 +177,7 @@ describe("AI reply scheduler", () => {
       await vi.advanceTimersByTimeAsync(10);
       const [line] = timingCalls();
       expect(line.outcome).toBe("failed:error");
-      expect(Object.keys(line).sort()).toEqual(["conversationId", "debounceMs", "mode", "outcome", "searchMs", "sendMs", "totalMs"]);
+      expect(Object.keys(line).sort()).toEqual(["conversationId", "debounceMs", "endToEndMs", "mode", "outcome", "searchMs", "sendMs", "totalMs", "webhookLagMs"]);
     });
   });
 });

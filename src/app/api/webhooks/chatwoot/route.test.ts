@@ -160,6 +160,44 @@ describe("POST /api/webhooks/chatwoot", () => {
     });
   });
 
+  describe("arrival timing", () => {
+    const timingLines = async () => {
+      const { logger } = await import("@/lib/logger");
+      return (logger.info as ReturnType<typeof vi.fn>).mock.calls.filter((c) => c[1] === "Chatwoot webhook timing").map((c) => c[0]);
+    };
+    it("logs ONE line per visitor message with the Chatwoot conversation id, created_at, receivedAt and lagMs, and no words", async () => {
+      mocks.createServiceClient.mockResolvedValue(fakeDb().db);
+      const created = Date.now() - 3000;
+      await callRoute(signedRequest(visitorMessage({ created_at: Math.floor(created / 1000), conversation: { id: 41 } })));
+      const lines = await timingLines();
+      expect(lines).toHaveLength(1);
+      expect(Object.keys(lines[0]).sort()).toEqual(["conversationId", "createdAt", "lagMs", "receivedAt"]);
+      expect(lines[0].conversationId).toBe("41");
+      expect(lines[0].lagMs).toBeGreaterThanOrEqual(2000);
+      expect(lines[0].lagMs).toBeLessThan(5000);
+      expect(JSON.stringify(lines[0])).not.toContain("study in the UK");
+    });
+    it("lagMs is null when created_at is missing or unparseable", async () => {
+      for (const created_at of [undefined, "not a date"]) {
+        const { logger } = await import("@/lib/logger");
+        (logger.info as ReturnType<typeof vi.fn>).mockClear();
+        mocks.createServiceClient.mockResolvedValue(fakeDb().db);
+        await callRoute(signedRequest(visitorMessage({ created_at })));
+        expect((await timingLines())[0].lagMs).toBeNull();
+      }
+    });
+    it("carries receivedAt into the queued event, and logs nothing for events that are not visitor messages", async () => {
+      const { db, inserts } = fakeDb();
+      mocks.createServiceClient.mockResolvedValue(db);
+      await callRoute(signedRequest(visitorMessage()));
+      expect(typeof (inserts[0].payload as { received_at: unknown }).received_at).toBe("number");
+      const { logger } = await import("@/lib/logger");
+      (logger.info as ReturnType<typeof vi.fn>).mockClear();
+      await callRoute(signedRequest(visitorMessage({ message_type: "outgoing" })));
+      expect(await timingLines()).toHaveLength(0);
+    });
+  });
+
   it("processes the queued event after the response, for exactly that event", async () => {
     mocks.createServiceClient.mockResolvedValue(fakeDb().db);
     await callRoute(signedRequest(visitorMessage()));

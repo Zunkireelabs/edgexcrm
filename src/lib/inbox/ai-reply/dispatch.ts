@@ -15,6 +15,7 @@ import { realHandoffDeps } from "./handoff-deps";
 import { scheduleHoldingMessage } from "./holding";
 import { realHoldingDeps } from "./holding-deps";
 import { scheduleAiReply } from "./scheduler";
+import { isTapOfLastCards } from "./tap-labels";
 
 export interface VisitorTurn {
   tenantId: string;
@@ -24,6 +25,11 @@ export interface VisitorTurn {
   assigneeType: string | null;
   /** The visitor's newest message has files but no words. */
   attachmentOnly: boolean;
+  /** The visitor's words, to recognize a tap on a card EdgeX just sent (then the AI starts at once). Never logged. */
+  text?: string | null;
+  /** Timing only: when the webhook arrived here, and the message's own created_at, both in ms. */
+  receivedAt?: number;
+  createdAtMs?: number | null;
 }
 
 export type TurnRoute = "none" | "attachment_ack" | "ai" | "off_chat";
@@ -74,7 +80,7 @@ export function scheduleOffChatReply(ev: { tenantId: string; conversationId: str
 
 export interface DispatchHooks {
   serverEnabled: () => boolean;
-  scheduleAi: (ev: { tenantId: string; conversationId: string }) => void;
+  scheduleAi: (ev: { tenantId: string; conversationId: string; receivedAt?: number; createdAtMs?: number | null }, opts?: { debounceMs?: number }) => void;
   scheduleOffChat: (ev: { tenantId: string; conversationId: string }) => void;
   scheduleAttachmentAck: (ev: { tenantId: string; conversationId: string }) => void;
 }
@@ -92,7 +98,11 @@ export function dispatchVisitorTurn(t: VisitorTurn, hooks: DispatchHooks = realH
     const route = routeVisitorTurn(t, hooks.serverEnabled());
     const ev = { tenantId: t.tenantId, conversationId: t.conversationId };
     if (route === "attachment_ack") hooks.scheduleAttachmentAck(ev);
-    else if (route === "ai") hooks.scheduleAi(ev);
+    else if (route === "ai") {
+      // A tap on a card EdgeX itself just sent is a finished thought: no quiet period. Anything typed keeps the normal one.
+      const tap = isTapOfLastCards(t.conversationId, t.text);
+      hooks.scheduleAi({ ...ev, receivedAt: t.receivedAt, createdAtMs: t.createdAtMs }, tap ? { debounceMs: 0 } : undefined);
+    }
     else if (route === "off_chat") hooks.scheduleOffChat(ev);
     return route;
   } catch (err) {

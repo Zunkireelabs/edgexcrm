@@ -13,8 +13,10 @@ import { NextRequest, NextResponse, after } from "next/server";
 import { createServiceClient } from "@/lib/supabase/server";
 import { logger } from "@/lib/logger";
 import { decryptToken } from "@/lib/inbox/crypto";
+import { parseChatwootChannelRef } from "@/lib/inbox/chatwoot-api";
+import { lagMs, parseProviderTimestamp } from "@/lib/inbox/ai-reply/timing";
 import { processInboundEventsByIds } from "@/lib/inbox/process-inbound";
-import { chatwootAdapter, chatwootChannelRefFromPayload, verifyChatwootSignature } from "@/lib/inbox/adapters/chatwoot";
+import { chatwootAdapter, chatwootChannelRefFromPayload, rememberChatwootConversation, verifyChatwootSignature } from "@/lib/inbox/adapters/chatwoot";
 
 const UNAUTHORIZED = () => NextResponse.json({ error: "Invalid signature" }, { status: 401 });
 
@@ -27,6 +29,7 @@ interface ChatwootChannelRow {
 }
 
 export async function POST(request: NextRequest) {
+  const receivedAt = Date.now();
   if (process.env.INBOX_CHATWOOT_ENABLED !== "true") {
     return new NextResponse("Not Found", { status: 404 });
   }
@@ -96,7 +99,25 @@ export async function POST(request: NextRequest) {
   }
 
   const enqueuedEventIds: string[] = [];
+  const chatwootConversationId = (payload as { conversation?: { id?: unknown } } | null)?.conversation?.id;
   for (const msg of messages) {
+    // One cheap line per visitor message: how long Chatwoot took to tell us. Ids and numbers only, never the visitor's words.
+    // Replies to this visitor go to the conversation they just wrote in, without another Chatwoot lookup.
+    try {
+      const ref = parseChatwootChannelRef(msg.channelRef);
+      rememberChatwootConversation(ref.accountId, ref.inboxId, msg.externalContactId, chatwootConversationId);
+    } catch {
+      /* an unexpected reference only means the reply does the lookup */
+    }
+    logger.info(
+      {
+        conversationId: chatwootConversationId != null ? String(chatwootConversationId) : null,
+        createdAt: msg.providerTimestamp,
+        receivedAt,
+        lagMs: lagMs(parseProviderTimestamp(msg.providerTimestamp), receivedAt),
+      },
+      "Chatwoot webhook timing"
+    );
     const { data: inserted, error } = await supabase
       .from("events")
       .insert({
@@ -114,6 +135,7 @@ export async function POST(request: NextRequest) {
           contact_display_name: msg.contactDisplayName,
           provider_message_id: msg.providerMessageId,
           provider_timestamp: msg.providerTimestamp,
+          received_at: receivedAt,
           content_text: msg.contentText,
           attachments: msg.attachments,
         },

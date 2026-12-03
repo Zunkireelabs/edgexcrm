@@ -13,6 +13,7 @@ import { NotificationTypes, upsertThreadNotification } from "@/lib/notifications
 import { resolveInboundRecipients } from "@/lib/inbox/inbound-recipients";
 import { aiReplyServerEnabled, readAiReplyConfig } from "@/lib/inbox/ai-reply/config";
 import { dispatchVisitorTurn } from "@/lib/inbox/ai-reply/dispatch";
+import { lagMs, parseProviderTimestamp } from "@/lib/inbox/ai-reply/timing";
 import { updateCallbackTaskContact } from "@/lib/inbox/ai-reply/callback-task";
 import { decryptToken } from "./crypto";
 import { resolveAndStoreAttachments } from "./media";
@@ -29,6 +30,8 @@ interface InboundEventPayload {
   contact_display_name: string | null;
   provider_message_id: string;
   provider_timestamp: string | null;
+  /** ms epoch when the Chatwoot webhook reached this server (timing logs only; absent on older events). */
+  received_at?: number | null;
   content_text: string | null;
   attachments: InboundMediaDescriptor[];
 }
@@ -145,6 +148,12 @@ async function processOneEvent(
     throw new Error("Invalid inbox.inbound_received payload: missing required fields");
   }
 
+  const t0 = Date.now();
+  const marks: Record<string, number> = {};
+  const mark = (name: string) => {
+    marks[name] = Date.now() - t0;
+  };
+
   // 1. find-or-create conversation
   const { data: existingConv } = await supabase
     .from("conversations")
@@ -248,6 +257,8 @@ async function processOneEvent(
     }
   }
 
+  mark("conversation");
+
   // 2. Idempotent message insert — ON CONFLICT DO NOTHING (partial unique on channel_id + provider_message_id)
   // Persist the message FIRST with attachments empty; media is resolved AFTER and
   // patched in below. A failed media fetch must never cost the message its text
@@ -279,6 +290,7 @@ async function processOneEvent(
   if (isDuplicate) return;
 
   const messageId = (insertedMsg as { id: string }).id;
+  mark("message_inserted");
 
   // 2b. Resolve + persist any attachment descriptors (best-effort, never throws — see
   // media.ts). Only touches the network/channel token when there's actually media to
@@ -330,8 +342,25 @@ async function processOneEvent(
     }
   }
 
-  // 3. Bump unread_count + last_message_*
-  await supabase
+  // 2c. (runs BEFORE the unread bump and the notification, so the visitor's reply is not held up by them) Website chat and nobody handling it: start the reply this message is owed (src/lib/inbox/ai-reply/dispatch.ts decides which: a file
+  // with no words gets an acknowledgement; AI on = the AI answers after a short quiet period; AI off = the hand-off follow-up or the
+  // once-per-chat holding message). All of it runs in this server process, NOT through Inngest, so it keeps working when Inngest is over
+  // its limit. Each run re-checks every rule; this only avoids starting work that can't possibly run. Never throws.
+  dispatchVisitorTurn({
+    tenantId: p.tenant_id,
+    conversationId,
+    provider: p.provider,
+    aiAutonomy: convAiAutonomy,
+    assigneeType: convAssigneeType,
+    attachmentOnly: !(p.content_text ?? "").trim() && p.attachments.length > 0,
+    text: p.content_text,
+    receivedAt: typeof p.received_at === "number" ? p.received_at : undefined,
+    createdAtMs: parseProviderTimestamp(p.provider_timestamp),
+  });
+  mark("scheduled");
+
+  // 3. Bump unread_count + last_message_* (runs alongside step 4)
+  const bumpUnread = supabase
     .from("conversations")
     .update({
       unread_count: currentUnread + 1,
@@ -340,7 +369,11 @@ async function processOneEvent(
       last_message_direction: "inbound",
     })
     .eq("id", conversationId)
-    .eq("tenant_id", p.tenant_id);
+    .eq("tenant_id", p.tenant_id)
+    .then((r) => {
+      mark("unread_bumped");
+      return r;
+    });
 
   // 4. Fire bell notification (non-fatal)
   try {
@@ -371,19 +404,14 @@ async function processOneEvent(
   } catch (notifyErr) {
     logger.warn({ err: notifyErr, conversation_id: conversationId }, "Failed to create inbox notification (non-fatal)");
   }
+  mark("notified");
+  await bumpUnread;
 
-  // 5. Website chat and nobody handling it: start the reply this message is owed (src/lib/inbox/ai-reply/dispatch.ts decides which: a file
-  // with no words gets an acknowledgement; AI on = the AI answers after a short quiet period; AI off = the hand-off follow-up or the
-  // once-per-chat holding message). All of it runs in this server process, NOT through Inngest, so it keeps working when Inngest is over
-  // its limit. Each run re-checks every rule; this only avoids starting work that can't possibly run. Never throws.
-  dispatchVisitorTurn({
-    tenantId: p.tenant_id,
-    conversationId,
-    provider: p.provider,
-    aiAutonomy: convAiAutonomy,
-    assigneeType: convAssigneeType,
-    attachmentOnly: !(p.content_text ?? "").trim() && p.attachments.length > 0,
-  });
+  // One line per visitor message: where this function spent its time (ms since it started). Ids and numbers only, never the visitor's words.
+  logger.info(
+    { conversationId, queuedMs: lagMs(typeof p.received_at === "number" ? p.received_at : null, t0), stepsMs: marks },
+    "Inbound processing timing"
+  );
 }
 
 /**
