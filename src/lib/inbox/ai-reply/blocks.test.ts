@@ -235,3 +235,39 @@ describe("shrinkBlocks: journey_cards, choice_cards, profile_summary, lead_form"
     expect(shrinkBlocks("Where would you like to start?", [journey]).blocks).toHaveLength(1);
   });
 });
+
+describe("shrinkBlocks: range_slider", () => {
+  const slider = { block_id: "s1", type: "range_slider", title: "Your yearly budget (tuition + living)", fallback_text: "What is your budget per year (tuition + living)?", data: { field: "budget", min: 10000, max: 80000, step: 1000, value: 45000, unit: "USD" } };
+
+  it("keeps min, max, step, value and unit, and puts the fallback text in the stored text", () => {
+    const out = shrinkBlocks("Next, set your yearly budget.", [slider]);
+    expect(out.blocks).toEqual([{ type: "range_slider", title: "Your yearly budget (tuition + living)", min: 10000, max: 80000, step: 1000, value: 45000, unit: "USD", actions: [] }]);
+    expect(out.text).toBe("Next, set your yearly budget.\n\nWhat is your budget per year (tuition + living)?");
+    expect(JSON.stringify(out.blocks)).not.toMatch(/block_id|field/);
+  });
+  it("keeps the starting value inside the range, and starts in the middle when it is missing", () => {
+    const at = (value: unknown) => shrinkBlocks("x", [{ type: "range_slider", data: { ...slider.data, value } }]).blocks[0];
+    expect(at(999999)).toMatchObject({ value: 80000 });
+    expect(at(-5)).toMatchObject({ value: 10000 });
+    expect(at(undefined)).toMatchObject({ value: 45000 });
+    expect(at("45000")).toMatchObject({ value: 45000 });
+  });
+  it.each([
+    ["min not below max", { min: 5, max: 5 }],
+    ["max below min", { min: 10, max: 1 }],
+    ["step zero", { step: 0 }],
+    ["step negative", { step: -1 }],
+    ["no unit", { unit: "  " }],
+    ["unit not text", { unit: 5 }],
+    ["min as text", { min: "10000" }],
+    ["not finite", { max: Infinity }],
+    ["too many steps", { min: 0, max: 1e9, step: 1 }],
+  ])("is dropped when %s", (_label, change) => {
+    expect(shrinkBlocks("x", [{ type: "range_slider", data: { ...slider.data, ...change } }]).blocks).toEqual([]);
+  });
+  it("cuts a long unit and ignores unknown fields", () => {
+    const out = shrinkBlocks("x", [{ type: "range_slider", html: "<b>x</b>", data: { ...slider.data, unit: "U".repeat(30), onclick: "evil()" } }]).blocks[0];
+    expect(out).toMatchObject({ unit: "U".repeat(8) });
+    expect(JSON.stringify(out)).not.toMatch(/evil|<b>|html/);
+  });
+});

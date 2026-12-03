@@ -38,12 +38,14 @@ export type ZkBlock =
   | (ZkCommon & { type: "journey_cards"; tiles: { title: string; description: string }[] })
   | (ZkCommon & { type: "choice_cards"; multi: boolean; options: { label: string; hint?: string }[] })
   | (ZkCommon & { type: "profile_summary"; welcomeBack: boolean; rows: { label: string; value: string }[]; missing: string[] })
-  | { type: "lead_form" };
+  | { type: "lead_form" }
+  // A number picked on a slider (the yearly budget): the widget shows it with a Send button that posts "<value> <unit>" as the visitor's message
+  | (ZkCommon & { type: "range_slider"; min: number; max: number; step: number; value: number; unit: string });
 
 const KEPT_TYPES = new Set([
   "course_results", "university_card", "quick_chips",
   "info_card", "comparison_table", "checklist", "timeline", "stepper", "accordion", "match_cards", "eligibility_meter", "cost_calculator",
-  "journey_cards", "choice_cards", "profile_summary", "lead_form",
+  "journey_cards", "choice_cards", "profile_summary", "lead_form", "range_slider",
 ]);
 const TIERS = new Set<string>(["strong", "good", "possible", "needs_review"]);
 const STATUSES = new Set<string>(["pass", "partial", "fail", "info"]);
@@ -208,6 +210,17 @@ function shrinkMore(type: string, data: Obj, common: ZkCommon): ZkBlock | null |
       });
       const missing = pickAll(data.missing, MAX_CHIPS, (m) => str(m, 60) ?? null);
       return rows.length ? { type, ...common, welcomeBack: data.welcome_back === true, rows, missing } : null;
+    }
+    case "range_slider": {
+      const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && Math.abs(v) < 1e12 ? v : undefined);
+      const min = num(data.min);
+      const max = num(data.max);
+      const step = num(data.step);
+      const unit = str(data.unit, 8);
+      if (min === undefined || max === undefined || step === undefined || !unit || !(min < max) || !(step > 0) || (max - min) / step > 100_000) return null;
+      // the starting value is kept inside the range; a missing one starts in the middle
+      const raw = num(data.value) ?? (min + max) / 2;
+      return { type, ...common, min, max, step, value: Math.min(max, Math.max(min, raw)), unit };
     }
     case "lead_form":
       // Nothing from the form's fields is passed on: the widget opens its own details card.
