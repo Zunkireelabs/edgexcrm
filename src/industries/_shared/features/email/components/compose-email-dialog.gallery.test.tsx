@@ -75,7 +75,6 @@ describe("ready-made email gallery in the New email pop-up", () => {
   it("shows the gallery only for education + the no-reply sender (wide pop-up, live email, gallery)", async () => {
     renderDialog();
     await waitFor(() => expect(screen.getByText("Admizz Education <hello@mail.admizz.com>")).toBeInTheDocument());
-    expect(screen.queryByTestId("template-marketplace")).not.toBeInTheDocument(); // company address: today's pop-up
     await chooseFrom(NO_REPLY_LABEL);
     expect(await screen.findByTestId("template-marketplace")).toBeInTheDocument();
     expect(screen.getByTestId("template-live-email")).toBeInTheDocument();
@@ -352,6 +351,47 @@ describe("ready-made email gallery in the New email pop-up", () => {
       await new Promise((r) => setTimeout(r, 30));
       expect(screen.getByTestId("template-dialog").className).toContain("1100px"); // still the closed (wide, centred) layout
       expect(screen.queryByTestId("template-marketplace")).not.toBeInTheDocument();
+    });
+  });
+
+  describe("the COMPANY sender (hello@)", () => {
+    const COMPANY_LABEL = "Admizz Education <hello@mail.admizz.com>";
+
+    it("a new email from the company address shows the marketplace and the live designed email, with its own brand", async () => {
+      renderDialog();
+      await waitFor(() => expect(screen.getByText(COMPANY_LABEL)).toBeInTheDocument()); // the company address is the default From
+      expect(await screen.findByTestId("template-marketplace")).toBeInTheDocument();
+      expect(screen.getByTestId("template-live-email")).toBeInTheDocument();
+      expect(screen.getByTestId("template-dialog")).toBeInTheDocument();
+    });
+
+    it("sends the template block from the company sender", async () => {
+      renderDialog();
+      const panel = await screen.findByTestId("template-marketplace");
+      fireEvent.click(within(within(panel).getByTestId("ready-visa")).getByRole("button", { name: "Use this" }));
+      await waitFor(() => expect(screen.getByRole("button", { name: "Send" })).toBeEnabled());
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+      await waitFor(() => expect(sendBodies).toHaveLength(1));
+      expect(sendBodies[0].from_account_id).toBe("company");
+      expect(sendBodies[0].template).toMatchObject({ email_id: "visa", design: "clean" });
+    });
+
+    it("a REPLY from the company address stays plain, exactly as today", async () => {
+      const thread = {
+        id: "t1", lead_id: "lead-1", contact_id: null, connected_email_account_id: null, subject: "Hi",
+        emails: [{ id: "e1", direction: "outbound", provider: "resend", from_email: "hello@mail.admizz.com", from_name: "Admizz Education", subject: "Hi", rfc_references: [], rfc_message_id: "m" }],
+      } as unknown as EmailThread;
+      renderDialog({ replyContext: { thread, lastMessage: thread.emails[0] } });
+      await screen.findByText(/Reply/);
+      expect(screen.queryByTestId("template-marketplace")).not.toBeInTheDocument();
+      expect(screen.queryByTestId("template-live-email")).not.toBeInTheDocument();
+    });
+
+    it("a non-education tenant stays plain with the company sender", async () => {
+      renderDialog({ industryId: "construction" });
+      await waitFor(() => expect(screen.getByText(COMPANY_LABEL)).toBeInTheDocument());
+      expect(screen.queryByTestId("template-marketplace")).not.toBeInTheDocument();
+      expect(screen.queryByTestId("template-live-email")).not.toBeInTheDocument();
     });
   });
 });

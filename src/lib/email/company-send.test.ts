@@ -36,6 +36,8 @@ const userNames: Record<string, string> = {};
 vi.mock("@/lib/supabase/queries", () => ({
   resolveUserNames: async (ids: string[]) => new Map(ids.filter((i) => userNames[i]).map((i) => [i, userNames[i]])),
 }));
+const companyBrand = { brand: { name: "Admizz Education", logoUrl: "https://cdn.example.com/company-logo.png", color: "#123456", accent: "#ABCDEF", helpEmail: "hello@admizz.com" }, mailingAddress: "Putalisadak, Kathmandu" };
+vi.mock("./template-brand", () => ({ resolveCompanyTemplateBrand: async () => companyBrand }));
 vi.mock("./outbound/rate-limit", () => ({ acquireResendRateLimitSlot: async () => {} }));
 vi.mock("./outbound/suppression", () => ({
   normalizeEmail: (e: string) => e.trim().toLowerCase(),
@@ -586,15 +588,61 @@ describe("handleCompanySend — ready-made emails (template block)", () => {
     expect(stored.body_html).toBe("<p>Your visa for Australia at University of Melbourne is approved.</p>");
   });
 
-  it("403 for a non-education tenant, for the Gmail/company sender, and for a reply", async () => {
+  it("403 for a non-education tenant (either sender) and for a reply; the company sender is allowed for a new email", async () => {
     const other = { ...AUTH, industryId: "construction" } as unknown as AuthContext;
     const { db } = fakeDb({ application: APP });
     scopedClientMock.mockResolvedValue(db);
     const { handleCompanySend } = await import("./company-send");
-    const r1 = await handleCompanySend(other, { from_account_id: "no-reply", to: ["a@b.com"], subject: "s", body_html: "<p>x</p>", lead_id: "lead-1", template: tpl() });
-    expect(r1.status).toBe(403);
-    expect((await send(tpl(), { application: APP }, { from_account_id: "company" })).res.status).toBe(403);
+    for (const from of ["no-reply", "company"]) {
+      const r = await handleCompanySend(other, { from_account_id: from, to: ["a@b.com"], subject: "s", body_html: "<p>x</p>", lead_id: "lead-1", template: tpl() });
+      expect(r.status).toBe(403);
+    }
+    const reply = await send(tpl(), { application: APP, replyThread: { id: "th-1", message_count: 1, lead_id: "lead-1", contact_id: null, connected_email_account_id: null }, priorCompanyEmail: true },
+      { from_account_id: "company", reply_context: { thread_id: "th-1", in_reply_to: "<m@x>", references: [] } });
+    expect(reply.res.status).toBe(403);
     expect(resendSendMock).not.toHaveBeenCalled();
+  });
+
+  describe("designed email from the COMPANY sender", () => {
+    const fromCompany = (template: Row | undefined = tpl(), cfg: FakeDbCfg = { application: APP }) => send(template, cfg, { from_account_id: "company" });
+
+    it("sends html + text from the verified company address with the server-resolved brand; the no-reply resolver is never asked", async () => {
+      const { res } = await fromCompany();
+      expect(res.status).toBe(200);
+      const sent = resendSendMock.mock.calls[0][0];
+      expect(sent.from).toBe("Admizz Education <hello@mail.admizz.com>");
+      expect(sent.replyTo).toBe("hello@admizz.com"); // the tenant Reply-To (token path is covered below)
+      expect(sent.html).toContain("#123456");
+      expect(sent.html).toContain("https://cdn.example.com/company-logo.png");
+      expect(sent.html).toContain("Putalisadak, Kathmandu");
+      expect(sent.html).not.toMatch(/<svg|data:|\{\{/);
+      expect(typeof sent.text).toBe("string");
+      expect(resolveNoReplyMock).not.toHaveBeenCalled();
+    });
+
+    it("never takes brand values from the client", async () => {
+      await fromCompany(tpl({ brand: { color: "#FF0000", name: "Evil" }, color: "#FF0000" }));
+      const html: string = resendSendMock.mock.calls[0][0].html;
+      expect(html).not.toContain("#FF0000");
+      expect(html).not.toContain("Evil");
+    });
+
+    it("keeps the company path's own behaviour: the reply-capture token becomes the Reply-To when inbound is on", async () => {
+      process.env.EDGEX_INBOUND_ENABLED = "true";
+      const { res, log } = await fromCompany(tpl(), { application: APP, tenantInboundEnabled: true });
+      expect(res.status).toBe(200);
+      expect(log.some((l) => l.table === "inbound_addresses" && l.op === "insert")).toBe(true);
+      const sent = resendSendMock.mock.calls[0][0];
+      expect(sent.replyTo).toMatch(/@edgex\.zunkireelabs\.com/);
+      expect(sent.html).toContain("Congratulations");
+    });
+
+    it("suppression still applies", async () => {
+      loadSuppressedMock.mockResolvedValue(new Set(["art@gmail.com"]));
+      const { res } = await fromCompany();
+      expect(res.status).toBe(422);
+      expect(resendSendMock).not.toHaveBeenCalled();
+    });
   });
 
   it("422 for an unknown design / ready email and for an unsafe button link", async () => {

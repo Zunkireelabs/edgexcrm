@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo, useRef } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { CircleNotchIcon } from "@/components/icons";
 import {
   Dialog,
@@ -158,7 +158,8 @@ export function ComposeEmailDialog({
         setBodyHtml("");
         setAttached([]);
         setTpl(initialTemplateState());
-        setMarketOpen(wideRef.current);
+        // Read the width at the moment the pop-up opens (not a render-time copy), so the initial state is always right.
+        setMarketOpen(typeof window !== "undefined" && typeof window.matchMedia === "function" ? window.matchMedia("(min-width: 1400px)").matches : true);
         // The no-reply choice is never sticky: a new email starts from the usual default again.
         setFromAccountId((cur) => (cur === NO_REPLY_SENDER_ID ? "" : cur));
       }
@@ -180,27 +181,33 @@ export function ComposeEmailDialog({
   const hasSender = senders.some((s) => s.id === fromAccountId);
   // The branded layout applies only while the no-reply address is the chosen sender of a new email.
   const isNoReply = !isReply && fromAccountId === NO_REPLY_SENDER_ID && !!noReply;
-  // Ready-made emails + designs: education only, the no-reply sender only, a new email only. Everything else is unchanged.
-  const galleryOn = isNoReply && getFeatureAccess(industryId, FEATURES.EMAIL_TEMPLATES);
+  // Ready-made emails + designs: education only, a new email only, and the sender is the company address OR the no-reply address.
+  // Gmail / personal accounts and replies stay plain, exactly as today.
+  const isCompanyOwn = !isReply && fromAccountId === COMPANY_SENDER_ID && !!companySender;
+  const galleryOn = (isNoReply || isCompanyOwn) && getFeatureAccess(industryId, FEATURES.EMAIL_TEMPLATES);
+  // Who the designed email is "from": its address, name, look and footer address.
+  const tplSenderInfo = isNoReply && noReply
+    ? { email: noReply.email, display_name: noReply.display_name, brand: noReply.brand, mailing_address: noReply.mailing_address ?? null }
+    : isCompanyOwn && companySender
+      ? { email: companySender.email, display_name: companySender.display_name, brand: companySender.brand ?? { name: companySender.display_name, logoUrl: null, color: null, accent: null, helpEmail: null }, mailing_address: companySender.mailing_address ?? null }
+      : null;
   const [tpl, setTpl] = useState<TemplateState>(initialTemplateState);
   // The Template marketplace: a floating panel next to the pop-up. Open by default; the Templates button and its X toggle it.
   // Only the INITIAL state depends on the width (>= 1400px: open, side by side; narrower: closed, so Send is never covered); resizing never auto-toggles it.
   const wide = useMediaQuery("(min-width: 1400px)");
-  const wideRef = useRef(wide);
-  useEffect(() => { wideRef.current = wide; });
   const [marketOpen, setMarketOpen] = useState(wide);
   const tplData = useTemplateValues(leadId, galleryOn);
   const tplValues = useMemo<Record<string, string>>(() => {
     const v: Record<string, string> = { ...(tplData?.values ?? {}) };
     if (!v.first_name && leadFirstName) v.first_name = leadFirstName;
     if (!v.last_name && leadLastName) v.last_name = leadLastName;
-    if (!v.company && noReply?.display_name) v.company = noReply.display_name;
+    if (!v.company && tplSenderInfo?.display_name) v.company = tplSenderInfo.display_name;
     return v;
-  }, [tplData, leadFirstName, leadLastName, noReply]);
-  const tplBrand: TemplateBrand | null = noReply
+  }, [tplData, leadFirstName, leadLastName, tplSenderInfo?.display_name]);
+  const tplBrand: TemplateBrand | null = tplSenderInfo
     ? {
-        name: noReply.brand.name, logoUrl: noReply.brand.logoUrl, color: noReply.brand.color, accent: noReply.brand.accent,
-        helpEmail: noReply.brand.helpEmail, mailingAddress: noReply.mailing_address ?? null,
+        name: tplSenderInfo.brand.name, logoUrl: tplSenderInfo.brand.logoUrl, color: tplSenderInfo.brand.color, accent: tplSenderInfo.brand.accent,
+        helpEmail: tplSenderInfo.brand.helpEmail, mailingAddress: tplSenderInfo.mailing_address,
         assetBase: typeof window !== "undefined" ? window.location.origin : null,
       }
     : null;
@@ -357,10 +364,10 @@ export function ComposeEmailDialog({
         )}
         data-testid={galleryOn ? "template-dialog" : undefined}
         onEscapeKeyDown={(e) => { if (galleryOn && marketOpen) { e.preventDefault(); setMarketOpen(false); } }}
-        aside={galleryOn && marketOpen && tplBrand && noReply ? (
+        aside={galleryOn && marketOpen && tplBrand && tplSenderInfo ? (
           <TemplateMarketplace
             state={tpl} setState={setTpl} setSubject={setSubject} brand={tplBrand} facts={tplData?.facts ?? {}} values={tplValues}
-            senderName={tplSender} from={`${noReply.display_name} <${noReply.email}>`} replyTo={noReply.brand.helpEmail} onClose={() => setMarketOpen(false)}
+            senderName={tplSender} from={`${tplSenderInfo.display_name} <${tplSenderInfo.email}>`} replyTo={tplSenderInfo.brand.helpEmail} onClose={() => setMarketOpen(false)}
           />
         ) : undefined}
         asideClassName={wide ? "left-[calc(100%+24px)] top-0 h-full w-[440px]" : "bottom-1 right-1 top-1 w-[min(440px,calc(100%-8px))]"}
@@ -479,7 +486,7 @@ export function ComposeEmailDialog({
           </div>
 
           {/* Body */}
-          {galleryOn && tplBrand && noReply ? (
+          {galleryOn && tplBrand && tplSenderInfo ? (
             <TemplateComposeBody state={tpl} setState={setTpl} brand={tplBrand} facts={tplData?.facts ?? {}} values={tplValues} senderName={tplSender} />
           ) : (
           <div className="space-y-1.5">
@@ -563,7 +570,7 @@ export function ComposeEmailDialog({
               </span>
             </div>
           )}
-          {isNoReply && (
+          {(isNoReply || galleryOn) && (
             <Button variant="outline" onClick={() => setPreviewOpen(true)}>
               Preview
             </Button>
@@ -578,13 +585,13 @@ export function ComposeEmailDialog({
         </div>
       </DialogContent>
 
-      {isNoReply && noReply && (
+      {(galleryOn ? tplSenderInfo : isNoReply ? noReply : null) && (
         <ComposeEmailPreviewDialog
           open={previewOpen}
           onOpenChange={setPreviewOpen}
-          subject={fillLeadTokens(subject, leadFirstName, leadLastName)}
-          from={`${noReply.display_name} <${noReply.email}>`}
-          replyTo={noReply.brand.helpEmail}
+          subject={galleryOn ? fillPlaceholders(subject, tplValues) : fillLeadTokens(subject, leadFirstName, leadLastName)}
+          from={galleryOn && tplSenderInfo ? `${tplSenderInfo.display_name} <${tplSenderInfo.email}>` : `${noReply?.display_name} <${noReply?.email}>`}
+          replyTo={galleryOn && tplSenderInfo ? tplSenderInfo.brand.helpEmail : (noReply?.brand.helpEmail ?? null)}
           html={previewHtml}
         />
       )}

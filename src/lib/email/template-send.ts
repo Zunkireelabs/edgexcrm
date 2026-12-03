@@ -88,7 +88,8 @@ export interface PreparedTemplateEmail {
 export async function prepareTemplateEmail(args: {
   auth: AuthContext;
   body: Body;
-  isNoReply: boolean;
+  /** The company sender or the no-reply sender (the only senders that may send a designed email). */
+  isTemplateSender: boolean;
   leadId: string | null;
   db: ScopedClient;
   brand: BrandedBrand;
@@ -101,7 +102,7 @@ export async function prepareTemplateEmail(args: {
   if (!t || typeof t !== "object") return apiValidationError({ template: ["template must be an object"] });
 
   // 403: only the no-reply sender, only a new email, only where the feature is on.
-  if (!args.isNoReply || body.reply_context || !getFeatureAccess(auth.industryId, FEATURES.EMAIL_TEMPLATES)) return apiForbidden();
+  if (!args.isTemplateSender || body.reply_context || !getFeatureAccess(auth.industryId, FEATURES.EMAIL_TEMPLATES)) return apiForbidden();
 
   // 422: known lists, plain-text limits, a safe button link.
   if (!isEmailId(t.email_id)) return apiValidationError({ "template.email_id": ["Unknown ready email"] });

@@ -9,6 +9,8 @@ const noReplyMock = vi.fn();
 vi.mock("@/lib/api/auth", () => ({ authenticateRequest: () => authMock() }));
 vi.mock("@/industries/_loader", () => ({ getFeatureAccess: () => gateMock() }));
 vi.mock("@/lib/email/sender", () => ({ resolveVerifiedCompanySender: (...a: unknown[]) => resolveMock(...a) }));
+const OWN_BRAND = { brand: { name: "Admizz Education", logoUrl: null, color: null, accent: null, helpEmail: null }, mailingAddress: null };
+vi.mock("@/lib/email/template-brand", () => ({ resolveCompanyTemplateBrand: async () => OWN_BRAND }));
 vi.mock("@/lib/email/no-reply-sender", () => ({ resolveNoReplySender: (...a: unknown[]) => noReplyMock(...a) }));
 
 import { GET } from "./route";
@@ -38,7 +40,7 @@ describe("GET /api/v1/email/company-sender", () => {
     resolveMock.mockResolvedValue({ from: "x", address: "hello@mail.admizz.com", name: "Admizz Education", replyTo: "hello@admizz.com" });
     const res = await GET();
     expect(res.status).toBe(200);
-    expect((await res.json()).data).toEqual({ email: "hello@mail.admizz.com", display_name: "Admizz Education", no_reply: null });
+    expect((await res.json()).data).toEqual({ email: "hello@mail.admizz.com", display_name: "Admizz Education", brand: OWN_BRAND.brand, mailing_address: null, no_reply: null });
     expect(resolveMock).toHaveBeenCalledWith("tenant-a");
   });
 
@@ -70,6 +72,8 @@ describe("GET /api/v1/email/company-sender: the no-reply sender", () => {
     expect(data).toEqual({
       email: "hello@mail.admizz.com",
       display_name: "Admizz Education",
+      brand: OWN_BRAND.brand,
+      mailing_address: null,
       no_reply: { email: "no-reply@mail.admizz.com", display_name: "Admizz Education", brand: NO_REPLY.brand, mailing_address: null },
     });
     expect(noReplyMock).toHaveBeenCalledWith("tenant-a");

@@ -17,6 +17,7 @@ import { getResendClient } from "./index";
 import { resolveVerifiedCompanySender, type VerifiedCompanySender } from "./sender";
 import { resolveNoReplySender } from "./no-reply-sender";
 import { prepareTemplateEmail } from "./template-send";
+import { resolveCompanyTemplateBrand } from "./template-brand";
 import { renderBrandedMessage, type BrandedBrand } from "./template/branded-message";
 import { NO_REPLY_SENDER_ID } from "./company-sender-id";
 import { mintToken, getInboundDomains } from "./inbound/tokens";
@@ -232,11 +233,16 @@ export async function handleCompanySend(auth: AuthContext, body: Body): Promise<
     if (shouldRestrictToSelf(auth.permissions) && contact.assigned_to !== auth.userId) return apiForbidden();
   }
 
-  // ── 4b. Ready-made email (no-reply sender, education): rendered here by the same pure renderer the Preview uses ──
+  // ── 4b. Ready-made email (company or no-reply sender, education): rendered here by the same pure renderer the Preview uses ──
+  // Everything else about this send (the verified From, Reply-To + reply-capture token, suppression, env guard, thread storage) is the
+  // normal company path below. The brand always comes from the server.
   let templated: { html: string; text: string } | null = null;
   if (body.template !== undefined && body.template !== null) {
+    const resolved = isNoReply ? { brand: brand as BrandedBrand, mailingAddress } : await resolveCompanyTemplateBrand(auth.tenantId, sender.name);
+    const templateBrand = resolved.brand;
+    const templateAddress = resolved.mailingAddress;
     const prepared = await prepareTemplateEmail({
-      auth, body, isNoReply, leadId: effectiveLeadId, db, brand: brand as BrandedBrand, mailingAddress,
+      auth, body, isTemplateSender: true, leadId: effectiveLeadId, db, brand: templateBrand, mailingAddress: templateAddress,
       senderName: sender.name, subject,
     });
     if (prepared instanceof Response) return prepared;
