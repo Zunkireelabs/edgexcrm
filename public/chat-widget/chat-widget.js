@@ -89,6 +89,7 @@
   var MUTE_KEY = "zk-chat:v2:mute";
   var KEEP_MS = 7 * 24 * 3600 * 1000; // a visitor's chat is kept in this browser for 7 days since they last used it
   var HISTORY_MAX = 50; // how many past messages are shown when a saved chat is reopened
+  var FAST_POLL_MS = 1000; // right after the visitor sends: check every second for the first 30 s, so a reply shows as soon as it exists
   var POLL_MS = 5000; // how often a visitor checks for a counselor's reply while the page is visible
   var TYPING_MAX_MS = 45000; // the typing dots never stay longer than this, even if no answer ever comes
   var POLL_MAX_MS = 30000; // slowest it backs off to while the server is failing
@@ -618,7 +619,7 @@
           fastUntil = Date.now() + 30000;
           activeUntil = Date.now() + 120000;
           if (timer) { window.clearTimeout(timer); timer = null; }
-          schedule(2000);
+          schedule(FAST_POLL_MS);
           if (hooks.sent) hooks.sent();
         })
         .catch(function (err) {
@@ -651,7 +652,7 @@
         .catch(function () { delay = Math.min(delay * 2, POLL_MAX_MS); })
         .then(function () {
           var now = Date.now();
-          schedule(delay > POLL_MS ? delay : now < fastUntil ? 2000 : document.visibilityState === "hidden" ? 15000 : delay);
+          schedule(delay > POLL_MS ? delay : now < fastUntil ? FAST_POLL_MS : document.visibilityState === "hidden" ? 15000 : delay);
         });
     }
     function schedule(ms) {

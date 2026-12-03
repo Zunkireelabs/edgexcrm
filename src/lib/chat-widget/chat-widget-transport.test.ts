@@ -191,13 +191,17 @@ describe("receiving replies", () => {
     expect(texts().filter((t) => t === "Which course?")).toHaveLength(1);
   });
 
-  it("checks every two seconds for 30 seconds after sending, then every five, signing the request", async () => {
+  it("checks every second for 30 seconds after sending, then every five, signing the request", async () => {
     await chat();
     calls.length = 0;
-    await vi.advanceTimersByTimeAsync(2000);
+    await vi.advanceTimersByTimeAsync(1000);
     expect(calls).toHaveLength(1);
     expect(calls[0].method).toBe("GET");
     expect(calls[0].url).toContain(`/conversations/5/messages?identifier_hash=hash-1`);
+    calls.length = 0;
+    await vi.advanceTimersByTimeAsync(10000); // inside the quick-check window: about one check per second
+    expect(calls.length).toBeGreaterThanOrEqual(9);
+    expect(calls.length).toBeLessThanOrEqual(10);
     await vi.advanceTimersByTimeAsync(30000); // past the quick-check window
     calls.length = 0;
     await vi.advanceTimersByTimeAsync(5000);

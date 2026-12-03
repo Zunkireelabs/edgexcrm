@@ -37,7 +37,7 @@ describe("dispatchVisitorTurn", () => {
   it("starts exactly the one thing the route says", () => {
     const h = hooks();
     expect(dispatchVisitorTurn(turn(), h)).toBe("ai");
-    expect(h.scheduleAi).toHaveBeenCalledWith({ tenantId: "t1", conversationId: "c1" });
+    expect(h.scheduleAi).toHaveBeenCalledWith({ tenantId: "t1", conversationId: "c1", receivedAt: undefined, createdAtMs: undefined }, undefined);
     expect(h.scheduleOffChat).not.toHaveBeenCalled();
     expect(h.scheduleAttachmentAck).not.toHaveBeenCalled();
 

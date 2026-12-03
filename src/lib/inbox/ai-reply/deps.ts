@@ -1,5 +1,6 @@
 // The real database / sending side of an AI reply. Every query is scoped to the tenant.
 
+import { rememberTapLabels } from "./tap-labels";
 import { createServiceClient } from "@/lib/supabase/server";
 import { logger } from "@/lib/logger";
 import { NotificationTypes, upsertThreadNotification } from "@/lib/notifications";
@@ -99,6 +100,8 @@ export function realAiReplyDeps(): AiReplyDeps {
         ask,
         author: { type: "ai_agent", aiMetadata: { source: "zunkiree-search", kind, reason, site_id: siteId, session_id: conversationId } },
       });
+      // Remember which cards this message offered, so a tap on one of them can skip the quiet period (see tap-labels.ts).
+      if (result.status === "sent") rememberTapLabels(conversationId, richBlocks);
       return { status: result.status };
     },
 

@@ -98,6 +98,12 @@ interface ChannelRow {
 }
 
 export async function sendMessage(input: SendMessageInput): Promise<SendMessageResult> {
+  // Where the time goes around the provider post, for one "sendMessage timing" log line (ms since start; ids and numbers only).
+  const t0 = Date.now();
+  const marks: Record<string, number> = {};
+  const mark = (name: string) => {
+    marks[name] = Date.now() - t0;
+  };
   const supabase = await createServiceClient();
 
   // Load conversation + channel
@@ -124,6 +130,7 @@ export async function sendMessage(input: SendMessageInput): Promise<SendMessageR
   }
   const channel = ch as ChannelRow;
 
+  mark("loaded");
   const adapter = getAdapter(conversation.provider as InboxProvider);
 
   // Session-window guard: enforce for providers that require templates outside the window.
@@ -301,6 +308,8 @@ export async function sendMessage(input: SendMessageInput): Promise<SendMessageR
     }
   }
 
+  mark("prepared");
+
   // Attempt delivery
   let providerMessageId: string | null = null;
   let finalStatus = "sent";
@@ -312,6 +321,7 @@ export async function sendMessage(input: SendMessageInput): Promise<SendMessageR
       { text: input.content, template: input.template, media, richBlocks: input.richBlocks, richText: input.richText, aiAuthored: input.author.type === "ai_agent", ask: input.ask, senderName }
     );
     providerMessageId = result.providerMessageId;
+    mark("posted");
   } catch (err) {
     finalStatus = "failed";
     const errMsg = err instanceof Error ? err.message : String(err);
@@ -354,27 +364,30 @@ export async function sendMessage(input: SendMessageInput): Promise<SendMessageR
     }
   }
 
-  // Update message to sent + store provider_message_id (+ our own attachment copy, if any)
-  await supabase
-    .from("messages")
-    .update({
-      status: finalStatus,
-      provider_message_id: providerMessageId,
-      ...(storedAttachment && { attachments: [storedAttachment] }),
-    })
-    .eq("id", messageId)
-    .eq("tenant_id", input.tenantId);
-
-  // Bump conversation last_message_*
-  await supabase
-    .from("conversations")
-    .update({
-      last_message_at: new Date().toISOString(),
-      last_message_preview: input.content.slice(0, 200),
-      last_message_direction: "outbound",
-    })
-    .eq("id", input.conversationId)
-    .eq("tenant_id", input.tenantId);
+  // Update message to sent + store provider_message_id (+ our own attachment copy, if any), and bump conversation last_message_*.
+  // The two writes touch different tables, so they run together.
+  await Promise.all([
+    supabase
+      .from("messages")
+      .update({
+        status: finalStatus,
+        provider_message_id: providerMessageId,
+        ...(storedAttachment && { attachments: [storedAttachment] }),
+      })
+      .eq("id", messageId)
+      .eq("tenant_id", input.tenantId),
+    supabase
+      .from("conversations")
+      .update({
+        last_message_at: new Date().toISOString(),
+        last_message_preview: input.content.slice(0, 200),
+        last_message_direction: "outbound",
+      })
+      .eq("id", input.conversationId)
+      .eq("tenant_id", input.tenantId),
+  ]);
+  mark("finalized");
+  logger.info({ conversationId: input.conversationId, provider: conversation.provider, stepsMs: marks }, "sendMessage timing");
 
   return { messageId, providerMessageId, status: finalStatus };
 }
