@@ -264,7 +264,7 @@ So when execution is needed, Opus's deliverable is a **copy-pasteable brief for 
 
 **IMPORTANT: This project uses orchestrated development.**
 
-When the user gives ANY development request (build, create, implement, fix, update, change, refactor, feature requests, bug fixes, multi-step work), **automatically invoke `/project-pm`**.
+When the user gives ANY development request (build, create, implement, fix, update, change, refactor, feature requests, bug fixes, multi-step work), **automatically invoke `/crm-pm`**.
 
 **Exceptions** (do NOT auto-invoke): questions ("How does X work?"), reading ("Show me X"), documentation tasks, direct skill invocation (`/skill-name`), simple one-liner changes.
 
@@ -272,7 +272,7 @@ When the user gives ANY development request (build, create, implement, fix, upda
 
 | Skill | Domain |
 |-------|--------|
-| `/project-pm` | Orchestrator for all dev tasks |
+| `/crm-pm` | Orchestrator for all dev tasks |
 | `/coo-it-agency` | Operating-strategy brain for `it_agency` tenants — whole-company product direction, end-to-end workflow design/critique, AI-native touchpoint hunting; sits above crm/hr experts and orchestrates them; advises & routes. One COO skill per industry. |
 | `/pm-it-agency` | Delivery-execution brain for `it_agency` tenants — how projects actually get run (methodology, sprint/milestone/task/status/approval mechanics, resourcing, delivery-health metrics, RAID); optimizes the Delivery surface (Projects/Time Tracking/Approvals/Resourcing/Utilization) and proposes delivery features. Functional expert under coo-it-agency; advises & routes. One PM skill per industry. |
 | `/coo-real-estate` | Operating-strategy brain for `real_estate` (CRE sponsor / capital-raise) tenants — whole-firm product direction, end-to-end investor-raise + IR workflow design/critique (source→structure→raise→subscribe→close→distribute→report→re-up), AI-native touchpoint hunting; knows the CRE-capital domain, competitors (SponsorCloud/Juniper Square/InvestNext/Covercy), and reuse spines. Sits above crm/hr experts and orchestrates them; advises & routes. One COO skill per industry. |
