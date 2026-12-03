@@ -176,3 +176,62 @@ describe("shrinkBlocks: the display-only types", () => {
     expect(six.blocks).toHaveLength(MAX_BLOCKS);
   });
 });
+
+describe("shrinkBlocks: journey_cards, choice_cards, profile_summary, lead_form", () => {
+  const journey = { block_id: "j1", type: "journey_cards", title: "Where to start", fallback_text: "Options: Find the right country; Check eligibility", data: { tiles: [
+    { id: "t1", icon: "globe", title: "Find the right country", description: "Compare UK, USA and more" },
+    { id: "t2", icon: "check", title: "Check eligibility", description: "See where you qualify" },
+  ] } };
+  const choice = { block_id: "c1", type: "choice_cards", fallback_text: "Pick a level: Bachelor's, Master's", data: { field: "level", multi: true, options: [
+    { id: "bachelor", label: "Bachelor's", icon: "cap", hint: "3-4 years" }, { id: "master", label: "Master's" },
+  ], selected: ["master"] } };
+  const profile = { block_id: "p1", type: "profile_summary", fallback_text: "Welcome back: UK, Master's", data: { welcome_back: true, rows: [{ label: "Country", value: "UK" }, { label: "Level", value: "Master's" }], missing: ["IELTS score"] } };
+  const form = { block_id: "f1", type: "lead_form", fallback_text: "Share your details and a counselor will follow up.", data: { fields: [{ id: "name", label: "Name", type: "text", required: true, value: "secret-prefill" }] } };
+
+  it("keeps each type, shrunk, with its fallback_text in the stored text (chips excluded)", () => {
+    const out = shrinkBlocks("Where would you like to start?", [journey, choice, profile, form]);
+    expect(out.blocks).toEqual([
+      { type: "journey_cards", title: "Where to start", tiles: [{ title: "Find the right country", description: "Compare UK, USA and more" }, { title: "Check eligibility", description: "See where you qualify" }], actions: [] },
+      { type: "choice_cards", multi: true, options: [{ label: "Bachelor's", hint: "3-4 years" }, { label: "Master's" }], actions: [] },
+      { type: "profile_summary", welcomeBack: true, rows: [{ label: "Country", value: "UK" }, { label: "Level", value: "Master's" }], missing: ["IELTS score"], actions: [] },
+      { type: "lead_form" },
+    ]);
+    expect(out.text).toBe(["Where would you like to start?", journey.fallback_text, choice.fallback_text, profile.fallback_text, form.fallback_text].join("\n\n"));
+  });
+  it("drops ids, icons, selected values and form prefills", () => {
+    const json = JSON.stringify(shrinkBlocks("x", [journey, choice, profile, form]).blocks);
+    for (const leak of ["block_id", "globe", "cap", "selected", "secret-prefill", "\"id\"", "field"]) expect(json).not.toContain(leak);
+  });
+  it("journey_cards needs two valid tiles; a tile without a title or description is dropped", () => {
+    expect(shrinkBlocks("x", [{ type: "journey_cards", data: { tiles: [{ title: "Only", description: "one" }] } }]).blocks).toEqual([]);
+    expect(shrinkBlocks("x", [{ type: "journey_cards", data: { tiles: [{ title: "A", description: "a" }, { title: "", description: "b" }, { title: "C" }] } }]).blocks).toEqual([]);
+    expect(shrinkBlocks("x", [{ type: "journey_cards", data: { tiles: [{ title: "A", description: "a" }, { title: "B", description: "b" }, { title: "C" }] } }]).blocks).toHaveLength(1);
+  });
+  it("caps tiles at 6, options at 8, rows at 8, missing at 6, and cuts long text", () => {
+    const tiles = Array.from({ length: 10 }, (_, i) => ({ title: "T".repeat(200) + i, description: "D".repeat(500) }));
+    const j = shrinkBlocks("x", [{ type: "journey_cards", data: { tiles } }]).blocks[0];
+    expect(j.type === "journey_cards" && j.tiles).toHaveLength(6);
+    expect(j.type === "journey_cards" && j.tiles[0].title.length).toBe(60);
+    expect(j.type === "journey_cards" && j.tiles[0].description.length).toBe(160);
+    const c = shrinkBlocks("x", [{ type: "choice_cards", data: { multi: false, options: Array.from({ length: 12 }, (_, i) => ({ label: `L${i}`, hint: "h".repeat(400) })) } }]).blocks[0];
+    expect(c.type === "choice_cards" && c.options).toHaveLength(8);
+    expect(c.type === "choice_cards" && c.options[0].hint!.length).toBe(120);
+    const p = shrinkBlocks("x", [{ type: "profile_summary", data: { rows: Array.from({ length: 12 }, (_, i) => ({ label: `L${i}`, value: "v" })), missing: Array.from({ length: 10 }, (_, i) => `m${i}`) } }]).blocks[0];
+    expect(p.type === "profile_summary" && p.rows).toHaveLength(8);
+    expect(p.type === "profile_summary" && p.missing).toHaveLength(6);
+  });
+  it("choice_cards and profile_summary with nothing valid are dropped; multi is only true when it is exactly true", () => {
+    expect(shrinkBlocks("x", [{ type: "choice_cards", data: { options: [{ label: " " }, { id: "x" }, 5] } }, { type: "profile_summary", data: { rows: [{ label: "a" }, { value: "b" }] } }]).blocks).toEqual([]);
+    const c = shrinkBlocks("x", [{ type: "choice_cards", data: { multi: "yes", options: [{ label: "A" }] } }]).blocks[0];
+    expect(c.type === "choice_cards" && c.multi).toBe(false);
+  });
+  it("unknown fields and non-object data are ignored, never passed through", () => {
+    const out = shrinkBlocks("x", [{ type: "journey_cards", html: "<b>x</b>", onclick: "evil()", data: { tiles: [{ title: "A", description: "a", url: "javascript:alert(1)", html: "<i>" }, { title: "B", description: "b" }] } }, { type: "lead_form", data: "oops" }]);
+    const json = JSON.stringify(out.blocks);
+    expect(json).not.toMatch(/evil|javascript|<b>|<i>|html|url/);
+    expect(out.blocks.map((b) => b.type)).toEqual(["journey_cards", "lead_form"]);
+  });
+  it("these four are no longer silently dropped (the original 'hello' problem)", () => {
+    expect(shrinkBlocks("Where would you like to start?", [journey]).blocks).toHaveLength(1);
+  });
+});

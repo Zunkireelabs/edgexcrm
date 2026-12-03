@@ -9,6 +9,7 @@ const MAX_CHIPS = 6;
 const MAX_ACTIONS = 4;
 const MAX_LIST = 8; // items / rows / steps / events / checks / parts in the Phase 2a types
 const MAX_COLUMNS = 3;
+const MAX_TILES = 6;
 const TEXT_MAX = 120;
 const LONG_MAX = 300;
 const URL_MAX = 500;
@@ -32,11 +33,17 @@ export type ZkBlock =
   | (ZkCommon & { type: "accordion"; items: { title: string; summary?: string; detail: string }[] })
   | (ZkCommon & { type: "match_cards"; items: { label: string; tier: ZkTier; tierLabel: string; reasons: { text: string; status: ZkStatus }[] }[] })
   | (ZkCommon & { type: "eligibility_meter"; verdict: string; checks: { label: string; ok: boolean; detail: string }[] })
-  | (ZkCommon & { type: "cost_calculator"; currency: string; parts: { label: string; value: number }[]; note?: string });
+  | (ZkCommon & { type: "cost_calculator"; currency: string; parts: { label: string; value: number }[]; note?: string })
+  // Phase 2b: tappable tiles / options (a tap sends the label as the visitor's message), a read-only profile, and a "share your details" signal
+  | (ZkCommon & { type: "journey_cards"; tiles: { title: string; description: string }[] })
+  | (ZkCommon & { type: "choice_cards"; multi: boolean; options: { label: string; hint?: string }[] })
+  | (ZkCommon & { type: "profile_summary"; welcomeBack: boolean; rows: { label: string; value: string }[]; missing: string[] })
+  | { type: "lead_form" };
 
 const KEPT_TYPES = new Set([
   "course_results", "university_card", "quick_chips",
   "info_card", "comparison_table", "checklist", "timeline", "stepper", "accordion", "match_cards", "eligibility_meter", "cost_calculator",
+  "journey_cards", "choice_cards", "profile_summary", "lead_form",
 ]);
 const TIERS = new Set<string>(["strong", "good", "possible", "needs_review"]);
 const STATUSES = new Set<string>(["pass", "partial", "fail", "info"]);
@@ -176,6 +183,35 @@ function shrinkMore(type: string, data: Obj, common: ZkCommon): ZkBlock | null |
       });
       return currency && parts.length ? { type, ...common, currency, parts, ...opt("note", str(data.note, LONG_MAX)) } : null;
     }
+    case "journey_cards": {
+      // the search service needs at least two tiles; a single leftover tile is not a choice
+      const tiles = pickAll(data.tiles, MAX_TILES, (t) => {
+        const title = isObj(t) ? str(t.title, 60) : undefined;
+        const description = isObj(t) ? str(t.description, 160) : undefined;
+        return title && description ? { title, description } : null;
+      });
+      return tiles.length >= 2 ? { type, ...common, tiles } : null;
+    }
+    case "choice_cards": {
+      const options = pickAll(data.options, MAX_LIST, (o) => {
+        const label = isObj(o) ? str(o.label, 60) : undefined;
+        return label ? { label, ...opt("hint", isObj(o) ? str(o.hint, 120) : undefined) } : null;
+      });
+      // multi-select is shown as single choice for now: a tap sends one label
+      return options.length ? { type, ...common, multi: data.multi === true, options } : null;
+    }
+    case "profile_summary": {
+      const rows = pickAll(data.rows, MAX_LIST, (r) => {
+        const label = isObj(r) ? str(r.label, 60) : undefined;
+        const value = isObj(r) ? str(r.value, LONG_MAX) : undefined;
+        return label && value ? { label, value } : null;
+      });
+      const missing = pickAll(data.missing, MAX_CHIPS, (m) => str(m, 60) ?? null);
+      return rows.length ? { type, ...common, welcomeBack: data.welcome_back === true, rows, missing } : null;
+    }
+    case "lead_form":
+      // Nothing from the form's fields is passed on: the widget opens its own details card.
+      return { type: "lead_form" };
     default:
       return undefined;
   }
