@@ -49,3 +49,26 @@ export async function resolveCompanyTemplateBrand(tenantId: string, name: string
     return buildTemplateBrand(name, null, null);
   }
 }
+
+const cleanName = (name: string) => name.replace(/[\r\n<>]/g, "").trim().slice(0, 120);
+
+/**
+ * The look + company name for a designed email from ANY sender, including a staff member's own Gmail, even when the tenant has no
+ * verified company sender or no-reply address (name as text, default colours). Same values as the company / no-reply senders: the
+ * company name is the sender name set in Settings, else the tenant name. Never throws.
+ */
+export async function resolveTenantTemplateBrand(tenantId: string): Promise<{ brand: BrandedBrand; mailingAddress: string | null }> {
+  try {
+    const supabase = await createServiceClient();
+    const [settingsRes, tenantRes] = await Promise.all([
+      supabase.from("tenant_email_settings").select("from_name, reply_to, template_color, template_accent, template_logo_url, mailing_address").eq("tenant_id", tenantId).maybeSingle(),
+      supabase.from("tenants").select("name, logo_url, primary_color").eq("id", tenantId).maybeSingle(),
+    ]);
+    const s = settingsRes.data as unknown as (TemplateBrandSettings & { from_name: string | null }) | null;
+    const t = tenantRes.data as unknown as (TemplateBrandTenant & { name: string | null }) | null;
+    const name = cleanName(s?.from_name || t?.name || "EdgeX") || "EdgeX";
+    return buildTemplateBrand(name, s, t);
+  } catch {
+    return buildTemplateBrand("EdgeX", null, null);
+  }
+}

@@ -17,6 +17,7 @@ import { getResendClient } from "./index";
 import { resolveVerifiedCompanySender, type VerifiedCompanySender } from "./sender";
 import { resolveNoReplySender } from "./no-reply-sender";
 import { prepareTemplateEmail } from "./template-send";
+import { parseReplyStyle, prepareBrandedReply, wantsBrandedReply } from "./branded-reply";
 import { resolveCompanyTemplateBrand } from "./template-brand";
 import { renderBrandedMessage, type BrandedBrand } from "./template/branded-message";
 import { NO_REPLY_SENDER_ID } from "./company-sender-id";
@@ -104,6 +105,8 @@ export async function handleCompanySend(auth: AuthContext, body: Body): Promise<
   if ((body.cc !== undefined && !isStringArray(body.cc)) || (body.bcc !== undefined && !isStringArray(body.bcc))) {
     return apiValidationError({ cc: ["cc and bcc must be arrays of email addresses"] });
   }
+  const replyStyle = parseReplyStyle(body.reply_style);
+  if (!replyStyle) return apiValidationError({ reply_style: ['reply_style must be "branded" or "plain"'] });
   const toList = (body.to as string[]).map(cleanAddress).filter(Boolean);
   const ccList = ((body.cc ?? []) as string[]).map(cleanAddress).filter(Boolean);
   const bccList = ((body.bcc ?? []) as string[]).map(cleanAddress).filter(Boolean);
@@ -251,6 +254,14 @@ export async function handleCompanySend(auth: AuthContext, body: Body): Promise<
     bodyHtml = prepared.storedBodyHtml;
   }
 
+  // ── 4c. Light look for a REPLY (education): logo, the typed message, the sender's signature and a thin footer ──
+  // Only when the client asked for it (reply_style "branded"); absent/plain sends exactly what it always did. Brand is server-side.
+  let brandedReply: { html: string; text: string } | null = null;
+  if (!templated && thread && wantsBrandedReply(auth, replyStyle, true)) {
+    const resolved = await resolveCompanyTemplateBrand(auth.tenantId, sender.name);
+    brandedReply = await prepareBrandedReply({ auth, bodyHtml, subject, brand: resolved.brand, mailingAddress: resolved.mailingAddress });
+  }
+
   // ── 5. Suppression: never email an address that unsubscribed, bounced or complained ──
   try {
     const suppressed = await loadSuppressedEmails(db, auth.tenantId, allRecipients);
@@ -288,7 +299,7 @@ export async function handleCompanySend(auth: AuthContext, body: Body): Promise<
 
   // What actually goes out: the message as typed, or (no-reply) the same message inside the branded layout. The stored copy stays
   // the typed message.
-  const htmlToSend = templated ? templated.html : brand ? renderBrandedMessage({ bodyHtml, brand, title: sendSubject }) : bodyHtml;
+  const htmlToSend = templated ? templated.html : brandedReply ? brandedReply.html : brand ? renderBrandedMessage({ bodyHtml, brand, title: sendSubject }) : bodyHtml;
 
   const transportMode = getEmailTransportMode();
   const resend = transportMode === "resend" ? getResendClient() : null;
@@ -373,7 +384,7 @@ export async function handleCompanySend(auth: AuthContext, body: Body): Promise<
         ...(replyTo ? { replyTo } : {}),
         subject: sendSubject,
         html: htmlToSend,
-        ...(templated ? { text: templated.text } : {}),
+        ...(templated ? { text: templated.text } : brandedReply ? { text: brandedReply.text } : {}),
         ...(Object.keys(headers).length > 0 ? { headers } : {}),
       });
       if (sendError || !data?.id) throw new Error(sendError?.message ?? "Resend returned no message id");

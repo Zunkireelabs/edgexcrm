@@ -150,3 +150,54 @@ describe("fragments for the pop-up", () => {
     expect(sent).toContain(ftr);
   });
 });
+
+
+import { brandedReplyHeaderHtml, brandedReplyTailHtml, renderBrandedReply } from "./branded-message";
+
+describe("renderBrandedReply (the light look for replies)", () => {
+  const brand = { name: "Admizz Education", logoUrl: "https://cdn.example.com/logo.png", color: "#0D1282", accent: "#FDED22", helpEmail: "hello@admizz.com" };
+  const reply = (over: Record<string, unknown> = {}) =>
+    renderBrandedReply({ bodyHtml: "<p>Hi Sita, thanks for the documents.</p>", brand, senderName: "Manish Sharma", mailingAddress: "Putalisadak, Kathmandu", title: "Re: Documents", ...over });
+
+  it("has a small logo, the message as typed, the signature (initials, name, company) and a thin footer", () => {
+    const { html, text } = reply();
+    expect(html).toContain('src="https://cdn.example.com/logo.png"');
+    expect(html).toContain("height:32px");
+    expect(html).toContain("<p>Hi Sita, thanks for the documents.</p>");
+    expect(html).toContain(">MS<");
+    expect(html).toContain("Manish Sharma");
+    expect(html).toContain('href="mailto:hello@admizz.com"');
+    expect(html).toContain("Putalisadak, Kathmandu");
+    expect(text).toContain("Hi Sita, thanks for the documents.");
+    expect(text).toContain("Manish Sharma");
+    expect(text).toContain("hello@admizz.com");
+  });
+
+  it("has no banner, colour bar, heading or button, and is email-safe and small", () => {
+    const { html } = reply();
+    expect(html).not.toMatch(/<svg|data:|<h1|<h2|email-assets|height="5"/i);
+    for (const m of html.matchAll(/<img[^>]*\ssrc="([^"]*)"/gi)) expect(m[1]).toMatch(/^https:\/\//);
+    expect(Buffer.byteLength(html)).toBeLessThan(10 * 1024);
+  });
+
+  it("falls back to the name as text without a logo, and to 'The {company} team' without a sender name", () => {
+    const { html, text } = reply({ brand: { ...brand, logoUrl: null }, senderName: null });
+    expect(html).not.toContain("<img");
+    expect(html).toContain("The Admizz Education team");
+    expect(text).toContain("The Admizz Education team");
+    expect(html).not.toContain(">MS<");
+  });
+
+  it("escapes every brand value and refuses a non-https logo", () => {
+    const { html } = reply({ brand: { ...brand, name: "<script>x</script>", logoUrl: "http://insecure.example/x.png", helpEmail: "not-an-email" } });
+    expect(html).not.toContain("<script>x");
+    expect(html).not.toContain("insecure.example");
+    expect(html).not.toContain("mailto:not-an-email");
+  });
+
+  it("the live frame fragments are the very pieces the sent email is built from", () => {
+    const { html } = reply();
+    expect(html).toContain(brandedReplyHeaderHtml(brand).replace(/^<table[^>]*>|<\/table>$/g, ""));
+    expect(html).toContain(brandedReplyTailHtml({ brand, senderName: "Manish Sharma", mailingAddress: "Putalisadak, Kathmandu" }).replace(/^<table[^>]*>|<\/table>$/g, ""));
+  });
+});

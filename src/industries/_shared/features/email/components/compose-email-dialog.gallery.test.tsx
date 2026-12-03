@@ -8,6 +8,7 @@ import { render, screen, fireEvent, waitFor, cleanup, within } from "@testing-li
 import "@testing-library/jest-dom/vitest";
 import { ComposeEmailDialog } from "./compose-email-dialog";
 import type { EmailThread } from "../hooks/use-email-threads";
+import { DIALOG_CARD, DIALOG_SHELL } from "@/components/ui/dialog-shell";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("./tiptap-editor", () => ({
@@ -237,6 +238,19 @@ describe("ready-made email gallery in the New email pop-up", () => {
       expect(within(screen.getByTestId("marketplace-list")).getAllByTestId(/^ready-/)).toHaveLength(7); // one card per ready email, stacked
     });
 
+    it("uses the pop-up's own two-layer frame (shared constants) and sits a fixed 12px from it", async () => {
+      renderDialog();
+      const panel = await screen.findByTestId("template-marketplace");
+      const hasAll = (el: Element, classes: string) => classes.split(/\s+/).every((c) => el.classList.contains(c));
+      expect(hasAll(panel, DIALOG_SHELL)).toBe(true);
+      expect(hasAll(within(panel).getByTestId("template-marketplace-card"), DIALOG_CARD)).toBe(true);
+      expect(panel.className).not.toMatch(/shadow-2xl|rounded-2xl/);
+      const aside = panel.closest('[data-slot="dialog-aside"]') as HTMLElement;
+      expect(aside.className).toContain("left-[calc(100%+12px)]");
+      expect(aside.className).toContain("top-0");
+      expect(aside.className).toContain("h-full");
+    });
+
     it("the Templates button and the panel's X toggle it; Escape closes the panel first, then the dialog", async () => {
       const onOpenChange = vi.fn();
       renderDialog({ onOpenChange });
@@ -318,7 +332,7 @@ describe("ready-made email gallery in the New email pop-up", () => {
       renderDialog();
       await chooseFrom(NO_REPLY_LABEL);
       expect(await screen.findByTestId("template-marketplace")).toBeInTheDocument();
-      expect(screen.getByTestId("template-dialog").className).toContain("left-[calc(50%-232px)]");
+      expect(screen.getByTestId("template-dialog").className).toContain("left-[calc(50%-226px)]");
     });
 
     it("< 1400px: starts CLOSED (Send is never covered); the Templates button opens it as the overlay, X closes it", async () => {
@@ -330,7 +344,7 @@ describe("ready-made email gallery in the New email pop-up", () => {
       expect(screen.getByRole("button", { name: "Send" })).toBeInTheDocument();
       fireEvent.click(screen.getByTestId("templates-toggle"));
       const panel = await screen.findByTestId("template-marketplace");
-      expect(screen.getByTestId("template-dialog").className).not.toContain("left-[calc(50%-232px)]"); // overlay: the dialog stays centred
+      expect(screen.getByTestId("template-dialog").className).not.toContain("left-[calc(50%-226px)]"); // overlay: the dialog stays centred
       fireEvent.click(within(panel).getByRole("button", { name: "Close the template marketplace" }));
       expect(screen.queryByTestId("template-marketplace")).not.toBeInTheDocument();
     });
@@ -342,7 +356,7 @@ describe("ready-made email gallery in the New email pop-up", () => {
       await screen.findByTestId("template-marketplace");
       viewportWide = false;
       mqListeners.forEach((f) => f()); // the viewport shrinks below 1400px
-      await waitFor(() => expect(screen.getByTestId("template-dialog").className).not.toContain("left-[calc(50%-232px)]")); // layout switches to overlay
+      await waitFor(() => expect(screen.getByTestId("template-dialog").className).not.toContain("left-[calc(50%-226px)]")); // layout switches to overlay
       expect(screen.getByTestId("template-marketplace")).toBeInTheDocument(); // but it stays open
       fireEvent.click(screen.getByTestId("templates-toggle"));
       expect(screen.queryByTestId("template-marketplace")).not.toBeInTheDocument();

@@ -33,7 +33,8 @@ describe("renderTemplateEmail: every design x every ready email", () => {
         expect(html).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i);
         expect(text.length).toBeGreaterThan(10);
         expect(text).not.toContain("{{");
-        expect(Buffer.byteLength(html)).toBeLessThan(100 * 1024);
+        // Gmail clips a message at ~102 KB: stay well under it for every email in every design (Gmail and hello@ share the renderer).
+        expect(Buffer.byteLength(html)).toBeLessThan(90 * 1024);
         expect(html).not.toContain("data-edit");
       });
     }

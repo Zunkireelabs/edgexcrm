@@ -1,5 +1,6 @@
 "use client";
 
+import { DIALOG_CARD, DIALOG_SHELL } from "@/components/ui/dialog-shell";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MagnifyingGlassIcon, XIcon } from "@/components/icons";
 import {
@@ -118,10 +119,9 @@ export function TemplateMarketplace({
   );
 
   return (
-    <section
-      data-testid="template-marketplace" aria-label="Template marketplace"
-      className="flex h-full min-h-0 flex-col overflow-hidden rounded-2xl border bg-white shadow-2xl"
-    >
+    // The SAME two-layer frame as the pop-up (frosted rim + white card with the hairline), so the pair matches exactly.
+    <section data-testid="template-marketplace" aria-label="Template marketplace" className={cn(DIALOG_SHELL, "h-full min-h-0")}>
+      <div data-testid="template-marketplace-card" className={cn(DIALOG_CARD, "min-h-0 flex-1")}>
       <header className="flex shrink-0 items-start justify-between gap-3 px-5 pb-3 pt-4">
         <div>
           <h2 className="text-base font-semibold">Template marketplace</h2>
@@ -209,6 +209,7 @@ export function TemplateMarketplace({
         subject={fillPlaceholders(previewState ? readyEmail(previewState.emailId).subject : "", values)}
         from={from} replyTo={replyTo} html={previewHtml}
       />
+      </div>
     </section>
   );
 }

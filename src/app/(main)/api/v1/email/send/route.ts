@@ -25,6 +25,9 @@ import { mintToken, getInboundDomains } from "@/lib/email/inbound/tokens";
 import { resolveReplyToLabel } from "@/lib/email/reply-to-label";
 import { COMPANY_SENDER_ID, NO_REPLY_SENDER_ID } from "@/lib/email/company-sender-id";
 import { handleCompanySend } from "@/lib/email/company-send";
+import { prepareTemplateEmail } from "@/lib/email/template-send";
+import { resolveTenantTemplateBrand } from "@/lib/email/template-brand";
+import { parseReplyStyle, prepareBrandedReply, wantsBrandedReply } from "@/lib/email/branded-reply";
 import { parseAttachmentIds, resolveDocumentAttachments, type ResolvedAttachment } from "@/lib/email/document-attachments";
 import type { ConnectedEmailAccount } from "@/types/database";
 
@@ -110,8 +113,13 @@ export async function POST(request: Request) {
     return apiError("ATTACHMENTS_UNSUPPORTED", "Attachments are not supported for the company sender yet", 400);
   }
 
-  // A designed (ready-made) email is only for the company / no-reply senders: never silently drop it on a Gmail send.
-  if (!isCompanySend && body.template !== undefined && body.template !== null) return apiForbidden();
+  // A designed (ready-made) email is for a NEW email only, from any sender (the user's own Gmail included). On a reply it is never
+  // silently dropped: 403. (A reply gets the light look instead, see reply_style.)
+  const hasTemplate = body.template !== undefined && body.template !== null;
+  if (!isCompanySend && hasTemplate && body.reply_context) return apiForbidden();
+  if (!isCompanySend && !parseReplyStyle(body.reply_style)) {
+    return apiValidationError({ reply_style: ['reply_style must be "branded" or "plain"'] });
+  }
 
   if (isCompanySend) return handleCompanySend(auth, body);
 
@@ -222,9 +230,9 @@ export async function POST(request: Request) {
   const effectiveLeadId = body.lead_id ?? thread?.lead_id ?? null;
   const effectiveContactId = body.contact_id ?? thread?.contact_id ?? null;
 
+  // Counselor scoping: use membership-aware visibility (covers per-branch assignees)
+  let allowInterpolation = true;
   if (effectiveLeadId && typeof effectiveLeadId === "string") {
-    // Counselor scoping: use membership-aware visibility (covers per-branch assignees)
-    let allowInterpolation = true;
     if (shouldRestrictToSelf(auth.permissions)) {
       // Per-lead check avoids enumerating all assigned IDs into memory (URL overflow risk).
       allowInterpolation = await shouldLeadBeVisibleToAssignee(db.raw(), auth.tenantId, effectiveLeadId, auth.userId);
@@ -237,6 +245,7 @@ export async function POST(request: Request) {
         .eq("id", effectiveLeadId)
         .single<{ first_name?: string; last_name?: string }>();
 
+      if (!lead && hasTemplate) return apiNotFound("Lead");
       if (lead) {
         const replace = (s: string) =>
           s
@@ -246,6 +255,32 @@ export async function POST(request: Request) {
         bodyHtml = replace(bodyHtml);
       }
     }
+  }
+
+  // Ready-made email from the user's own Gmail (a new email, education): the same pure renderer and validation as the company
+  // address (422 for missing values / fill-ins / no counsellor). Built BEFORE any inbound wiring, so a failure sends nothing and
+  // leaves nothing to clean up. The brand always comes from the server.
+  let htmlToSend = bodyHtml;
+  let textToSend: string | undefined;
+  if (hasTemplate) {
+    // Never show a lead's details to someone who may not see that lead.
+    if (typeof effectiveLeadId === "string" && !allowInterpolation) return apiForbidden();
+    const resolved = await resolveTenantTemplateBrand(auth.tenantId);
+    const prepared = await prepareTemplateEmail({
+      auth, body, isTemplateSender: true, leadId: typeof effectiveLeadId === "string" ? effectiveLeadId : null, db,
+      brand: resolved.brand, mailingAddress: resolved.mailingAddress, senderName: resolved.brand.name, subject,
+    });
+    if (prepared instanceof Response) return prepared;
+    htmlToSend = prepared.html;
+    textToSend = prepared.text;
+    subject = prepared.subject;
+    bodyHtml = prepared.storedBodyHtml; // what is stored on the thread: the typed message, as the company path stores it
+  } else if (thread && wantsBrandedReply(auth, parseReplyStyle(body.reply_style) ?? "plain", true)) {
+    // Light look for a reply (education): logo, the typed message, the sender's signature, a thin footer. Threading unchanged.
+    const resolved = await resolveTenantTemplateBrand(auth.tenantId);
+    const reply = await prepareBrandedReply({ auth, bodyHtml, subject, brand: resolved.brand, mailingAddress: resolved.mailingAddress });
+    htmlToSend = reply.html;
+    textToSend = reply.text;
   }
 
   // Build the references chain for reply: [...lastMessage.rfc_references, lastMessage.rfc_message_id]
@@ -344,7 +379,8 @@ export async function POST(request: Request) {
       cc: isStringArray(body.cc) ? body.cc : [],
       bcc: isStringArray(body.bcc) ? body.bcc : [],
       subject,
-      bodyHtml,
+      bodyHtml: htmlToSend,
+      ...(textToSend !== undefined && { bodyText: textToSend }),
       threadId: thread?.gmail_thread_id,
       inReplyTo: replyInReplyTo,
       references: replyReferences.length > 0 ? replyReferences : undefined,
