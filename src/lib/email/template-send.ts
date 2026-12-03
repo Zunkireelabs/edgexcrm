@@ -3,7 +3,7 @@ import { apiForbidden, apiValidationError } from "@/lib/api/response";
 import { getFeatureAccess } from "@/industries/_loader";
 import { FEATURES } from "@/industries/_registry";
 import { isDesignId, isEmailId, readyEmail } from "@/industries/education-consultancy/features/email-templates/lib/templates";
-import { fillInsIn, fillPlaceholders, renderTemplateEmail, type TemplateBrand } from "@/industries/education-consultancy/features/email-templates/lib/render";
+import { fillInsIn, fillPlaceholders, missingByPart, renderTemplateEmail, type TemplateBrand } from "@/industries/education-consultancy/features/email-templates/lib/render";
 import { resolveUserNames } from "@/lib/supabase/queries";
 import type { ScopedClient } from "@/lib/supabase/scoped";
 import type { BrandedBrand } from "./template/branded-message";
@@ -140,13 +140,13 @@ export async function prepareTemplateEmail(args: {
   }
   // A placeholder the lead has no value for must never be sent as "an offer from ."
   const subjectFilled = fillPlaceholders(args.subject, values);
-  const subjectMissing = [...args.subject.matchAll(/\{\{\s*(\w+)\s*\}\}/g)].map((m) => m[1]).filter((k) => !values[k]);
-  const missing = [...new Set([...rendered.unresolved, ...subjectMissing])];
-  if (missing.length > 0) {
-    const others = missing.filter((m) => m !== "counselor");
+  const missingParts = missingByPart({ subject: args.subject, eyebrow, heading, body: bodyHtml, cta: ctaLabel, signoff }, values);
+  if (missingParts.length > 0) {
     const parts: string[] = [];
-    if (missing.includes("counselor")) parts.push("Assign a counsellor to this lead first ({{counselor}}).");
-    if (others.length > 0) parts.push(`This lead has no value for: ${others.join(", ")}. Edit the message or add the missing detail (for example an application).`);
+    if (missingParts.some((m) => m.name === "counselor")) parts.push("Assign a counsellor to this lead first ({{counselor}}).");
+    for (const m of missingParts.filter((x) => x.name !== "counselor")) {
+      parts.push(`{{${m.name}}} is still in: ${m.where.join(", ")}. Delete it there or type the real words (this lead has no value for it).`);
+    }
     return apiValidationError({ template: [parts.join(" ")] });
   }
   return { html: rendered.html, text: rendered.text, subject: subjectFilled, storedBodyHtml: fillPlaceholders(bodyHtml, values, true) };

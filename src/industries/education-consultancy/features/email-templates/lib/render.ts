@@ -85,6 +85,25 @@ export function unresolvedIn(s: string, values: Record<string, string | null | u
   return [...out];
 }
 
+/** The parts of an email a {{placeholder}} can hide in, in reading order. The hidden preview line is NOT one of them. */
+export const PART_LABELS = { subject: "Subject", eyebrow: "Label", heading: "Heading", body: "Message", cta: "Button text", signoff: "Sign-off" } as const;
+
+/** Which placeholders have no value, and in which parts they still sit, e.g. [{ name: "university", where: ["Subject", "Heading"] }]. */
+export function missingByPart(
+  parts: { subject?: string; eyebrow?: string; heading?: string; body?: string; cta?: string; signoff?: string },
+  values: Record<string, string | null | undefined>,
+): { name: string; where: string[]; keys: string[] }[] {
+  const out = new Map<string, { name: string; where: string[]; keys: string[] }>();
+  for (const key of Object.keys(PART_LABELS) as (keyof typeof PART_LABELS)[]) {
+    for (const name of unresolvedIn(parts[key] ?? "", values)) {
+      const e = out.get(name) ?? { name, where: [], keys: [] };
+      e.where.push(PART_LABELS[key]); e.keys.push(key);
+      out.set(name, e);
+    }
+  }
+  return [...out.values()];
+}
+
 /** Replace {{x}} with its value (HTML-escaped when `html`); unknown / empty ones stay as {{x}}. */
 export function fillPlaceholders(s: string, values: Record<string, string | null | undefined>, html = false): string {
   return s.replace(PH, (m, k: string) => {

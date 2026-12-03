@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { CircleNotchIcon } from "@/components/icons";
 import {
   Dialog,
@@ -34,7 +34,7 @@ import { TemplateMarketplace } from "@/industries/education-consultancy/features
 import { TemplateComposeBody } from "@/industries/education-consultancy/features/email-templates/components/template-compose-body";
 import { useTemplateValues } from "@/industries/education-consultancy/features/email-templates/hooks/use-template-values";
 import { initialTemplateState, renderInputOf, type TemplateState } from "@/industries/education-consultancy/features/email-templates/lib/state";
-import { fillInsIn, fillPlaceholders, renderTemplateEmail, unresolvedIn, type TemplateBrand } from "@/industries/education-consultancy/features/email-templates/lib/render";
+import { fillInsIn, fillPlaceholders, missingByPart, renderTemplateEmail, type TemplateBrand } from "@/industries/education-consultancy/features/email-templates/lib/render";
 import { cn } from "@/lib/utils";
 import { readyEmail, DESIGNS } from "@/industries/education-consultancy/features/email-templates/lib/templates";
 import type { EmailThread, Email } from "../hooks/use-email-threads";
@@ -225,12 +225,23 @@ export function ComposeEmailDialog({
     : null;
   // The signature is always the person who is sending, never the company.
   const tplSender = tplData?.sender?.name ?? null;
-  const tplMissing = useMemo(
+  // Where each missing {{token}} still sits (Subject, Heading, …), so the warning can say so.
+  const tplMissingParts = useMemo(
     () => (galleryOn
-      ? unresolvedIn([subject, tpl.eyebrow, tpl.heading, tpl.bodyHtml, tpl.ctaLabel, tpl.signoff].join(" "), tplValues)
+      ? missingByPart({ subject, eyebrow: tpl.eyebrow, heading: tpl.heading, body: tpl.bodyHtml, cta: tpl.ctaLabel, signoff: tpl.signoff }, tplValues)
       : []),
     [galleryOn, subject, tpl, tplValues],
   );
+  const tplMissing = useMemo(() => tplMissingParts.map((m) => m.name), [tplMissingParts]);
+  const subjectMissing = useMemo(() => tplMissingParts.filter((m) => m.keys.includes("subject")).map((m) => m.name), [tplMissingParts]);
+  const subjectRef = useRef<HTMLInputElement>(null);
+  /** "Show": the subject box, or the matching part of the email (scrolled into view and focused). */
+  const showPart = (key: string) => {
+    if (key === "subject") { subjectRef.current?.focus(); subjectRef.current?.scrollIntoView?.({ block: "center" }); return; }
+    const el = document.querySelector<HTMLElement>(`[data-edit="${key === "body" ? "body" : key}"]`);
+    el?.scrollIntoView?.({ block: "center" });
+    el?.focus();
+  };
   const tplFillIns = useMemo(
     () => (galleryOn ? fillInsIn([subject, tpl.eyebrow, tpl.heading, tpl.bodyHtml, tpl.ctaLabel, tpl.signoff].join(" ")) : []),
     [galleryOn, subject, tpl],
@@ -505,15 +516,26 @@ export function ComposeEmailDialog({
           <div className="space-y-1.5">
             <Label className="text-xs text-muted-foreground">Subject</Label>
             <Input
+              ref={subjectRef}
               placeholder="Subject"
               value={subject}
               onChange={(e) => setSubject(e.target.value)}
               readOnly={isReply}
-              className={isReply ? "bg-muted/50 cursor-default" : ""}
+              className={cn(isReply && "bg-muted/50 cursor-default", galleryOn && subjectMissing.length > 0 && "border-amber-500 focus-visible:border-amber-500")}
+              data-missing={galleryOn && subjectMissing.length > 0 ? "true" : undefined}
             />
             {galleryOn && subject.trim() !== "" && (
               <p className="text-xs text-muted-foreground" data-testid="student-sees">
-                Student sees: <span className="text-foreground">{fillPlaceholders(subject, tplValues)}</span>
+                Student sees:{" "}
+                <span className="text-foreground">
+                  {subject.split(/(\{\{\s*\w+\s*\}\})/g).map((seg, i) => {
+                    const m = /^\{\{\s*(\w+)\s*\}\}$/.exec(seg);
+                    if (m && subjectMissing.includes(m[1])) {
+                      return <span key={i} data-testid="subject-missing-chip" className="rounded border border-dashed border-amber-400 bg-amber-50 px-1 font-semibold text-amber-700">{m[1].replace(/_/g, " ")} missing</span>;
+                    }
+                    return <span key={i}>{fillPlaceholders(seg, tplValues)}</span>;
+                  })}
+                </span>
               </p>
             )}
           </div>
@@ -593,7 +615,16 @@ export function ComposeEmailDialog({
           {tplMissing.length > 0 && (
             <p role="alert" data-testid="template-missing" className="shrink-0 text-xs text-destructive">
               {tplMissing.includes("counselor") && <>Assign a counsellor to this lead first ({"{{counselor}}"}). </>}
-              {tplMissing.some((m) => m !== "counselor") && <>This lead has no value for {tplMissing.filter((m) => m !== "counselor").map((m) => `{{${m}}}`).join(", ")}. Edit the message, or add the missing detail (for example an application).</>}
+              {tplMissingParts.filter((m) => m.name !== "counselor").map((m) => (
+                <span key={m.name} data-testid={`missing-${m.name}`} className="block">
+                  {`{{${m.name}}}`} is still in: {m.where.join(", ")}. Delete it there or type the real words.{" "}
+                  {m.keys.map((k, i) => (
+                    <button key={k} type="button" onClick={() => showPart(k)} className="mr-2 font-medium underline underline-offset-2" data-testid={`show-${m.name}-${k}`}>
+                      Show{m.keys.length > 1 ? ` ${m.where[i]}` : ""}
+                    </button>
+                  ))}
+                </span>
+              ))}
             </p>
           )}
 

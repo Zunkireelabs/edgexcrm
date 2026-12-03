@@ -725,6 +725,16 @@ describe("handleCompanySend — ready-made emails (template block)", () => {
     expect(resendSendMock).not.toHaveBeenCalled();
   });
 
+  it("a token left only in the Subject is refused and the error names the Subject (and the other places)", async () => {
+    const words = { email_id: "offer", heading: "You have an offer", body_html: "<p>Details soon.</p>", eyebrow: "", cta_label: "", cta_url: "" };
+    const only = await send(tpl(words), { application: null }, { subject: "Offer from {{university}}" });
+    expect(only.res.status).toBe(422);
+    expect(JSON.stringify(only.json)).toContain("{{university}} is still in: Subject.");
+    const more = await send(tpl({ ...words, heading: "From {{university}}" }), { application: null }, { subject: "Offer from {{university}}" });
+    expect(JSON.stringify(more.json)).toContain("is still in: Subject, Heading.");
+    expect(resendSendMock).not.toHaveBeenCalled();
+  });
+
   it("422 and nothing sent while a [[fill-in]] marker is left in the words or the subject, naming it", async () => {
     const { res, json } = await send(tpl({ email_id: "offer", body_html: "<p>Accept by [[deadline]] at {{university}}</p>" }));
     expect(res.status).toBe(422);
