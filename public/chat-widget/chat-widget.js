@@ -87,6 +87,7 @@
   var STORAGE_KEY = "zk-chat:v2";
   var CONN_KEY = "zk-chat:v2:conn";
   var MUTE_KEY = "zk-chat:v2:mute";
+  var EXPAND_KEY = "zk-chat:v2:expanded"; // "1" = the wide centred window over a blurred page, "0" = the normal corner window
   var KEEP_MS = 7 * 24 * 3600 * 1000; // a visitor's chat is kept in this browser for 7 days since they last used it
   var HISTORY_MAX = 50; // how many past messages are shown when a saved chat is reopened
   var FAST_POLL_MS = 1000; // right after the visitor sends: check every second for the first 30 s, so a reply shows as soon as it exists
@@ -163,7 +164,28 @@
     link: ["M7 3v4M17 3v4M3.5 9h17M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"],
     soundOn: ["M11 5L6 9H3v6h3l5 4V5z", "M15.5 8.5a5 5 0 0 1 0 7", "M18.5 6a9 9 0 0 1 0 12"],
     soundOff: ["M11 5L6 9H3v6h3l5 4V5z", "M16 9l5 6M21 9l-5 6"],
+    expand: ["M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z", "M15 5v14"],
+    collapse: ["M4 14h6v6", "M20 10h-6V4", "M14 10l7-7", "M3 21l7-7"],
   };
+
+  /** The chat background: a soft wash plus a faint repeating pattern of study-abroad icons (built once). */
+  var CHAT_BG = (function () {
+    function icon(x, y, r, sc, d) {
+      return '<g transform="translate(' + x + "," + y + ") rotate(" + r + ") scale(" + sc + ')">' + d.map(function (p) { return '<path d="' + p + '"/>'; }).join("") + "</g>";
+    }
+    var PLANE = ["M22 2L11 13", "M22 2l-7 20-4-9-9-4z"];
+    var GLOBE = ["M2 12a10 10 0 1 0 20 0a10 10 0 1 0-20 0", "M2 12h20", "M12 2a15 15 0 0 1 0 20", "M12 2a15 15 0 0 0 0 20"];
+    var CAP = ["M22 10L12 5 2 10l10 5 10-5z", "M6 12v5c3 3 9 3 12 0v-5"];
+    var BOOK = ["M4 19.5A2.5 2.5 0 0 1 6.5 17H20V2H6.5A2.5 2.5 0 0 0 4 4.5v15z", "M20 17v5H6.5A2.5 2.5 0 0 1 4 19.5"];
+    var PASS = ["M6 2h12a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z", "M9 16h6", "M9 10a3 3 0 1 0 6 0a3 3 0 1 0-6 0"];
+    var PLUS = ["M12 4v6M9 7h6"];
+    var tile =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="260" height="260" fill="none" stroke="#001353" stroke-opacity=".08" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">' +
+      icon(18, 20, -12, 1.2, PLANE) + icon(150, 14, 0, 1.1, GLOBE) + icon(86, 92, 8, 1.2, CAP) + icon(200, 110, -8, 1.1, BOOK) +
+      icon(24, 160, 6, 1.1, PASS) + icon(130, 190, 14, 1.15, PLANE) + icon(214, 214, 0, 1, PLUS) + icon(70, 236, 0, 1, PLUS) + "</svg>";
+    var wash = "radial-gradient(circle at 100% 0,rgba(253,237,34,.18),rgba(253,237,34,0) 260px),linear-gradient(180deg,#E9EEFC 0%,#F6F7FD 55%,#FFFDF0 100%)";
+    return 'url("data:image/svg+xml,' + encodeURIComponent(tile) + '") 0 0/260px 260px repeat,' + wash;
+  })();
 
   function clock(ts) {
     try {
@@ -752,10 +774,23 @@
       ".panel{position:fixed;right:24px;bottom:var(--chat-window-bottom,100px);width:384px;height:min(640px,calc(100vh - var(--chat-window-bottom,100px) - 16px));",
       "  background:#fff;border-radius:26px;overflow:hidden;display:flex;flex-direction:column;z-index:" + cfg.zIndex + ";",
       "  box-shadow:0 26px 60px rgba(0,19,83,.28),0 4px 14px rgba(0,19,83,.12);opacity:0;visibility:hidden;transform:translateY(14px) scale(.98);transform-origin:bottom right;",
-      "  transition:opacity .2s ease,transform .22s ease,visibility 0s linear .22s}",
-      ".zk.open .panel{opacity:1;visibility:visible;transform:none;transition:opacity .2s ease,transform .22s ease}",
-      "@media (max-width:667px){.panel{right:0;left:0;top:0;bottom:0;width:100%;height:100%;border-radius:0}.zk.open .launcher{display:none}}",
-      "@media (prefers-reduced-motion:reduce){.panel,.launcher{transition:none}.typing i{animation:none}}",
+      "  transition:opacity .2s ease,transform .22s ease,width .22s ease,height .22s ease,bottom .22s ease,right .22s ease,visibility 0s linear .22s}",
+      ".zk.open .panel{opacity:1;visibility:visible;transform:none;transition:opacity .2s ease,transform .22s ease,width .22s ease,height .22s ease,bottom .22s ease,right .22s ease}",
+      // expanded: a wide window centred near the bottom of the screen, with the page blurred behind it
+      ".zk.expanded .panel{left:50%;right:auto;bottom:24px;width:min(900px,calc(100vw - 48px));height:min(620px,calc(100vh - 48px));transform:translate(-50%,14px) scale(.98);transform-origin:bottom center}",
+      ".zk.expanded.open .panel{transform:translateX(-50%)}",
+      ".backdrop{position:fixed;inset:0;background:rgba(0,19,83,.18);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);z-index:" + cfg.zIndex + ";opacity:0;visibility:hidden;transition:opacity .2s ease,visibility 0s linear .2s}",
+      ".zk.expanded.open .backdrop{opacity:1;visibility:visible;transition:opacity .2s ease}",
+      // the round bubble would sit on top of the send button in the wide window, so it is hidden while expanded and open (the header has its own close button)
+      ".zk.expanded.open .launcher{display:none}",
+      ".tbtns{display:flex;align-items:center;gap:8px}",
+      // in the wide window the empty space on the home screen and the Messages list gets the same study-icon background as the chat (small window and phones keep their look)
+      "@media (min-width:668px){.zk.expanded .panel{background:" + CHAT_BG + "}.zk.expanded .list{background:transparent}.zk.expanded .linkrow{background:#fff;box-shadow:0 0 0 1px #E6E9F5}.zk.expanded .linkrow:hover{background:#F6F7FD}",
+      // wide window, home screen: the hero keeps its normal size; the extra height is shared evenly between the space above "Popular topics", between the chips and the link row, and under the link row (auto margins), the start card stays on the hero edge
+      ".zk.expanded .home{display:flex;flex-direction:column;padding-bottom:0}.zk.expanded .home>*{flex:none}.zk.expanded .home .sec{margin-top:auto}.zk.expanded .home .linkrow{margin-top:auto;margin-bottom:auto}}",
+      // phones: the panel is already full screen, so there is no expand button and the expanded class changes nothing (these rules come last and win)
+      "@media (max-width:667px){.panel,.zk.expanded .panel,.zk.expanded.open .panel{right:0;left:0;top:0;bottom:0;width:100%;height:100%;border-radius:0;transform:none}.zk.open .launcher{display:none}.xpand,.backdrop{display:none!important}}",
+      "@media (prefers-reduced-motion:reduce){.panel,.zk.open .panel,.launcher,.backdrop,.zk.expanded.open .backdrop{transition:none}.typing i{animation:none}}",
       // home
       ".hero{background:linear-gradient(160deg,var(--primary) 0%,var(--primary2) 100%);color:#fff;padding:20px 22px 66px;position:relative;overflow:hidden;flex:none}",
       ".hero:after{content:'';position:absolute;right:-60px;top:-50px;width:200px;height:200px;border-radius:50%;background:radial-gradient(circle,rgba(253,237,34,.20),rgba(253,237,34,0) 68%);pointer-events:none}",
@@ -797,7 +832,7 @@
       ".bar .iconbtn{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff}.bar .iconbtn:hover{background:rgba(255,255,255,.16)}",
       ".bar .av{border:2px solid rgba(255,255,255,.0)}.bar .av.on:after{border-color:var(--primary)}",
       ".bar b{display:block;font-size:14.5px}.bar small{font-size:11.5px;opacity:.88}.bar .grow{flex:1;min-width:0}",
-      ".msgs{flex:1;overflow-y:auto;background:var(--soft);padding:16px 14px;display:flex;flex-direction:column;gap:10px;scroll-behavior:smooth}",
+      ".msgs{flex:1;overflow-y:auto;background:" + CHAT_BG + ";padding:16px 14px;display:flex;flex-direction:column;gap:10px;scroll-behavior:smooth}",
       ".day{align-self:center;font-size:11px;color:#8B94A8;font-weight:600}",
       ".row{display:flex;align-items:flex-end;gap:8px}.row.v{justify-content:flex-end}",
       ".row .av{width:26px;height:26px;font-size:10.5px}",
@@ -859,6 +894,42 @@
       muted = window.localStorage.getItem(MUTE_KEY) === "1";
     } catch {
       /* storage can be blocked: sound simply starts on */
+    }
+    // ----- the expand button: the normal corner window <-> a wide centred window over a blurred page, on every screen. The choice is remembered in this browser.
+    var expanded = false;
+    try {
+      expanded = window.localStorage.getItem(EXPAND_KEY) === "1";
+    } catch {
+      /* storage can be blocked: the chat simply opens in the normal size */
+    }
+    /** Builds one expand/shrink button (the same one is drawn in both headers). */
+    function expandBtn(cls, size) {
+      return el(
+        "button",
+        {
+          type: "button",
+          class: cls + " xpand",
+          "aria-label": expanded ? "Shrink chat" : "Expand chat",
+          "aria-pressed": String(expanded),
+          onclick: toggleExpand,
+        },
+        [svg(expanded ? ICON.collapse : ICON.expand, size)]
+      );
+    }
+    function toggleExpand() {
+      expanded = !expanded;
+      try {
+        window.localStorage.setItem(EXPAND_KEY, expanded ? "1" : "0");
+      } catch {
+        /* ignore */
+      }
+      zk.classList.toggle("expanded", expanded);
+      Array.prototype.forEach.call(root.querySelectorAll(".xpand"), function (b) {
+        b.setAttribute("aria-label", expanded ? "Shrink chat" : "Expand chat");
+        b.setAttribute("aria-pressed", String(expanded));
+        b.textContent = "";
+        b.appendChild(svg(expanded ? ICON.collapse : ICON.expand, b.classList.contains("xbtn") ? 14 : 18));
+      });
     }
     /** Browsers only allow sound after a click or key press, so this is called from those moments. It never throws. */
     function unlockAudio() {
@@ -928,8 +999,8 @@
     var root = host.attachShadow({ mode: "open" });
     root.appendChild(el("style", { text: styles(cfg) }));
     var zk = el("div", { class: "zk" });
+    if (expanded) zk.classList.add("expanded"); // opens in the size the visitor left it
     root.appendChild(zk);
-
     var badge = el("span", { class: "badge", "aria-hidden": "true" });
     var launcher = el(
       "button",
@@ -938,6 +1009,8 @@
     );
     var panel = el("section", { class: "panel", role: "dialog", "aria-label": "Chat with " + cfg.brand.name, "aria-modal": "false" });
     var live = el("div", { class: "sr", "aria-live": "polite", role: "status" });
+    // the blurred layer behind the wide window; a click on it shrinks the chat back to normal (it does not close it)
+    zk.appendChild(el("div", { class: "backdrop", "aria-hidden": "true", onclick: function () { if (expanded) toggleExpand(); } }));
     zk.appendChild(panel);
     zk.appendChild(launcher);
     zk.appendChild(live);
@@ -1262,7 +1335,10 @@
         el("div", { class: "hero" }, [
           el("div", { class: "top" }, [
             b.logo ? el("img", { src: b.logo, alt: b.name }) : el("span", { class: "name", text: b.name }),
-            el("button", { type: "button", class: "xbtn", "aria-label": "Close chat", onclick: close }, [svg(ICON.close, 14)]),
+            el("div", { class: "tbtns" }, [
+              expandBtn("xbtn", 14),
+              el("button", { type: "button", class: "xbtn", "aria-label": "Close chat", onclick: close }, [svg(ICON.close, 14)]),
+            ]),
           ]),
           el("h2", { text: cfg.greeting }),
           teamLine(),
@@ -1340,6 +1416,7 @@
                 [svg(muted ? ICON.soundOff : ICON.soundOn, 18)]
               )
             : null,
+          expandBtn("iconbtn", 18),
           el("button", { type: "button", class: "iconbtn", "aria-label": "Close chat", onclick: close }, [svg(ICON.close, 18)]),
         ])
       );
@@ -1695,5 +1772,5 @@
     if (host) host.style.display = hidden ? "none" : "";
   }
 
-  window.ZunkireeChat = { init: init, setHidden: setHidden, version: "0.3.0" };
+  window.ZunkireeChat = { init: init, setHidden: setHidden, version: "0.3.1" };
 })();

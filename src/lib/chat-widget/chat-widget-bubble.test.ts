@@ -441,3 +441,125 @@ describe("range_slider (the yearly budget)", () => {
     expect(qa("b").filter((b) => b.textContent === "")).toHaveLength(0);
   });
 });
+
+describe("expand button (wide window, every screen)", () => {
+  const zk = () => q<HTMLElement>(".zk")!;
+  const KEY = "zk-chat:v2:expanded";
+  it("the home hero has it, left of the close button; clicking toggles the class, aria-pressed, label and saved key", () => {
+    load().init(CONFIG);
+    click(q(".launcher"));
+    const btns = qa<HTMLButtonElement>(".hero .tbtns button");
+    expect(btns).toHaveLength(2);
+    expect(btns[0].classList.contains("xpand")).toBe(true);
+    expect(btns[1].getAttribute("aria-label")).toBe("Close chat");
+    expect(btns[0].getAttribute("aria-label")).toBe("Expand chat");
+    click(btns[0]);
+    expect(zk().classList.contains("expanded")).toBe(true);
+    expect(window.localStorage.getItem(KEY)).toBe("1");
+    expect(q(".hero .xpand")!.getAttribute("aria-label")).toBe("Shrink chat");
+    expect(q(".hero .xpand")!.getAttribute("aria-pressed")).toBe("true");
+    click(q(".hero .xpand"));
+    expect(zk().classList.contains("expanded")).toBe(false);
+    expect(window.localStorage.getItem(KEY)).toBe("0");
+  });
+  it("the chat header has it too, left of the close button, and the two stay in step; the conversation is untouched", async () => {
+    await chat();
+    const btns = Array.from(q(".bar")!.querySelectorAll("button"));
+    const xi = btns.findIndex((b) => b.classList.contains("xpand"));
+    expect(xi).toBeGreaterThan(-1);
+    expect(btns[xi + 1].getAttribute("aria-label")).toBe("Close chat");
+    click(btns[xi]);
+    expect(zk().classList.contains("expanded")).toBe(true);
+    expect(text()).toContain("Hello");
+    click(q('.bar [aria-label="Back"]'));
+    expect(zk().classList.contains("expanded")).toBe(true); // expanded applies on the home screen too
+    expect(q(".hero .xpand")!.getAttribute("aria-pressed")).toBe("true");
+  });
+  it("a saved '1' opens expanded on the home screen after a reload; closing and reopening keeps the size", () => {
+    window.localStorage.setItem(KEY, "1");
+    load().init(CONFIG);
+    expect(zk().classList.contains("expanded")).toBe(true);
+    click(q(".launcher"));
+    expect(q(".hero .xpand")!.getAttribute("aria-label")).toBe("Shrink chat");
+    click(q(".launcher"));
+    click(q(".launcher"));
+    expect(zk().classList.contains("expanded")).toBe(true);
+  });
+  it("opens normal when nothing is saved, and survives blocked storage", () => {
+    load().init(CONFIG);
+    expect(zk().classList.contains("expanded")).toBe(false);
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    click(q(".launcher"));
+    click(q(".hero .xpand"));
+    expect(zk().classList.contains("expanded")).toBe(true);
+  });
+  it("css: the wide rules apply on every view; the phone rule wins; the backdrop; reduced motion", () => {
+    load().init(CONFIG);
+    const css = q("style")!.textContent ?? "";
+    expect(css).toContain(".zk.expanded .panel{left:50%;right:auto;bottom:24px;width:min(900px,calc(100vw - 48px));height:min(620px,calc(100vh - 48px));transform:translate(-50%,14px) scale(.98);transform-origin:bottom center}");
+    expect(css).toContain(".zk.expanded.open .panel{transform:translateX(-50%)}");
+    expect(css).toContain(".zk.expanded.open .backdrop{opacity:1;visibility:visible;");
+    expect(css).toContain(".zk.expanded.open .launcher{display:none}");
+    expect(css).not.toContain("v-chat");
+    const mobileAt = css.indexOf("@media (max-width:667px)");
+    const mobile = css.slice(mobileAt);
+    expect(mobile).toContain(".zk.expanded.open .panel{right:0;left:0;top:0;bottom:0;width:100%;height:100%;border-radius:0;transform:none}");
+    expect(mobile).toContain(".xpand,.backdrop{display:none!important}");
+    expect(css.indexOf(".zk.expanded .panel{left:50%")).toBeLessThan(mobileAt);
+    expect(css).toContain("@media (prefers-reduced-motion:reduce){.panel,.zk.open .panel,.launcher,.backdrop,.zk.expanded.open .backdrop{transition:none}");
+  });
+  it("the home screen keeps its one-column markup and only the wide window (desktop) gets the icon background on the panel and the Messages list", () => {
+    load().init(CONFIG);
+    const css = q("style")!.textContent ?? "";
+    expect(css).toMatch(/@media \(min-width:668px\)\{\.zk\.expanded \.panel\{background:url\("data:image\/svg\+xml,[^}]*\}\.zk\.expanded \.list\{background:transparent\}\.zk\.expanded \.linkrow\{background:#fff;/);
+    expect(css).toContain(".home{flex:1;overflow-y:auto;padding:0 16px 8px;margin-top:-40px;position:relative;z-index:2}"); // unchanged
+    expect(css).not.toMatch(/(^|[;,}"])\.panel\{[^}]*data:image/); // the plain .panel rule has no pattern
+    click(q(".launcher"));
+    expect(qa(".hero, .home, .nav")).toHaveLength(3);
+    expect(q(".start")).toBeTruthy();
+  });
+  it("every expanded view (home, chat, Messages list) is 620px high; on the home the extra height is spread in the lower section, not the hero (desktop media only)", () => {
+    load().init(CONFIG);
+    const css = q("style")!.textContent ?? "";
+    expect(css).toContain(".zk.expanded .panel{left:50%;right:auto;bottom:24px;width:min(900px,calc(100vw - 48px));height:min(620px,calc(100vh - 48px));");
+    expect(css).not.toContain("500px");
+    expect(css).not.toContain("v-home");
+    expect(css).not.toMatch(/\.zk\.expanded[^{]*\{[^}]*height:auto/);
+    expect(css).not.toContain(".zk.expanded .hero");
+    const rule = ".zk.expanded .home{display:flex;flex-direction:column;padding-bottom:0}.zk.expanded .home>*{flex:none}.zk.expanded .home .sec{margin-top:auto}.zk.expanded .home .linkrow{margin-top:auto;margin-bottom:auto}";
+    expect(css).toContain(rule);
+    const at = css.indexOf(rule);
+    expect(css.lastIndexOf("@media (min-width:668px){", at)).toBeGreaterThan(css.lastIndexOf("@media (max-width:667px)", at)); // inside the desktop block
+    expect(css).toContain("(160deg,var(--primary) 0%,var(--primary2) 100%);color:#fff;padding:20px 22px 66px;position:relative;overflow:hidden;flex:none}"); // the normal hero is unchanged
+  });
+  it("the backdrop is aria-hidden; clicking it while expanded shrinks the chat, saves '0', and keeps it open (home too)", () => {
+    window.localStorage.setItem(KEY, "1");
+    load().init(CONFIG);
+    click(q(".launcher"));
+    const bd = q<HTMLElement>(".backdrop")!;
+    expect(bd.getAttribute("aria-hidden")).toBe("true");
+    click(bd);
+    expect(zk().classList.contains("expanded")).toBe(false);
+    expect(zk().classList.contains("open")).toBe(true);
+    expect(window.localStorage.getItem(KEY)).toBe("0");
+    click(bd);
+    expect(window.localStorage.getItem(KEY)).toBe("0");
+  });
+  it("the message area has the wash and the study-icon pattern (a 260px svg tile)", () => {
+    load().init(CONFIG);
+    const css = q("style")!.textContent ?? "";
+    const m = css.match(/\.msgs\{[^}]*\}/)![0];
+    expect(m).toContain('url("data:image/svg+xml,');
+    expect(m).toContain("0 0/260px 260px repeat");
+    expect(m).toContain("(circle at 100% 0,rgba(253,237,34,.18),rgba(253,237,34,0) 260px),");
+    expect(m).toContain("(180deg,#E9EEFC 0%,#F6F7FD 55%,#FFFDF0 100%)");
+    const uri = m.slice(m.indexOf("data:image/svg+xml,") + 19, m.indexOf('")'));
+    expect(decodeURIComponent(uri)).toContain('stroke="#001353" stroke-opacity=".08"');
+    expect(css).not.toMatch(/\.msgs\{[^}]*var\(--soft\)/);
+  });
+  it("reports version 0.3.1", () => {
+    expect((load() as unknown as { version: string }).version).toBe("0.3.1");
+  });
+});
