@@ -105,6 +105,17 @@ describe("ApplicationDetailPage layout", () => {
     expect(within(left).getByText("Notes").closest("[data-slot=card]")).toBeNull();
   });
 
+  it("hides the offer-type pill when the stage badge already says it, keeps it when they differ", () => {
+    const offerStages = [{ id: "s1", pipeline_id: "p1", name: "Conditional Offer", slug: "conditional-offer", color: "#000", position: 3, terminal_type: null, is_default: true }] as unknown as ApplicationStage[];
+    const { unmount } = render(<ApplicationDetailPage application={{ ...app("a2"), offer_type: "conditional" } as never} stages={offerStages} fullLead={lead} activityTimeline={[]} canEdit canDelete canManageFee currentUserId="u1" />);
+    expect(within(screen.getByTestId("application-middle")).getAllByText("Conditional Offer")).toHaveLength(1); // the stage badge only
+    unmount();
+    // different stage name -> the pill stays (case-insensitive compare, so a differently cased match would still hide it)
+    render(<ApplicationDetailPage application={{ ...app("a2"), offer_type: "unconditional" } as never} stages={offerStages} fullLead={lead} activityTimeline={[]} canEdit canDelete canManageFee currentUserId="u1" />);
+    expect(within(screen.getByTestId("application-middle")).getByText("Unconditional Offer")).toBeInTheDocument();
+    expect(within(screen.getByTestId("application-middle")).getByText("Conditional Offer")).toBeInTheDocument();
+  });
+
   it("back keeps today's logic: board with filters, or the lead", () => {
     search = "back=%2Fapplications%3Ftab%3Dmine";
     const { unmount } = renderPage();

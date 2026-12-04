@@ -418,6 +418,13 @@ export function ApplicationDetailPage({
     return () => document.removeEventListener("keydown", onKey);
   }, [goApplication]);
 
+  // The offer-type pill is hidden when the current stage badge already says the same thing (e.g. stage "Conditional Offer"
+  // + offer_type "conditional"); kept when they differ.
+  const offerPillRedundant =
+    !!application.offer_type &&
+    !!currentStage &&
+    [`${application.offer_type} offer`, application.offer_type].includes(currentStage.name.trim().toLowerCase());
+
   return (
     <div className="flex h-full min-h-[520px] flex-col overflow-hidden bg-white font-medium" data-testid="application-detail">
       {/* Header strip (48px): back, prev/next, counter, then the actions (same frame as the Lead page) */}
@@ -490,9 +497,9 @@ export function ApplicationDetailPage({
         />
       </section>
 
-      <div className={`flex min-h-0 flex-1 max-[1279px]:flex-col max-[1279px]:overflow-y-auto ${CARD_FRAME}`}>
+      <div className={`flex min-h-0 flex-1 max-[1199px]:flex-col max-[1199px]:overflow-y-auto ${CARD_FRAME}`}>
         {/* ── LEFT 320: student ── */}
-        <aside aria-label="Student" data-testid="application-left" className={`w-[320px] flex-none space-y-3 overflow-y-auto border-r border-[#e8e9eb] p-3 ${THIN_SCROLL} max-[1279px]:w-full max-[1279px]:overflow-visible max-[1279px]:border-r-0`}>
+        <aside aria-label="Student" data-testid="application-left" className={`w-[276px] flex-none space-y-3 min-[1440px]:w-[320px] overflow-y-auto border-r border-[#e8e9eb] p-3 ${THIN_SCROLL} max-[1199px]:w-full max-[1199px]:overflow-visible max-[1199px]:border-r-0`}>
           {leadForCard ? (
             <ContactCard
               lead={leadForCard}
@@ -565,7 +572,7 @@ export function ApplicationDetailPage({
         </aside>
 
         {/* ── MIDDLE: header + tabs ── */}
-        <main data-testid="application-middle" className={`flex min-w-0 flex-1 flex-col overflow-y-auto ${THIN_SCROLL} max-[1279px]:overflow-visible`}>
+        <main data-testid="application-middle" className={`flex min-w-0 flex-1 flex-col overflow-y-auto ${THIN_SCROLL} max-[1199px]:overflow-visible`}>
           <div className="space-y-3 border-b border-[#e8e9eb] p-4">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex-1 min-w-0">
@@ -610,7 +617,7 @@ export function ApplicationDetailPage({
               </div>
 
               {/* Offer type badge */}
-              {application.offer_type && (
+              {application.offer_type && !offerPillRedundant && (
                 <span
                   className={`inline-block text-[10px] font-semibold px-2 py-0.5 rounded-full ${
                     application.offer_type === "unconditional"
@@ -650,7 +657,7 @@ export function ApplicationDetailPage({
         </main>
 
         {/* ── RIGHT: details + consent ── */}
-        <aside aria-label="Application details" data-testid="application-right" className={`w-[340px] flex-none space-y-3 overflow-y-auto border-l border-[#e8e9eb] p-3 ${THIN_SCROLL} max-[1279px]:w-full max-[1279px]:overflow-visible max-[1279px]:border-l-0`}>
+        <aside aria-label="Application details" data-testid="application-right" className={`w-[296px] flex-none space-y-3 min-[1440px]:w-[340px] overflow-y-auto border-l border-[#e8e9eb] p-3 ${THIN_SCROLL} max-[1199px]:w-full max-[1199px]:overflow-visible max-[1199px]:border-l-0`}>
           <Card className={CARD_CLASS}>
             <CardContent className="space-y-3 p-4">
               <p className={SECTION_HEADING}>Details</p>
