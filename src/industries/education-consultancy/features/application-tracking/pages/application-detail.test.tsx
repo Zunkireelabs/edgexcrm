@@ -7,6 +7,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, cleanup, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 
+// Radix dialog (the Edit dialog) needs these in jsdom.
+class RO { observe() {} unobserve() {} disconnect() {} }
+(globalThis as unknown as { ResizeObserver: typeof RO }).ResizeObserver = RO;
+Element.prototype.scrollIntoView = () => {};
+
 const push = vi.fn();
 const refresh = vi.fn();
 let search = "";
@@ -116,6 +121,18 @@ describe("ApplicationDetailPage layout", () => {
     expect(within(screen.getByTestId("application-middle")).getByText("Conditional Offer")).toBeInTheDocument();
   });
 
+  it("Edit opens the dialog, and the page itself has no inline inputs", async () => {
+    renderPage();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    for (const id of ["application-left", "application-middle", "application-right"]) {
+      expect(within(screen.getByTestId(id)).queryAllByRole("textbox")).toHaveLength(0);
+      expect(within(screen.getByTestId(id)).queryAllByRole("combobox")).toHaveLength(0);
+    }
+    expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Edit application" }));
+    expect(await screen.findByRole("dialog", { name: "Edit application" })).toBeInTheDocument();
+  });
+
   it("back keeps today's logic: board with filters, or the lead", () => {
     search = "back=%2Fapplications%3Ftab%3Dmine";
     const { unmount } = renderPage();
@@ -168,9 +185,10 @@ describe("prev / next", () => {
     fireEvent.keyDown(document.body, { key: "j" });
     expect(push).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("button", { name: "Edit application" }));
+    expect(await screen.findByRole("dialog", { name: "Edit application" })).toBeInTheDocument();
     fireEvent.keyDown(document.body, { key: "k" });
-    expect(push).toHaveBeenCalledTimes(1); // editing: no stepping
-    expect(screen.getByRole("button", { name: "Next application" })).toBeDisabled();
+    expect(push).toHaveBeenCalledTimes(1); // edit dialog open: no stepping
+    expect(screen.getByRole("button", { name: "Next application", hidden: true })).toBeDisabled();
   });
 
   it("a page edge fetches the adjacent page and keeps ?back", async () => {
@@ -190,8 +208,8 @@ describe("unchanged behaviour", () => {
   it("edit -> change a field -> save PATCHes the same payload and refreshes", async () => {
     renderPage("a2");
     fireEvent.click(screen.getByRole("button", { name: "Edit application" }));
-    fireEvent.change(screen.getByLabelText("University"), { target: { value: "Arden Two" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    fireEvent.change(await screen.findByLabelText("University"), { target: { value: "Arden Two" } });
+    fireEvent.click(screen.getByRole("button", { name: /Save changes/ }));
     await waitFor(() => expect(refresh).toHaveBeenCalled());
     const call = fetchMock.mock.calls.find(([, init]) => (init as RequestInit | undefined)?.method === "PATCH")!;
     expect(call[0]).toBe("/api/v1/applications/a2");
@@ -200,6 +218,15 @@ describe("unchanged behaviour", () => {
       field_of_study: null, application_deadline: null, offer_type: null, offer_letter_url: null, notes: "a note", agent_id: null,
       applied_date: null, intake_start_date: null,
     });
+  });
+
+  it("after a save the dialog closes and the page shows the new values", async () => {
+    renderPage("a2");
+    fireEvent.click(screen.getByRole("button", { name: "Edit application" }));
+    fireEvent.change(await screen.findByLabelText("University"), { target: { value: "Arden Two" } });
+    fireEvent.click(screen.getByRole("button", { name: /Save changes/ }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(within(screen.getByTestId("application-right")).getByText("Arden Two")).toBeInTheDocument();
   });
 
   it("delete goes back to the board URL with its filters", async () => {

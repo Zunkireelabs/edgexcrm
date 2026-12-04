@@ -1,0 +1,147 @@
+// @vitest-environment jsdom
+//
+// EDGEX-192: Edit application is a Dialogs v1 form dialog (was inline editing on the detail page). The prefill and the
+// save were MOVED here from the page with every guard unchanged — these tests pin that behaviour.
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { render, screen, fireEvent, cleanup, waitFor } from "@testing-library/react";
+import "@testing-library/jest-dom/vitest";
+
+class RO { observe() {} unobserve() {} disconnect() {} }
+(globalThis as unknown as { ResizeObserver: typeof RO }).ResizeObserver = RO;
+Element.prototype.scrollIntoView = () => {};
+
+const { toast } = vi.hoisted(() => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("sonner", () => ({ toast }));
+vi.mock("@/components/dashboard/destinations-multi-select", () => ({ DestinationsMultiSelect: () => <div>DESTINATIONS</div> }));
+vi.mock("./add-university-with-programs-dialog", () => ({ AddUniversityWithProgramsDialog: () => null }));
+// Native selects: Radix Select is awkward in jsdom, and only the values matter here.
+vi.mock("@/components/ui/select", () => ({
+  Select: ({ value, onValueChange, children }: { value?: string; onValueChange?: (v: string) => void; children: React.ReactNode }) => (
+    <select value={value} onChange={(e) => onValueChange?.(e.target.value)}>{children}</select>
+  ),
+  SelectTrigger: () => null,
+  SelectValue: () => null,
+  SelectContent: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  SelectItem: ({ value, children }: { value: string; children: React.ReactNode }) => <option value={value}>{children}</option>,
+}));
+
+import { EditApplicationDialog } from "./edit-application-dialog";
+import type { Application } from "@/types/database";
+
+const app = (over: Record<string, unknown> = {}) =>
+  ({
+    id: "a1", lead_id: "lead-1", stage_id: "s1", university_name: "Arden", program_name: "MBA", intake_term: "September 2026",
+    countries: ["UK"], application_deadline: "2026-03-01", offer_type: null, offer_letter_url: null, notes: "a note",
+    degree_level: "Masters", field_of_study: null, agent_id: null, applied_date: null, intake_start_date: null, ...over,
+  }) as unknown as Application;
+
+let fetchMock: ReturnType<typeof vi.fn>;
+beforeEach(() => {
+  toast.success.mockClear(); toast.error.mockClear();
+  fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({ data: { ...app(), university_name: "Saved" } }) }));
+  vi.stubGlobal("fetch", fetchMock);
+});
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+function renderDialog(application: Application = app(), props: Record<string, unknown> = {}) {
+  const onOpenChange = vi.fn();
+  const onSaved = vi.fn();
+  render(
+    <EditApplicationDialog
+      open onOpenChange={onOpenChange} application={application} studentName="Asha Karki" onSaved={onSaved}
+      agents={[]} partnerColleges={[]} countryOptions={[]} intakeMonths={["January", "September"]} intakeYears={["2026", "2027"]}
+      studyLevels={["Masters"]} fieldsOfStudy={[]} createPartnerCollege={vi.fn()} createProgram={vi.fn()} fetchDistinctProgramNames={vi.fn()}
+      {...props}
+    />,
+  );
+  return { onOpenChange, onSaved };
+}
+const patches = () => fetchMock.mock.calls.filter(([, init]) => (init as RequestInit | undefined)?.method === "PATCH");
+const university = () => document.getElementById("edit-app-university") as HTMLInputElement;
+const program = () => document.getElementById("edit-app-program") as HTMLInputElement;
+const save = () => screen.getByRole("button", { name: /Save changes/ });
+// native selects in field order: degree level, field of study, intake month, intake year, offer type, agent
+const selects = () => Array.from(document.querySelectorAll("select")) as HTMLSelectElement[];
+
+describe("EditApplicationDialog", () => {
+  it("is a dialog titled 'Edit application' for the student, prefilled from the application", () => {
+    renderDialog();
+    expect(screen.getByRole("dialog", { name: "Edit application" })).toBeInTheDocument();
+    expect(screen.getByText("For Asha Karki")).toBeInTheDocument();
+    expect(university().value).toBe("Arden");
+    expect(program().value).toBe("MBA");
+    expect(selects()[2].value).toBe("September"); // intake month parsed out of "September 2026"
+    expect(selects()[3].value).toBe("2026");
+    expect((document.getElementById("edit-app-deadline") as HTMLInputElement).value).toBe("2026-03-01");
+    expect((document.getElementById("edit-app-notes") as HTMLTextAreaElement).value).toBe("a note");
+  });
+
+  it("Save is disabled while University or Program is empty", () => {
+    renderDialog();
+    expect(save()).toBeEnabled();
+    fireEvent.change(university(), { target: { value: "  " } });
+    expect(save()).toBeDisabled();
+    fireEvent.change(university(), { target: { value: "Arden" } });
+    fireEvent.change(program(), { target: { value: "" } });
+    expect(save()).toBeDisabled();
+  });
+
+  it("Save sends the same PATCH (url + exact body keys), then toasts, calls onSaved and closes", async () => {
+    const { onSaved, onOpenChange } = renderDialog();
+    fireEvent.change(university(), { target: { value: " Arden Two " } });
+    fireEvent.click(save());
+    await waitFor(() => expect(patches()).toHaveLength(1));
+    const [url, init] = patches()[0] as [string, RequestInit];
+    expect(url).toBe("/api/v1/applications/a1");
+    expect(Object.keys(JSON.parse(init.body as string)).sort()).toEqual(
+      ["agent_id", "applied_date", "application_deadline", "countries", "degree_level", "field_of_study", "intake_start_date", "intake_term",
+        "notes", "offer_letter_url", "offer_type", "program_name", "university_name"].sort(),
+    );
+    expect(JSON.parse(init.body as string)).toMatchObject({ university_name: "Arden Two", program_name: "MBA", degree_level: "Masters", notes: "a note" });
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ university_name: "Saved" })));
+    expect(toast.success).toHaveBeenCalledWith("Application saved");
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("legacy intake: touching only one half of an unreadable intake_term is blocked with the same message", async () => {
+    renderDialog(app({ intake_term: "Autumn intake" })); // no month and no year can be read from this
+    fireEvent.change(selects()[2], { target: { value: "January" } }); // touch Month only
+    fireEvent.click(save());
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(
+      "Original Intake Term (\"Autumn intake\") couldn't be fully read into Month + Year — please set both before saving.",
+    ));
+    expect(patches()).toHaveLength(0);
+    // setting both halves is allowed and writes the combined value
+    fireEvent.change(selects()[3], { target: { value: "2027" } });
+    fireEvent.click(save());
+    await waitFor(() => expect(patches()).toHaveLength(1));
+    expect(JSON.parse((patches()[0][1] as RequestInit).body as string).intake_term).toBe("January 2027");
+  });
+
+  it("an untouched legacy intake_term is sent back unchanged (never silently truncated)", async () => {
+    renderDialog(app({ intake_term: "Autumn intake" }));
+    fireEvent.change(document.getElementById("edit-app-deadline")!, { target: { value: "2026-04-01" } });
+    fireEvent.click(save());
+    await waitFor(() => expect(patches()).toHaveLength(1));
+    const body = JSON.parse((patches()[0][1] as RequestInit).body as string);
+    expect(body.intake_term).toBe("Autumn intake");
+    expect(body.application_deadline).toBe("2026-04-01");
+  });
+
+  it("a year outside Settings' window is still selectable (extra Year option) so the guard can be satisfied", () => {
+    renderDialog(app({ intake_term: "September 2019" }));
+    expect(selects()[3].value).toBe("2019");
+    expect(Array.from(selects()[3].options).map((o) => o.value)).toContain("2019");
+  });
+
+  it("a failed save keeps the dialog open, shows the error, and does not call onSaved", async () => {
+    fetchMock.mockResolvedValue({ ok: false, json: async () => ({ error: { message: "Stage locked" } }) });
+    const { onSaved, onOpenChange } = renderDialog();
+    fireEvent.click(save());
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Stage locked"));
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(onOpenChange).not.toHaveBeenCalledWith(false);
+    expect(screen.getByRole("dialog", { name: "Edit application" })).toBeInTheDocument();
+    await waitFor(() => expect(save()).toBeEnabled()); // can retry
+  });
+});
