@@ -13,6 +13,7 @@ import { FEATURES } from "@/industries/_registry";
 import { notifyTaskChanged, TASK_CHANGED_EVENT } from "@/lib/tasks/task-events";
 import { ActivityTab } from "../../lead-detail/activity-tab";
 import { PANEL_ID, TabBar, tabId, type TabDef } from "../../lead-detail/tab-bar";
+import { EmptyState } from "../../lead-detail/ui";
 import { TasksTab } from "../../lead-detail/tasks-tab";
 import { mergeTasks, sendToggle, type TaskIn, type UnifiedTask } from "../../lead-detail/lib/tasks-merge";
 import { usePhone } from "../../lead-detail/lib/use-phone";
@@ -275,6 +276,13 @@ export function ApplicationTabs({
         isAdmin={isAdmin} canEdit={canEdit} canManageNotes={false} onNotesChange={noop} checklists={[]} onChecklistsChange={noop} currentUserId={currentUserId}
         industryId="education_consultancy" leadEmail={lead?.email ?? null} leadFirstName={lead?.first_name ?? null} leadLastName={lead?.last_name ?? null}
         threads={threads} setThreads={setThreads} threadsLoading={false}
+        emailsEmpty={forced === "emails" ? ({ canCompose, compose, logPast }) => (
+          <EmptyState
+            icon={<EnvelopeSimpleIcon />} title="No emails yet"
+            line={canCompose ? "Compose an email to this student, or log a past one." : "Log emails to keep track of your communication with this student."}
+            cta={canCompose ? "Compose email" : "Log past email"} onCta={canCompose ? compose : logPast}
+          />
+        ) : undefined}
       />
     </div>
   );
@@ -307,8 +315,10 @@ export function ApplicationTabs({
         )}
 
       {activeTab === "notes" && (
-        <div className="space-y-3 px-4 pb-4 pt-3">
-          <div className="border rounded-lg p-3 space-y-2">
+        <div className="px-4 pb-4 pt-1">
+          <h3 className="m-0 mt-3 mb-2 px-1 text-[14px] font-medium leading-5 text-black/[.63]">Notes</h3>
+          <div className="space-y-3">
+          <div className="space-y-2 rounded-[12px] p-3 shadow-[inset_0_0_0_1px_#eeeff1]">
             <Textarea
               ref={noteInputRef}
               value={draft}
@@ -337,7 +347,7 @@ export function ApplicationTabs({
               </div>
             )}
             <div className="flex items-center justify-between">
-              <span className="text-xs text-muted-foreground">⌘+Enter to save</span>
+              <span className="text-[12px] text-black/50">⌘+Enter to save</span>
               <Button
                 size="sm"
                 onClick={handleAddNote}
@@ -350,14 +360,14 @@ export function ApplicationTabs({
           </div>
 
           {loadingNotes ? (
-            <p className="text-sm text-muted-foreground text-center py-4">Loading…</p>
+            <p className="m-0 py-4 text-center text-[13px] text-black/50">Loading…</p>
           ) : notes.length === 0 ? (
-            <p className="text-sm text-muted-foreground text-center py-6">No notes yet.</p>
+            <EmptyState icon={<NoteIcon />} title="No notes yet" line="Notes you add stay with this application for your whole team." />
           ) : (
             <div className="space-y-2">
               {notes.map((note) => (
-                <div key={note.id} className="border rounded-lg p-3">
-                  <p className="text-sm whitespace-pre-wrap">{note.content}</p>
+                <div key={note.id} className="rounded-[12px] p-3 shadow-[inset_0_0_0_1px_#eeeff1]">
+                  <p className="m-0 whitespace-pre-wrap text-[14px] leading-5 text-[#101112]">{note.content}</p>
                   <NoteDocumentList
                     documents={note.documents ?? []}
                     currentUserId={currentUserId}
@@ -374,25 +384,29 @@ export function ApplicationTabs({
                       onUploaded={refreshFiles}
                     />
                   )}
-                  <p className="text-xs text-muted-foreground mt-1.5">
+                  <p className="m-0 mt-1.5 text-[12px] text-black/50">
                     {nameFor(note.user_id, note.user_email)} · {formatTime(note.created_at)}
                   </p>
                 </div>
               ))}
             </div>
           )}
+          </div>
         </div>
       )}
 
       {activeTab === "documents" && (
-        <div className="px-4 pb-4 pt-3"><ApplicationDocumentsList
+        <div className="px-4 pb-4 pt-1">
+          <h3 className="m-0 mt-3 mb-2 px-1 text-[14px] font-medium leading-5 text-black/[.63]">Documents</h3>
+          <ApplicationDocumentsList
           docs={docs}
           loading={loadingDocs}
           currentUserId={currentUserId}
           isAdmin={isAdmin}
           canManage={canAttach}
           onChanged={refreshFiles}
-        /></div>
+        />
+        </div>
       )}
 
         {activeTab === "emails" && (hasEmail ? panel("emails") : (

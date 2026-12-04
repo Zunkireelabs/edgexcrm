@@ -1,5 +1,7 @@
 "use client";
 
+import { FileTextIcon } from "@/components/icons";
+import { EmptyState } from "../../lead-detail/ui";
 import { DocumentChip, type NoteDocument } from "./note-attachment-ui";
 
 export interface ApplicationDocument extends NoteDocument {
@@ -22,25 +24,26 @@ export function ApplicationDocumentsList({
   canManage: boolean;
   onChanged: () => void;
 }) {
-  if (loading) return <p className="text-sm text-muted-foreground text-center py-4">Loading…</p>;
+  if (loading) return <p className="m-0 py-4 text-center text-[13px] text-black/50">Loading…</p>;
   if (docs.length === 0) {
     return (
-      <p className="text-sm text-muted-foreground text-center py-6">
-        No documents on this application yet.{canManage ? " Attach them from a note — offer, conditional or unconditional letters." : ""}
-      </p>
+      <EmptyState
+        icon={<FileTextIcon />} title="No documents yet"
+        line={canManage ? "Attach files to a note: offer, conditional or unconditional letters show up here." : "Files attached to this application show up here."}
+      />
     );
   }
   return (
-    <ul className="space-y-2" aria-label="Application documents">
+    <ul className="m-0 list-none space-y-2 p-0" aria-label="Application documents">
       {docs.map((doc) => (
-        <li key={doc.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3">
+        <li key={doc.id} className="flex flex-wrap items-center justify-between gap-2 rounded-[12px] p-3 shadow-[inset_0_0_0_1px_#eeeff1]">
           <DocumentChip
             doc={doc}
             canRename={canManage}
             canDelete={isAdmin || doc.uploaded_by === currentUserId}
             onChanged={onChanged}
           />
-          <span className="text-xs text-muted-foreground">{new Date(doc.created_at).toLocaleDateString()}</span>
+          <span className="text-[12px] text-black/50">{new Date(doc.created_at).toLocaleDateString()}</span>
         </li>
       ))}
     </ul>

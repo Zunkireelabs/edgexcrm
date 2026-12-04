@@ -8,7 +8,7 @@ import {
   CaretUpIcon,
   CaretDownIcon,
   PencilSimpleIcon,
-  CircleNotchIcon,
+  XIcon,
   TrashIcon,
   GraduationCapIcon,
   MapPinIcon,
@@ -16,16 +16,9 @@ import {
   UserPlusIcon,
 } from "@/components/icons";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { DialogKeyHint } from "@/components/ui/dialog";
 import { getLeadFullName } from "@/components/dashboard/lead/lead-name";
 import { StudentContactHeader } from "../../lead-detail/student-contact-header";
 import { ApplicationMoreMenu } from "../components/application-more-menu";
@@ -54,6 +47,7 @@ import { normalizeDestinations, normalizeFieldOfStudy, normalizeDegreeLevel } fr
 // EDGEX-191 one spacing scale for the three columns: columns p-3, cards p-4 (Card's own py-6 removed), space-y-3 between cards.
 // Same type scale as the lead page (right rail section titles, Details grid keys / values), EDGEX-193.
 const SECTION_HEADING = "text-[14px] font-medium leading-5 text-black/[.63]";
+const CONSENT_HEADING = "[&_button[aria-expanded]>span:first-child>span:first-child]:!text-[14px] [&_button[aria-expanded]>span:first-child>span:first-child]:!font-medium [&_button[aria-expanded]>span:first-child>span:first-child]:!normal-case [&_button[aria-expanded]>span:first-child>span:first-child]:!leading-5 [&_button[aria-expanded]>span:first-child>span:first-child]:!tracking-normal [&_button[aria-expanded]>span:first-child>span:first-child]:!text-black/[.63]";
 const LABEL = "block text-[12px] font-medium leading-4 text-black/[.63]";
 const VALUE = "text-[14px] font-medium leading-5 text-[#101112]";
 /** A Details value; the empty dash is dimmed like the lead page's empty rows. */
@@ -562,6 +556,8 @@ export function ApplicationDetailPage({
           </Card>
 
           {fullLead && (
+            // Style only: the card's heading takes the sentence-case look of the other headings on this page (the shared card keeps its own uppercase title on the lead page).
+            <div className={CONSENT_HEADING}>
             <ConsentCard
               leadId={leadId}
               tenantId={fullLead.tenant_id}
@@ -576,31 +572,29 @@ export function ApplicationDetailPage({
               feeAmount={fullLead.pre_app_fee_amount}
               feeNotes={fullLead.pre_app_fee_notes}
             />
+            </div>
           )}
         </aside>
       </div>
 
-      {/* Delete dialog */}
-      <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Delete application?</DialogTitle>
-            <DialogDescription>
+      {/* Delete dialog: same alert-dialog look as the lead page's "Delete lead?" (danger icon, ↵ hint) */}
+      <AlertDialog open={deleteOpen} onOpenChange={(o) => { if (!deleting) setDeleteOpen(o); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader icon={<XIcon aria-hidden />} tone="danger">
+            <AlertDialogTitle>Delete application?</AlertDialogTitle>
+            <AlertDialogDescription>
               This will permanently delete the application for{" "}
               <strong>{application.university_name}</strong>. This action cannot be undone.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setDeleteOpen(false)} disabled={deleting}>
-              Cancel
-            </Button>
-            <Button variant="destructive" onClick={handleDelete} disabled={deleting}>
-              {deleting && <CircleNotchIcon className="h-4 w-4 mr-2 animate-spin" />}
-              Delete
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" disabled={deleting} onClick={(e) => { e.preventDefault(); void handleDelete(); }}>
+              {deleting ? "Deleting…" : <>Delete <DialogKeyHint>↵</DialogKeyHint></>}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <EditApplicationDialog
         open={editOpen}

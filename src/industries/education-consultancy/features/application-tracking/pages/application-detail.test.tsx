@@ -263,7 +263,7 @@ describe("unchanged behaviour", () => {
     search = "back=%2Fapplications%3Ftab%3Dmine";
     renderPage("a2");
     fireEvent.click(screen.getByRole("button", { name: "Delete application" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Delete" }));
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: /^Delete/ }));
     await waitFor(() => expect(push).toHaveBeenCalledWith("/applications?tab=mine"));
     expect(fetchMock.mock.calls.some(([u, i]) => u === "/api/v1/applications/a2" && (i as RequestInit)?.method === "DELETE")).toBe(true);
   });
