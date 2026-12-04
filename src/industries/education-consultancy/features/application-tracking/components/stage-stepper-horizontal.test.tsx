@@ -71,7 +71,7 @@ describe("chevrons", () => {
   it("phone form: position line and non-current names are screen-reader-only", () => {
     renderBar({ stages: mk(12), current: "s3" });
     expect(screen.getByTestId("stage-position")).toHaveTextContent("Stage 3 · stage 4 of 12");
-    expect(within(bar()[0]).getByText("Stage 0").className).toContain("max-[640px]:sr-only");
+    expect(within(bar()[0]).getByText("Stage 0").className).toContain("max-[899px]:sr-only");
     expect(within(bar()[3]).getByText("Stage 3").className).not.toContain("sr-only");
   });
 });
@@ -143,8 +143,8 @@ describe("dated trail", () => {
     expect(items[0]).toHaveTextContent("Stage 0");
     expect(items[0].textContent).not.toMatch(/20\d\d/); // no date: tick + name only
     expect(items[1]).toHaveTextContent("Stage 1");
-    expect(items[1]).toHaveTextContent("July 3, 2026");
-    expect(items[2]).toHaveTextContent("July 13, 2026");
+    expect(items[1]).toHaveTextContent("Jul 3, 2026");
+    expect(items[2]).toHaveTextContent("Jul 13, 2026");
   });
   it("no trail on the first stage", () => {
     renderBar({ current: "s0" });
@@ -153,5 +153,21 @@ describe("dated trail", () => {
   it("works without stageDates at all", () => {
     renderBar({ current: "s2" });
     expect(within(screen.getByTestId("stage-trail")).getAllByRole("listitem")).toHaveLength(2);
+  });
+});
+
+describe("fits any width (EDGEX-191)", () => {
+  it("the bar never scrolls sideways and the chevrons share its width", () => {
+    renderBar({ current: "s3" });
+    const group = screen.getByRole("group", { name: "Application stage" });
+    expect(group.className).not.toContain("overflow-x-auto");
+    for (const b of within(group).getAllByRole("button")) {
+      expect(b.className).toContain("min-w-0");
+      expect(b.className).not.toMatch(/min-w-\[1\d\d px?\]|min-w-\[1[15]\dpx\]/);
+    }
+  });
+  it("shows no 'Application Stage' heading text (the group keeps its aria-label)", () => {
+    renderBar({ current: "s3" });
+    expect(screen.queryByText("Application Stage")).toBeNull();
   });
 });

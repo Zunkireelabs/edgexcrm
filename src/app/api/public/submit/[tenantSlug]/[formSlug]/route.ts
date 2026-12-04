@@ -40,6 +40,7 @@ import { processEmailForwardRules } from "@/lib/email/email-forward";
 import { processFormAutoresponder } from "@/lib/email/form-autoresponder";
 import { processFormSmsAutoresponder } from "@/lib/sms/form-autoresponder";
 import { dispatchNotificationEmail, newLeadEvent } from "@/lib/email/notify";
+import { buildLeadAnswerRows } from "@/lib/email/notify/events/new-lead-answers";
 import { assignDisplayIds } from "@/lib/leads/assign-display-ids";
 import {
   extractDestinationsFromCustomFields,
@@ -758,6 +759,16 @@ export async function POST(
     email: leadPayload.email as string | null,
     phone: leadPayload.phone as string | null,
     source: (formConfig as FormConfig).name || "Web form",
+    intakeSource: leadPayload.intake_source as string | null | undefined,
+    intakeMedium: leadPayload.intake_medium as string | null | undefined,
+    intakeCampaign: leadPayload.intake_campaign as string | null | undefined,
+    answers: (() => {
+      try {
+        return buildLeadAnswerRows(formConfig as FormConfig, leadPayload as Record<string, unknown>);
+      } catch {
+        return [];
+      }
+    })(),
     listId: routedListId,
     isFinal: true,
   }).catch(() => {});

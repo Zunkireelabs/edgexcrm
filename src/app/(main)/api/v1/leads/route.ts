@@ -67,6 +67,7 @@ import { getPipelineLandingStage } from "@/lib/leads/pipeline-stage";
 import { isAssigneePermittedForStage } from "@/industries/education-consultancy/lead-assignment-by-stage";
 import { processEmailForwardRules } from "@/lib/email/email-forward";
 import { dispatchNotificationEmail, newLeadEvent } from "@/lib/email/notify";
+import { buildLeadAnswerRows } from "@/lib/email/notify/events/new-lead-answers";
 import { processFormAutoresponder } from "@/lib/email/form-autoresponder";
 import { processFormSmsAutoresponder } from "@/lib/sms/form-autoresponder";
 import { assignDisplayIds } from "@/lib/leads/assign-display-ids";
@@ -2096,6 +2097,16 @@ async function handlePost(request: NextRequest) {
       email: (lead as Lead).email,
       phone: (lead as Lead).phone,
       source: (formConfig as FormConfig | null)?.name || (lead as Lead).intake_source || (dashAuth ? "Manual" : "API"),
+      intakeSource: (lead as Lead).intake_source,
+      intakeMedium: (lead as Lead).intake_medium,
+      intakeCampaign: (lead as Lead).intake_campaign,
+      answers: (() => {
+        try {
+          return buildLeadAnswerRows((formConfig as FormConfig | null) ?? null, lead as unknown as Record<string, unknown>);
+        } catch {
+          return [];
+        }
+      })(),
       listId: (lead as Lead).list_id ?? null,
       isFinal: true,
     }).catch(() => {});

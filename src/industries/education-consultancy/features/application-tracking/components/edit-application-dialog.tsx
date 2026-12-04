@@ -1,0 +1,447 @@
+"use client";
+
+import { useState, useEffect } from "react";
+import { CircleNotchIcon } from "@/components/icons";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogKeyHint, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { DestinationsMultiSelect } from "@/components/dashboard/destinations-multi-select";
+import { AutocompleteInput } from "./autocomplete-input";
+import { AddUniversityWithProgramsDialog } from "./add-university-with-programs-dialog";
+import { getCollegeSuggestions, type useApplicationReferenceData } from "../hooks/use-application-reference-data";
+import type { Application } from "@/types/database";
+
+type ReferenceData = ReturnType<typeof useApplicationReferenceData>;
+
+// Settings-managed lookup values (intake month/year names) are admin-editable
+// free text, not developer-controlled constants — they must be escaped
+// before being interpolated into a RegExp pattern, or a name containing a
+// metacharacter (e.g. "*Fall*") throws SyntaxError at match time.
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+interface EditApplicationDialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  application: Application;
+  /** Shown under the title ("for Asha Karki"). */
+  studentName?: string;
+  /** Called with the saved application; the dialog closes itself and toasts. */
+  onSaved: (updated: Application) => void;
+  // Option lists come from the page (already loaded there; never loaded a second time here).
+  agents: ReferenceData["agents"];
+  partnerColleges: ReferenceData["partnerColleges"];
+  countryOptions: ReferenceData["countries"];
+  intakeMonths: string[];
+  intakeYears: string[];
+  studyLevels: string[];
+  fieldsOfStudy: string[];
+  createPartnerCollege: ReferenceData["createPartnerCollege"];
+  createProgram: ReferenceData["createProgram"];
+  fetchDistinctProgramNames: ReferenceData["fetchDistinctProgramNames"];
+}
+
+/**
+ * Edit an application — a Dialogs v1 form dialog that looks like AddApplicationDialog (EDGEX-192). It replaces the old
+ * inline edit mode of the application detail page: the prefill (was startEdit) and the save (was saveEdit) moved here
+ * with every guard unchanged — same required checks, same legacy-intake handling, same PATCH body.
+ */
+export function EditApplicationDialog({
+  open,
+  onOpenChange,
+  application,
+  studentName,
+  onSaved,
+  agents,
+  partnerColleges,
+  countryOptions,
+  intakeMonths,
+  intakeYears,
+  studyLevels,
+  fieldsOfStudy,
+  createPartnerCollege,
+  createProgram,
+  fetchDistinctProgramNames,
+}: EditApplicationDialogProps) {
+  const [saving, setSaving] = useState(false);
+  const [universityName, setUniversityName] = useState("");
+  const [programName, setProgramName] = useState("");
+  const [intakeMonth, setIntakeMonth] = useState("");
+  const [intakeYear, setIntakeYear] = useState("");
+  // True only once the admin actually changes one of the Month/Year dropdowns
+  // during this edit session. Guards against handleSubmit() silently overwriting
+  // a legacy free-text intake_term (e.g. "Sep 2026", an Excel date serial)
+  // that the dropdown pre-fill couldn't cleanly parse back — see the prefill effect.
+  const [intakeTouched, setIntakeTouched] = useState(false);
+  // True when the original intake_term had real content but the prefill
+  // couldn't confidently parse BOTH Month and Year out of it (e.g. "Sep 2026"
+  // — abbreviated month, only the year matches). In this case touching just
+  // one dropdown must not be allowed to synthesize a value that silently
+  // drops the half that never made it into the UI — see handleSubmit().
+  const [intakeLegacyAmbiguous, setIntakeLegacyAmbiguous] = useState(false);
+  // Set when the legacy intake_term's year parses cleanly but predates the
+  // Settings-managed intake_years rolling window (e.g. a migrated "September
+  // 2019" record). We still know the exact value — there's no need to guess
+  // or block forever — so it's injected as an extra selectable Year option
+  // for this edit session instead of being unrepresentable, which would
+  // otherwise leave the intakeLegacyAmbiguous guard impossible to satisfy.
+  const [intakeYearLegacyOutOfRange, setIntakeYearLegacyOutOfRange] = useState<string | null>(null);
+  const [countries, setCountries] = useState<string[]>([]);
+  const [degreeLevel, setDegreeLevel] = useState("");
+  const [fieldOfStudy, setFieldOfStudy] = useState("");
+  const [deadline, setDeadline] = useState("");
+  const [offerType, setOfferType] = useState<"" | "conditional" | "unconditional">("");
+  const [offerLetterUrl, setOfferLetterUrl] = useState("");
+  const [notes, setNotes] = useState("");
+  const [agentId, setAgentId] = useState("");
+  const [appliedDate, setAppliedDate] = useState("");
+  const [intakeStartDate, setIntakeStartDate] = useState("");
+  const [addUniversityDialogOpen, setAddUniversityDialogOpen] = useState(false);
+  const [pendingUniversityName, setPendingUniversityName] = useState("");
+
+  // Prefill each time the dialog opens (this is the old startEdit()). Deliberately keyed on `open` only, so a late
+  // reference-data load never wipes what the admin has already typed.
+  useEffect(() => {
+    if (!open) return;
+    setUniversityName(application.university_name ?? "");
+    setProgramName(application.program_name ?? "");
+    // Best-effort: existing intake_term values are inconsistent free text
+    // ("Sep 2026", "September", "SEP-2026", a stray Excel date serial, etc.)
+    // from before this became a dropdown. Only pre-fill Month/Year when the
+    // old value clearly matches a known month (full name OR standard
+    // 3-letter abbreviation — real prod data is full of the latter) and a
+    // 4-digit year; otherwise leave both blank for the admin to pick fresh
+    // rather than guess wrong.
+    const raw = application.intake_term ?? "";
+    const matchedMonth = intakeMonths.find((m) => {
+      // Word-boundary-based, not a plain substring test — a bare full name
+      // OR its 3-letter abbreviation can otherwise false-positive inside an
+      // unrelated word ("Marching Band Fee" contains "march" as a literal
+      // substring), which would wrongly mark a genuinely-unmatched legacy
+      // value as a trustworthy, unambiguous parse. `intakeMonths` entries are
+      // admin-editable free text (only required+maxLength validated), so
+      // they're escaped before being interpolated into the pattern — an
+      // unescaped regex metacharacter in a custom month name would otherwise
+      // throw here and break the Edit button for every application.
+      const escaped = escapeRegExp(m);
+      if (new RegExp(`\\b${escaped}\\b`, "i").test(raw)) return true;
+      return new RegExp(`\\b${escapeRegExp(m.slice(0, 3))}\\b`, "i").test(raw);
+    });
+    const rawYear = raw.match(/\b(20\d{2})\b/)?.[1];
+    // A cleanly-parsed year outside Settings' rolling window (e.g. a
+    // migrated record's "2019") is still a known, exact value — pre-fill it
+    // and inject it as an extra Year option (see yearOptions below) rather
+    // than leaving it blank and unrepresentable, which would otherwise make
+    // the ambiguity guard below permanently unsatisfiable for this record.
+    setIntakeMonth(matchedMonth ?? "");
+    setIntakeYear(rawYear ?? "");
+    setIntakeYearLegacyOutOfRange(rawYear && !intakeYears.includes(rawYear) ? rawYear : null);
+    setIntakeTouched(false);
+    setIntakeLegacyAmbiguous(raw.trim() !== "" && (matchedMonth == null || rawYear == null));
+    setCountries(application.countries ?? []);
+    setDegreeLevel(application.degree_level ?? "");
+    setFieldOfStudy(application.field_of_study ?? "");
+    setDeadline(application.application_deadline ?? "");
+    setOfferType((application.offer_type as "" | "conditional" | "unconditional") ?? "");
+    setOfferLetterUrl(application.offer_letter_url ?? "");
+    setNotes(application.notes ?? "");
+    setAgentId(application.agent_id ?? "");
+    setAppliedDate(application.applied_date ?? "");
+    setIntakeStartDate(application.intake_start_date ?? "");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  // Colleges tagged to any of the selected countries (+ untagged) rank first;
+  // every college stays selectable so the autocomplete's dedupe check never
+  // misses one — see getCollegeSuggestions().
+  const collegeSuggestions = getCollegeSuggestions(partnerColleges, countries);
+
+  // Settings' normal rolling window, plus the current application's own
+  // out-of-window legacy year if it has one — so it's an actual selectable
+  // option (see intakeYearLegacyOutOfRange above) instead of silently unable
+  // to satisfy the save guard.
+  const yearOptions =
+    intakeYearLegacyOutOfRange && !intakeYears.includes(intakeYearLegacyOutOfRange)
+      ? [intakeYearLegacyOutOfRange, ...intakeYears]
+      : intakeYears;
+
+  async function handleCreateCollege(name: string) {
+    setPendingUniversityName(name);
+    setAddUniversityDialogOpen(true);
+  }
+
+  async function handleSubmit(e?: React.FormEvent) {
+    e?.preventDefault();
+    if (saving) return;
+    if (!universityName.trim()) { toast.error("University name is required"); return; }
+    if (!programName.trim()) { toast.error("Program name is required"); return; }
+    // The original intake_term had content that couldn't be fully split into
+    // Month + Year (e.g. "Sep 2026" — abbreviated month). Touching only one
+    // of the two dropdowns is not enough information to safely replace it:
+    // saving now would silently drop whichever half never got parsed. Block
+    // until both are set, instead of quietly truncating real application data.
+    if (intakeTouched && intakeLegacyAmbiguous && !(intakeMonth && intakeYear)) {
+      toast.error("Original Intake Term (\"" + (application.intake_term ?? "") + "\") couldn't be fully read into Month + Year — please set both before saving.");
+      return;
+    }
+    setSaving(true);
+    try {
+      // Only overwrite intake_term if the admin actually changed Month/Year
+      // this session — otherwise preserve the original value untouched, even
+      // if it's legacy free text the prefill couldn't cleanly parse back into
+      // the dropdowns. Prevents an unrelated field edit (e.g. Deadline) from
+      // silently truncating or nulling a real intake date.
+      const intakeTermPatch = intakeTouched
+        ? [intakeMonth, intakeYear].filter(Boolean).join(" ") || null
+        : application.intake_term;
+
+      const patch: Record<string, unknown> = {
+        university_name: universityName.trim(),
+        program_name: programName.trim(),
+        intake_term: intakeTermPatch,
+        countries,
+        degree_level: degreeLevel && degreeLevel !== "__none__" ? degreeLevel : null,
+        field_of_study: fieldOfStudy && fieldOfStudy !== "__none__" ? fieldOfStudy : null,
+        application_deadline: deadline || null,
+        offer_type: offerType || null,
+        offer_letter_url: offerLetterUrl.trim() || null,
+        notes: notes.trim() || null,
+        agent_id: agentId && agentId !== "__none__" ? agentId : null,
+        applied_date: appliedDate || null,
+        intake_start_date: intakeStartDate || null,
+      };
+
+      const res = await fetch(`/api/v1/applications/${application.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(patch),
+      });
+      if (!res.ok) {
+        const { error } = await res.json();
+        throw new Error(error?.message ?? "Failed to save");
+      }
+      const { data } = await res.json();
+      toast.success("Application saved");
+      onSaved(data as Application);
+      onOpenChange(false);
+    } catch (err) {
+      // Stay open so nothing the admin typed is lost.
+      toast.error(err instanceof Error ? err.message : "Failed to save");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const canSubmit = !saving && !!universityName.trim() && !!programName.trim();
+
+  return (
+    <Dialog open={open} onOpenChange={(next) => { if (!saving) onOpenChange(next); }}>
+      <DialogContent size="md">
+        <DialogHeader>
+          <DialogTitle>Edit application</DialogTitle>
+          <DialogDescription>{studentName ? `For ${studentName}` : "Update this university application."}</DialogDescription>
+        </DialogHeader>
+
+        <form
+          id="edit-application-form"
+          onSubmit={handleSubmit}
+          onKeyDown={(e) => { if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && canSubmit) { e.preventDefault(); void handleSubmit(); } }}
+          className="space-y-3"
+        >
+          <DestinationsMultiSelect
+            selected={countries}
+            onChange={setCountries}
+            options={countryOptions}
+            label="Destination"
+            optional={false}
+          />
+
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-app-university">
+                University <span className="text-destructive">*</span>
+              </Label>
+              <AutocompleteInput
+                id="edit-app-university"
+                value={universityName}
+                onChange={setUniversityName}
+                suggestions={collegeSuggestions}
+                placeholder="e.g. University of Melbourne"
+                onCreateNew={handleCreateCollege}
+                createLabel="university"
+                skipConfirm
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-app-program">
+                Program <span className="text-destructive">*</span>
+              </Label>
+              <Input id="edit-app-program" value={programName} onChange={(e) => setProgramName(e.target.value)} placeholder="e.g. Master of Computer Science" />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label>Interested degree level</Label>
+              <Select value={degreeLevel || "__none__"} onValueChange={setDegreeLevel}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Select level" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__none__">Select level</SelectItem>
+                  {studyLevels.map((lvl) => (
+                    <SelectItem key={lvl} value={lvl}>{lvl}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label>Field of study</Label>
+              <Select value={fieldOfStudy || "__none__"} onValueChange={setFieldOfStudy}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Select field" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__none__">Select field</SelectItem>
+                  {fieldsOfStudy.map((f) => (
+                    <SelectItem key={f} value={f}>{f}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label>Intake term</Label>
+              <div className="grid grid-cols-2 gap-2">
+                <Select
+                  value={intakeMonth || "__none__"}
+                  onValueChange={(v) => { setIntakeMonth(v === "__none__" ? "" : v); setIntakeTouched(true); }}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Month" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__">None</SelectItem>
+                    {intakeMonths.map((m) => (
+                      <SelectItem key={m} value={m}>{m}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Select
+                  value={intakeYear || "__none__"}
+                  onValueChange={(v) => { setIntakeYear(v === "__none__" ? "" : v); setIntakeTouched(true); }}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Year" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__">None</SelectItem>
+                    {yearOptions.map((y) => (
+                      <SelectItem key={y} value={y}>{y}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label>Offer type</Label>
+              <Select value={offerType} onValueChange={(v) => setOfferType(v as "" | "conditional" | "unconditional")}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Select offer type" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="conditional">Conditional Offer</SelectItem>
+                  <SelectItem value="unconditional">Unconditional Offer</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          {offerType && (
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-app-offer-url">Offer letter URL</Label>
+              <Input id="edit-app-offer-url" type="url" value={offerLetterUrl} onChange={(e) => setOfferLetterUrl(e.target.value)} placeholder="https://..." />
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-app-deadline">Application deadline</Label>
+              <Input id="edit-app-deadline" type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Agent</Label>
+              <Select value={agentId || "__none__"} onValueChange={(v) => setAgentId(v === "__none__" ? "" : v)}>
+                <SelectTrigger>
+                  <SelectValue placeholder="None" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__none__">None</SelectItem>
+                  {agents.map((a) => (
+                    <SelectItem key={a.id} value={a.id}>
+                      {a.name}
+                      <span className="ml-1 text-xs text-muted-foreground">
+                        ({a.agent_type === "super_agent" ? "Super-Agent" : "Agent"})
+                      </span>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-app-applied-date">Applied date</Label>
+              <Input id="edit-app-applied-date" type="date" value={appliedDate} onChange={(e) => setAppliedDate(e.target.value)} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-app-intake-start">Intake / start date</Label>
+              <Input id="edit-app-intake-start" type="date" value={intakeStartDate} onChange={(e) => setIntakeStartDate(e.target.value)} />
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="edit-app-notes">Notes</Label>
+            <Textarea id="edit-app-notes" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Internal notes..." rows={3} />
+          </div>
+        </form>
+
+        <DialogFooter>
+          <Button variant="outline" type="button" onClick={() => onOpenChange(false)} disabled={saving}>Cancel</Button>
+          <Button type="submit" form="edit-application-form" disabled={!canSubmit}>
+            {saving && <CircleNotchIcon className="h-4 w-4 animate-spin" />}
+            Save changes <DialogKeyHint>⌘↵</DialogKeyHint>
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+
+      <AddUniversityWithProgramsDialog
+        open={addUniversityDialogOpen}
+        onOpenChange={setAddUniversityDialogOpen}
+        initialName={pendingUniversityName}
+        countries={countryOptions}
+        createPartnerCollege={createPartnerCollege}
+        createProgram={createProgram}
+        fetchDistinctProgramNames={fetchDistinctProgramNames}
+        onCreated={({ university, programs }) => {
+          setUniversityName(university.name);
+          if (programs.length === 1) setProgramName(programs[0].name);
+        }}
+      />
+    </Dialog>
+  );
+}

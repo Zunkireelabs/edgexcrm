@@ -7,6 +7,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, cleanup, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 
+// Radix dialog (the Edit dialog) needs these in jsdom.
+class RO { observe() {} unobserve() {} disconnect() {} }
+(globalThis as unknown as { ResizeObserver: typeof RO }).ResizeObserver = RO;
+Element.prototype.scrollIntoView = () => {};
+
 const push = vi.fn();
 const refresh = vi.fn();
 let search = "";
@@ -16,7 +21,6 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 vi.mock("next/link", () => ({ default: ({ href, children, ...r }: { href: string; children: React.ReactNode }) => <a href={href} {...r}>{children}</a> }));
-vi.mock("@/components/dashboard/lead/contact-card", () => ({ ContactCard: () => <div>CONTACT CARD</div> }));
 vi.mock("../components/consent-card", () => ({ ConsentCard: () => <div>CONSENT CARD</div> }));
 vi.mock("../components/application-tabs", () => ({ ApplicationTabs: () => <div>TABS CONTENT</div> }));
 vi.mock("../components/stage-stepper-horizontal", () => ({
@@ -82,10 +86,11 @@ describe("ApplicationDetailPage layout", () => {
     renderPage();
     expect(screen.getByTestId("application-header-strip")).toBeInTheDocument();
     const left = screen.getByTestId("application-left");
-    expect(within(left).getByText("CONTACT CARD")).toBeInTheDocument();
-    expect(within(left).getByText("Created By")).toBeInTheDocument();
+    expect(within(left).getByRole("heading", { name: "Asha K" })).toBeInTheDocument();
+    expect(within(left).getByText("Created by")).toBeInTheDocument();
     expect(within(left).getByText("a note")).toBeInTheDocument();
-    expect(within(left).getByText(/View student record/)).toBeInTheDocument();
+    // The student link sits INSIDE the student card, not floating between cards.
+    expect(within(within(left).getByTestId("application-student-card")).getByText(/View student record/)).toBeInTheDocument();
     const mid = screen.getByTestId("application-middle");
     expect(within(mid).getByRole("heading", { name: "Arden" })).toBeInTheDocument();
     // The stage bar moved out of the middle column into its own card above the columns.
@@ -94,6 +99,68 @@ describe("ApplicationDetailPage layout", () => {
     const right = screen.getByTestId("application-right");
     expect(within(right).getByText("Details")).toBeInTheDocument();
     expect(within(right).getByText("CONSENT CARD")).toBeInTheDocument();
+  });
+
+  it("empty Created By / Notes collapse to one compact line instead of an empty card", () => {
+    render(<ApplicationDetailPage application={{ ...app("a2"), notes: null } as never} stages={stages} fullLead={lead} activityTimeline={[]} canEdit canDelete canManageFee currentUserId="u1" />);
+    const left = screen.getByTestId("application-left");
+    expect(within(left).getByText("Created by").closest("[data-slot=card]")).toBeNull();
+    expect(within(left).getByText("Notes").closest("[data-slot=card]")).toBeNull();
+  });
+
+  it("hides the offer-type pill when the stage badge already says it, keeps it when they differ", () => {
+    const offerStages = [{ id: "s1", pipeline_id: "p1", name: "Conditional Offer", slug: "conditional-offer", color: "#000", position: 3, terminal_type: null, is_default: true }] as unknown as ApplicationStage[];
+    const { unmount } = render(<ApplicationDetailPage application={{ ...app("a2"), offer_type: "conditional" } as never} stages={offerStages} fullLead={lead} activityTimeline={[]} canEdit canDelete canManageFee currentUserId="u1" />);
+    expect(within(screen.getByTestId("application-middle")).getAllByText("Conditional Offer")).toHaveLength(1); // the stage badge only
+    unmount();
+    // different stage name -> the pill stays (case-insensitive compare, so a differently cased match would still hide it)
+    render(<ApplicationDetailPage application={{ ...app("a2"), offer_type: "unconditional" } as never} stages={offerStages} fullLead={lead} activityTimeline={[]} canEdit canDelete canManageFee currentUserId="u1" />);
+    expect(within(screen.getByTestId("application-middle")).getByText("Unconditional Offer")).toBeInTheDocument();
+    expect(within(screen.getByTestId("application-middle")).getByText("Conditional Offer")).toBeInTheDocument();
+  });
+
+  it("Edit opens the dialog, and the page itself has no inline inputs", async () => {
+    renderPage();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    for (const id of ["application-left", "application-middle", "application-right"]) {
+      expect(within(screen.getByTestId(id)).queryAllByRole("textbox")).toHaveLength(0);
+      expect(within(screen.getByTestId(id)).queryAllByRole("combobox")).toHaveLength(0);
+    }
+    expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Edit application" }));
+    expect(await screen.findByRole("dialog", { name: "Edit application" })).toBeInTheDocument();
+  });
+
+  it("the student card has the lead page's action row in order: Email, Call, WhatsApp, Note, Task, ···", () => {
+    render(<ApplicationDetailPage application={app("a2")} stages={stages} fullLead={{ ...lead, phone: "+977 9800000000" } as never} activityTimeline={[]} canEdit canDelete canManageFee currentUserId="u1" />);
+    const card = screen.getByTestId("application-student-card");
+    const order = ["Email", "Call", "WhatsApp", "Add note", "Add task", "More actions"];
+    const labels = within(card).getAllByRole("button").concat(within(card).queryAllByRole("link")).map((e) => e.getAttribute("aria-label"));
+    const positions = order.map((l) => labels.indexOf(l));
+    expect(positions.every((i) => i >= 0)).toBe(true);
+    // DOM order == requested order (Call is a tel: link when there is a phone, so compare by DOM position)
+    const all = Array.from(card.querySelectorAll("[aria-label]")).map((e) => e.getAttribute("aria-label"));
+    expect(order.map((l) => all.indexOf(l))).toEqual([...order.map((l) => all.indexOf(l))].sort((x, y) => x - y));
+    expect(within(card).getByRole("link", { name: "Call" })).toHaveAttribute("href", expect.stringContaining("tel:"));
+    expect(screen.getByRole("button", { name: "WhatsApp" })).toBeEnabled();
+  });
+
+  it("Call and WhatsApp are disabled with the 'no phone' label when the student has no phone; Email says so when there is no address", () => {
+    render(<ApplicationDetailPage application={app("a2")} stages={stages} fullLead={{ ...lead, phone: null, email: null } as never} activityTimeline={[]} canEdit canDelete canManageFee currentUserId="u1" />);
+    const card = screen.getByTestId("application-student-card");
+    for (const b of within(card).getAllByRole("button", { name: "No phone number" })) expect(b).toBeDisabled();
+    expect(within(card).getAllByRole("button", { name: "No phone number" })).toHaveLength(2);
+    expect(within(card).getByRole("button", { name: "Email" })).toBeDisabled();
+    expect(within(card).getByRole("button", { name: "Email" })).toHaveAttribute("title", "No email address");
+  });
+
+  it("the ··· menu has only application items (no delete / merge)", async () => {
+    renderPage();
+    const trigger = within(screen.getByTestId("application-student-card")).getByRole("button", { name: "More actions" });
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+    const items = await screen.findAllByRole("menuitem");
+    expect(items.map((i) => i.textContent)).toEqual(["Copy link to this application", "Copy application ID"]);
+    expect(screen.queryByText(/delete|merge/i)).toBeNull();
   });
 
   it("back keeps today's logic: board with filters, or the lead", () => {
@@ -148,9 +215,10 @@ describe("prev / next", () => {
     fireEvent.keyDown(document.body, { key: "j" });
     expect(push).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("button", { name: "Edit application" }));
+    expect(await screen.findByRole("dialog", { name: "Edit application" })).toBeInTheDocument();
     fireEvent.keyDown(document.body, { key: "k" });
-    expect(push).toHaveBeenCalledTimes(1); // editing: no stepping
-    expect(screen.getByRole("button", { name: "Next application" })).toBeDisabled();
+    expect(push).toHaveBeenCalledTimes(1); // edit dialog open: no stepping
+    expect(screen.getByRole("button", { name: "Next application", hidden: true })).toBeDisabled();
   });
 
   it("a page edge fetches the adjacent page and keeps ?back", async () => {
@@ -170,8 +238,8 @@ describe("unchanged behaviour", () => {
   it("edit -> change a field -> save PATCHes the same payload and refreshes", async () => {
     renderPage("a2");
     fireEvent.click(screen.getByRole("button", { name: "Edit application" }));
-    fireEvent.change(screen.getByLabelText("University"), { target: { value: "Arden Two" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    fireEvent.change(await screen.findByLabelText("University"), { target: { value: "Arden Two" } });
+    fireEvent.click(screen.getByRole("button", { name: /Save changes/ }));
     await waitFor(() => expect(refresh).toHaveBeenCalled());
     const call = fetchMock.mock.calls.find(([, init]) => (init as RequestInit | undefined)?.method === "PATCH")!;
     expect(call[0]).toBe("/api/v1/applications/a2");
@@ -182,11 +250,20 @@ describe("unchanged behaviour", () => {
     });
   });
 
+  it("after a save the dialog closes and the page shows the new values", async () => {
+    renderPage("a2");
+    fireEvent.click(screen.getByRole("button", { name: "Edit application" }));
+    fireEvent.change(await screen.findByLabelText("University"), { target: { value: "Arden Two" } });
+    fireEvent.click(screen.getByRole("button", { name: /Save changes/ }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(within(screen.getByTestId("application-right")).getByText("Arden Two")).toBeInTheDocument();
+  });
+
   it("delete goes back to the board URL with its filters", async () => {
     search = "back=%2Fapplications%3Ftab%3Dmine";
     renderPage("a2");
     fireEvent.click(screen.getByRole("button", { name: "Delete application" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Delete" }));
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: /^Delete/ }));
     await waitFor(() => expect(push).toHaveBeenCalledWith("/applications?tab=mine"));
     expect(fetchMock.mock.calls.some(([u, i]) => u === "/api/v1/applications/a2" && (i as RequestInit)?.method === "DELETE")).toBe(true);
   });
