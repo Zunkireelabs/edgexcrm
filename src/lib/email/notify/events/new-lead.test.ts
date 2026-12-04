@@ -115,6 +115,48 @@ describe("newLeadEvent.build", () => {
     expect(emailOnly.html).not.toContain("anon@example.com · anon@example.com");
   });
 
+  it("shows a Source row (source · medium · campaign) after Phone, and hides it when all three are empty", () => {
+    const m = newLeadEvent.build({
+      payload: { ...base, intakeSource: "Facebook", intakeMedium: "paid", intakeCampaign: "Dashain intake" },
+      context: { listName: "New Leads" },
+      tenant,
+      recipient,
+    });
+    expect(m.text).toContain("Source: Facebook · paid · Dashain intake");
+    expect(m.text.indexOf("Phone:")).toBeLessThan(m.text.indexOf("Source:"));
+    const partial = newLeadEvent.build({ payload: { ...base, intakeSource: "Google", intakeMedium: " ", intakeCampaign: null }, context: { listName: "New Leads" }, tenant, recipient });
+    expect(partial.text).toContain("Source: Google\n");
+    const none = newLeadEvent.build({ payload: { ...base, intakeSource: null, intakeMedium: "", intakeCampaign: undefined }, context: { listName: "New Leads" }, tenant, recipient });
+    expect(none.text).not.toContain("Source:");
+    expect(none.html).not.toContain(">Source<");
+  });
+
+  it("shows the form answers between Source and Received, and escapes them", () => {
+    const m = newLeadEvent.build({
+      payload: {
+        ...base,
+        createdAt: "2026-11-05T09:32:00Z",
+        intakeSource: "Facebook",
+        answers: [
+          { label: "Country", value: "United Kingdom" },
+          { label: "Note", value: "<script>alert(1)</script>" },
+        ],
+      },
+      context: { listName: "New Leads" },
+      tenant,
+      recipient,
+    });
+    const at = (s: string) => m.text.indexOf(s);
+    expect(at("Source:")).toBeLessThan(at("Country: United Kingdom"));
+    expect(at("Country: United Kingdom")).toBeLessThan(at("Note:"));
+    expect(at("Note:")).toBeLessThan(at("Received:"));
+    expect(m.html).not.toContain("<script>alert(1)</script>");
+    expect(m.html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
+    // no answers -> email is unchanged (no stray rows)
+    const plain = newLeadEvent.build({ payload: base, context: { listName: "New Leads" }, tenant, recipient });
+    expect(plain.text).not.toContain("Country:");
+  });
+
   it("escapes a hostile name and copes with a lead that has no name/phone/source", () => {
     const evil = newLeadEvent.build({ payload: { ...base, firstName: "<script>x</script>", lastName: null }, context: { listName: "New Leads" }, tenant, recipient });
     expect(evil.html).not.toContain("<script>x</script>");

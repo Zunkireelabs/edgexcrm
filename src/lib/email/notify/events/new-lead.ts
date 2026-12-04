@@ -19,6 +19,12 @@ export interface NewLeadAlertPayload {
   phone?: string | null;
   /** Human-readable source: form name, "API", "Manual"… */
   source?: string | null;
+  /** The lead's real attribution (where the visitor came from), shown as one "Source" row: source · medium · campaign. */
+  intakeSource?: string | null;
+  intakeMedium?: string | null;
+  intakeCampaign?: string | null;
+  /** What the lead filled in, already display-ready (see new-lead-answers.ts). Shown between Source and Received. */
+  answers?: { label: string; value: string }[];
   /** The list the lead was created in (null = no stage). */
   listId: string | null;
   /** Partial (in-progress form) leads never notify. */
@@ -96,6 +102,10 @@ export const newLeadEvent: NotificationEmailEvent<NewLeadAlertPayload, NewLeadCo
     // The headline is who arrived: their name, else their email, else a neutral label.
     const display = fullName || payload.email?.trim() || "New lead";
     const source = payload.source?.trim();
+    const sourceRow = [payload.intakeSource, payload.intakeMedium, payload.intakeCampaign]
+      .map((v) => (typeof v === "string" ? v.trim() : ""))
+      .filter(Boolean)
+      .join(" · ");
     // One plain sentence: where they came from and where they landed.
     const lede = source
       ? [{ text: "Came in through " }, { text: source, bold: true }, { text: " and landed in " }, { text: context.listName, bold: true }, { text: "." }]
@@ -115,6 +125,8 @@ export const newLeadEvent: NotificationEmailEvent<NewLeadAlertPayload, NewLeadCo
       rows: [
         { label: "Email", value: payload.email, href: payload.email ? `mailto:${payload.email.trim()}` : null },
         { label: "Phone", value: payload.phone, href: telHref(payload.phone) },
+        { label: "Source", value: sourceRow },
+        ...(Array.isArray(payload.answers) ? payload.answers : []),
         { label: "Received", value: formatReceived(payload.createdAt, tenant.timezone) },
       ],
       cta: { label: "Open lead in EdgeX", url: `${APP_URL}/leads/${payload.leadId}` },
