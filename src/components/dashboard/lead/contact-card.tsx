@@ -166,6 +166,8 @@ interface ContactCardProps {
   /** Optional section rendered inside the card, under the contact details and above the
    * quick actions (e.g. Study Interest). Hidden while editing the contact fields. */
   detailsSlot?: React.ReactNode;
+  /** Optional line rendered at the very bottom of the card, below the quick actions (e.g. a "View student record" link). */
+  footerSlot?: React.ReactNode;
   /** Back-navigation handler, rendered top-left of the card. */
   onBack?: () => void;
   /** Label for the page the back button actually returns to (e.g. "Applications",
@@ -234,6 +236,7 @@ export function ContactCard({
   industryId,
   onTagChange,
   detailsSlot,
+  footerSlot,
   onBack,
   backLabel,
   isInvestor = false,
@@ -615,6 +618,7 @@ export function ContactCard({
           </DropdownMenu>
         </div>
         )}
+        {footerSlot && <div className="mt-3 border-t border-border pt-3">{footerSlot}</div>}
       </CardContent>
     </Card>
   );

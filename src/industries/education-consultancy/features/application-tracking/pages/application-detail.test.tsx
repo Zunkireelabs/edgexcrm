@@ -16,7 +16,8 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 vi.mock("next/link", () => ({ default: ({ href, children, ...r }: { href: string; children: React.ReactNode }) => <a href={href} {...r}>{children}</a> }));
-vi.mock("@/components/dashboard/lead/contact-card", () => ({ ContactCard: () => <div>CONTACT CARD</div> }));
+// The real card renders `footerSlot` at its bottom (EDGEX-191: the "View student record" link lives inside the card).
+vi.mock("@/components/dashboard/lead/contact-card", () => ({ ContactCard: ({ footerSlot }: { footerSlot?: React.ReactNode }) => <div data-testid="contact-card-stub">CONTACT CARD{footerSlot}</div> }));
 vi.mock("../components/consent-card", () => ({ ConsentCard: () => <div>CONSENT CARD</div> }));
 vi.mock("../components/application-tabs", () => ({ ApplicationTabs: () => <div>TABS CONTENT</div> }));
 vi.mock("../components/stage-stepper-horizontal", () => ({
@@ -85,7 +86,8 @@ describe("ApplicationDetailPage layout", () => {
     expect(within(left).getByText("CONTACT CARD")).toBeInTheDocument();
     expect(within(left).getByText("Created By")).toBeInTheDocument();
     expect(within(left).getByText("a note")).toBeInTheDocument();
-    expect(within(left).getByText(/View student record/)).toBeInTheDocument();
+    // The student link sits INSIDE the student card, not floating between cards.
+    expect(within(within(left).getByTestId("contact-card-stub")).getByText(/View student record/)).toBeInTheDocument();
     const mid = screen.getByTestId("application-middle");
     expect(within(mid).getByRole("heading", { name: "Arden" })).toBeInTheDocument();
     // The stage bar moved out of the middle column into its own card above the columns.
@@ -94,6 +96,13 @@ describe("ApplicationDetailPage layout", () => {
     const right = screen.getByTestId("application-right");
     expect(within(right).getByText("Details")).toBeInTheDocument();
     expect(within(right).getByText("CONSENT CARD")).toBeInTheDocument();
+  });
+
+  it("empty Created By / Notes collapse to one compact line instead of an empty card", () => {
+    render(<ApplicationDetailPage application={{ ...app("a2"), notes: null } as never} stages={stages} fullLead={lead} activityTimeline={[]} canEdit canDelete canManageFee currentUserId="u1" />);
+    const left = screen.getByTestId("application-left");
+    expect(within(left).getByText("Created By").closest("[data-slot=card]")).toBeNull();
+    expect(within(left).getByText("Notes").closest("[data-slot=card]")).toBeNull();
   });
 
   it("back keeps today's logic: board with filters, or the lead", () => {

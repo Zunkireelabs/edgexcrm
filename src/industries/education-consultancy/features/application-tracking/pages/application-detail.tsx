@@ -63,6 +63,11 @@ import type { Application, ApplicationStage, Lead } from "@/types/database";
 import type { LeadActivity } from "@/lib/supabase/queries";
 import { normalizeDestinations, normalizeFieldOfStudy, normalizeDegreeLevel } from "@/lib/leads/destination-normalize";
 
+// EDGEX-191 one spacing scale for the three columns: columns p-3, cards p-4 (Card's own py-6 removed), space-y-3 between cards.
+const SECTION_HEADING = "text-xs font-semibold uppercase tracking-wide text-muted-foreground";
+const THIN_SCROLL = "[scrollbar-color:#d0d3d7_transparent] [scrollbar-width:thin]";
+const CARD_CLASS = "rounded-lg border py-0 shadow-none";
+
 // Stages at or beyond conditional_offer where offer_type becomes prominent
 const OFFER_STAGE_POSITIONS = new Set([3, 4, 5, 6, 7, 8]);
 
@@ -414,7 +419,7 @@ export function ApplicationDetailPage({
   }, [goApplication]);
 
   return (
-    <div className="flex h-full min-h-[640px] flex-col overflow-hidden bg-white font-medium" data-testid="application-detail">
+    <div className="flex h-full min-h-[520px] flex-col overflow-hidden bg-white font-medium" data-testid="application-detail">
       {/* Header strip (48px): back, prev/next, counter, then the actions (same frame as the Lead page) */}
       <header className="flex h-12 flex-none items-center gap-1 border-b border-[#e8e9eb] px-3" data-testid="application-header-strip">
         <Link
@@ -473,9 +478,8 @@ export function ApplicationDetailPage({
       <section
         aria-label="Application stage"
         data-testid="application-stage-card"
-        className="max-h-[45vh] flex-none overflow-y-auto border-b border-[#e8e9eb] px-5 py-4 max-[640px]:px-4 max-[640px]:py-3"
+        className={`max-h-[45vh] flex-none overflow-y-auto border-b border-[#e8e9eb] px-3 py-2.5 ${THIN_SCROLL}`}
       >
-        <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Application Stage</p>
         <StageStepperHorizontal
           stages={pipelineStages}
           currentStageId={application.stage_id}
@@ -486,33 +490,33 @@ export function ApplicationDetailPage({
         />
       </section>
 
-      <div className={`flex min-h-0 flex-1 max-[1023px]:flex-col max-[1023px]:overflow-y-auto ${CARD_FRAME}`}>
+      <div className={`flex min-h-0 flex-1 max-[1279px]:flex-col max-[1279px]:overflow-y-auto ${CARD_FRAME}`}>
         {/* ── LEFT 320: student ── */}
-        <aside aria-label="Student" data-testid="application-left" className="w-[320px] flex-none space-y-4 overflow-y-auto border-r border-[#e8e9eb] p-4 [scrollbar-color:#d0d3d7_transparent] [scrollbar-width:thin] max-[1023px]:w-full max-[1023px]:overflow-visible max-[1023px]:border-r-0">
+        <aside aria-label="Student" data-testid="application-left" className={`w-[320px] flex-none space-y-3 overflow-y-auto border-r border-[#e8e9eb] p-3 ${THIN_SCROLL} max-[1279px]:w-full max-[1279px]:overflow-visible max-[1279px]:border-r-0`}>
           {leadForCard ? (
-            <ContactCard lead={leadForCard} />
+            <ContactCard
+              lead={leadForCard}
+              footerSlot={
+                fullLead ? (
+                  <Link href={`/leads/${leadId}`} className="block text-xs text-primary hover:underline">
+                    View student record →
+                  </Link>
+                ) : undefined
+              }
+            />
           ) : (
-            <Card className="border shadow-none rounded-lg">
-              <CardContent className="p-5 text-sm text-muted-foreground text-center">
+            <Card className={CARD_CLASS}>
+              <CardContent className="p-4 text-sm text-muted-foreground text-center">
                 Student not found
               </CardContent>
             </Card>
           )}
 
-          {/* Link back to the student record (the old Student Info card is gone) */}
-          {fullLead && (
-            <Link href={`/leads/${leadId}`} className="block px-1 text-xs text-primary hover:underline">
-              View student record →
-            </Link>
-          )}
-
-          {/* Created By */}
-          <Card className="border shadow-none rounded-lg">
-            <CardContent className="p-5">
-              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-3">
-                Created By
-              </p>
-              {createdByName || createdByEmail ? (
+          {/* Created By: a single compact line when there is nobody to show */}
+          {createdByName || createdByEmail ? (
+            <Card className={CARD_CLASS}>
+              <CardContent className="p-4">
+                <p className={`${SECTION_HEADING} mb-2.5`}>Created By</p>
                 <div className="flex items-start gap-2.5">
                   <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
                     <UserPlusIcon className="h-4 w-4" />
@@ -526,44 +530,50 @@ export function ApplicationDetailPage({
                     )}
                   </div>
                 </div>
-              ) : (
-                <p className="text-sm text-muted-foreground">—</p>
-              )}
-            </CardContent>
-          </Card>
+              </CardContent>
+            </Card>
+          ) : (
+            <p className="flex items-baseline gap-2 px-1 text-xs text-muted-foreground">
+              <span className="font-semibold uppercase tracking-wide">Created By</span>
+              <span>—</span>
+            </p>
+          )}
 
-          {/* Notes */}
-          <Card className="border shadow-none rounded-lg">
-            <CardContent className="p-5">
-              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-3">
-                Notes
-              </p>
-              {editing ? (
-                <Textarea
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Internal notes..."
-                  rows={3}
-                />
-              ) : (
-                <p className="text-sm text-muted-foreground whitespace-pre-wrap">
-                  {application.notes ?? "—"}
-                </p>
-              )}
-            </CardContent>
-          </Card>
+          {/* Notes: compact line when empty (and not editing) */}
+          {editing || application.notes ? (
+            <Card className={CARD_CLASS}>
+              <CardContent className="p-4">
+                <p className={`${SECTION_HEADING} mb-2.5`}>Notes</p>
+                {editing ? (
+                  <Textarea
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    placeholder="Internal notes..."
+                    rows={3}
+                  />
+                ) : (
+                  <p className="text-sm text-muted-foreground whitespace-pre-wrap">{application.notes}</p>
+                )}
+              </CardContent>
+            </Card>
+          ) : (
+            <p className="flex items-baseline gap-2 px-1 text-xs text-muted-foreground">
+              <span className="font-semibold uppercase tracking-wide">Notes</span>
+              <span>—</span>
+            </p>
+          )}
         </aside>
 
         {/* ── MIDDLE: header + tabs ── */}
-        <main data-testid="application-middle" className="flex min-w-0 flex-1 flex-col overflow-y-auto max-[1023px]:overflow-visible">
-          <div className="space-y-3 border-b border-[#e8e9eb] p-5">
+        <main data-testid="application-middle" className={`flex min-w-0 flex-1 flex-col overflow-y-auto ${THIN_SCROLL} max-[1279px]:overflow-visible`}>
+          <div className="space-y-3 border-b border-[#e8e9eb] p-4">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <GraduationCapIcon className="h-4 w-4 text-muted-foreground shrink-0" />
-                    <h1 className="text-lg font-bold leading-tight">{application.university_name}</h1>
+                  <div className="flex items-start gap-2">
+                    <GraduationCapIcon className="mt-0.5 h-4 w-4 text-muted-foreground shrink-0" />
+                    <h1 className="line-clamp-2 min-w-0 text-lg font-bold leading-tight" title={application.university_name}>{application.university_name}</h1>
                   </div>
-                  <p className="text-sm text-muted-foreground mt-0.5">{application.program_name}</p>
+                  <p className="mt-0.5 line-clamp-2 text-sm text-muted-foreground" title={application.program_name}>{application.program_name}</p>
                   <div className="flex items-center gap-3 mt-2 flex-wrap">
                     {currentStage && (
                       <StatusBadge
@@ -640,12 +650,10 @@ export function ApplicationDetailPage({
         </main>
 
         {/* ── RIGHT: details + consent ── */}
-        <aside aria-label="Application details" data-testid="application-right" className="w-[340px] flex-none space-y-4 overflow-y-auto border-l border-[#e8e9eb] p-4 [scrollbar-color:#d0d3d7_transparent] [scrollbar-width:thin] max-[1023px]:w-full max-[1023px]:overflow-visible max-[1023px]:border-l-0">
-          <Card className="border shadow-none rounded-lg">
-            <CardContent className="p-5 space-y-4">
-              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-                Details
-              </p>
+        <aside aria-label="Application details" data-testid="application-right" className={`w-[340px] flex-none space-y-3 overflow-y-auto border-l border-[#e8e9eb] p-3 ${THIN_SCROLL} max-[1279px]:w-full max-[1279px]:overflow-visible max-[1279px]:border-l-0`}>
+          <Card className={CARD_CLASS}>
+            <CardContent className="space-y-3 p-4">
+              <p className={SECTION_HEADING}>Details</p>
 
               {/* Study details — two compact columns (long fields span both); Created by lives in the left "Created By" card. */}
               <div className="grid grid-cols-2 gap-x-4 gap-y-3">
@@ -700,7 +708,7 @@ export function ApplicationDetailPage({
               </div>
 
               {/* Intake */}
-              <div className={`space-y-1${editing ? " col-span-2" : ""}`}>
+              <div className="col-span-2 space-y-1">
                 <Label className="text-xs text-muted-foreground">Intake</Label>
                 {editing ? (
                   <div className="grid grid-cols-2 gap-2">
@@ -831,10 +839,10 @@ export function ApplicationDetailPage({
           </Card>
 
           {/* Agent & Dates: its own card (same card style as the lead page's right rail) */}
-          <Card className="border shadow-none rounded-lg">
-            <CardContent className="p-5 space-y-3">
+          <Card className={CARD_CLASS}>
+            <CardContent className="p-4">
               <div className="space-y-3">
-                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Agent &amp; Dates</p>
+                <p className={SECTION_HEADING}>Agent &amp; Dates</p>
 
                 <div className="space-y-1">
                   <Label className="text-xs text-muted-foreground">Agent</Label>
