@@ -17,7 +17,6 @@ import {
 } from "@/components/icons";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
 import { Card, CardContent } from "@/components/ui/card";
 import {
   Dialog,
@@ -27,7 +26,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { ContactCard } from "@/components/dashboard/lead/contact-card";
+import { getLeadFullName } from "@/components/dashboard/lead/lead-name";
+import { StudentContactHeader } from "../../lead-detail/student-contact-header";
+import { ApplicationMoreMenu } from "../components/application-more-menu";
 import { consentProfileKey } from "@/lib/consent/readiness";
 import { ConsentCard } from "../components/consent-card";
 import { StatusBadge } from "../components/status-badge";
@@ -51,7 +52,14 @@ import type { LeadActivity } from "@/lib/supabase/queries";
 import { normalizeDestinations, normalizeFieldOfStudy, normalizeDegreeLevel } from "@/lib/leads/destination-normalize";
 
 // EDGEX-191 one spacing scale for the three columns: columns p-3, cards p-4 (Card's own py-6 removed), space-y-3 between cards.
-const SECTION_HEADING = "text-xs font-semibold uppercase tracking-wide text-muted-foreground";
+// Same type scale as the lead page (right rail section titles, Details grid keys / values), EDGEX-193.
+const SECTION_HEADING = "text-[14px] font-medium leading-5 text-black/[.63]";
+const LABEL = "block text-[12px] font-medium leading-4 text-black/[.63]";
+const VALUE = "text-[14px] font-medium leading-5 text-[#101112]";
+/** A Details value; the empty dash is dimmed like the lead page's empty rows. */
+function V({ children, className }: { children: React.ReactNode; className?: string }) {
+  return <p className={`${VALUE} ${children === "—" ? "!text-black/50" : ""} ${className ?? ""}`}>{children}</p>;
+}
 const THIN_SCROLL = "[scrollbar-color:#d0d3d7_transparent] [scrollbar-width:thin]";
 const CARD_CLASS = "rounded-lg border py-0 shadow-none";
 
@@ -122,6 +130,8 @@ export function ApplicationDetailPage({
   const [teamMemberNames, setTeamMemberNames] = useState<Record<string, string>>({});
 
   const [editOpen, setEditOpen] = useState(false);
+  // The student card's Note / Task buttons ask the tabs to open that tab's add box (a fresh nonce each click).
+  const [tabRequest, setTabRequest] = useState<{ kind: "note" | "task"; nonce: number } | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
@@ -190,7 +200,7 @@ export function ApplicationDetailPage({
     }
   }
 
-  // Build a minimal Lead shape for ContactCard from fullLead or the embedded join
+  // Build a minimal Lead shape for the student card from fullLead or the embedded join
   const leadForCard: Lead | null = fullLead ?? (() => {
     const embedded = application.leads as { id: string; first_name: string | null; last_name: string | null; email: string | null } | null;
     if (!embedded) return null;
@@ -304,18 +314,30 @@ export function ApplicationDetailPage({
 
       <div className={`flex min-h-0 flex-1 max-[1199px]:flex-col max-[1199px]:overflow-y-auto ${CARD_FRAME}`}>
         {/* ── LEFT 320: student ── */}
-        <aside aria-label="Student" data-testid="application-left" className={`w-[276px] flex-none space-y-3 min-[1440px]:w-[320px] overflow-y-auto border-r border-[#e8e9eb] p-3 ${THIN_SCROLL} max-[1199px]:w-full max-[1199px]:overflow-visible max-[1199px]:border-r-0`}>
+        <aside aria-label="Student" data-testid="application-left" className={`w-[304px] flex-none space-y-3 min-[1440px]:w-[320px] overflow-y-auto border-r border-[#e8e9eb] p-3 ${THIN_SCROLL} max-[1199px]:w-full max-[1199px]:overflow-visible max-[1199px]:border-r-0`}>
           {leadForCard ? (
-            <ContactCard
-              lead={leadForCard}
-              footerSlot={
-                fullLead ? (
-                  <Link href={`/leads/${leadId}`} className="block text-xs text-primary hover:underline">
+            // Same student card as the lead page (EDGEX-193): contact lines, then Email · Call · WhatsApp · Note · Task · ···.
+            <div className="rounded-[12px] shadow-[inset_0_0_0_1px_#eeeff1]" data-testid="application-student-card">
+              <StudentContactHeader
+                className="px-4 pb-3 pt-4"
+                name={getLeadFullName(leadForCard, "Unnamed student")}
+                displayId={leadForCard.display_id ?? null}
+                phone={leadForCard.phone} email={leadForCard.email}
+                // Email keeps what this page always did: open the student's mail app (not the lead page's composer).
+                onEmail={() => { if (leadForCard.email) window.location.href = `mailto:${leadForCard.email}`; }}
+                onNote={() => setTabRequest((r) => ({ kind: "note", nonce: (r?.nonce ?? 0) + 1 }))}
+                onTask={() => setTabRequest((r) => ({ kind: "task", nonce: (r?.nonce ?? 0) + 1 }))}
+                more={<ApplicationMoreMenu applicationId={application.id} />}
+                shortcutHints={false}
+              />
+              {fullLead && (
+                <div className="border-t border-[#eeeff1] px-4 py-2.5">
+                  <Link href={`/leads/${leadId}`} className="block rounded-[4px] text-[13px] text-[#6b6f76] outline-none hover:text-[#101112] focus-visible:ring-2 focus-visible:ring-[#266df0]/50">
                     View student record →
                   </Link>
-                ) : undefined
-              }
-            />
+                </div>
+              )}
+            </div>
           ) : (
             <Card className={CARD_CLASS}>
               <CardContent className="p-4 text-sm text-muted-foreground text-center">
@@ -328,26 +350,26 @@ export function ApplicationDetailPage({
           {createdByName || createdByEmail ? (
             <Card className={CARD_CLASS}>
               <CardContent className="p-4">
-                <p className={`${SECTION_HEADING} mb-2.5`}>Created By</p>
+                <p className={`${SECTION_HEADING} mb-2.5`}>Created by</p>
                 <div className="flex items-start gap-2.5">
                   <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
                     <UserPlusIcon className="h-4 w-4" />
                   </div>
                   <div className="min-w-0">
-                    <p className="text-sm font-medium text-foreground truncate">
+                    <p className="m-0 truncate text-[14px] font-medium leading-5 text-[#101112]">
                       {createdByName ?? createdByEmail}
                     </p>
                     {createdByName && createdByEmail && (
-                      <p className="text-xs text-muted-foreground truncate">{createdByEmail}</p>
+                      <p className="m-0 truncate text-[12px] text-black/50">{createdByEmail}</p>
                     )}
                   </div>
                 </div>
               </CardContent>
             </Card>
           ) : (
-            <p className="flex items-baseline gap-2 px-1 text-xs text-muted-foreground">
-              <span className="font-semibold uppercase tracking-wide">Created By</span>
-              <span>—</span>
+            <p className="m-0 flex items-baseline gap-2 px-1">
+              <span className={SECTION_HEADING}>Created by</span>
+              <span className="text-[14px] text-black/50">—</span>
             </p>
           )}
 
@@ -356,13 +378,13 @@ export function ApplicationDetailPage({
             <Card className={CARD_CLASS}>
               <CardContent className="p-4">
                 <p className={`${SECTION_HEADING} mb-2.5`}>Notes</p>
-                <p className="text-sm text-muted-foreground whitespace-pre-wrap">{application.notes}</p>
+                <p className="m-0 whitespace-pre-wrap text-[14px] leading-5 text-[#2b2d2f]">{application.notes}</p>
               </CardContent>
             </Card>
           ) : (
-            <p className="flex items-baseline gap-2 px-1 text-xs text-muted-foreground">
-              <span className="font-semibold uppercase tracking-wide">Notes</span>
-              <span>—</span>
+            <p className="m-0 flex items-baseline gap-2 px-1">
+              <span className={SECTION_HEADING}>Notes</span>
+              <span className="text-[14px] text-black/50">—</span>
             </p>
           )}
         </aside>
@@ -374,9 +396,9 @@ export function ApplicationDetailPage({
                 <div className="flex-1 min-w-0">
                   <div className="flex items-start gap-2">
                     <GraduationCapIcon className="mt-0.5 h-4 w-4 text-muted-foreground shrink-0" />
-                    <h1 className="line-clamp-2 min-w-0 text-lg font-bold leading-tight" title={application.university_name}>{application.university_name}</h1>
+                    <h1 className="line-clamp-2 min-w-0 text-[18px] font-semibold leading-6 tracking-[-.01em]" title={application.university_name}>{application.university_name}</h1>
                   </div>
-                  <p className="mt-0.5 line-clamp-2 text-sm text-muted-foreground" title={application.program_name}>{application.program_name}</p>
+                  <p className="m-0 mt-0.5 line-clamp-2 text-[14px] leading-5 text-black/[.63]" title={application.program_name}>{application.program_name}</p>
                   <div className="flex items-center gap-3 mt-2 flex-wrap">
                     {currentStage && (
                       <StatusBadge
@@ -448,6 +470,7 @@ export function ApplicationDetailPage({
                 lead={fullLead}
                 assigneeId={application.assigned_to ?? fullLead?.assigned_to ?? null}
                 canEdit={canEdit}
+                request={tabRequest}
             />
           </div>
         </main>
@@ -461,48 +484,48 @@ export function ApplicationDetailPage({
               {/* Study details — two compact columns (long fields span both); Created by lives in the left "Created By" card. */}
               <div className="grid grid-cols-2 gap-x-4 gap-y-3">
                 <div className="col-span-2 space-y-1">
-                  <Label className="text-xs text-muted-foreground">University</Label>
-                  <p className="text-sm">{application.university_name}</p>
+                  <span className={LABEL}>University</span>
+                  <V>{application.university_name}</V>
                 </div>
 
                 <div className="col-span-2 space-y-1">
-                  <Label className="text-xs text-muted-foreground">Program</Label>
-                  <p className="text-sm">{application.program_name}</p>
+                  <span className={LABEL}>Program</span>
+                  <V>{application.program_name}</V>
                 </div>
 
                 <div className="space-y-1">
-                  <Label className="text-xs text-muted-foreground">Destination</Label>
-                  <p className="text-sm">
+                  <span className={LABEL}>Destination</span>
+                  <V>
                     {application.countries && application.countries.length > 0
                       ? normalizeDestinations(application.countries).join(", ")
                       : "—"}
-                  </p>
+                  </V>
                 </div>
 
                 <div className="col-span-2 space-y-1">
-                  <Label className="text-xs text-muted-foreground">Intake</Label>
-                  <p className="text-sm">{application.intake_term ?? "—"}</p>
+                  <span className={LABEL}>Intake</span>
+                  <V>{application.intake_term ?? "—"}</V>
                 </div>
 
                 <div className="space-y-1">
-                  <Label className="text-xs text-muted-foreground">Degree Level</Label>
-                  <p className="text-sm">{normalizeDegreeLevel(application.degree_level) ?? "—"}</p>
+                  <span className={LABEL}>Degree Level</span>
+                  <V>{normalizeDegreeLevel(application.degree_level) ?? "—"}</V>
                 </div>
 
                 <div className="space-y-1">
-                  <Label className="text-xs text-muted-foreground">Field of Study</Label>
-                  <p className="text-sm">{normalizeFieldOfStudy(application.field_of_study) ?? "—"}</p>
+                  <span className={LABEL}>Field of Study</span>
+                  <V>{normalizeFieldOfStudy(application.field_of_study) ?? "—"}</V>
                 </div>
 
                 <div className="space-y-1">
-                  <Label className="text-xs text-muted-foreground">Deadline</Label>
-                  <p className="text-sm">{formatDate(application.application_deadline)}</p>
+                  <span className={LABEL}>Deadline</span>
+                  <V>{formatDate(application.application_deadline)}</V>
                 </div>
 
                 {showOfferType && (
                   <div className="space-y-1">
-                    <Label className="text-xs text-muted-foreground">Offer Type</Label>
-                    <p className="text-sm capitalize">{application.offer_type ?? "—"}</p>
+                    <span className={LABEL}>Offer Type</span>
+                    <V className="capitalize">{application.offer_type ?? "—"}</V>
                   </div>
                 )}
               </div>
@@ -513,25 +536,25 @@ export function ApplicationDetailPage({
           <Card className={CARD_CLASS}>
             <CardContent className="p-4">
               <div className="space-y-3">
-                <p className={SECTION_HEADING}>Agent &amp; Dates</p>
+                <p className={SECTION_HEADING}>Agent &amp; dates</p>
 
                 <div className="space-y-1">
-                  <Label className="text-xs text-muted-foreground">Agent</Label>
-                  <p className="text-sm">
+                  <span className={LABEL}>Agent</span>
+                  <V>
                     {application.agent_id
                       ? (agents.find((a) => a.id === application.agent_id)?.name ?? "—")
                       : "—"}
-                  </p>
+                  </V>
                 </div>
 
                 <div className="grid grid-cols-2 gap-2">
                   <div className="space-y-1">
-                    <Label className="text-xs text-muted-foreground">Applied Date</Label>
-                    <p className="text-sm">{formatDate(application.applied_date ?? null)}</p>
+                    <span className={LABEL}>Applied Date</span>
+                    <V>{formatDate(application.applied_date ?? null)}</V>
                   </div>
                   <div className="space-y-1">
-                    <Label className="text-xs text-muted-foreground">Intake / Start</Label>
-                    <p className="text-sm">{formatDate(application.intake_start_date ?? null)}</p>
+                    <span className={LABEL}>Intake / Start</span>
+                    <V>{formatDate(application.intake_start_date ?? null)}</V>
                   </div>
                 </div>
               </div>

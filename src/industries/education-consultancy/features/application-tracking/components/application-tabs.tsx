@@ -60,6 +60,11 @@ interface ApplicationTabsProps {
   assigneeId?: string | null;
   /** May edit the student's record (the email composer / log activity are the student's). */
   canEdit?: boolean;
+  /**
+   * The student card's Note / Task buttons (EDGEX-193): each new object (a fresh `nonce`) switches to the Notes or Tasks
+   * tab and puts the cursor in that tab's add box, exactly like the Overview's "add a task" already does.
+   */
+  request?: { kind: "note" | "task"; nonce: number } | null;
 }
 
 type Tab = "overview" | "activity" | "tasks" | "notes" | "emails" | "documents" | "calls" | "meetings";
@@ -89,6 +94,7 @@ export function ApplicationTabs({
   lead = null,
   assigneeId = null,
   canEdit = false,
+  request = null,
 }: ApplicationTabsProps) {
   const phone = usePhone();
   const hasEmail = getFeatureAccess("education_consultancy", FEATURES.EMAIL);
@@ -146,6 +152,7 @@ export function ApplicationTabs({
   const { threads, setThreads } = useEmailThreads(hasEmail ? leadId : "");
   const panelRef = useRef<ActivitiesPanelRef>(null);
   const taskInputRef = useRef<HTMLInputElement | null>(null);
+  const noteInputRef = useRef<HTMLTextAreaElement | null>(null);
   const [logOpen, setLogOpen] = useState(false);
   const [logType, setLogType] = useState<ActivityType>("call");
   const [tasks, setTasks] = useState<TaskIn[] | null>(null);
@@ -167,6 +174,13 @@ export function ApplicationTabs({
     }
   }, [leadId]);
   const goTask = useCallback(() => { setActiveTab("tasks"); setTimeout(() => taskInputRef.current?.focus(), 60); }, []);
+  const goNote = useCallback(() => { setActiveTab("notes"); setTimeout(() => noteInputRef.current?.focus(), 60); }, []);
+  // The student card's Note / Task buttons: open the tab, bring it into view (the page is stacked on narrow screens), focus the add box.
+  useEffect(() => {
+    if (!request) return;
+    if (request.kind === "task") goTask(); else goNote();
+    document.getElementById(PANEL_ID)?.scrollIntoView?.({ block: "nearest" });
+  }, [request, goTask, goNote]);
 
   const feed = useMemo(() => applicationFeed(timeline, teamMemberNames, teamMemberEmails), [timeline, teamMemberNames, teamMemberEmails]);
   const memberNames = useMemo(() => ({ ...teamMemberEmails, ...teamMemberNames }), [teamMemberEmails, teamMemberNames]);
@@ -296,6 +310,7 @@ export function ApplicationTabs({
         <div className="space-y-3 px-4 pb-4 pt-3">
           <div className="border rounded-lg p-3 space-y-2">
             <Textarea
+              ref={noteInputRef}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               placeholder="Add a note..."

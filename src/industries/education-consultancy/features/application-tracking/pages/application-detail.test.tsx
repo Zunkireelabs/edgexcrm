@@ -21,8 +21,6 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 vi.mock("next/link", () => ({ default: ({ href, children, ...r }: { href: string; children: React.ReactNode }) => <a href={href} {...r}>{children}</a> }));
-// The real card renders `footerSlot` at its bottom (EDGEX-191: the "View student record" link lives inside the card).
-vi.mock("@/components/dashboard/lead/contact-card", () => ({ ContactCard: ({ footerSlot }: { footerSlot?: React.ReactNode }) => <div data-testid="contact-card-stub">CONTACT CARD{footerSlot}</div> }));
 vi.mock("../components/consent-card", () => ({ ConsentCard: () => <div>CONSENT CARD</div> }));
 vi.mock("../components/application-tabs", () => ({ ApplicationTabs: () => <div>TABS CONTENT</div> }));
 vi.mock("../components/stage-stepper-horizontal", () => ({
@@ -88,11 +86,11 @@ describe("ApplicationDetailPage layout", () => {
     renderPage();
     expect(screen.getByTestId("application-header-strip")).toBeInTheDocument();
     const left = screen.getByTestId("application-left");
-    expect(within(left).getByText("CONTACT CARD")).toBeInTheDocument();
-    expect(within(left).getByText("Created By")).toBeInTheDocument();
+    expect(within(left).getByRole("heading", { name: "Asha K" })).toBeInTheDocument();
+    expect(within(left).getByText("Created by")).toBeInTheDocument();
     expect(within(left).getByText("a note")).toBeInTheDocument();
     // The student link sits INSIDE the student card, not floating between cards.
-    expect(within(within(left).getByTestId("contact-card-stub")).getByText(/View student record/)).toBeInTheDocument();
+    expect(within(within(left).getByTestId("application-student-card")).getByText(/View student record/)).toBeInTheDocument();
     const mid = screen.getByTestId("application-middle");
     expect(within(mid).getByRole("heading", { name: "Arden" })).toBeInTheDocument();
     // The stage bar moved out of the middle column into its own card above the columns.
@@ -106,7 +104,7 @@ describe("ApplicationDetailPage layout", () => {
   it("empty Created By / Notes collapse to one compact line instead of an empty card", () => {
     render(<ApplicationDetailPage application={{ ...app("a2"), notes: null } as never} stages={stages} fullLead={lead} activityTimeline={[]} canEdit canDelete canManageFee currentUserId="u1" />);
     const left = screen.getByTestId("application-left");
-    expect(within(left).getByText("Created By").closest("[data-slot=card]")).toBeNull();
+    expect(within(left).getByText("Created by").closest("[data-slot=card]")).toBeNull();
     expect(within(left).getByText("Notes").closest("[data-slot=card]")).toBeNull();
   });
 
@@ -131,6 +129,38 @@ describe("ApplicationDetailPage layout", () => {
     expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Edit application" }));
     expect(await screen.findByRole("dialog", { name: "Edit application" })).toBeInTheDocument();
+  });
+
+  it("the student card has the lead page's action row in order: Email, Call, WhatsApp, Note, Task, ···", () => {
+    render(<ApplicationDetailPage application={app("a2")} stages={stages} fullLead={{ ...lead, phone: "+977 9800000000" } as never} activityTimeline={[]} canEdit canDelete canManageFee currentUserId="u1" />);
+    const card = screen.getByTestId("application-student-card");
+    const order = ["Email", "Call", "WhatsApp", "Add note", "Add task", "More actions"];
+    const labels = within(card).getAllByRole("button").concat(within(card).queryAllByRole("link")).map((e) => e.getAttribute("aria-label"));
+    const positions = order.map((l) => labels.indexOf(l));
+    expect(positions.every((i) => i >= 0)).toBe(true);
+    // DOM order == requested order (Call is a tel: link when there is a phone, so compare by DOM position)
+    const all = Array.from(card.querySelectorAll("[aria-label]")).map((e) => e.getAttribute("aria-label"));
+    expect(order.map((l) => all.indexOf(l))).toEqual([...order.map((l) => all.indexOf(l))].sort((x, y) => x - y));
+    expect(within(card).getByRole("link", { name: "Call" })).toHaveAttribute("href", expect.stringContaining("tel:"));
+    expect(screen.getByRole("button", { name: "WhatsApp" })).toBeEnabled();
+  });
+
+  it("Call and WhatsApp are disabled with the 'no phone' label when the student has no phone; Email says so when there is no address", () => {
+    render(<ApplicationDetailPage application={app("a2")} stages={stages} fullLead={{ ...lead, phone: null, email: null } as never} activityTimeline={[]} canEdit canDelete canManageFee currentUserId="u1" />);
+    const card = screen.getByTestId("application-student-card");
+    for (const b of within(card).getAllByRole("button", { name: "No phone number" })) expect(b).toBeDisabled();
+    expect(within(card).getAllByRole("button", { name: "No phone number" })).toHaveLength(2);
+    expect(within(card).getByRole("button", { name: "Email" })).toBeDisabled();
+    expect(within(card).getByRole("button", { name: "Email" })).toHaveAttribute("title", "No email address");
+  });
+
+  it("the ··· menu has only application items (no delete / merge)", async () => {
+    renderPage();
+    const trigger = within(screen.getByTestId("application-student-card")).getByRole("button", { name: "More actions" });
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+    const items = await screen.findAllByRole("menuitem");
+    expect(items.map((i) => i.textContent)).toEqual(["Copy link to this application", "Copy application ID"]);
+    expect(screen.queryByText(/delete|merge/i)).toBeNull();
   });
 
   it("back keeps today's logic: board with filters, or the lead", () => {

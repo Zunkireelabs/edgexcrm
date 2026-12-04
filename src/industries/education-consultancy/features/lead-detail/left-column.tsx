@@ -2,25 +2,21 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import {
-  CheckSquareIcon, DotsThreeIcon, EnvelopeSimpleIcon, EyeIcon, NotePencilIcon, PhoneIcon, WhatsappLogoIcon,
-} from "@/components/icons";
+import { DotsThreeIcon, EyeIcon } from "@/components/icons";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { formatPhoneForTel, formatPhoneForWhatsApp } from "@/lib/phone-utils";
 import { getLeadFullName } from "@/components/dashboard/lead/lead-name";
 import { consentProfileKey } from "@/lib/consent/readiness";
 import { hasProspectQualification } from "@/lib/leads/prospect-qualification";
 import { isOtherLead } from "@/lib/leads/lead-type";
 import { leadWorkGates } from "./lib/work-gates";
 import type { Lead, LeadList, PipelineStage } from "@/types/database";
-import { initialsOf } from "../record-preview/parts";
 import { usePreviewData } from "../record-preview/use-preview-data";
 import { AllValues } from "./all-values";
 import { DetailsList } from "./details";
 import { StageCard } from "./stage-card";
 import { FeePopover } from "./fee-popover";
 import type { LeadFile } from "./lead-file";
-import { BigAvatar, CopyIconButton, IconButton } from "./ui";
+import { StudentContactHeader } from "./student-contact-header";
 import { buildMoveMenu } from "./lib/move-model";
 import { Dot } from "../record-preview/parts";
 import { rememberOrigin } from "./focus-origin";
@@ -193,7 +189,6 @@ export function LeftColumn(p: LeftColumnProps) {
     return <AllValues lead={lead} name={name} canEdit={canFields} onPatch={p.actions.patchLead} onBack={() => setAllValues(false)} />;
   }
 
-  const noPhone = "No phone number";
   // Shared by the two blocks below: Assignee + Collaborators (their own block) and the rest of the Details.
   const detailsProps = {
     lead, currentUserId: p.userId, memberNames: p.memberNames, branchName: data?.branch_name ?? null, sourceName, intake: data?.intake ?? null,
@@ -205,48 +200,12 @@ export function LeftColumn(p: LeftColumnProps) {
     // Phone (≤430): the column dissolves (`contents`) so identity, stage card, tabs and then the Details can be ordered as one page.
     <div className="max-[430px]:contents">
       {/* Identity */}
-      <div className="px-4 pb-3 pt-4 max-[430px]:order-1 max-[430px]:pt-3.5">
-        <div className="flex items-center gap-2.5">
-          <BigAvatar initials={initialsOf(name)} />
-          <h1 className="m-0 min-w-0 truncate text-[18px] font-semibold leading-6 tracking-[-.01em]">{name}</h1>
-        </div>
-        <div className="mt-2.5 flex flex-col gap-0.5 text-[13px] text-[#2b2d2f]">
-          <div className="flex h-6 items-center gap-2">
-            {lead.display_id && <span className="rounded-[6px] bg-[#f6f7f9] px-1.5 text-[12px] font-medium leading-[18px] text-[#6b6f76]">{lead.display_id}</span>}
-            <span className="truncate text-[12px] text-black/50">{created}</span>
-          </div>
-          {lead.phone && (
-            <div className="flex h-6 items-center gap-2">
-              <PhoneIcon className="size-[14px] shrink-0 text-[#9a9ea5]" aria-hidden />
-              <span className="min-w-0 truncate tabular-nums">{lead.phone}</span>
-              <CopyIconButton value={lead.phone} label="Copy phone" />
-            </div>
-          )}
-          {lead.email && (
-            <div className="flex h-6 items-center gap-2">
-              <EnvelopeSimpleIcon className="size-[14px] shrink-0 text-[#9a9ea5]" aria-hidden />
-              <span className="min-w-0 truncate">{lead.email}</span>
-              <CopyIconButton value={lead.email} label="Copy email" />
-            </div>
-          )}
-        </div>
-        <div className="mt-3 flex gap-1.5">
-          {lead.email ? (
-            <button type="button" onClick={p.onEmail} className="inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-[8px] bg-white px-2 text-[14px] font-medium text-[#101112] shadow-[inset_0_0_0_1px_#e8e9eb] outline-none hover:bg-[#f6f7f9] focus-visible:ring-2 focus-visible:ring-[#266df0]/50 max-[430px]:w-7 max-[430px]:justify-center max-[430px]:px-0" aria-label="Email" title="Email (E)">
-              <EnvelopeSimpleIcon className="size-[14px]" /><span className="max-[430px]:hidden">Email</span>
-            </button>
-          ) : (
-            <button type="button" disabled title="No email address" aria-label="Email" className="inline-flex h-7 items-center gap-1.5 rounded-[8px] bg-white px-2 text-[14px] font-medium opacity-40 shadow-[inset_0_0_0_1px_#e8e9eb] max-[430px]:w-7 max-[430px]:justify-center max-[430px]:px-0">
-              <EnvelopeSimpleIcon className="size-[14px]" /><span className="max-[430px]:hidden">Email</span>
-            </button>
-          )}
-          <IconButton bordered label={lead.phone ? "Call" : noPhone} href={lead.phone ? `tel:${formatPhoneForTel(lead.phone)}` : undefined} disabled={!lead.phone}><PhoneIcon /></IconButton>
-          <IconButton bordered label={lead.phone ? "WhatsApp" : noPhone} disabled={!lead.phone} onClick={() => window.open(`https://wa.me/${formatPhoneForWhatsApp(lead.phone as string)}`, "_blank")}><WhatsappLogoIcon /></IconButton>
-          <IconButton bordered label="Add note (N)" onClick={p.onNote}><NotePencilIcon /></IconButton>
-          <IconButton bordered label="Add task (T)" onClick={p.onTask}><CheckSquareIcon /></IconButton>
-          <MoreMenu isAdmin={p.isAdmin} onCopyLink={copyLink} onCopyId={copyId} onDelete={p.onDelete} onMerge={p.onMerge} bordered />
-        </div>
-      </div>
+      <StudentContactHeader
+        className="px-4 pb-3 pt-4 max-[430px]:order-1 max-[430px]:pt-3.5"
+        name={name} displayId={lead.display_id} created={created} phone={lead.phone} email={lead.email}
+        onEmail={p.onEmail} onNote={p.onNote} onTask={p.onTask}
+        more={<MoreMenu isAdmin={p.isAdmin} onCopyLink={copyLink} onCopyId={copyId} onDelete={p.onDelete} onMerge={p.onMerge} bordered />}
+      />
 
       <StageCard
         model={model} statuses={statuses} statusId={lead.stage_id} canChangeStatus={canStatus && !isOther}
