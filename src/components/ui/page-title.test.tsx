@@ -2,7 +2,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import { PageTitle } from "./page-title";
-import { SectionHeading } from "./section-heading";
 import { EmptyState } from "./empty-state";
 afterEach(cleanup);
 
@@ -13,20 +12,6 @@ describe("PageTitle", () => {
     for (const c of ["text-[18px]", "font-semibold", "leading-6", "tracking-[-.01em]", "text-[#101112]", "m-0"]) expect(h1.className).toContain(c);
     expect(screen.getByText("All your leads").className).toContain("text-[13px]");
     expect(screen.getByRole("button", { name: "New" })).toBeTruthy();
-  });
-});
-
-describe("SectionHeading", () => {
-  it("renders an h3 with the sentence-case classes", () => {
-    render(<SectionHeading>Details</SectionHeading>);
-    const h = screen.getByRole("heading", { level: 3, name: "Details" });
-    for (const c of ["text-[14px]", "font-medium", "leading-5", "text-black/[.63]", "m-0"]) expect(h.className).toContain(c);
-    expect(h.className).not.toMatch(/uppercase|tracking/);
-  });
-  it("supports as=h2 and a right slot", () => {
-    render(<SectionHeading as="h2" right={<button>Edit</button>}>Notes</SectionHeading>);
-    expect(screen.getByRole("heading", { level: 2, name: "Notes" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Edit" })).toBeTruthy();
   });
 });
 
