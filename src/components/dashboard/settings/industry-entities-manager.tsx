@@ -160,7 +160,7 @@ export function IndustryEntitiesManager({
         await refreshEntities();
       } else {
         const json = await res.json();
-        toast.error(json.error?.message || "Failed to delete");
+        toast.error(json.error?.message || "Couldn't delete. Try again.");
       }
     } catch {
       toast.error("Network error");
@@ -184,7 +184,7 @@ export function IndustryEntitiesManager({
         await refreshEntities();
       } else {
         const json = await res.json();
-        toast.error(json.error?.message || "Failed to update");
+        toast.error(json.error?.message || "Couldn't update. Try again.");
       }
     } catch {
       toast.error("Network error");

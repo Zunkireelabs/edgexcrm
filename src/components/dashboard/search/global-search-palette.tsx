@@ -226,7 +226,7 @@ export function GlobalSearchPalette({
         });
         const json = await res.json().catch(() => null);
         if (!res.ok) {
-          toast.error(json?.error?.message ?? "Failed to create task");
+          toast.error(json?.error?.message ?? "Couldn't create task. Try again.");
           return;
         }
         const task = json?.data as { id: string; title: string } | undefined;
@@ -237,7 +237,7 @@ export function GlobalSearchPalette({
           });
         }
       } catch {
-        toast.error("Failed to create task");
+        toast.error("Couldn't create task. Try again.");
       } finally {
         setCreatingTask(false);
       }
@@ -279,7 +279,7 @@ export function GlobalSearchPalette({
         });
         const json = await res.json().catch(() => null);
         if (!res.ok) {
-          toast.error(json?.error?.message ?? "Failed to create tasks");
+          toast.error(json?.error?.message ?? "Couldn't create tasks. Try again.");
           return;
         }
         const data = json?.data as { created: string[]; failed: number } | undefined;
@@ -300,7 +300,7 @@ export function GlobalSearchPalette({
           }
         }
       } catch {
-        toast.error("Failed to create tasks");
+        toast.error("Couldn't create tasks. Try again.");
       } finally {
         setCreatingBatch(false);
       }

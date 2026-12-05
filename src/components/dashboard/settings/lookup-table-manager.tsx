@@ -94,7 +94,7 @@ export function LookupTableManager({
         setItems(json.data ?? []);
       }
     } catch {
-      toast.error(`Failed to load ${itemLabel.toLowerCase()}s`);
+      toast.error(`Couldn't load ${itemLabel.toLowerCase()}s. Try again.`);
     } finally {
       setLoading(false);
     }
@@ -132,14 +132,14 @@ export function LookupTableManager({
 
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error?.message || `Failed to save ${itemLabel.toLowerCase()}`);
+        throw new Error(err.error?.message || `Couldn't save ${itemLabel.toLowerCase()}. Try again.`);
       }
 
       toast.success(editingItem ? `${itemLabel} updated` : `${itemLabel} added`);
       setDialogOpen(false);
       fetchItems();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : `Failed to save ${itemLabel.toLowerCase()}`);
+      toast.error(err instanceof Error ? err.message : `Couldn't save ${itemLabel.toLowerCase()}. Try again.`);
     } finally {
       setSaving(false);
     }
@@ -151,12 +151,12 @@ export function LookupTableManager({
       const res = await fetch(`${apiPath}/${item.id}`, { method: "DELETE" });
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error?.message || `Failed to delete ${itemLabel.toLowerCase()}`);
+        throw new Error(err.error?.message || `Couldn't delete ${itemLabel.toLowerCase()}. Try again.`);
       }
       toast.success(`${itemLabel} deleted`);
       fetchItems();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to delete");
+      toast.error(err instanceof Error ? err.message : "Couldn't delete. Try again.");
     }
   }
 
@@ -167,10 +167,10 @@ export function LookupTableManager({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ is_active: !item.is_active }),
       });
-      if (!res.ok) throw new Error(`Failed to update ${itemLabel.toLowerCase()}`);
+      if (!res.ok) throw new Error(`Couldn't update ${itemLabel.toLowerCase()}. Try again.`);
       fetchItems();
     } catch {
-      toast.error(`Failed to update ${itemLabel.toLowerCase()}`);
+      toast.error(`Couldn't update ${itemLabel.toLowerCase()}. Try again.`);
     }
   }
 

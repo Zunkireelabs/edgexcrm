@@ -190,7 +190,7 @@ export const NotesTab = forwardRef<NotesTabRef, NotesTabProps>(
           mentioned_user_ids.length ? "Note added · people notified" : "Note added",
         );
       } catch {
-        toast.error("Failed to add note");
+        toast.error("Couldn't add note. Try again.");
       } finally {
         setAdding(false);
       }
@@ -387,7 +387,7 @@ function NoteCard({
       setIsEditing(false);
       toast.success("Note updated");
     } catch {
-      toast.error("Failed to edit note");
+      toast.error("Couldn't edit note. Try again.");
     } finally {
       setSaving(false);
     }

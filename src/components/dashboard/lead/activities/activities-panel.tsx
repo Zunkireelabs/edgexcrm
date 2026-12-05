@@ -339,7 +339,7 @@ export const ActivitiesPanel = forwardRef<ActivitiesPanelRef, ActivitiesPanelPro
       onActivityDeleted?.(activityId);
       toast.success("Activity deleted");
     } catch {
-      toast.error("Failed to delete activity");
+      toast.error("Couldn't delete activity. Try again.");
     }
   };
 

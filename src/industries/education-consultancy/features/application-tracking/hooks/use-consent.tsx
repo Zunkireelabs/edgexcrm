@@ -114,7 +114,7 @@ export function useConsent({ leadId, tenantId, profileKey, enabled = true, onSig
       }
       void fetchStatus();
     } catch {
-      toast.error("Failed to create consent link");
+      toast.error("Couldn't create consent link. Try again.");
     } finally {
       setCreatingLink(false);
     }
@@ -124,9 +124,9 @@ export function useConsent({ leadId, tenantId, profileKey, enabled = true, onSig
     if (!status?.link) return;
     try {
       await navigator.clipboard.writeText(status.link);
-      toast.success("Link copied to clipboard");
+      toast.success("Link copied");
     } catch {
-      toast.error("Failed to copy link");
+      toast.error("Couldn't copy link. Try again.");
     }
   }
 
@@ -148,7 +148,7 @@ export function useConsent({ leadId, tenantId, profileKey, enabled = true, onSig
       toast.success("Consent resent");
       void fetchStatus();
     } catch {
-      toast.error("Failed to resend consent");
+      toast.error("Couldn't resend consent. Try again.");
     }
   }
 

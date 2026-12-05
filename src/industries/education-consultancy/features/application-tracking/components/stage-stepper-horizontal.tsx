@@ -51,7 +51,7 @@ export function StageStepperHorizontal({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ stage_id: stage.id }),
       });
-      if (!res.ok) throw new Error("Failed to update stage");
+      if (!res.ok) throw new Error("Couldn't update stage. Try again.");
 
       const { data } = await res.json();
       const newStatus: string = data?.status ?? stage.slug;
@@ -61,7 +61,7 @@ export function StageStepperHorizontal({
       if (stage.terminal_type === "won") toast.success("Application enrolled!");
       else if (stage.terminal_type === "lost") toast.error("Application ended.");
     } catch {
-      toast.error("Failed to update stage. Please try again.");
+      toast.error("Couldn't update stage. Please try again.");
     } finally {
       setAdvancingTo(null);
     }

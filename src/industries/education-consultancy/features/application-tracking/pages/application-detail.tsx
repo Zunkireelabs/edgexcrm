@@ -185,11 +185,11 @@ export function ApplicationDetailPage({
     setDeleting(true);
     try {
       const res = await fetch(`/api/v1/applications/${application.id}`, { method: "DELETE" });
-      if (!res.ok) throw new Error("Failed to delete");
+      if (!res.ok) throw new Error("Couldn't delete. Try again.");
       toast.success("Application deleted");
       router.push(backHref);
     } catch {
-      toast.error("Failed to delete application");
+      toast.error("Couldn't delete application. Try again.");
       setDeleting(false);
     }
   }

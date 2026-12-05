@@ -214,7 +214,7 @@ export function AddApplicationDialog({
       if (addAnother) resetForm();
       else onOpenChange(false);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to add application");
+      toast.error(err instanceof Error ? err.message : "Couldn't add application. Try again.");
     } finally {
       setSubmitting(false);
     }

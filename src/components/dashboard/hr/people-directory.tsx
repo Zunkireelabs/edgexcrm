@@ -97,11 +97,11 @@ export function PeopleDirectory({
     setLoading(true);
     try {
       const res = await fetch("/api/v1/employees");
-      if (!res.ok) throw new Error("Failed to load employees");
+      if (!res.ok) throw new Error("Couldn't load employees. Try again.");
       const { data } = await res.json();
       setRows((data ?? []) as EmployeeRow[]);
     } catch {
-      toast.error("Failed to load the People directory");
+      toast.error("Couldn't load the People directory. Try again.");
     } finally {
       setLoading(false);
     }
@@ -146,7 +146,7 @@ export function PeopleDirectory({
       setDeptDialogOpen(false);
       toast.success("Department created");
     } catch {
-      toast.error("Failed to create department");
+      toast.error("Couldn't create department. Try again.");
     }
   }
 
@@ -330,7 +330,7 @@ function EmployeeEditSheet({
         body: JSON.stringify({ file_name: file.name, file_size: file.size, mime_type: file.type }),
       });
       const urlJson = await urlRes.json();
-      if (!urlRes.ok) throw new Error(urlJson.error?.message || "Failed to get upload URL");
+      if (!urlRes.ok) throw new Error(urlJson.error?.message || "Couldn't get upload URL. Try again.");
       const { token, path } = urlJson.data as { token: string; path: string };
 
       const supabase = createClient();
@@ -344,14 +344,14 @@ function EmployeeEditSheet({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ photo_url: path }),
       });
-      if (!patchRes.ok) throw new Error("Failed to save photo reference");
+      if (!patchRes.ok) throw new Error("Couldn't save photo reference. Try again.");
 
       const photoRes = await fetch(`/api/v1/employees/${row.tenant_user_id}/photo`);
       const photoJson = await photoRes.json();
       setPhotoUrl(photoJson?.data?.url ?? null);
       toast.success("Photo updated");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to upload photo");
+      toast.error(err instanceof Error ? err.message : "Couldn't upload photo. Try again.");
     } finally {
       setUploadingPhoto(false);
     }
@@ -393,7 +393,7 @@ function EmployeeEditSheet({
       onSaved({ ...row, profile: data });
       toast.success("Profile updated");
     } catch {
-      toast.error("Failed to update profile");
+      toast.error("Couldn't update profile. Try again.");
     } finally {
       setSaving(false);
     }
@@ -412,7 +412,7 @@ function EmployeeEditSheet({
       setSkills((prev) => [...prev, data]);
       setNewSkillId("");
     } catch {
-      toast.error("Failed to add skill");
+      toast.error("Couldn't add skill. Try again.");
     }
   }
 
@@ -422,7 +422,7 @@ function EmployeeEditSheet({
       if (!res.ok) throw new Error();
       setSkills((prev) => prev.filter((s) => s.skill_id !== skillId));
     } catch {
-      toast.error("Failed to remove skill");
+      toast.error("Couldn't remove skill. Try again.");
     }
   }
 

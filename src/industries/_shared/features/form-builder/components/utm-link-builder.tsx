@@ -82,12 +82,12 @@ export function UtmLinkBuilder({ tenantSlug, forms, onSaved }: UtmLinkBuilderPro
       });
       const json = await res.json();
       if (!res.ok) {
-        throw new Error(json?.error?.message || "Failed to save link");
+        throw new Error(json?.error?.message || "Couldn't save link. Try again.");
       }
       toast.success("Link saved");
       onSaved?.(json.data as UtmLink);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to save link");
+      toast.error(err instanceof Error ? err.message : "Couldn't save link. Try again.");
     } finally {
       setSaving(false);
     }

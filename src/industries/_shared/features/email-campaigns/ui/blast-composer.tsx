@@ -307,7 +307,7 @@ export function BlastComposer({ blast, onSent, canSendEmail, isAdmin }: BlastCom
       setConfirmOpen(true);
     } catch (e) {
       setPreviewError(e instanceof EmailBlastApiError ? e.message : "Failed to build preview.");
-      toast.error(previewError ?? "Failed to build preview.");
+      toast.error(previewError ?? "Couldn't build preview. Try again.");
     } finally {
       setPreviewLoading(false);
     }

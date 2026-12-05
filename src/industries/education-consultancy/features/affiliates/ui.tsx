@@ -45,7 +45,7 @@ export function AffiliatesPage() {
       if (json.error) throw new Error(json.error.message);
       setAffiliates(json.data ?? []);
     } catch (e) {
-      toast.error("Failed to load affiliates");
+      toast.error("Couldn't load affiliates. Try again.");
       console.error(e);
     } finally {
       setLoading(false);
@@ -84,7 +84,7 @@ export function AffiliatesPage() {
           body: JSON.stringify({ name, email, status: form.status }),
         });
         const json = await res.json();
-        if (!res.ok) throw new Error(json.error?.message ?? "Failed to update");
+        if (!res.ok) throw new Error(json.error?.message ?? "Couldn't update. Try again.");
         toast.success("Affiliate updated");
       } else {
         const res = await fetch("/api/v1/affiliates", {
@@ -93,7 +93,7 @@ export function AffiliatesPage() {
           body: JSON.stringify({ name, ref_code, email }),
         });
         const json = await res.json();
-        if (!res.ok) throw new Error(json.error?.message ?? "Failed to create");
+        if (!res.ok) throw new Error(json.error?.message ?? "Couldn't create. Try again.");
         toast.success("Affiliate added");
       }
       setDialogOpen(false);
@@ -110,7 +110,7 @@ export function AffiliatesPage() {
     try {
       const res = await fetch(`/api/v1/affiliates/${id}`, { method: "DELETE" });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error?.message ?? "Failed to delete");
+      if (!res.ok) throw new Error(json.error?.message ?? "Couldn't delete. Try again.");
       toast.success("Affiliate deleted");
       setConfirmDeleteId(null);
       await load();

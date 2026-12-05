@@ -64,13 +64,13 @@ export function ClassesCard({ leadId, canManage, store }: ClassesCardProps) {
         body: JSON.stringify({ fee_paid: false }),
       });
       if (!res.ok) {
-        toast.error(failureMessage(res, "Failed to update enrollment"));
+        toast.error(failureMessage(res, "Couldn't update enrollment. Try again."));
         return;
       }
       toast.success("Marked unpaid");
       fetchEnrollments();
     } catch {
-      toast.error("Failed to update enrollment");
+      toast.error("Couldn't update enrollment. Try again.");
     }
   }
 
@@ -86,14 +86,14 @@ export function ClassesCard({ leadId, canManage, store }: ClassesCardProps) {
         body: JSON.stringify(body),
       });
       if (!res.ok) {
-        toast.error(failureMessage(res, "Failed to update enrollment"));
+        toast.error(failureMessage(res, "Couldn't update enrollment. Try again."));
         return;
       }
       toast.success("Marked paid");
       setMarkPaidTarget(null);
       fetchEnrollments();
     } catch {
-      toast.error("Failed to update enrollment");
+      toast.error("Couldn't update enrollment. Try again.");
     } finally {
       setSubmitting(false);
     }
@@ -109,13 +109,13 @@ export function ClassesCard({ leadId, canManage, store }: ClassesCardProps) {
         body: JSON.stringify({ status }),
       });
       if (!res.ok) {
-        toast.error(failureMessage(res, "Failed to update status"));
+        toast.error(failureMessage(res, "Couldn't update status. Try again."));
         return;
       }
       toast.success("Status updated");
       fetchEnrollments();
     } catch {
-      toast.error("Failed to update status");
+      toast.error("Couldn't update status. Try again.");
     } finally {
       setStatusUpdatingId(null);
     }
@@ -127,13 +127,13 @@ export function ClassesCard({ leadId, canManage, store }: ClassesCardProps) {
     try {
       const res = await fetch(`/api/v1/class-enrollments/${enrollment.id}`, { method: "DELETE" });
       if (!res.ok) {
-        toast.error(failureMessage(res, "Failed to un-enroll"));
+        toast.error(failureMessage(res, "Couldn't un-enroll. Try again."));
         return;
       }
       toast.success("Un-enrolled");
       fetchEnrollments();
     } catch {
-      toast.error("Failed to un-enroll");
+      toast.error("Couldn't un-enroll. Try again.");
     }
   }
 

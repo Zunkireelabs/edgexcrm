@@ -81,7 +81,7 @@ export function useFee({ leadId, init, canManageFee, canManage, onSaved }: UseFe
         onSaved?.({ pre_app_fee_status: statusToSave || null, pre_app_fee_amount: amountToSave, pre_app_fee_notes: notes.trim() || null });
         return true;
       } catch {
-        toast.error("Failed to save application fee");
+        toast.error("Couldn't save application fee. Try again.");
         return false;
       } finally {
         setFeeSaving(false);

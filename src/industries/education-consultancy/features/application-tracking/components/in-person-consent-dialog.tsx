@@ -102,7 +102,7 @@ export function InPersonConsentDialog({
         });
         setState("ready");
       } catch {
-        toast.error("Failed to start signing session");
+        toast.error("Couldn't start signing session. Try again.");
         onOpenChange(false);
       }
     }

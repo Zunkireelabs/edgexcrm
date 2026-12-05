@@ -119,7 +119,7 @@ export function ApplicationTabs({
         setNotes(json.data ?? []);
       }
     } catch {
-      toast.error("Failed to load notes");
+      toast.error("Couldn't load notes. Try again.");
     } finally {
       setLoadingNotes(false);
     }
@@ -220,7 +220,7 @@ export function ApplicationTabs({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ content }),
         });
-        if (!res.ok) throw new Error("Failed to add note");
+        if (!res.ok) throw new Error("Couldn't add note. Try again.");
         const { data } = await res.json();
         noteId = (data as ApplicationNote).id;
         setNotes((prev) => [{ ...(data as ApplicationNote), documents: [] }, ...prev]);
@@ -251,7 +251,7 @@ export function ApplicationTabs({
         if (pending.length > 0) toast.success(retrying ? "Documents attached" : "Note added with documents");
       }
     } catch {
-      toast.error("Failed to add note");
+      toast.error("Couldn't add note. Try again.");
     } finally {
       setSaving(false);
     }

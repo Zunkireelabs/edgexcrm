@@ -10,10 +10,10 @@ import { cn } from "@/lib/utils";
 export async function copyToClipboard(value: string, label?: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(value);
-    toast.success(label ? `${label} copied` : "Copied to clipboard");
+    toast.success(label ? `${label} copied` : "Copied");
     return true;
   } catch {
-    toast.error("Failed to copy");
+    toast.error("Couldn't copy. Try again.");
     return false;
   }
 }

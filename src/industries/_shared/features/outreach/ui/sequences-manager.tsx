@@ -69,7 +69,7 @@ export function SequencesManager({ isAdmin, industryId, channel = "email" }: Seq
     const res = await fetch(`/api/v1/outreach/sequences/${archiveTarget.id}`, { method: "DELETE" });
     if (!res.ok) {
       const json = await res.json().catch(() => null);
-      toast.error(json?.error?.message ?? "Failed to archive sequence");
+      toast.error(json?.error?.message ?? "Couldn't archive sequence. Try again.");
       return;
     }
     toast.success("Sequence archived");

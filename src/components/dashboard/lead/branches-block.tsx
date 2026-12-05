@@ -135,14 +135,14 @@ export function BranchesBlock({ leadId, isAdmin, userId, userBranchId, leadScope
         }),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error?.message || "Failed to share lead");
+      if (!res.ok) throw new Error(json.error?.message || "Couldn't share lead. Try again.");
       toast.success("Lead shared to branch");
       setSendDialogOpen(false);
       setSelectedBranch("");
       setSelectedAssignee("");
       await fetchData();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to share lead");
+      toast.error(err instanceof Error ? err.message : "Couldn't share lead. Try again.");
     } finally {
       setSending(false);
     }
@@ -157,7 +157,7 @@ export function BranchesBlock({ leadId, isAdmin, userId, userBranchId, leadScope
         body: JSON.stringify({ assigned_to: assignTo }),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error?.message || "Failed to assign");
+      if (!res.ok) throw new Error(json.error?.message || "Couldn't assign. Try again.");
       setMemberships((prev) =>
         prev.map((m) =>
           m.branch_id === branchId
@@ -167,7 +167,7 @@ export function BranchesBlock({ leadId, isAdmin, userId, userBranchId, leadScope
       );
       toast.success(assignTo === userId ? "Lead claimed" : "Assignee updated");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to assign");
+      toast.error(err instanceof Error ? err.message : "Couldn't assign. Try again.");
     } finally {
       setAssigning((prev) => ({ ...prev, [branchId]: false }));
     }

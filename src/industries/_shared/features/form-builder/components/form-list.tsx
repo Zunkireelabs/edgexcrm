@@ -54,13 +54,13 @@ export function FormList({ forms: initialForms, tenantSlug, submissionCounts = {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ is_active: !form.is_active }),
       });
-      if (!res.ok) throw new Error("Failed to update");
+      if (!res.ok) throw new Error("Couldn't update. Try again.");
       setForms((prev) =>
         prev.map((f) => (f.id === form.id ? { ...f, is_active: !f.is_active } : f))
       );
       toast.success(`Form ${!form.is_active ? "activated" : "deactivated"}`);
     } catch {
-      toast.error("Failed to update form status");
+      toast.error("Couldn't update form status. Try again.");
     } finally {
       setLoadingId(null);
     }
@@ -72,12 +72,12 @@ export function FormList({ forms: initialForms, tenantSlug, submissionCounts = {
       const res = await fetch(`/api/v1/form-configs/${form.id}/duplicate`, {
         method: "POST",
       });
-      if (!res.ok) throw new Error("Failed to duplicate");
+      if (!res.ok) throw new Error("Couldn't duplicate. Try again.");
       const { data } = await res.json();
       setForms((prev) => [data, ...prev]);
       toast.success("Form duplicated");
     } catch {
-      toast.error("Failed to duplicate form");
+      toast.error("Couldn't duplicate form. Try again.");
     } finally {
       setLoadingId(null);
     }
@@ -89,11 +89,11 @@ export function FormList({ forms: initialForms, tenantSlug, submissionCounts = {
       const res = await fetch(`/api/v1/form-configs/${form.id}`, {
         method: "DELETE",
       });
-      if (!res.ok) throw new Error("Failed to delete");
+      if (!res.ok) throw new Error("Couldn't delete. Try again.");
       setForms((prev) => prev.filter((f) => f.id !== form.id));
       toast.success("Form deleted");
     } catch {
-      toast.error("Failed to delete form");
+      toast.error("Couldn't delete form. Try again.");
     } finally {
       setLoadingId(null);
       setDeleteDialog({ open: false, form: null });

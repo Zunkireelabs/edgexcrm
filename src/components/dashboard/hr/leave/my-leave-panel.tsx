@@ -64,7 +64,7 @@ export function MyLeavePanel() {
         setRequests(d.data ?? []);
       }
     } catch {
-      toast.error("Failed to load leave data");
+      toast.error("Couldn't load leave data. Try again.");
     } finally {
       setLoading(false);
     }
@@ -103,13 +103,13 @@ export function MyLeavePanel() {
         }),
       });
       const d = await res.json();
-      if (!res.ok) throw new Error(d.error?.message ?? "Failed to submit leave request");
+      if (!res.ok) throw new Error(d.error?.message ?? "Couldn't submit leave request. Try again.");
       toast.success(`Leave requested — ${d.data.total_days} day${d.data.total_days === 1 ? "" : "s"}`);
       setSheetOpen(false);
       resetForm();
       load();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to submit leave request");
+      toast.error(err instanceof Error ? err.message : "Couldn't submit leave request. Try again.");
     } finally {
       setSubmitting(false);
     }
@@ -125,11 +125,11 @@ export function MyLeavePanel() {
         body: JSON.stringify({ approval_status: "cancelled" }),
       });
       const d = await res.json();
-      if (!res.ok) throw new Error(d.error?.message ?? "Failed to cancel request");
+      if (!res.ok) throw new Error(d.error?.message ?? "Couldn't cancel request. Try again.");
       setRequests((prev) => prev.map((r) => (r.id === id ? { ...r, approval_status: "cancelled" } : r)));
       toast.success("Leave request cancelled");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to cancel request");
+      toast.error(err instanceof Error ? err.message : "Couldn't cancel request. Try again.");
     } finally {
       setCancellingId(null);
     }

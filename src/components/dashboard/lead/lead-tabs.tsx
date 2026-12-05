@@ -303,9 +303,9 @@ export function PossibleDuplicatesCard({ lead, onMerged }: { lead: Lead; onMerge
         setSuggestions((prev) => prev.filter((s) => s.id !== suggestionId));
         toast.success("Suggestion dismissed");
       } else {
-        toast.error("Failed to dismiss");
+        toast.error("Couldn't dismiss. Try again.");
       }
-    } catch { toast.error("Failed to dismiss"); }
+    } catch { toast.error("Couldn't dismiss. Try again."); }
     finally { setDismissing(null); }
   }
 

@@ -30,7 +30,7 @@ export function BccAddressPanel() {
   async function handleCopy() {
     if (!address) return;
     await navigator.clipboard.writeText(address);
-    toast.success("Copied to clipboard");
+    toast.success("Copied");
   }
 
   async function handleRegenerate() {
@@ -40,7 +40,7 @@ export function BccAddressPanel() {
       if (ok) {
         toast.success("New BCC address minted — the old one stopped working");
       } else {
-        toast.error("Could not regenerate BCC address");
+        toast.error("Couldn't regenerate BCC address. Try again.");
       }
     } finally {
       setRegenerating(false);

@@ -176,7 +176,7 @@ export function ApiKeysManager({ initialKeys, category, forms }: ApiKeysManagerP
         await refreshKeys();
       } else {
         const json = await res.json();
-        toast.error(json.error?.message || "Failed to revoke key");
+        toast.error(json.error?.message || "Couldn't revoke key. Try again.");
       }
     } catch {
       toast.error("Network error revoking key");
@@ -196,7 +196,7 @@ export function ApiKeysManager({ initialKeys, category, forms }: ApiKeysManagerP
       const result = json.data;
 
       if (!res.ok || !result) {
-        toast.error("Failed to test key");
+        toast.error("Couldn't test key. Try again.");
         return;
       }
 

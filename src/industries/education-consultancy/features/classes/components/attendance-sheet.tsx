@@ -47,11 +47,11 @@ export function AttendanceSheet({ open, onOpenChange, classId, className }: Atte
     setLoading(true);
     try {
       const res = await fetch(`/api/v1/classes/${classId}/attendance?date=${date}`);
-      if (!res.ok) throw new Error("Failed to load attendance");
+      if (!res.ok) throw new Error("Couldn't load attendance. Try again.");
       const { data } = await res.json();
       setStudents(data.students ?? []);
     } catch {
-      toast.error("Failed to load attendance");
+      toast.error("Couldn't load attendance. Try again.");
       setStudents([]);
     } finally {
       setLoading(false);
@@ -88,12 +88,12 @@ export function AttendanceSheet({ open, onOpenChange, classId, className }: Atte
       });
       if (!res.ok) {
         const { error } = await res.json();
-        throw new Error(error?.message ?? "Failed to save attendance");
+        throw new Error(error?.message ?? "Couldn't save attendance. Try again.");
       }
       toast.success("Attendance saved");
       onOpenChange(false);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to save attendance");
+      toast.error(err instanceof Error ? err.message : "Couldn't save attendance. Try again.");
     } finally {
       setSubmitting(false);
     }

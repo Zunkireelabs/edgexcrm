@@ -347,7 +347,7 @@ export function PublicForm({ tenant, formConfig }: PublicFormProps) {
           .uploadToSignedUrl(signedData.path, signedData.token, file);
 
         if (uploadError) {
-          toast.error(`Failed to upload ${key}`);
+          toast.error(`Couldn't upload ${key}. Try again.`);
           setSubmitting(false);
           return;
         }
@@ -399,7 +399,7 @@ export function PublicForm({ tenant, formConfig }: PublicFormProps) {
       });
 
       if (!res.ok) {
-        toast.error("Failed to submit application");
+        toast.error("Couldn't submit application. Try again.");
         setSubmitting(false);
         return;
       }

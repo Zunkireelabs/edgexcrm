@@ -521,7 +521,7 @@ export function KanbanBoard({
       });
 
       if (!res.ok) {
-        throw new Error("Failed to update stage");
+        throw new Error("Couldn't update stage. Try again.");
       }
 
       // handleDragOver already moved the card + adjusted totals — just stamp the
@@ -539,7 +539,7 @@ export function KanbanBoard({
       });
     } catch {
       if (prevColumnsRef.current) setColumns(prevColumnsRef.current);
-      toast.error("Failed to move lead. Please try again.");
+      toast.error("Couldn't move lead. Please try again.");
     }
 
     prevColumnsRef.current = null;

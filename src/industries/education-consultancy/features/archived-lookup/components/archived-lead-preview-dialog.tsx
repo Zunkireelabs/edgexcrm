@@ -51,7 +51,7 @@ export function ArchivedLeadPreviewDialog({
       if (!res.ok) {
         const j = await res.json().catch(() => null);
         // 403 → the standard "no permission, contact admin"; otherwise the server's own reason (409 / 422 explain themselves).
-        toast.error(res.status === 403 ? failureMessage(res, "") : (j?.error?.message ?? "Failed to move the lead back to the pipeline"));
+        toast.error(res.status === 403 ? failureMessage(res, "") : (j?.error?.message ?? "Couldn't move the lead back to the pipeline. Try again."));
         return;
       }
       const j = await res.json();
@@ -59,7 +59,7 @@ export function ArchivedLeadPreviewDialog({
       onRestored(lead.id);
       onClose();
     } catch {
-      toast.error("Failed to move the lead back to the pipeline");
+      toast.error("Couldn't move the lead back to the pipeline. Try again.");
     } finally {
       setRestoring(false);
     }

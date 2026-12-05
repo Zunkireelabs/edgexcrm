@@ -129,7 +129,7 @@ describe("clicking (behaviour unchanged)", () => {
     fetchMock.mockResolvedValue({ ok: false, json: async () => ({}) });
     const { onStageChange } = renderBar();
     fireEvent.click(bar()[4]);
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Failed to update stage. Please try again."));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Couldn't update stage. Please try again."));
     expect(onStageChange).not.toHaveBeenCalled();
     await waitFor(() => expect(bar()[4]).toBeEnabled());
   });

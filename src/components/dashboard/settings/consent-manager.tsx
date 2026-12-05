@@ -63,7 +63,7 @@ export function ConsentManager() {
         }
       }
     } catch {
-      toast.error("Failed to load consent template");
+      toast.error("Couldn't load consent template. Try again.");
     } finally {
       setLoading(false);
     }
@@ -84,14 +84,14 @@ export function ConsentManager() {
       });
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error?.message || "Failed to save");
+        throw new Error(err.error?.message || "Couldn't save. Try again.");
       }
       const json = await res.json();
       const saved = json.data as ConsentTemplate;
       setTemplate(saved);
       toast.success(`Consent template saved (v${saved.version})`);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to save template");
+      toast.error(err instanceof Error ? err.message : "Couldn't save template. Try again.");
     } finally {
       setSaving(false);
     }
@@ -110,11 +110,11 @@ export function ConsentManager() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...form, is_active: newActive }),
       });
-      if (!res.ok) throw new Error("Failed to update");
+      if (!res.ok) throw new Error("Couldn't update. Try again.");
       setForm((f) => ({ ...f, is_active: newActive }));
       toast.success(newActive ? "Consent gate activated" : "Consent gate deactivated");
     } catch {
-      toast.error("Failed to update consent gate");
+      toast.error("Couldn't update consent gate. Try again.");
     } finally {
       setSaving(false);
     }

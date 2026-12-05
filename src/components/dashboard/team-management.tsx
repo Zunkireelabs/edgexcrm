@@ -154,7 +154,7 @@ export function TeamManagement({ role, userId, industryId, maxBranches = 1 }: Te
         setBranches(branchJson.data || []);
       }
     } catch {
-      toast.error("Failed to load team data");
+      toast.error("Couldn't load team data. Try again.");
     } finally {
       setLoading(false);
     }
@@ -176,14 +176,14 @@ export function TeamManagement({ role, userId, industryId, maxBranches = 1 }: Te
 
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error?.message || "Failed to send invite");
+        throw new Error(err.error?.message || "Couldn't send invite. Try again.");
       }
 
       toast.success(`Invite sent to ${inviteEmail.trim()}`);
       setInviteEmail("");
       fetchData();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to send invite");
+      toast.error(err instanceof Error ? err.message : "Couldn't send invite. Try again.");
     } finally {
       setInviting(false);
     }
@@ -199,7 +199,7 @@ export function TeamManagement({ role, userId, industryId, maxBranches = 1 }: Te
       });
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error?.message || "Failed to update position");
+        throw new Error(err.error?.message || "Couldn't update position. Try again.");
       }
       const json = await res.json();
       setMembers((prev) =>
@@ -212,7 +212,7 @@ export function TeamManagement({ role, userId, industryId, maxBranches = 1 }: Te
       toast.success("Role updated");
       setEditingPositionFor(null);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to update position");
+      toast.error(err instanceof Error ? err.message : "Couldn't update position. Try again.");
     } finally {
       setSavingPosition(false);
     }
@@ -228,7 +228,7 @@ export function TeamManagement({ role, userId, industryId, maxBranches = 1 }: Te
       });
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error?.message || "Failed to update branch");
+        throw new Error(err.error?.message || "Couldn't update branch. Try again.");
       }
       setMembers((prev) =>
         prev.map((m) => (m.user_id === memberUserId ? { ...m, branch_id: branchId } : m)),
@@ -236,7 +236,7 @@ export function TeamManagement({ role, userId, industryId, maxBranches = 1 }: Te
       toast.success("Branch updated");
       setEditingBranchFor(null);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to update branch");
+      toast.error(err instanceof Error ? err.message : "Couldn't update branch. Try again.");
     } finally {
       setSavingBranch(false);
     }
@@ -249,7 +249,7 @@ export function TeamManagement({ role, userId, industryId, maxBranches = 1 }: Te
       toast.success("Invite revoked");
       setInvites((prev) => prev.filter((i) => i.id !== inviteId));
     } catch {
-      toast.error("Failed to revoke invite");
+      toast.error("Couldn't revoke invite. Try again.");
     }
   }
 
@@ -265,7 +265,7 @@ export function TeamManagement({ role, userId, industryId, maxBranches = 1 }: Te
       toast.success("Member removed");
       setMembers((prev) => prev.filter((m) => m.user_id !== memberUserId));
     } catch {
-      toast.error("Failed to remove member");
+      toast.error("Couldn't remove member. Try again.");
     }
   }
 
@@ -292,7 +292,7 @@ export function TeamManagement({ role, userId, industryId, maxBranches = 1 }: Te
         prev.map((m) => (m.user_id === memberUserId ? { ...m, suspended_at: data.suspended_at } : m))
       );
     } catch {
-      toast.error("Failed to suspend member");
+      toast.error("Couldn't suspend member. Try again.");
     }
   }
 
@@ -309,7 +309,7 @@ export function TeamManagement({ role, userId, industryId, maxBranches = 1 }: Te
         prev.map((m) => (m.user_id === memberUserId ? { ...m, suspended_at: null } : m))
       );
     } catch {
-      toast.error("Failed to unsuspend member");
+      toast.error("Couldn't unsuspend member. Try again.");
     }
   }
 
@@ -327,7 +327,7 @@ export function TeamManagement({ role, userId, industryId, maxBranches = 1 }: Te
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ user_id: memberUserId, default_hourly_rate: rate }),
       });
-      if (!res.ok) throw new Error("Failed to update rate");
+      if (!res.ok) throw new Error("Couldn't update rate. Try again.");
       setMembers((prev) =>
         prev.map((m) =>
           m.user_id === memberUserId ? { ...m, default_hourly_rate: rate } : m
@@ -336,7 +336,7 @@ export function TeamManagement({ role, userId, industryId, maxBranches = 1 }: Te
       toast.success("Rate updated");
       setEditingRateFor(null);
     } catch {
-      toast.error("Failed to update rate");
+      toast.error("Couldn't update rate. Try again.");
     } finally {
       setSavingRate(false);
     }
@@ -356,7 +356,7 @@ export function TeamManagement({ role, userId, industryId, maxBranches = 1 }: Te
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ user_id: memberUserId, cost_rate: rate }),
       });
-      if (!res.ok) throw new Error("Failed to update cost rate");
+      if (!res.ok) throw new Error("Couldn't update cost rate. Try again.");
       setMembers((prev) =>
         prev.map((m) =>
           m.user_id === memberUserId ? { ...m, cost_rate: rate } : m
@@ -365,7 +365,7 @@ export function TeamManagement({ role, userId, industryId, maxBranches = 1 }: Te
       toast.success("Cost rate updated");
       setEditingCostRateFor(null);
     } catch {
-      toast.error("Failed to update cost rate");
+      toast.error("Couldn't update cost rate. Try again.");
     } finally {
       setSavingCostRate(false);
     }

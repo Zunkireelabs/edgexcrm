@@ -149,7 +149,7 @@ export function ChannelsCard() {
       });
       const json = await res.json() as { message?: string; error?: string };
       if (!res.ok) {
-        toast.error(json.message ?? json.error ?? "Failed to update token");
+        toast.error(json.message ?? json.error ?? "Couldn't update token. Try again.");
         return;
       }
       toast.success(`${tokenTarget.display_name} token updated`);
@@ -171,7 +171,7 @@ export function ChannelsCard() {
       await load();
       router.refresh();
     } else {
-      toast.error("Failed to disconnect channel");
+      toast.error("Couldn't disconnect channel. Try again.");
     }
   }
 

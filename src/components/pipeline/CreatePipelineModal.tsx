@@ -69,7 +69,7 @@ export function CreatePipelineModal({
       const json = await res.json();
 
       if (!res.ok) {
-        throw new Error(json.error?.message || "Failed to create pipeline");
+        throw new Error(json.error?.message || "Couldn't create pipeline. Try again.");
       }
 
       toast.success(`Pipeline "${name}" created`);
@@ -78,7 +78,7 @@ export function CreatePipelineModal({
       setCopyFromId("");
       onClose(json.data?.id);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Failed to create pipeline");
+      toast.error(error instanceof Error ? error.message : "Couldn't create pipeline. Try again.");
     } finally {
       setIsSubmitting(false);
     }

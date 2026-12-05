@@ -47,14 +47,14 @@ export function useLeadSourceOptions(enabled: boolean) {
       });
       const body = (await res.json().catch(() => null)) as { data?: { value: string; label: string }; error?: { message?: string } } | null;
       if (!res.ok || !body?.data) {
-        toast.error(body?.error?.message ?? "Could not add the option");
+        toast.error(body?.error?.message ?? "Couldn't add the option. Try again.");
         return null;
       }
       const added = body.data;
       setLists((prev) => ({ ...prev, [kind]: mergeSourceOptions(kind, [...prev[kind], { value: added.value, label: added.label }]) }));
       return added.value;
     } catch {
-      toast.error("Could not add the option");
+      toast.error("Couldn't add the option. Try again.");
       return null;
     }
   }, []);

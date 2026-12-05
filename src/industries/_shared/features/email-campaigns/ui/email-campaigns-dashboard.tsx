@@ -89,7 +89,7 @@ export function EmailCampaignsDashboard({ canSendEmail }: EmailCampaignsDashboar
       });
       router.push(`/email-campaigns/${draft.id}`);
     } catch (e) {
-      toast.error(e instanceof EmailBlastApiError ? e.message : "Failed to create draft blast.");
+      toast.error(e instanceof EmailBlastApiError ? e.message : "Couldn't create draft blast. Try again.");
     } finally {
       setCreatingDraft(false);
     }
@@ -102,7 +102,7 @@ export function EmailCampaignsDashboard({ canSendEmail }: EmailCampaignsDashboar
       setBlasts((prev) => prev.filter((b) => b.id !== blast.id));
       toast.success("Blast deleted");
     } catch (e) {
-      toast.error(e instanceof EmailBlastApiError ? e.message : "Failed to delete blast.");
+      toast.error(e instanceof EmailBlastApiError ? e.message : "Couldn't delete blast. Try again.");
     } finally {
       setDeletingId(null);
       setDeleteDialog({ open: false, blast: null });
@@ -118,7 +118,7 @@ export function EmailCampaignsDashboard({ canSendEmail }: EmailCampaignsDashboar
       setBlasts((prev) => prev.map((b) => (b.id === blast.id ? { ...b, name: trimmed } : b)));
       toast.success("Blast renamed");
     } catch (e) {
-      toast.error(e instanceof EmailBlastApiError ? e.message : "Failed to rename blast.");
+      toast.error(e instanceof EmailBlastApiError ? e.message : "Couldn't rename blast. Try again.");
     } finally {
       setRenamingId(null);
       setRenameDialog({ open: false, blast: null, value: "" });

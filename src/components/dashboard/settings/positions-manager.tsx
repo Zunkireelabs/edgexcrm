@@ -202,7 +202,7 @@ export function PositionsManager({ navCatalog, widgetCatalog }: PositionsManager
         setLeadLists(json.data ?? []);
       }
     } catch {
-      toast.error("Failed to load positions");
+      toast.error("Couldn't load positions. Try again.");
     } finally {
       setLoading(false);
     }
@@ -252,14 +252,14 @@ export function PositionsManager({ navCatalog, widgetCatalog }: PositionsManager
 
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error?.message || "Failed to save position");
+        throw new Error(err.error?.message || "Couldn't save position. Try again.");
       }
 
       toast.success(editingPosition ? "Role updated" : "Role created");
       setDialogOpen(false);
       fetchData();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to save position");
+      toast.error(err instanceof Error ? err.message : "Couldn't save position. Try again.");
     } finally {
       setSaving(false);
     }
@@ -271,12 +271,12 @@ export function PositionsManager({ navCatalog, widgetCatalog }: PositionsManager
       const res = await fetch(`/api/v1/positions/${pos.id}`, { method: "DELETE" });
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error?.message || "Failed to delete position");
+        throw new Error(err.error?.message || "Couldn't delete position. Try again.");
       }
       toast.success("Role deleted");
       fetchData();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to delete");
+      toast.error(err instanceof Error ? err.message : "Couldn't delete. Try again.");
     }
   }
 

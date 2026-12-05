@@ -79,11 +79,11 @@ export function RegularizeDialog({
         }),
       });
       const d = await res.json();
-      if (!res.ok) throw new Error(d.error?.message ?? "Failed to regularize attendance");
+      if (!res.ok) throw new Error(d.error?.message ?? "Couldn't regularize attendance. Try again.");
       toast.success("Attendance updated");
       onSaved();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to regularize attendance");
+      toast.error(err instanceof Error ? err.message : "Couldn't regularize attendance. Try again.");
     } finally {
       setSubmitting(false);
     }

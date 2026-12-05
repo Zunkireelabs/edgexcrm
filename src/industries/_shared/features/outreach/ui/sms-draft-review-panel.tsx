@@ -133,7 +133,7 @@ export function SmsDraftReviewPanel({ draft, onOpenChange, onSent, onSkipped, on
       const res = await fetch(`/api/v1/outreach/drafts/${draft.id}/skip`, { method: "POST" });
       if (!res.ok) {
         const json = await res.json().catch(() => null);
-        toast.error(json?.error?.message ?? "Failed to skip");
+        toast.error(json?.error?.message ?? "Couldn't skip. Try again.");
         return;
       }
       toast.success("Step skipped");

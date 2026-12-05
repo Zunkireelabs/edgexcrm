@@ -369,7 +369,7 @@ export function LeadListsManager() {
         setPositions(json.data ?? []);
       }
     } catch {
-      toast.error("Failed to load lead lists");
+      toast.error("Couldn't load lead lists. Try again.");
     } finally {
       setLoading(false);
     }
@@ -426,14 +426,14 @@ export function LeadListsManager() {
 
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error?.message || "Failed to save list");
+        throw new Error(err.error?.message || "Couldn't save list. Try again.");
       }
 
       toast.success(editingList ? "List updated" : "List created");
       setDialogOpen(false);
       fetchData();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to save list");
+      toast.error(err instanceof Error ? err.message : "Couldn't save list. Try again.");
     } finally {
       setSaving(false);
     }
@@ -445,12 +445,12 @@ export function LeadListsManager() {
       const res = await fetch(`/api/v1/lead-lists/${list.id}`, { method: "DELETE" });
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error?.message || "Failed to delete list");
+        throw new Error(err.error?.message || "Couldn't delete list. Try again.");
       }
       toast.success("List deleted");
       fetchData();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to delete");
+      toast.error(err instanceof Error ? err.message : "Couldn't delete. Try again.");
     }
   }
 
@@ -465,13 +465,13 @@ export function LeadListsManager() {
       });
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error?.message || "Failed to reorder");
+        throw new Error(err.error?.message || "Couldn't reorder. Try again.");
       }
       toast.success("List order saved");
       router.refresh();
     } catch (err) {
       setLists(previous);
-      toast.error(err instanceof Error ? err.message : "Failed to reorder");
+      toast.error(err instanceof Error ? err.message : "Couldn't reorder. Try again.");
     }
   }
 

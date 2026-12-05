@@ -38,13 +38,13 @@ export function CreateKnowledgeBaseModal({ open, onClose }: CreateKnowledgeBaseM
         body: JSON.stringify({ name: name.trim(), description: description.trim() || undefined }),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error?.message || "Failed to create knowledge base");
+      if (!res.ok) throw new Error(json.error?.message || "Couldn't create knowledge base. Try again.");
       toast.success(`"${name}" created`);
       setName("");
       setDescription("");
       onClose(json.data?.id);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to create knowledge base");
+      toast.error(err instanceof Error ? err.message : "Couldn't create knowledge base. Try again.");
     } finally {
       setIsSubmitting(false);
     }

@@ -96,7 +96,7 @@ export function EmailRulesManager({ }: { tenantId: string }) {
       const json = await res.json();
       setRules(json.data || []);
     } catch {
-      toast.error("Failed to load email rules");
+      toast.error("Couldn't load email rules. Try again.");
     } finally {
       setIsLoading(false);
     }
@@ -168,14 +168,14 @@ export function EmailRulesManager({ }: { tenantId: string }) {
 
       if (!res.ok) {
         const json = await res.json();
-        throw new Error(json.error?.message || "Failed to save");
+        throw new Error(json.error?.message || "Couldn't save. Try again.");
       }
 
       toast.success(editingRule ? "Rule updated" : "Rule created");
       setDialogOpen(false);
       fetchRules();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Failed to save rule");
+      toast.error(error instanceof Error ? error.message : "Couldn't save rule. Try again.");
     } finally {
       setIsSubmitting(false);
     }
@@ -195,7 +195,7 @@ export function EmailRulesManager({ }: { tenantId: string }) {
         )
       );
     } catch {
-      toast.error("Failed to update rule");
+      toast.error("Couldn't update rule. Try again.");
     }
   };
 
@@ -209,7 +209,7 @@ export function EmailRulesManager({ }: { tenantId: string }) {
       setDeleteConfirm(null);
       fetchRules();
     } catch {
-      toast.error("Failed to delete rule");
+      toast.error("Couldn't delete rule. Try again.");
     }
   };
 

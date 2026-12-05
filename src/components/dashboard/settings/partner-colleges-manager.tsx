@@ -75,7 +75,7 @@ export function PartnerCollegesManager() {
         setColleges(json.data ?? []);
       }
     } catch {
-      toast.error("Failed to load partner colleges");
+      toast.error("Couldn't load partner colleges. Try again.");
     } finally {
       setLoading(false);
     }
@@ -121,14 +121,14 @@ export function PartnerCollegesManager() {
 
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error?.message || "Failed to save college");
+        throw new Error(err.error?.message || "Couldn't save college. Try again.");
       }
 
       toast.success(editingCollege ? "College updated" : "College added");
       setDialogOpen(false);
       fetchColleges();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to save college");
+      toast.error(err instanceof Error ? err.message : "Couldn't save college. Try again.");
     } finally {
       setSaving(false);
     }
@@ -140,12 +140,12 @@ export function PartnerCollegesManager() {
       const res = await fetch(`/api/v1/partner-colleges/${college.id}`, { method: "DELETE" });
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error?.message || "Failed to delete college");
+        throw new Error(err.error?.message || "Couldn't delete college. Try again.");
       }
       toast.success("College deleted");
       fetchColleges();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to delete");
+      toast.error(err instanceof Error ? err.message : "Couldn't delete. Try again.");
     }
   }
 
@@ -156,10 +156,10 @@ export function PartnerCollegesManager() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ is_active: !college.is_active }),
       });
-      if (!res.ok) throw new Error("Failed to update college");
+      if (!res.ok) throw new Error("Couldn't update college. Try again.");
       fetchColleges();
     } catch {
-      toast.error("Failed to update college");
+      toast.error("Couldn't update college. Try again.");
     }
   }
 

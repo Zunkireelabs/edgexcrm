@@ -884,7 +884,7 @@ function OnHoldToggle({ lead, canEdit }: { lead: Lead; canEdit: boolean }) {
       if (!res.ok) throw new Error();
     } catch {
       setOnHold(!next);
-      toast.error("Failed to update hold status");
+      toast.error("Couldn't update hold status. Try again.");
     } finally {
       setSaving(false);
     }

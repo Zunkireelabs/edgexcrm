@@ -63,7 +63,7 @@ export function BlastDetail({ blast, canSendSms, onRefresh }: BlastDetailProps) 
         setRecipients(data);
         setRecipientsTotalPages(meta?.totalPages ?? 1);
       } catch (e) {
-        toast.error(e instanceof SmsApiError ? e.message : "Failed to load recipients.");
+        toast.error(e instanceof SmsApiError ? e.message : "Couldn't load recipients. Try again.");
       } finally {
         setRecipientsLoading(false);
       }
@@ -99,7 +99,7 @@ export function BlastDetail({ blast, canSendSms, onRefresh }: BlastDetailProps) 
       toast.success("Blast cancelled.");
       onRefresh();
     } catch (e) {
-      toast.error(e instanceof SmsApiError ? e.message : "Failed to cancel blast.");
+      toast.error(e instanceof SmsApiError ? e.message : "Couldn't cancel blast. Try again.");
     } finally {
       setCancelling(false);
     }

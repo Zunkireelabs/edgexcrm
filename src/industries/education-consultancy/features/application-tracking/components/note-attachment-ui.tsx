@@ -142,12 +142,12 @@ export function DocumentChip({
       const res = await fetch(`/api/v1/documents/${doc.id}/download-url`);
       const json = await res.json();
       if (!res.ok) {
-        toast.error(json?.error?.message ?? "Failed to open document");
+        toast.error(json?.error?.message ?? "Couldn't open document. Try again.");
         return;
       }
       window.open(json.data.url as string, "_blank", "noopener,noreferrer");
     } catch {
-      toast.error("Failed to open document");
+      toast.error("Couldn't open document. Try again.");
     }
   }
 
@@ -173,14 +173,14 @@ export function DocumentChip({
       });
       if (!res.ok) {
         const j = await res.json().catch(() => null);
-        toast.error(j?.error?.message ?? "Failed to rename document");
+        toast.error(j?.error?.message ?? "Couldn't rename document. Try again.");
         return;
       }
       toast.success("Document renamed");
       setRenaming(false);
       onChanged();
     } catch {
-      toast.error("Failed to rename document");
+      toast.error("Couldn't rename document. Try again.");
     } finally {
       setBusy(false);
     }
@@ -193,13 +193,13 @@ export function DocumentChip({
       const res = await fetch(`/api/v1/documents/${doc.id}`, { method: "DELETE" });
       if (!res.ok) {
         const j = await res.json().catch(() => null);
-        toast.error(j?.error?.message ?? "Failed to delete document");
+        toast.error(j?.error?.message ?? "Couldn't delete document. Try again.");
         return;
       }
       toast.success("Document deleted");
       onChanged();
     } catch {
-      toast.error("Failed to delete document");
+      toast.error("Couldn't delete document. Try again.");
     } finally {
       setBusy(false);
     }

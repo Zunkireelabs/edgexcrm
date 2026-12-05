@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { toast } from "sonner";
 import {
   PlusIcon,
   DotsSixVerticalIcon,
@@ -59,7 +60,7 @@ export function OrgStructureEditor({ layers, isAdmin, onRefetch, unassignedMembe
       await apiCall("/api/v1/org-layers", "POST", { name: "New Layer" });
       onRefetch();
     } catch (e) {
-      alert((e as Error).message);
+      toast.error((e as Error).message || "Couldn't add the layer. Try again.");
     } finally {
       setLoading(false);
     }
@@ -76,7 +77,7 @@ export function OrgStructureEditor({ layers, isAdmin, onRefetch, unassignedMembe
       setEditState(null);
       onRefetch();
     } catch (e) {
-      alert((e as Error).message);
+      toast.error((e as Error).message || "Couldn't save the layer. Try again.");
     } finally {
       setLoading(false);
     }
@@ -97,7 +98,7 @@ export function OrgStructureEditor({ layers, isAdmin, onRefetch, unassignedMembe
       });
       onRefetch();
     } catch (e) {
-      alert((e as Error).message);
+      toast.error((e as Error).message || "Couldn't move the layer. Try again.");
     } finally {
       setLoading(false);
     }
@@ -111,7 +112,7 @@ export function OrgStructureEditor({ layers, isAdmin, onRefetch, unassignedMembe
       await apiCall(`/api/v1/org-layers/${layerId}`, "DELETE");
       onRefetch();
     } catch (e) {
-      alert((e as Error).message);
+      toast.error((e as Error).message || "Couldn't delete the layer. Try again.");
     } finally {
       setLoading(false);
     }
@@ -138,7 +139,7 @@ export function OrgStructureEditor({ layers, isAdmin, onRefetch, unassignedMembe
       setNewRoleName("");
       onRefetch();
     } catch (e) {
-      alert((e as Error).message);
+      toast.error((e as Error).message || "Couldn't add the role. Try again.");
     } finally {
       setLoading(false);
     }
@@ -151,7 +152,7 @@ export function OrgStructureEditor({ layers, isAdmin, onRefetch, unassignedMembe
       await apiCall(`/api/v1/positions/${positionId}`, "DELETE");
       onRefetch();
     } catch (e) {
-      alert((e as Error).message);
+      toast.error((e as Error).message || "Couldn't delete the role. Try again.");
     } finally {
       setLoading(false);
     }
@@ -164,7 +165,7 @@ export function OrgStructureEditor({ layers, isAdmin, onRefetch, unassignedMembe
       await apiCall(`/api/v1/positions/${positionId}`, "PATCH", { layer_id: targetLayerId });
       onRefetch();
     } catch (e) {
-      alert((e as Error).message);
+      toast.error((e as Error).message || "Couldn't move the role. Try again.");
     } finally {
       setLoading(false);
     }
@@ -177,7 +178,7 @@ export function OrgStructureEditor({ layers, isAdmin, onRefetch, unassignedMembe
       await apiCall("/api/v1/team", "PATCH", { user_id: userId, position_id: positionId });
       onRefetch();
     } catch (e) {
-      alert((e as Error).message);
+      toast.error((e as Error).message || "Couldn't move the member. Try again.");
     } finally {
       setLoading(false);
     }
@@ -191,7 +192,7 @@ export function OrgStructureEditor({ layers, isAdmin, onRefetch, unassignedMembe
       await apiCall("/api/v1/team", "DELETE", { user_id: userId });
       onRefetch();
     } catch (e) {
-      alert((e as Error).message);
+      toast.error((e as Error).message || "Couldn't remove the member. Try again.");
     } finally {
       setLoading(false);
     }

@@ -71,7 +71,7 @@ export function SmsDashboard({ canSendSms, isAdmin }: SmsDashboardProps) {
       const draft = await smsSend<SmsBlastRow>("/api/v1/sms/blasts", "POST", { name: "Untitled blast", body: " " });
       router.push(`/sms/${draft.id}`);
     } catch (e) {
-      toast.error(e instanceof SmsApiError ? e.message : "Failed to create draft blast.");
+      toast.error(e instanceof SmsApiError ? e.message : "Couldn't create draft blast. Try again.");
     } finally {
       setCreatingDraft(false);
     }

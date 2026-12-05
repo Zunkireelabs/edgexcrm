@@ -43,7 +43,7 @@ export function LeaveTypesManager() {
         setTypes(d.data ?? []);
       }
     } catch {
-      toast.error("Failed to load leave types");
+      toast.error("Couldn't load leave types. Try again.");
     } finally {
       setLoading(false);
     }
@@ -64,13 +64,13 @@ export function LeaveTypesManager() {
         body: JSON.stringify({ name, annual_allotment_days: Number(createAllotment) || 0 }),
       });
       const d = await res.json();
-      if (!res.ok) throw new Error(d.error?.message ?? "Failed to create leave type");
+      if (!res.ok) throw new Error(d.error?.message ?? "Couldn't create leave type. Try again.");
       setTypes((prev) => [...prev, d.data]);
       setCreateName("");
       setCreateAllotment("0");
       toast.success(`Leave type "${name}" created`);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to create leave type");
+      toast.error(err instanceof Error ? err.message : "Couldn't create leave type. Try again.");
     } finally {
       setCreating(false);
     }
@@ -85,10 +85,10 @@ export function LeaveTypesManager() {
         body: JSON.stringify(patch),
       });
       const d = await res.json();
-      if (!res.ok) throw new Error(d.error?.message ?? "Failed to update leave type");
+      if (!res.ok) throw new Error(d.error?.message ?? "Couldn't update leave type. Try again.");
       setTypes((prev) => prev.map((t) => (t.id === id ? { ...t, ...(d.data as LeaveType) } : t)));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to update leave type");
+      toast.error(err instanceof Error ? err.message : "Couldn't update leave type. Try again.");
     } finally {
       setSavingId(null);
     }
@@ -99,11 +99,11 @@ export function LeaveTypesManager() {
     try {
       const res = await fetch(`/api/v1/leave/types/${id}`, { method: "DELETE" });
       const d = await res.json();
-      if (!res.ok) throw new Error(d.error?.message ?? "Failed to deactivate leave type");
+      if (!res.ok) throw new Error(d.error?.message ?? "Couldn't deactivate leave type. Try again.");
       setTypes((prev) => prev.filter((t) => t.id !== id));
       toast.success(`Leave type "${name}" deactivated`);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to deactivate leave type");
+      toast.error(err instanceof Error ? err.message : "Couldn't deactivate leave type. Try again.");
     }
   }
 

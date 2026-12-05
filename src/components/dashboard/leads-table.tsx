@@ -858,7 +858,7 @@ export function LeadsTable({
       .then((res) => res.json())
       .then((body: { data?: Lead[]; meta?: { total: number }; error?: { message?: string } }) => {
         if (controller.signal.aborted) return;
-        if (!body.data) throw new Error(body.error?.message || "Failed to load leads");
+        if (!body.data) throw new Error(body.error?.message || "Couldn't load leads. Try again.");
         if (wantCount && body.meta) {
           setTotal(body.meta.total);
           needsCountRef.current = false;
@@ -874,7 +874,7 @@ export function LeadsTable({
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted) return;
-        toast.error(err instanceof Error ? err.message : "Failed to load leads");
+        toast.error(err instanceof Error ? err.message : "Couldn't load leads. Try again.");
       })
       .finally(() => {
         if (!controller.signal.aborted) setTableLoading(false);
@@ -1537,13 +1537,13 @@ export function LeadsTable({
         const params = buildFetchParams(page, PAGE_SIZE, false);
         const res = await fetch(`/api/v1/leads?${params.toString()}`);
         const body = await res.json();
-        if (!res.ok || !body.data) throw new Error(body.error?.message || "Failed to select all matching leads");
+        if (!res.ok || !body.data) throw new Error(body.error?.message || "Couldn't select all matching leads. Try again.");
         collected.push(...(body.data as Lead[]).map((l) => l.id));
         if (body.data.length < PAGE_SIZE || collected.length >= total) break;
       }
       setSelectedIds(new Set(collected));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to select all matching leads");
+      toast.error(err instanceof Error ? err.message : "Couldn't select all matching leads. Try again.");
     } finally {
       setTableLoading(false);
     }
@@ -1657,7 +1657,7 @@ export function LeadsTable({
         });
         const data = await response.json();
         if (!response.ok) {
-          throw new Error(data.error?.message || "Failed to delete leads");
+          throw new Error(data.error?.message || "Couldn't delete leads. Try again.");
         }
         deleted += data.data.deleted as number;
       }
@@ -1668,7 +1668,7 @@ export function LeadsTable({
       router.refresh();
       reloadCurrentView(); // EDGEX-146: keep the current view
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Failed to delete leads");
+      toast.error(error instanceof Error ? error.message : "Couldn't delete leads. Try again.");
     } finally {
       setIsDeleting(false);
     }
@@ -1713,7 +1713,7 @@ export function LeadsTable({
         });
         const data = await response.json();
         if (!response.ok) {
-          throw new Error(data.error?.message || "Failed to assign leads");
+          throw new Error(data.error?.message || "Couldn't assign leads. Try again.");
         }
         updated += data.data.updated as number;
       }
@@ -1733,7 +1733,7 @@ export function LeadsTable({
       reloadCurrentView(); // EDGEX-146: keep the current view
       return true;
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Failed to assign leads");
+      toast.error(error instanceof Error ? error.message : "Couldn't assign leads. Try again.");
       return false;
     } finally {
       setIsAssigning(false);
@@ -1771,7 +1771,7 @@ export function LeadsTable({
           body: JSON.stringify({ ids: chunk, add_tags: tags }),
         });
         const data = await response.json();
-        if (!response.ok) throw new Error(data.error?.message || "Failed to add tags");
+        if (!response.ok) throw new Error(data.error?.message || "Couldn't add tags. Try again.");
         updated += data.data.updated as number;
         failed += (data.data.failed as number) + ((data.data.notFound as string[] | undefined)?.length ?? 0);
       } catch (error) {
@@ -1817,7 +1817,7 @@ export function LeadsTable({
         });
         const data = await response.json();
         if (!response.ok) {
-          throw new Error(data.error?.message || "Failed to share leads");
+          throw new Error(data.error?.message || "Couldn't share leads. Try again.");
         }
         shared += data.data.shared as number;
       }
@@ -1829,7 +1829,7 @@ export function LeadsTable({
       router.refresh();
       reloadCurrentView(); // EDGEX-146: keep the current view
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Failed to share leads");
+      toast.error(error instanceof Error ? error.message : "Couldn't share leads. Try again.");
     } finally {
       setIsAssigningBranch(false);
     }
@@ -1865,7 +1865,7 @@ export function LeadsTable({
       router.refresh();
       reloadCurrentView(); // EDGEX-146: keep the current view
     } catch {
-      toast.error("Failed to restore");
+      toast.error("Couldn't restore. Try again.");
     }
   }
 
@@ -1957,7 +1957,7 @@ export function LeadsTable({
           }),
         });
         const data = await res.json();
-        if (!res.ok) throw new Error(data.error?.message || "Failed to restore leads");
+        if (!res.ok) throw new Error(data.error?.message || "Couldn't restore leads. Try again.");
         totalRestored += data.data.updated as number;
       }
       toast.success(`Restored ${totalRestored} lead${totalRestored !== 1 ? "s" : ""}`);
@@ -1973,7 +1973,7 @@ export function LeadsTable({
       router.refresh();
       reloadCurrentView(); // EDGEX-146: keep the current view
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Failed to restore leads");
+      toast.error(error instanceof Error ? error.message : "Couldn't restore leads. Try again.");
     } finally {
       setIsRestoring(false);
     }
@@ -2022,7 +2022,7 @@ export function LeadsTable({
         });
         const data = await response.json();
         if (!response.ok) {
-          throw new Error(moveErrorMessage(data, "Failed to move leads"));
+          throw new Error(moveErrorMessage(data, "Couldn't move leads. Try again."));
         }
         totalMoved += data.data.updated as number;
       }
@@ -2072,7 +2072,7 @@ export function LeadsTable({
       return true;
     } catch (error) {
       toast.dismiss("bulk-move");
-      toast.error(error instanceof Error ? error.message : "Failed to move leads");
+      toast.error(error instanceof Error ? error.message : "Couldn't move leads. Try again.");
       return false;
     } finally {
       setIsMoveList(false);
@@ -2099,13 +2099,13 @@ export function LeadsTable({
           const params = buildFetchParams(page, PAGE_SIZE, false);
           const res = await fetch(`/api/v1/leads?${params.toString()}`);
           const body = await res.json();
-          if (!res.ok || !body.data) throw new Error(body.error?.message || "Failed to export leads");
+          if (!res.ok || !body.data) throw new Error(body.error?.message || "Couldn't export leads. Try again.");
           collected.push(...(body.data as Lead[]));
           if (body.data.length < PAGE_SIZE || (total > 0 && collected.length >= total)) break;
         }
         exportLeads = collected;
       } catch (err) {
-        toast.error(err instanceof Error ? err.message : "Failed to export leads");
+        toast.error(err instanceof Error ? err.message : "Couldn't export leads. Try again.");
         setTableLoading(false);
         return;
       }
@@ -2281,10 +2281,10 @@ export function LeadsTable({
       });
       if (!res.ok) {
         const errJson = await res.json().catch(() => null);
-        throw new Error(moveErrorMessage(errJson, "Failed to change stage"));
+        throw new Error(moveErrorMessage(errJson, "Couldn't change stage. Try again."));
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to change stage");
+      toast.error(err instanceof Error ? err.message : "Couldn't change stage. Try again.");
       setLocalLeads((prev) => prev.map((l) => (l.id === lead.id ? { ...before } : l)));
     }
   };
@@ -2516,7 +2516,7 @@ export function LeadsTable({
                   headers: { "Content-Type": "application/json" },
                   body: JSON.stringify({ assigned_to: memberId }),
                 });
-                if (!res.ok) throw new Error("Failed to reassign");
+                if (!res.ok) throw new Error("Couldn't reassign. Try again.");
               } catch {
                 setLocalLeads((prev) =>
                   prev.map((l) =>
@@ -2540,7 +2540,7 @@ export function LeadsTable({
                   headers: { "Content-Type": "application/json" },
                   body: JSON.stringify({ stage_id: stageId }),
                 });
-                if (!res.ok) throw new Error("Failed to change stage");
+                if (!res.ok) throw new Error("Couldn't change stage. Try again.");
               } catch {
                 setLocalLeads((prev) =>
                   prev.map((l) =>
@@ -2574,10 +2574,10 @@ export function LeadsTable({
               });
               if (!res.ok) {
                 const errJson = await res.json().catch(() => null);
-                throw new Error(moveErrorMessage(errJson, "Failed to move lead"));
+                throw new Error(moveErrorMessage(errJson, "Couldn't move lead. Try again."));
               }
             } catch (err) {
-              toast.error(err instanceof Error ? err.message : "Failed to move lead");
+              toast.error(err instanceof Error ? err.message : "Couldn't move lead. Try again.");
               // Revert on failure
               setLocalLeads((prev) =>
                 prev.map((l) =>

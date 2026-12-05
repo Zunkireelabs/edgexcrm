@@ -81,7 +81,7 @@ describe("Student Details > Save shows what the server stored", () => {
     setup(() => ({ ok: false, status: 500, json: async () => ({}) }) as Response);
     typeAddress("Typed but not saved");
     save();
-    await waitFor(() => expect(toastError).toHaveBeenCalledWith("Failed to save — nothing was changed. Your edits are still here, try again."), WAIT);
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith("Couldn't save — nothing was changed. Your edits are still here, try again."), WAIT);
     expect((screen.getAllByPlaceholderText("Enter address of institution")[0] as HTMLInputElement).value).toBe("Typed but not saved");
   });
 

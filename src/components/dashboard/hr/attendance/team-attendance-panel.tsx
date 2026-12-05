@@ -50,12 +50,12 @@ export function TeamAttendancePanel({ canManageHR }: TeamAttendancePanelProps) {
     setLoadingToday(true);
     try {
       const res = await fetch(`/api/v1/attendance/today?scope=${currentScope}`);
-      if (!res.ok) throw new Error("Failed to load today's board");
+      if (!res.ok) throw new Error("Couldn't load today's board. Try again.");
       const { data } = await res.json();
       setTodayDate(data.date);
       setTodayMembers(data.members ?? []);
     } catch {
-      toast.error("Failed to load today's board");
+      toast.error("Couldn't load today's board. Try again.");
     } finally {
       setLoadingToday(false);
     }
@@ -66,14 +66,14 @@ export function TeamAttendancePanel({ canManageHR }: TeamAttendancePanelProps) {
     try {
       const { from, to } = monthRange();
       const res = await fetch(`/api/v1/attendance?scope=${currentScope}&from=${from}&to=${to}`);
-      if (!res.ok) throw new Error("Failed to load attendance");
+      if (!res.ok) throw new Error("Couldn't load attendance. Try again.");
       const { data } = await res.json();
       setMonthToday(data.today);
       const nextMembers = (data.members ?? []) as MemberAttendance[];
       setMembers(nextMembers);
       setSelectedId((prev) => (nextMembers.some((m) => m.tenant_user_id === prev) ? prev : nextMembers[0]?.tenant_user_id ?? ""));
     } catch {
-      toast.error("Failed to load attendance");
+      toast.error("Couldn't load attendance. Try again.");
     } finally {
       setLoadingMonth(false);
     }

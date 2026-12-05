@@ -46,14 +46,14 @@ export function AddLinkDialog({ open, kbId, onClose, onAdded }: AddLinkDialogPro
         body: JSON.stringify({ type: "link", title: title.trim(), url: url.trim() }),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error?.message || "Failed to add link");
+      if (!res.ok) throw new Error(json.error?.message || "Couldn't add link. Try again.");
       toast.success("Link added");
       onAdded(json.data as KBItem);
       setTitle("");
       setUrl("");
       onClose();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to add link");
+      toast.error(err instanceof Error ? err.message : "Couldn't add link. Try again.");
     } finally {
       setIsSubmitting(false);
     }

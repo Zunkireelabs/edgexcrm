@@ -130,14 +130,14 @@ export function EnrollStudentSheet({
 
       if (!res.ok) {
         const { error } = await res.json();
-        throw new Error(error?.message ?? "Failed to enroll student");
+        throw new Error(error?.message ?? "Couldn't enroll student. Try again.");
       }
 
       toast.success("Student enrolled");
       onOpenChange(false);
       onSuccess();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to enroll student");
+      toast.error(err instanceof Error ? err.message : "Couldn't enroll student. Try again.");
     } finally {
       setSubmitting(false);
     }

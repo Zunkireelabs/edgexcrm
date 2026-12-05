@@ -199,26 +199,26 @@ export function LeadCard({ lead, disabled, pipelineId, onMovedToPipeline, assign
             <DropdownMenuSeparator />
             {lead.phone && (
               <DropdownMenuItem onClick={handlePhoneClick}>
-                <PhoneIcon className="mr-2 h-3.5 w-3.5" />
+                <PhoneIcon className="mr-2 h-4 w-4" />
                 Call {lead.phone}
               </DropdownMenuItem>
             )}
             {lead.email && (
               <DropdownMenuItem onClick={handleEmailClick}>
-                <EnvelopeSimpleIcon className="mr-2 h-3.5 w-3.5" />
+                <EnvelopeSimpleIcon className="mr-2 h-4 w-4" />
                 Email {lead.email}
               </DropdownMenuItem>
             )}
             <DropdownMenuSeparator />
             {lead.email && (
               <DropdownMenuItem onClick={() => copyToClipboard(lead.email!, "Email")}>
-                <EnvelopeSimpleIcon className="mr-2 h-3.5 w-3.5" />
+                <EnvelopeSimpleIcon className="mr-2 h-4 w-4" />
                 Copy Email
               </DropdownMenuItem>
             )}
             {lead.phone && (
               <DropdownMenuItem onClick={() => copyToClipboard(lead.phone!, "Phone")}>
-                <PhoneIcon className="mr-2 h-3.5 w-3.5" />
+                <PhoneIcon className="mr-2 h-4 w-4" />
                 Copy Phone
               </DropdownMenuItem>
             )}

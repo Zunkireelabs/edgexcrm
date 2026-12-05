@@ -74,7 +74,7 @@ export function EmailSenderCard() {
           template_logo_url: d.template_logo_url ?? "",
         });
       })
-      .catch(() => toast.error("Failed to load email sender settings"))
+      .catch(() => toast.error("Couldn't load email sender settings. Try again."))
       .finally(() => setLoading(false));
   }, []);
 
@@ -97,13 +97,13 @@ export function EmailSenderCard() {
       const json = await res.json();
       if (!res.ok) {
         const firstError = Object.values(json.error?.details ?? json.errors ?? {}).flat()[0] as string | undefined;
-        toast.error(firstError ?? "Failed to save settings");
+        toast.error(firstError ?? "Couldn't save settings. Try again.");
         return;
       }
       setSettings(json.data);
       toast.success("Email sender settings saved");
     } catch {
-      toast.error("Failed to save settings");
+      toast.error("Couldn't save settings. Try again.");
     } finally {
       setSaving(false);
     }

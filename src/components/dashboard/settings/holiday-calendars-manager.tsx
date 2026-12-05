@@ -50,7 +50,7 @@ export function HolidayCalendarsManager() {
         setHolidays(d.data ?? []);
       }
     } catch {
-      toast.error("Failed to load holidays");
+      toast.error("Couldn't load holidays. Try again.");
     } finally {
       setLoading(false);
     }
@@ -82,13 +82,13 @@ export function HolidayCalendarsManager() {
         }),
       });
       const d = await res.json();
-      if (!res.ok) throw new Error(d.error?.message ?? "Failed to add holiday");
+      if (!res.ok) throw new Error(d.error?.message ?? "Couldn't add holiday. Try again.");
       setHolidays((prev) => [...prev, d.data].sort((a, b) => a.holiday_date.localeCompare(b.holiday_date)));
       setCreateName("");
       setCreateDate("");
       toast.success(`Holiday "${name}" added`);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to add holiday");
+      toast.error(err instanceof Error ? err.message : "Couldn't add holiday. Try again.");
     } finally {
       setCreating(false);
     }
@@ -99,11 +99,11 @@ export function HolidayCalendarsManager() {
     try {
       const res = await fetch(`/api/v1/leave/holidays/${id}`, { method: "DELETE" });
       const d = await res.json();
-      if (!res.ok) throw new Error(d.error?.message ?? "Failed to remove holiday");
+      if (!res.ok) throw new Error(d.error?.message ?? "Couldn't remove holiday. Try again.");
       setHolidays((prev) => prev.filter((h) => h.id !== id));
       toast.success(`Holiday "${name}" removed`);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to remove holiday");
+      toast.error(err instanceof Error ? err.message : "Couldn't remove holiday. Try again.");
     }
   }
 

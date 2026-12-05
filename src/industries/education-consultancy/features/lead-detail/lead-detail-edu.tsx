@@ -270,13 +270,13 @@ export function LeadDetailEdu(props: LeadDetailEduProps) {
       router.push("/leads");
       router.refresh();
     } catch {
-      toast.error("Failed to delete lead");
+      toast.error("Couldn't delete lead. Try again.");
       setDeleting(false);
       setDeleteOpen(false);
     }
   };
-  const copyLink = async () => { try { await navigator.clipboard.writeText(`${window.location.origin}/leads/${lead.id}`); toast.success("Link copied"); } catch { toast.error("Failed to copy"); } };
-  const copyId = async () => { try { await navigator.clipboard.writeText(lead.display_id ?? lead.id); toast.success("Lead ID copied"); } catch { toast.error("Failed to copy"); } };
+  const copyLink = async () => { try { await navigator.clipboard.writeText(`${window.location.origin}/leads/${lead.id}`); toast.success("Link copied"); } catch { toast.error("Couldn't copy. Try again."); } };
+  const copyId = async () => { try { await navigator.clipboard.writeText(lead.display_id ?? lead.id); toast.success("Lead ID copied"); } catch { toast.error("Couldn't copy. Try again."); } };
 
   // ··· → Merge duplicates… (admins): one suggestion opens the existing merge dialog; several (or none) go to / say so on the Overview card.
   const [mergeWith, setMergeWith] = useState<Lead | null>(null);

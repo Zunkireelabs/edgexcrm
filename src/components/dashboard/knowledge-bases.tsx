@@ -45,10 +45,10 @@ export function KnowledgeBases({ role }: KnowledgeBasesProps) {
       try {
         const res = await fetch("/api/v1/knowledge-bases");
         const json = await res.json();
-        if (!res.ok) throw new Error(json.error?.message || "Failed to load");
+        if (!res.ok) throw new Error(json.error?.message || "Couldn't load. Try again.");
         if (!cancelled) setKbs(json.data ?? []);
       } catch {
-        if (!cancelled) toast.error("Failed to load knowledge bases");
+        if (!cancelled) toast.error("Couldn't load knowledge bases. Try again.");
       } finally {
         if (!cancelled) setLoading(false);
       }

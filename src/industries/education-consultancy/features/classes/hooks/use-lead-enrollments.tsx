@@ -34,7 +34,7 @@ export function useLeadEnrollments(leadId: string, opts: { enabled?: boolean; le
   const fetchEnrollments = useCallback(async () => {
     try {
       const res = await fetch(`/api/v1/leads/${leadId}/classes`);
-      if (!res.ok) throw new Error(`Failed to fetch classes (${res.status})`);
+      if (!res.ok) throw new Error(`Couldn't fetch classes (${res.status}). Try again.`);
       const { data } = await res.json();
       setEnrollments(data ?? []);
       setLoadError(false);

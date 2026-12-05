@@ -229,7 +229,7 @@ export function EditApplicationDialog({
       });
       if (!res.ok) {
         const { error } = await res.json();
-        throw new Error(error?.message ?? "Failed to save");
+        throw new Error(error?.message ?? "Couldn't save. Try again.");
       }
       const { data } = await res.json();
       toast.success("Application saved");
@@ -237,7 +237,7 @@ export function EditApplicationDialog({
       onOpenChange(false);
     } catch (err) {
       // Stay open so nothing the admin typed is lost.
-      toast.error(err instanceof Error ? err.message : "Failed to save");
+      toast.error(err instanceof Error ? err.message : "Couldn't save. Try again.");
     } finally {
       setSaving(false);
     }

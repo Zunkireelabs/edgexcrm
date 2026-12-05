@@ -122,7 +122,7 @@ export function LogCallDialog({
       onOpenChange(false);
       if (followUp) onFollowUp();
     } catch {
-      toast.error("Failed to log activity");
+      toast.error("Couldn't log activity. Try again.");
     } finally {
       setSaving(false);
     }
