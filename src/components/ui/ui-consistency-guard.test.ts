@@ -72,4 +72,12 @@ describe("UI consistency guard (EDGEX-198)", () => {
       `Write error toasts as "Couldn't <action>. Try again.": ${[...new Set(hits)].join(", ")}`,
     ).toEqual([])
   })
+
+  it("3. the shared UI pieces carry no uppercase, wide tracking or window.confirm (EDGEX-199)", () => {
+    const pieces = ["confirm-dialog.tsx", "page-title.tsx", "section-heading.tsx", "empty-state.tsx"]
+    for (const f of pieces) {
+      const src = fs.readFileSync(path.join(ROOT, "src/components/ui", f), "utf8")
+      expect(src, f).not.toMatch(/\buppercase\b|tracking-wide|tracking-wider|window\.confirm/m)
+    }
+  })
 })
