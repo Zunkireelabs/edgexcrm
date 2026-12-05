@@ -160,7 +160,7 @@ export function ApplicationsCard({ leadId, canManage, disabled = false, isOwner 
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ orderedIds: reordered.map((a) => a.id) }),
         });
-        if (!res.ok) throw new Error("Failed to reorder");
+        if (!res.ok) throw new Error("Couldn't reorder. Try again.");
       } catch {
         setApplications(prev); // revert
         toast.error("Couldn't reorder applications. Please try again.");

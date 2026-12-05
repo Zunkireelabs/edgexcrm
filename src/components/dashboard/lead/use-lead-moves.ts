@@ -112,7 +112,7 @@ export function useLeadMoves({
       });
       if (!res.ok) {
         const errJson = await res.json().catch(() => null);
-        const msg = moveErrorMessage(errJson, "Failed to move lead");
+        const msg = moveErrorMessage(errJson, "Couldn't move lead. Try again.");
         if (isApplicationsGateError(errJson)) {
           const items = gateMissingItems(errJson);
           if (items.length > 0) {
@@ -227,7 +227,7 @@ export function useLeadMoves({
       });
       if (!res.ok) {
         const errJson = await res.json().catch(() => null);
-        throw new Error(errJson?.error?.message || "Failed to update assignment");
+        throw new Error(errJson?.error?.message || "Couldn't update assignment. Try again.");
       }
       const json = await res.json();
       setCurrentLead(json.data as Lead);

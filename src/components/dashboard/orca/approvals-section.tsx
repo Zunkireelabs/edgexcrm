@@ -189,7 +189,7 @@ export function ApprovalsSection({ items: initialItems }: ApprovalsSectionProps)
       });
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error?.message || "Failed to update approval");
+        throw new Error(err.error?.message || "Couldn't update approval. Try again.");
       }
       toast.success(decision === "approve" ? "Approved" : "Rejected");
       setItems((prev) => prev.filter((i) => i.id !== item.id));

@@ -220,7 +220,7 @@ export function ApplicationTabs({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ content }),
         });
-        if (!res.ok) throw new Error("Failed to add note");
+        if (!res.ok) throw new Error("Couldn't add note. Try again.");
         const { data } = await res.json();
         noteId = (data as ApplicationNote).id;
         setNotes((prev) => [{ ...(data as ApplicationNote), documents: [] }, ...prev]);

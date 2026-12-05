@@ -68,7 +68,7 @@ export function QualifyRowButton({
           degree_level: degreeLevel || null,
         }),
       });
-      if (!res.ok) throw new Error("Failed to qualify lead");
+      if (!res.ok) throw new Error("Couldn't qualify lead. Try again.");
 
       if (note.trim()) {
         const noteRes = await fetch(`/api/v1/leads/${leadId}/notes`, {
@@ -76,7 +76,7 @@ export function QualifyRowButton({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ content: note.trim() }),
         });
-        if (!noteRes.ok) throw new Error("Failed to add note");
+        if (!noteRes.ok) throw new Error("Couldn't add note. Try again.");
       }
 
       await onQualified(qualifiedList.id);

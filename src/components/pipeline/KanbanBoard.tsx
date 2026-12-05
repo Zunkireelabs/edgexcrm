@@ -521,7 +521,7 @@ export function KanbanBoard({
       });
 
       if (!res.ok) {
-        throw new Error("Failed to update stage");
+        throw new Error("Couldn't update stage. Try again.");
       }
 
       // handleDragOver already moved the card + adjusted totals — just stamp the

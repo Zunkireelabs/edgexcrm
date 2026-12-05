@@ -129,7 +129,7 @@ export function ClassesManager() {
 
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error?.message || "Failed to save class");
+        throw new Error(err.error?.message || "Couldn't save class. Try again.");
       }
 
       toast.success(editingClass ? "Class updated" : "Class created");
@@ -148,7 +148,7 @@ export function ClassesManager() {
       const res = await fetch(`/api/v1/classes/${cls.id}`, { method: "DELETE" });
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error?.message || "Failed to delete class");
+        throw new Error(err.error?.message || "Couldn't delete class. Try again.");
       }
       toast.success("Class deleted");
       fetchClasses();
@@ -164,7 +164,7 @@ export function ClassesManager() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ is_active: !cls.is_active }),
       });
-      if (!res.ok) throw new Error("Failed to update class");
+      if (!res.ok) throw new Error("Couldn't update class. Try again.");
       fetchClasses();
     } catch {
       toast.error("Couldn't update class. Try again.");

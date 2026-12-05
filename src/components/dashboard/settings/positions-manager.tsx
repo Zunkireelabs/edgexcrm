@@ -252,7 +252,7 @@ export function PositionsManager({ navCatalog, widgetCatalog }: PositionsManager
 
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error?.message || "Failed to save position");
+        throw new Error(err.error?.message || "Couldn't save position. Try again.");
       }
 
       toast.success(editingPosition ? "Role updated" : "Role created");
@@ -271,7 +271,7 @@ export function PositionsManager({ navCatalog, widgetCatalog }: PositionsManager
       const res = await fetch(`/api/v1/positions/${pos.id}`, { method: "DELETE" });
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error?.message || "Failed to delete position");
+        throw new Error(err.error?.message || "Couldn't delete position. Try again.");
       }
       toast.success("Role deleted");
       fetchData();

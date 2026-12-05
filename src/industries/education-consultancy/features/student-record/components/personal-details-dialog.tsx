@@ -585,7 +585,7 @@ export function PersonalDetailsDialog({ lead, open, onOpenChange, submissionHist
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(patch),
         });
-        if (!res.ok) throw new Error("Failed to save");
+        if (!res.ok) throw new Error("Couldn't save. Try again.");
         // The server answers with the row it actually STORED. That — not what was typed — is what the dialog shows afterwards, so a
         // field that did not persist visibly reverts right away instead of only after a refresh.
         const json = await Promise.resolve().then(() => res.json()).catch(() => null);
@@ -618,7 +618,7 @@ export function PersonalDetailsDialog({ lead, open, onOpenChange, submissionHist
         });
         if (!listsRes.ok) {
           listsFailed = true;
-          throw new Error("Failed to save the lists");
+          throw new Error("Couldn't save the lists. Try again.");
         }
         // Same rule as above: show what the server STORED.
         const listsJson = await Promise.resolve().then(() => listsRes.json()).catch(() => null);

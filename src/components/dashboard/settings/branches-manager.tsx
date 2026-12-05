@@ -94,7 +94,7 @@ export function BranchesManager({ maxBranches }: BranchesManagerProps) {
         body: JSON.stringify({ name }),
       });
       const d = await res.json();
-      if (!res.ok) throw new Error(d.error?.message ?? "Failed to create branch");
+      if (!res.ok) throw new Error(d.error?.message ?? "Couldn't create branch. Try again.");
       setBranches((prev) => [...prev, d.data]);
       setCreateName("");
       toast.success(`Branch "${name}" created`);
@@ -116,7 +116,7 @@ export function BranchesManager({ maxBranches }: BranchesManagerProps) {
         body: JSON.stringify({ name }),
       });
       const d = await res.json();
-      if (!res.ok) throw new Error(d.error?.message ?? "Failed to rename branch");
+      if (!res.ok) throw new Error(d.error?.message ?? "Couldn't rename branch. Try again.");
       setBranches((prev) =>
         prev.map((b) => (b.id === id ? { ...b, name: (d.data as Branch).name } : b)),
       );
@@ -137,7 +137,7 @@ export function BranchesManager({ maxBranches }: BranchesManagerProps) {
         body: JSON.stringify({ manager_user_id: managerUserId }),
       });
       const d = await res.json();
-      if (!res.ok) throw new Error(d.error?.message ?? "Failed to set manager");
+      if (!res.ok) throw new Error(d.error?.message ?? "Couldn't set manager. Try again.");
       setBranches((prev) =>
         prev.map((b) => (b.id === id ? { ...b, manager_user_id: (d.data as Branch).manager_user_id } : b)),
       );
@@ -153,7 +153,7 @@ export function BranchesManager({ maxBranches }: BranchesManagerProps) {
     try {
       const res = await fetch(`/api/v1/branches/${id}`, { method: "DELETE" });
       const d = await res.json();
-      if (!res.ok) throw new Error(d.error?.message ?? "Failed to delete branch");
+      if (!res.ok) throw new Error(d.error?.message ?? "Couldn't delete branch. Try again.");
       setBranches((prev) => prev.filter((b) => b.id !== id));
       toast.success(`Branch "${name}" deleted`);
     } catch (err) {

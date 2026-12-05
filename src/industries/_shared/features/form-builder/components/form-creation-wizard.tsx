@@ -62,7 +62,7 @@ export function FormCreationWizard({ tenantPrimaryColor, tenantSlug, industryId 
 
       if (!res.ok) {
         const { error } = await res.json();
-        throw new Error(error?.message ?? "Failed to create form");
+        throw new Error(error?.message ?? "Couldn't create form. Try again.");
       }
 
       const { data } = await res.json();

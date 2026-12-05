@@ -79,7 +79,7 @@ export function AgentDetailDrawer({ agentId, open, onOpenChange }: AgentDetailDr
     setDetail(null);
     try {
       const res = await fetch(`/api/v1/agent-identities/${id}`);
-      if (!res.ok) throw new Error("Failed to load agent detail");
+      if (!res.ok) throw new Error("Couldn't load agent detail. Try again.");
       const body = await res.json();
       setDetail(body.data);
     } catch (err) {
@@ -133,7 +133,7 @@ export function AgentDetailDrawer({ agentId, open, onOpenChange }: AgentDetailDr
       const res = await fetch(`/api/v1/agent-writes/${write.id}/undo`, { method: "POST" });
       const body = await res.json();
       if (!res.ok) {
-        throw new Error(body.error?.details?.undo?.[0] || body.error?.message || "Failed to undo this action");
+        throw new Error(body.error?.details?.undo?.[0] || body.error?.message || "Couldn't undo this action. Try again.");
       }
       toast.success("Action undone");
       setDetail((d) => (d ? { ...d, recentWrites: d.recentWrites.map((w) => (w.id === write.id ? { ...w, undone: true } : w)) } : d));

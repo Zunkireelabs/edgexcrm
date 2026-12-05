@@ -569,7 +569,7 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
       });
       if (!res.ok) {
         const errJson = await res.json().catch(() => null);
-        throw new Error(errJson?.error?.message || "Failed to assign lead");
+        throw new Error(errJson?.error?.message || "Couldn't assign lead. Try again.");
       }
       const name = memberNameById.get(userId) ?? null;
       setCheckIns((prev) =>

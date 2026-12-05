@@ -66,7 +66,7 @@ export function CollaboratorsBlock({ leadId, teamMembers = [], canManage = false
         body: JSON.stringify({ user_id: selectedUserId }),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error?.message || "Failed to add");
+      if (!res.ok) throw new Error(json.error?.message || "Couldn't add. Try again.");
       setCollaborators((prev) => [...prev, json.data.collaborator]);
       setSelectedUserId("");
       toast.success("Collaborator added");
@@ -85,7 +85,7 @@ export function CollaboratorsBlock({ leadId, teamMembers = [], canManage = false
         method: "DELETE",
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error?.message || "Failed to remove");
+      if (!res.ok) throw new Error(json.error?.message || "Couldn't remove. Try again.");
       setCollaborators((prev) => prev.filter((c) => c.user_id !== userId));
       toast.success("Collaborator removed");
     } catch (err) {

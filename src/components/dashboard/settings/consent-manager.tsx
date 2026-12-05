@@ -84,7 +84,7 @@ export function ConsentManager() {
       });
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error?.message || "Failed to save");
+        throw new Error(err.error?.message || "Couldn't save. Try again.");
       }
       const json = await res.json();
       const saved = json.data as ConsentTemplate;
@@ -110,7 +110,7 @@ export function ConsentManager() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...form, is_active: newActive }),
       });
-      if (!res.ok) throw new Error("Failed to update");
+      if (!res.ok) throw new Error("Couldn't update. Try again.");
       setForm((f) => ({ ...f, is_active: newActive }));
       toast.success(newActive ? "Consent gate activated" : "Consent gate deactivated");
     } catch {

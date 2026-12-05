@@ -121,7 +121,7 @@ export function PartnerCollegesManager() {
 
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error?.message || "Failed to save college");
+        throw new Error(err.error?.message || "Couldn't save college. Try again.");
       }
 
       toast.success(editingCollege ? "College updated" : "College added");
@@ -140,7 +140,7 @@ export function PartnerCollegesManager() {
       const res = await fetch(`/api/v1/partner-colleges/${college.id}`, { method: "DELETE" });
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error?.message || "Failed to delete college");
+        throw new Error(err.error?.message || "Couldn't delete college. Try again.");
       }
       toast.success("College deleted");
       fetchColleges();
@@ -156,7 +156,7 @@ export function PartnerCollegesManager() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ is_active: !college.is_active }),
       });
-      if (!res.ok) throw new Error("Failed to update college");
+      if (!res.ok) throw new Error("Couldn't update college. Try again.");
       fetchColleges();
     } catch {
       toast.error("Couldn't update college. Try again.");

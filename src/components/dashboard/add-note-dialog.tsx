@@ -47,7 +47,7 @@ export function AddNoteDialog({ open, kbId, onClose, onAdded }: AddNoteDialogPro
         body: JSON.stringify({ type: "note", title: title.trim(), content: content }),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error?.message || "Failed to add note");
+      if (!res.ok) throw new Error(json.error?.message || "Couldn't add note. Try again.");
       toast.success("Note added");
       onAdded(json.data as KBItem);
       setTitle("");

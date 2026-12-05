@@ -127,7 +127,7 @@ export function KnowledgeBaseItemsTable({
         body: JSON.stringify(body),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error?.message || "Failed to update");
+      if (!res.ok) throw new Error(json.error?.message || "Couldn't update. Try again.");
       toast.success("Updated");
       onUpdated(json.data as KBItem);
       setEditItem(null);
@@ -145,7 +145,7 @@ export function KnowledgeBaseItemsTable({
         method: "DELETE",
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error?.message || "Failed to delete");
+      if (!res.ok) throw new Error(json.error?.message || "Couldn't delete. Try again.");
       toast.success("Deleted");
       onDeleted(item.id);
     } catch (err) {
@@ -157,7 +157,7 @@ export function KnowledgeBaseItemsTable({
     try {
       const res = await fetch(`/api/v1/knowledge-bases/${kbId}/items/${item.id}/download`);
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error?.message || "Failed to get download URL");
+      if (!res.ok) throw new Error(json.error?.message || "Couldn't get download URL. Try again.");
       window.open(json.data.url, "_blank", "noopener,noreferrer");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Couldn't download. Try again.");

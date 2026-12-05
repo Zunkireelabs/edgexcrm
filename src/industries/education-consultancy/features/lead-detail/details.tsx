@@ -120,7 +120,7 @@ function useCollaborators(leadId: string, canManage: boolean, currentUserId: str
     try {
       const res = await fetch(`/api/v1/leads/${leadId}/collaborators`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ user_id: p.user_id }) });
       const json = await res.json().catch(() => null);
-      if (!res.ok) throw new Error(json?.error?.message || "Failed to add collaborator");
+      if (!res.ok) throw new Error(json?.error?.message || "Couldn't add collaborator. Try again.");
       if (json?.data?.collaborator) setList((l) => l.map((c) => (c.user_id === p.user_id ? (json.data.collaborator as Collaborator) : c)));
     } catch (err) {
       setList(prev);
@@ -134,7 +134,7 @@ function useCollaborators(leadId: string, canManage: boolean, currentUserId: str
     setList((l) => l.filter((x) => x.user_id !== c.user_id));
     try {
       const res = await fetch(`/api/v1/leads/${leadId}/collaborators/${c.user_id}`, { method: "DELETE" });
-      if (!res.ok) throw new Error((await res.json().catch(() => null))?.error?.message || "Failed to remove collaborator");
+      if (!res.ok) throw new Error((await res.json().catch(() => null))?.error?.message || "Couldn't remove collaborator. Try again.");
       toast.success(`${c.name} removed`, {
         action: { label: "Undo", onClick: () => { void fetch(`/api/v1/leads/${leadId}/collaborators`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ user_id: c.user_id }) }).then((r) => { if (r.ok) setList((l) => [...l, c]); }); } },
       });

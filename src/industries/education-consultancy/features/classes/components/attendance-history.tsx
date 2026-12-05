@@ -46,7 +46,7 @@ export function AttendanceHistory({ classId, className }: { classId: string; cla
     setLoading(true);
     try {
       const res = await fetch(`/api/v1/classes/${classId}/attendance/history?from=${from}&to=${to}`);
-      if (!res.ok) throw new Error("Failed to load attendance history");
+      if (!res.ok) throw new Error("Couldn't load attendance history. Try again.");
       const { data } = (await res.json()) as { data: HistoryResponse };
       setDates(data.dates ?? []);
       setStudents(data.students ?? []);

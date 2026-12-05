@@ -125,7 +125,7 @@ export function ClassManagers() {
           viewRoster: next.viewRoster,
         }),
       });
-      if (!res.ok) throw new Error("Failed to update grant");
+      if (!res.ok) throw new Error("Couldn't update grant. Try again.");
       toast.success("Class manager access updated");
     } catch {
       // Revert only this field to its pre-toggle value, not the whole row —

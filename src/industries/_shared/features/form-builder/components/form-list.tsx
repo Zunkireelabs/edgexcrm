@@ -54,7 +54,7 @@ export function FormList({ forms: initialForms, tenantSlug, submissionCounts = {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ is_active: !form.is_active }),
       });
-      if (!res.ok) throw new Error("Failed to update");
+      if (!res.ok) throw new Error("Couldn't update. Try again.");
       setForms((prev) =>
         prev.map((f) => (f.id === form.id ? { ...f, is_active: !f.is_active } : f))
       );
@@ -72,7 +72,7 @@ export function FormList({ forms: initialForms, tenantSlug, submissionCounts = {
       const res = await fetch(`/api/v1/form-configs/${form.id}/duplicate`, {
         method: "POST",
       });
-      if (!res.ok) throw new Error("Failed to duplicate");
+      if (!res.ok) throw new Error("Couldn't duplicate. Try again.");
       const { data } = await res.json();
       setForms((prev) => [data, ...prev]);
       toast.success("Form duplicated");
@@ -89,7 +89,7 @@ export function FormList({ forms: initialForms, tenantSlug, submissionCounts = {
       const res = await fetch(`/api/v1/form-configs/${form.id}`, {
         method: "DELETE",
       });
-      if (!res.ok) throw new Error("Failed to delete");
+      if (!res.ok) throw new Error("Couldn't delete. Try again.");
       setForms((prev) => prev.filter((f) => f.id !== form.id));
       toast.success("Form deleted");
     } catch {

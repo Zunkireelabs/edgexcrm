@@ -97,7 +97,7 @@ export function PeopleDirectory({
     setLoading(true);
     try {
       const res = await fetch("/api/v1/employees");
-      if (!res.ok) throw new Error("Failed to load employees");
+      if (!res.ok) throw new Error("Couldn't load employees. Try again.");
       const { data } = await res.json();
       setRows((data ?? []) as EmployeeRow[]);
     } catch {
@@ -330,7 +330,7 @@ function EmployeeEditSheet({
         body: JSON.stringify({ file_name: file.name, file_size: file.size, mime_type: file.type }),
       });
       const urlJson = await urlRes.json();
-      if (!urlRes.ok) throw new Error(urlJson.error?.message || "Failed to get upload URL");
+      if (!urlRes.ok) throw new Error(urlJson.error?.message || "Couldn't get upload URL. Try again.");
       const { token, path } = urlJson.data as { token: string; path: string };
 
       const supabase = createClient();
@@ -344,7 +344,7 @@ function EmployeeEditSheet({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ photo_url: path }),
       });
-      if (!patchRes.ok) throw new Error("Failed to save photo reference");
+      if (!patchRes.ok) throw new Error("Couldn't save photo reference. Try again.");
 
       const photoRes = await fetch(`/api/v1/employees/${row.tenant_user_id}/photo`);
       const photoJson = await photoRes.json();

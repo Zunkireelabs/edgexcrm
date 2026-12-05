@@ -168,7 +168,7 @@ export function EmailRulesManager({ }: { tenantId: string }) {
 
       if (!res.ok) {
         const json = await res.json();
-        throw new Error(json.error?.message || "Failed to save");
+        throw new Error(json.error?.message || "Couldn't save. Try again.");
       }
 
       toast.success(editingRule ? "Rule updated" : "Rule created");

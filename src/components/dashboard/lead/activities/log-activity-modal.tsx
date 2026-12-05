@@ -98,7 +98,7 @@ export function LogActivityModal({
       });
 
       if (!res.ok) {
-        throw new Error("Failed to log activity");
+        throw new Error("Couldn't log activity. Try again.");
       }
 
       const json = await res.json();

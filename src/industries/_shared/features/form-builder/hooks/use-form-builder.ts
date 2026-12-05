@@ -204,7 +204,7 @@ export function useFormBuilder(initialConfig: Parameters<typeof buildInitialStat
             .join("\n");
           throw new Error(messages || "Validation failed");
         }
-        throw new Error(data.error?.message ?? "Failed to save");
+        throw new Error(data.error?.message ?? "Couldn't save. Try again.");
       }
 
       dispatch({ type: "MARK_SAVED" });

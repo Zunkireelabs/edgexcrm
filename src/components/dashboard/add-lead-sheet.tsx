@@ -374,7 +374,7 @@ export function AddLeadSheet({
       const data = await response.json();
 
       if (!response.ok) {
-        throw new Error(data.error?.message || "Failed to create lead");
+        throw new Error(data.error?.message || "Couldn't create lead. Try again.");
       }
 
       toast.success("Lead created successfully", {

@@ -185,7 +185,7 @@ export function useLeadActions(p: Params) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ list_id: qualified.id, destinations: qDests, field_of_study: qField || null, degree_level: qDegree || null }),
       });
-      if (!res.ok) throw new Error("Failed to qualify lead");
+      if (!res.ok) throw new Error("Couldn't qualify lead. Try again.");
       setCurrentLead((await res.json()).data as Lead);
       if (qNote.trim()) {
         const noteRes = await fetch(`/api/v1/leads/${currentLead.id}/notes`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ content: qNote.trim() }) });

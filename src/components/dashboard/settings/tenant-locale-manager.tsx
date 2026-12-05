@@ -79,7 +79,7 @@ export function TenantLocaleManager({ timezone, weekendDays, defaultCurrency }: 
         body: JSON.stringify({ timezone: tz, weekend_days: weekend, default_currency: currency }),
       });
       const d = await res.json();
-      if (!res.ok) throw new Error(d.error?.message ?? "Failed to save locale settings");
+      if (!res.ok) throw new Error(d.error?.message ?? "Couldn't save locale settings. Try again.");
       toast.success("Locale settings saved");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Couldn't save locale settings. Try again.");

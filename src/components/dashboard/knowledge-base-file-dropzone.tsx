@@ -74,7 +74,7 @@ export function KnowledgeBaseFileDropzone({ kbId, onUploaded }: KnowledgeBaseFil
           }),
         });
         const urlJson = await urlRes.json();
-        if (!urlRes.ok) throw new Error(urlJson.error?.message || "Failed to get upload URL");
+        if (!urlRes.ok) throw new Error(urlJson.error?.message || "Couldn't get upload URL. Try again.");
 
         const { token, path, item_id: itemId } = urlJson.data as {
           signed_url: string;
@@ -106,7 +106,7 @@ export function KnowledgeBaseFileDropzone({ kbId, onUploaded }: KnowledgeBaseFil
           }),
         });
         const regJson = await regRes.json();
-        if (!regRes.ok) throw new Error(regJson.error?.message || "Failed to register file");
+        if (!regRes.ok) throw new Error(regJson.error?.message || "Couldn't register file. Try again.");
 
         updateUpload(uploadId, { status: "done" });
         onUploaded(regJson.data as KBItem);

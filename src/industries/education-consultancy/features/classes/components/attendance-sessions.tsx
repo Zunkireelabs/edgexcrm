@@ -45,7 +45,7 @@ export function AttendanceSessions({ classId, className }: { classId: string; cl
     setLoading(true);
     try {
       const res = await fetch(`/api/v1/classes/${classId}/attendance/history?from=${from}&to=${to}`);
-      if (!res.ok) throw new Error("Failed to load sessions");
+      if (!res.ok) throw new Error("Couldn't load sessions. Try again.");
       const { data } = (await res.json()) as { data: HistoryResponse };
       setDates(data.dates ?? []);
       setStudents(data.students ?? []);

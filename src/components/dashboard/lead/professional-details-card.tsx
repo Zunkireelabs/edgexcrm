@@ -99,7 +99,7 @@ export function ProfessionalDetailsCard({
         body: JSON.stringify({ custom_fields: updatedCustomFields }),
       });
 
-      if (!res.ok) throw new Error("Failed to update");
+      if (!res.ok) throw new Error("Couldn't update. Try again.");
 
       onFieldsUpdate(updatedCustomFields);
       setIsEditing(false);

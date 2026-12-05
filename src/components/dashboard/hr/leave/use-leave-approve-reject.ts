@@ -14,7 +14,7 @@ export function useLeaveApproveReject(opts: {
       const res = await fetch(`/api/v1/leave/requests/${id}/approve`, { method: "POST" });
       if (!res.ok) {
         const { error: apiErr } = await res.json().catch(() => ({}));
-        throw new Error(apiErr?.message ?? "Failed to approve");
+        throw new Error(apiErr?.message ?? "Couldn't approve. Try again.");
       }
       toast.success("Leave request approved");
       opts.onSuccess?.(id, "approve");
@@ -39,7 +39,7 @@ export function useLeaveApproveReject(opts: {
       });
       if (!res.ok) {
         const { error: apiErr } = await res.json().catch(() => ({}));
-        throw new Error(apiErr?.message ?? "Failed to reject");
+        throw new Error(apiErr?.message ?? "Couldn't reject. Try again.");
       }
       toast.success("Leave request rejected");
       opts.onSuccess?.(id, "reject");

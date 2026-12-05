@@ -139,7 +139,7 @@ export function ProgramsManager() {
 
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error?.message || "Failed to save program");
+        throw new Error(err.error?.message || "Couldn't save program. Try again.");
       }
 
       toast.success(editingProgram ? "Program updated" : "Program added");
@@ -158,7 +158,7 @@ export function ProgramsManager() {
       const res = await fetch(`/api/v1/study-programs/${program.id}`, { method: "DELETE" });
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error?.message || "Failed to delete program");
+        throw new Error(err.error?.message || "Couldn't delete program. Try again.");
       }
       toast.success("Program deleted");
       fetchPrograms();
@@ -174,7 +174,7 @@ export function ProgramsManager() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ is_active: !program.is_active }),
       });
-      if (!res.ok) throw new Error("Failed to update program");
+      if (!res.ok) throw new Error("Couldn't update program. Try again.");
       fetchPrograms();
     } catch {
       toast.error("Couldn't update program. Try again.");

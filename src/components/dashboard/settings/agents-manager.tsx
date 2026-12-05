@@ -109,7 +109,7 @@ export function AgentsManager() {
 
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error?.message || "Failed to save agent");
+        throw new Error(err.error?.message || "Couldn't save agent. Try again.");
       }
 
       toast.success(editingAgent ? "Agent updated" : "Agent created");
@@ -128,7 +128,7 @@ export function AgentsManager() {
       const res = await fetch(`/api/v1/agents/${agent.id}`, { method: "DELETE" });
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error?.message || "Failed to delete agent");
+        throw new Error(err.error?.message || "Couldn't delete agent. Try again.");
       }
       toast.success("Agent deleted");
       fetchAgents();
@@ -144,7 +144,7 @@ export function AgentsManager() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ is_active: !agent.is_active }),
       });
-      if (!res.ok) throw new Error("Failed to update agent");
+      if (!res.ok) throw new Error("Couldn't update agent. Try again.");
       fetchAgents();
     } catch {
       toast.error("Couldn't update agent. Try again.");

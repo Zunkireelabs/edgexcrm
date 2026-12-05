@@ -269,7 +269,7 @@ export function useApplicationReferenceData(enabled: boolean = true) {
       });
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error?.message ?? "Failed to create college");
+        throw new Error(err.error?.message ?? "Couldn't create college. Try again.");
       }
       const json = await res.json();
       const created = json.data as { id: string; name: string; country: string | null };
@@ -323,7 +323,7 @@ export function useApplicationReferenceData(enabled: boolean = true) {
       });
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error?.message ?? "Failed to create program");
+        throw new Error(err.error?.message ?? "Couldn't create program. Try again.");
       }
       const json = await res.json();
       const created = json.data as ProgramOption;

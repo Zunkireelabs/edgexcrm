@@ -49,7 +49,7 @@ export function ConfigureAgentDialog({ agentId, open, onOpenChange }: ConfigureA
     (async () => {
       try {
         const res = await fetch(`/api/v1/agent-identities/${agentId}`);
-        if (!res.ok) throw new Error("Failed to load agent detail");
+        if (!res.ok) throw new Error("Couldn't load agent detail. Try again.");
         const body = await res.json();
         if (!cancelled) setDetail(body.data);
       } catch (err) {
@@ -81,7 +81,7 @@ export function ConfigureAgentDialog({ agentId, open, onOpenChange }: ConfigureA
       });
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error?.message || "Failed to update automation level");
+        throw new Error(err.error?.message || "Couldn't update automation level. Try again.");
       }
       toast.success("Automation level updated");
     } catch (err) {

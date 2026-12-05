@@ -52,7 +52,7 @@ export function CreateApplicationPipelineModal({ open, onClose, pipelines }: Cre
         body: JSON.stringify(payload),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error?.message || "Failed to create pipeline");
+      if (!res.ok) throw new Error(json.error?.message || "Couldn't create pipeline. Try again.");
 
       toast.success(`Pipeline "${name}" created`);
       setName("");

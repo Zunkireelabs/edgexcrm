@@ -54,7 +54,7 @@ export const UtmLinkList = forwardRef<UtmLinkListHandle, UtmLinkListProps>(
         });
         const json = await res.json().catch(() => ({}));
         if (!res.ok) {
-          throw new Error(json?.error?.message || "Failed to delete link");
+          throw new Error(json?.error?.message || "Couldn't delete link. Try again.");
         }
         setLinks((prev) => prev.filter((l) => l.id !== pendingDelete.id));
         toast.success("Link deleted");

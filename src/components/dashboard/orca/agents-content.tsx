@@ -117,7 +117,7 @@ export function AgentsContent({ agents, catalog, positions, agentsActive }: Agen
       });
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error?.message || "Failed to update agent");
+        throw new Error(err.error?.message || "Couldn't update agent. Try again.");
       }
       toast.success(nextStatus === "active" ? "Agent resumed" : "Agent paused");
       router.refresh();
@@ -151,7 +151,7 @@ export function AgentsContent({ agents, catalog, positions, agentsActive }: Agen
       });
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error?.message || "Failed to hire agent");
+        throw new Error(err.error?.message || "Couldn't hire agent. Try again.");
       }
       toast.success("Agent hired");
       setHireOpen(false);

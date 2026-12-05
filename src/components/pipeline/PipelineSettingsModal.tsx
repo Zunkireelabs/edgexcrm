@@ -213,7 +213,7 @@ export function PipelineSettingsModal({
       });
 
       if (!res.ok) {
-        throw new Error("Failed to reorder");
+        throw new Error("Couldn't reorder. Try again.");
       }
     } catch {
       toast.error("Couldn't save stage order. Try again.");
@@ -241,7 +241,7 @@ export function PipelineSettingsModal({
 
       const json = await res.json();
       if (!res.ok) {
-        throw new Error(json.error?.message || "Failed to save");
+        throw new Error(json.error?.message || "Couldn't save. Try again.");
       }
 
       toast.success("Pipeline updated");
@@ -271,7 +271,7 @@ export function PipelineSettingsModal({
 
       if (!res.ok) {
         const json = await res.json();
-        throw new Error(json.error?.message || "Failed to delete");
+        throw new Error(json.error?.message || "Couldn't delete. Try again.");
       }
 
       toast.success("Pipeline deleted");
@@ -302,7 +302,7 @@ export function PipelineSettingsModal({
 
       if (!res.ok) {
         const json = await res.json();
-        throw new Error(json.error?.message || "Failed to update stage");
+        throw new Error(json.error?.message || "Couldn't update stage. Try again.");
       }
 
       toast.success(`${stageWord} updated`);
@@ -329,7 +329,7 @@ export function PipelineSettingsModal({
 
       if (!res.ok) {
         const json = await res.json();
-        throw new Error(json.error?.message || "Failed to add stage");
+        throw new Error(json.error?.message || "Couldn't add stage. Try again.");
       }
 
       toast.success(`${stageWord} added`);
@@ -349,7 +349,7 @@ export function PipelineSettingsModal({
 
       if (!res.ok) {
         const json = await res.json();
-        throw new Error(json.error?.message || "Failed to delete stage");
+        throw new Error(json.error?.message || "Couldn't delete stage. Try again.");
       }
 
       toast.success(`${stageWord} deleted`);

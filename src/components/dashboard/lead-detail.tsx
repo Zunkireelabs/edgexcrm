@@ -114,7 +114,7 @@ export function LeadDetail({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status: newStatus }),
       });
-      if (!res.ok) throw new Error("Failed to update status");
+      if (!res.ok) throw new Error("Couldn't update status. Try again.");
       toast.success("Status updated");
     } catch {
       toast.error("Couldn't update status. Try again.");
@@ -151,7 +151,7 @@ export function LeadDetail({
         body: JSON.stringify({ content: newNote.trim() }),
       });
       const json = await res.json().catch(() => null);
-      if (!res.ok) throw new Error(json?.error?.message || "Failed to add note");
+      if (!res.ok) throw new Error(json?.error?.message || "Couldn't add note. Try again.");
       setNotes([json.data as LeadNote, ...notes]);
       setNewNote("");
       toast.success("Note added");
@@ -240,7 +240,7 @@ export function LeadDetail({
     setDeleting(true);
     try {
       const res = await fetch(`/api/v1/leads/${lead.id}`, { method: "DELETE" });
-      if (!res.ok) throw new Error("Failed to delete lead");
+      if (!res.ok) throw new Error("Couldn't delete lead. Try again.");
       toast.success("Lead deleted");
       router.push("/leads");
       router.refresh();

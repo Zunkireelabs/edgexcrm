@@ -105,7 +105,7 @@ export function AddEnrollmentDialog({
 
       if (!res.ok) {
         const { error } = await res.json();
-        throw new Error(error?.message ?? "Failed to add enrollment");
+        throw new Error(error?.message ?? "Couldn't add enrollment. Try again.");
       }
 
       toast.success("Enrollment added");

@@ -145,7 +145,7 @@ export function MoveToPipelineModal({
 
       const json = await res.json();
       if (!res.ok) {
-        throw new Error(json.error?.message || "Failed to create pipeline");
+        throw new Error(json.error?.message || "Couldn't create pipeline. Try again.");
       }
 
       const newPipeline: PipelineOption = {
@@ -187,7 +187,7 @@ export function MoveToPipelineModal({
 
       const json = await res.json();
       if (!res.ok) {
-        throw new Error(json.error?.message || "Failed to create stage");
+        throw new Error(json.error?.message || "Couldn't create stage. Try again.");
       }
 
       const newStage: StageOption = {
@@ -230,7 +230,7 @@ export function MoveToPipelineModal({
 
       if (!res.ok) {
         const json = await res.json();
-        throw new Error(json.error?.message || "Failed to move lead");
+        throw new Error(json.error?.message || "Couldn't move lead. Try again.");
       }
 
       const targetPipeline = pipelines.find((p) => p.id === selectedPipelineId);

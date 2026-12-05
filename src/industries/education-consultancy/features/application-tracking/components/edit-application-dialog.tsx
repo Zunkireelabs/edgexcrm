@@ -229,7 +229,7 @@ export function EditApplicationDialog({
       });
       if (!res.ok) {
         const { error } = await res.json();
-        throw new Error(error?.message ?? "Failed to save");
+        throw new Error(error?.message ?? "Couldn't save. Try again.");
       }
       const { data } = await res.json();
       toast.success("Application saved");

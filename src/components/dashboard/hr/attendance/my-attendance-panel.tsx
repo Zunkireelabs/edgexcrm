@@ -36,7 +36,7 @@ export function MyAttendancePanel() {
     try {
       const { from, to } = monthRange();
       const res = await fetch(`/api/v1/attendance?scope=mine&from=${from}&to=${to}`);
-      if (!res.ok) throw new Error("Failed to load attendance");
+      if (!res.ok) throw new Error("Couldn't load attendance. Try again.");
       const { data } = await res.json();
       setToday(data.today);
       setMember((data.members?.[0] as MemberAttendance) ?? null);
@@ -58,7 +58,7 @@ export function MyAttendancePanel() {
     try {
       const res = await fetch("/api/v1/attendance/clock-in", { method: "POST" });
       const d = await res.json();
-      if (!res.ok) throw new Error(d.error?.message ?? "Failed to clock in");
+      if (!res.ok) throw new Error(d.error?.message ?? "Couldn't clock in. Try again.");
       toast.success("Clocked in");
       load();
     } catch (err) {
@@ -73,7 +73,7 @@ export function MyAttendancePanel() {
     try {
       const res = await fetch("/api/v1/attendance/clock-out", { method: "POST" });
       const d = await res.json();
-      if (!res.ok) throw new Error(d.error?.message ?? "Failed to clock out");
+      if (!res.ok) throw new Error(d.error?.message ?? "Couldn't clock out. Try again.");
       toast.success("Clocked out");
       load();
     } catch (err) {

@@ -135,7 +135,7 @@ export function BranchesBlock({ leadId, isAdmin, userId, userBranchId, leadScope
         }),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error?.message || "Failed to share lead");
+      if (!res.ok) throw new Error(json.error?.message || "Couldn't share lead. Try again.");
       toast.success("Lead shared to branch");
       setSendDialogOpen(false);
       setSelectedBranch("");
@@ -157,7 +157,7 @@ export function BranchesBlock({ leadId, isAdmin, userId, userBranchId, leadScope
         body: JSON.stringify({ assigned_to: assignTo }),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error?.message || "Failed to assign");
+      if (!res.ok) throw new Error(json.error?.message || "Couldn't assign. Try again.");
       setMemberships((prev) =>
         prev.map((m) =>
           m.branch_id === branchId

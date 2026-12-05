@@ -491,7 +491,7 @@ export function LeadDetailV2({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
-      if (!res.ok) throw new Error("Failed to update stage");
+      if (!res.ok) throw new Error("Couldn't update stage. Try again.");
       toast.success("Stage updated");
     } catch {
       toast.error("Couldn't update stage. Try again.");
@@ -506,7 +506,7 @@ export function LeadDetailV2({
 
     try {
       const res = await fetch(`/api/v1/leads/${lead.id}`, { method: "DELETE" });
-      if (!res.ok) throw new Error("Failed to delete lead");
+      if (!res.ok) throw new Error("Couldn't delete lead. Try again.");
       toast.success("Lead deleted");
       router.push("/leads");
       router.refresh();
@@ -547,7 +547,7 @@ export function LeadDetailV2({
           degree_level: qualifyDegree || null,
         }),
       });
-      if (!res.ok) throw new Error("Failed to qualify lead");
+      if (!res.ok) throw new Error("Couldn't qualify lead. Try again.");
       const json = await res.json();
       setCurrentLead(json.data as Lead);
 
@@ -718,7 +718,7 @@ export function LeadDetailV2({
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ custom_fields: merged }),
               });
-              if (!res.ok) throw new Error("Failed to save trip details");
+              if (!res.ok) throw new Error("Couldn't save trip details. Try again.");
               setCustomFields(merged);
               toast.success("Trip details saved");
             }}
@@ -763,7 +763,7 @@ export function LeadDetailV2({
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ custom_fields: merged }),
               });
-              if (!res.ok) throw new Error("Failed to save itinerary");
+              if (!res.ok) throw new Error("Couldn't save itinerary. Try again.");
               setCustomFields(merged);
             }}
           />

@@ -65,7 +65,7 @@ export function KnowledgeBaseDetail({ id, role }: KnowledgeBaseDetailProps) {
       try {
         const res = await fetch(`/api/v1/knowledge-bases/${id}`);
         const json = await res.json();
-        if (!res.ok) throw new Error(json.error?.message || "Failed to load");
+        if (!res.ok) throw new Error(json.error?.message || "Couldn't load. Try again.");
         if (!cancelled) {
           setKb(json.data);
           setItems(json.data.items ?? []);
@@ -103,7 +103,7 @@ export function KnowledgeBaseDetail({ id, role }: KnowledgeBaseDetailProps) {
         body: JSON.stringify({ name: nameValue.trim() }),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error?.message || "Failed to save");
+      if (!res.ok) throw new Error(json.error?.message || "Couldn't save. Try again.");
       setKb((prev) => prev ? { ...prev, name: json.data.name } : prev);
       toast.success("Name saved");
     } catch (err) {
@@ -127,7 +127,7 @@ export function KnowledgeBaseDetail({ id, role }: KnowledgeBaseDetailProps) {
         body: JSON.stringify({ description: trimmed || null }),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error?.message || "Failed to save");
+      if (!res.ok) throw new Error(json.error?.message || "Couldn't save. Try again.");
       setKb((prev) => prev ? { ...prev, description: json.data.description } : prev);
       toast.success("Description saved");
     } catch (err) {

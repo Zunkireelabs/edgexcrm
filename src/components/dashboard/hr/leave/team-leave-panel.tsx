@@ -39,7 +39,7 @@ export function TeamLeavePanel({ canManageHR }: TeamLeavePanelProps) {
     setLoading(true);
     try {
       const res = await fetch(`/api/v1/leave/requests?scope=${currentScope}&status=pending`);
-      if (!res.ok) throw new Error("Failed to load pending leave requests");
+      if (!res.ok) throw new Error("Couldn't load pending leave requests. Try again.");
       const { data } = await res.json();
       setRequests((data ?? []) as LeaveRequestRow[]);
     } catch {

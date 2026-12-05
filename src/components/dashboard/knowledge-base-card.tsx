@@ -64,7 +64,7 @@ export function KnowledgeBaseCard({ kb, isAdmin, onDeleted, onRenamed }: Knowled
         body: JSON.stringify({ name: newName.trim(), description: newDescription.trim() || null }),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error?.message || "Failed to rename");
+      if (!res.ok) throw new Error(json.error?.message || "Couldn't rename. Try again.");
       toast.success("Renamed");
       onRenamed(kb.id, newName.trim(), newDescription.trim() || null);
       setRenameOpen(false);
@@ -80,7 +80,7 @@ export function KnowledgeBaseCard({ kb, isAdmin, onDeleted, onRenamed }: Knowled
     try {
       const res = await fetch(`/api/v1/knowledge-bases/${kb.id}`, { method: "DELETE" });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error?.message || "Failed to delete");
+      if (!res.ok) throw new Error(json.error?.message || "Couldn't delete. Try again.");
       toast.success(`"${kb.name}" deleted`);
       onDeleted(kb.id);
       setDeleteOpen(false);

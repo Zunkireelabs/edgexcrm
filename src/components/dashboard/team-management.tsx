@@ -176,7 +176,7 @@ export function TeamManagement({ role, userId, industryId, maxBranches = 1 }: Te
 
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error?.message || "Failed to send invite");
+        throw new Error(err.error?.message || "Couldn't send invite. Try again.");
       }
 
       toast.success(`Invite sent to ${inviteEmail.trim()}`);
@@ -199,7 +199,7 @@ export function TeamManagement({ role, userId, industryId, maxBranches = 1 }: Te
       });
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error?.message || "Failed to update position");
+        throw new Error(err.error?.message || "Couldn't update position. Try again.");
       }
       const json = await res.json();
       setMembers((prev) =>
@@ -228,7 +228,7 @@ export function TeamManagement({ role, userId, industryId, maxBranches = 1 }: Te
       });
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error?.message || "Failed to update branch");
+        throw new Error(err.error?.message || "Couldn't update branch. Try again.");
       }
       setMembers((prev) =>
         prev.map((m) => (m.user_id === memberUserId ? { ...m, branch_id: branchId } : m)),
@@ -327,7 +327,7 @@ export function TeamManagement({ role, userId, industryId, maxBranches = 1 }: Te
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ user_id: memberUserId, default_hourly_rate: rate }),
       });
-      if (!res.ok) throw new Error("Failed to update rate");
+      if (!res.ok) throw new Error("Couldn't update rate. Try again.");
       setMembers((prev) =>
         prev.map((m) =>
           m.user_id === memberUserId ? { ...m, default_hourly_rate: rate } : m
@@ -356,7 +356,7 @@ export function TeamManagement({ role, userId, industryId, maxBranches = 1 }: Te
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ user_id: memberUserId, cost_rate: rate }),
       });
-      if (!res.ok) throw new Error("Failed to update cost rate");
+      if (!res.ok) throw new Error("Couldn't update cost rate. Try again.");
       setMembers((prev) =>
         prev.map((m) =>
           m.user_id === memberUserId ? { ...m, cost_rate: rate } : m

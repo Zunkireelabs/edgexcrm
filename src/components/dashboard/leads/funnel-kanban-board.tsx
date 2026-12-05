@@ -195,7 +195,7 @@ export function FunnelKanbanBoard({ lists, initialColumns, canEdit, restrictToSe
       });
       if (!res.ok) {
         const errJson = await res.json().catch(() => null);
-        throw new Error(moveErrorMessage(errJson, "Failed to move lead"));
+        throw new Error(moveErrorMessage(errJson, "Couldn't move lead. Try again."));
       }
 
       // handleDragOver already moved the card + adjusted totals — just stamp the
@@ -228,7 +228,7 @@ export function FunnelKanbanBoard({ lists, initialColumns, canEdit, restrictToSe
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ list_id: targetListId, ...patch }),
       });
-      if (!res.ok) throw new Error("Failed to move lead");
+      if (!res.ok) throw new Error("Couldn't move lead. Try again.");
 
       setColumns((prev) => {
         const sourceId = findLeadColumn(prev, leadId);

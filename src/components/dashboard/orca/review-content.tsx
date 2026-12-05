@@ -242,7 +242,7 @@ export function ReviewContent({ items: initialItems, approvals }: ReviewContentP
       });
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error?.message || "Failed to update suggestion");
+        throw new Error(err.error?.message || "Couldn't update suggestion. Try again.");
       }
       toast.success(
         decision === "dismiss" ? "Suggestion dismissed" : editedPayload ? "Edited and accepted" : "Suggestion accepted",

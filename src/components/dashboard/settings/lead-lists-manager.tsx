@@ -426,7 +426,7 @@ export function LeadListsManager() {
 
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error?.message || "Failed to save list");
+        throw new Error(err.error?.message || "Couldn't save list. Try again.");
       }
 
       toast.success(editingList ? "List updated" : "List created");
@@ -445,7 +445,7 @@ export function LeadListsManager() {
       const res = await fetch(`/api/v1/lead-lists/${list.id}`, { method: "DELETE" });
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error?.message || "Failed to delete list");
+        throw new Error(err.error?.message || "Couldn't delete list. Try again.");
       }
       toast.success("List deleted");
       fetchData();
@@ -465,7 +465,7 @@ export function LeadListsManager() {
       });
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error?.message || "Failed to reorder");
+        throw new Error(err.error?.message || "Couldn't reorder. Try again.");
       }
       toast.success("List order saved");
       router.refresh();
