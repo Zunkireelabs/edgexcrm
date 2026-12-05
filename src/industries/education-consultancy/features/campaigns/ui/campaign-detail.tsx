@@ -53,6 +53,7 @@ import type { LeaderboardEntry } from "../lib/scoring";
 import type { IntegrityFlag } from "../lib/integrity";
 import { buildAgentPrompt } from "../lib/agent-prompt";
 import { CAMPAIGN_PUBLIC_BASE_URL } from "../lib/constants";
+import { PageTitle } from "@/components/ui/page-title";
 
 interface EspnResult {
   match_id: string;
@@ -599,7 +600,7 @@ export function CampaignDetail({ campaignId }: { campaignId: string }) {
         <div className="flex items-center gap-3">
           <TrophyIcon className="h-5 w-5 text-muted-foreground" />
           <div>
-            <h1 className="text-xl font-semibold">{campaign.name}</h1>
+            <PageTitle>{campaign.name}</PageTitle>
             <p className="text-xs text-muted-foreground">
               Last updated {new Date(campaign.updated_at).toLocaleString()}
             </p>

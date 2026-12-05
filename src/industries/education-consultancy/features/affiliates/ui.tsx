@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { PageTitle } from "@/components/ui/page-title";
 
 interface Affiliate {
   id: string;
@@ -125,12 +126,7 @@ export function AffiliatesPage() {
     <>
       {/* Header */}
       <div className="flex items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold">Affiliates</h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            Track affiliate referrals by ref code.
-          </p>
-        </div>
+        <PageTitle description="Track affiliate referrals by ref code.">Affiliates</PageTitle>
         <Button onClick={openAdd} size="sm">Add Affiliate</Button>
       </div>
 

@@ -16,6 +16,7 @@ import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/ca
 import { Badge } from "@/components/ui/badge";
 import { getTemplatesForIndustry } from "../templates";
 import type { TemplateDefinition } from "../types";
+import { PageTitle } from "@/components/ui/page-title";
 
 const ICON_MAP: Record<string, React.ElementType> = {
   GraduationCap: GraduationCapIcon,
@@ -78,12 +79,7 @@ export function TemplatePicker({ onSelect, selectedId, industryId }: TemplatePic
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold">Create New Form</h1>
-        <p className="text-muted-foreground text-sm mt-1">
-          Choose a template to get started quickly, or build from scratch.
-        </p>
-      </div>
+      <PageTitle description="Choose a template to get started quickly, or build from scratch.">Create New Form</PageTitle>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         {allTemplates.map((template) => {

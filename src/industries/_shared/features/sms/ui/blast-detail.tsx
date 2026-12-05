@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { smsGet, smsSend, SmsApiError } from "../lib/api-client";
 import type { SmsBlastRecipientRow, SmsBlastRow, SmsBlastStatus } from "../lib/types";
+import { PageTitle } from "@/components/ui/page-title";
 
 interface BlastDetailProps {
   blast: SmsBlastRow;
@@ -110,7 +111,7 @@ export function BlastDetail({ blast, canSendSms, onRefresh }: BlastDetailProps) 
       <div className="flex items-start justify-between">
         <div>
           <div className="flex items-center gap-2">
-            <h1 className="text-xl font-semibold">{blast.name}</h1>
+            <PageTitle>{blast.name}</PageTitle>
             <Badge variant={STATUS_BADGE[blast.status]}>{blast.status.replace(/_/g, " ")}</Badge>
           </div>
           <p className="text-sm text-muted-foreground mt-1 whitespace-pre-wrap max-w-xl">{blast.body}</p>

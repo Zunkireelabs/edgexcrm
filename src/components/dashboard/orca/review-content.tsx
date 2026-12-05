@@ -26,6 +26,7 @@ import {
   type ResolvedRef,
 } from "@/lib/ai/tools/universal/lib/approval-resolve";
 import { ApprovalsSection } from "@/components/dashboard/orca/approvals-section";
+import { PageTitle } from "@/components/ui/page-title";
 
 interface ReviewContentProps {
   items: AgentReviewItem[];
@@ -155,10 +156,7 @@ function PageHeader() {
       <div className="p-2 bg-[#eb1600] rounded-lg">
         <TrayIcon className="w-6 h-6 text-white" />
       </div>
-      <div>
-        <h1 className="text-lg font-bold">Review Queue</h1>
-        <p className="text-sm text-muted-foreground">Everything waiting on a human decision</p>
-      </div>
+      <PageTitle description="Everything waiting on a human decision">Review Queue</PageTitle>
     </div>
   );
 }

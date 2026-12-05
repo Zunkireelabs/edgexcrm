@@ -20,6 +20,7 @@ import { Scoreboard } from "./scoreboard";
 import { csvEscape, fmtRange } from "./format";
 import { usePulse, type WindowSelection } from "./use-pulse";
 import "./pulse.css";
+import { PageTitle } from "@/components/ui/page-title";
 
 const SEG: Array<{ key: WindowSelection["key"]; label: string }> = [
   { key: "today", label: "Today" }, { key: "7d", label: "7 days" }, { key: "30d", label: "30 days" }, { key: "custom", label: "Custom" },
@@ -71,7 +72,7 @@ export function PulsePage() {
       <div className="body">
         <div className="row" style={{ justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: 12 }}>
           <div>
-            <h1 className="h1">{title}</h1>
+            <PageTitle>{title}</PageTitle>
             <div className="lede">
               {data ? (<><b>{data.header.newLeads.toLocaleString("en-US")}</b> new leads · <b>{data.header.students.toLocaleString("en-US")}</b> students reached Applications · <b>{data.header.needsAction}</b> {data.header.needsAction === 1 ? "thing needs" : "things need"} you</>) : " "}
             </div>

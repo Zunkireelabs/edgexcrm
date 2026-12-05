@@ -41,6 +41,7 @@ import { AttendanceSheet } from "../components/attendance-sheet";
 import { AttendanceHistory } from "../components/attendance-history";
 import { AttendanceSessions } from "../components/attendance-sessions";
 import { cn } from "@/lib/utils";
+import { PageTitle } from "@/components/ui/page-title";
 
 interface ClassRow {
   id: string;
@@ -313,7 +314,7 @@ export function ClassesWorkspace({ classes, enrollments: initialEnrollments, can
       {/* Header */}
       <div className="flex items-center justify-between shrink-0">
         <div>
-          <h1 className="text-base font-bold">Classes</h1>
+          <PageTitle>Classes</PageTitle>
           <p className="text-sm text-muted-foreground">
             {classes.length} class{classes.length !== 1 ? "es" : ""}
           </p>

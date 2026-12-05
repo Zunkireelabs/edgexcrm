@@ -39,6 +39,7 @@ import type { AgentFleetItem, AgentCatalogEntry, AssignablePosition } from "@/li
 import { formatAgentRelativeTime } from "@/lib/ai/agents/labels";
 import { AgentDetailDrawer } from "@/components/dashboard/orca/agent-detail-drawer";
 import { ConfigureAgentDialog } from "@/components/dashboard/orca/configure-agent-dialog";
+import { PageTitle } from "@/components/ui/page-title";
 
 type AgentStatus = "active" | "paused";
 
@@ -171,12 +172,7 @@ export function AgentsContent({ agents, catalog, positions, agentsActive }: Agen
           <div className="p-2 bg-[#eb1600] rounded-lg">
             <RobotIcon className="w-6 h-6 text-white" />
           </div>
-          <div>
-            <h1 className="text-lg font-bold">Agent Fleet</h1>
-            <p className="text-sm text-muted-foreground">
-              Manage and monitor your AI agents
-            </p>
-          </div>
+          <PageTitle description="Manage and monitor your AI agents">Agent Fleet</PageTitle>
         </div>
         <button
           onClick={openHireDialog}

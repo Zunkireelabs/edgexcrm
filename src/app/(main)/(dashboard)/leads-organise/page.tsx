@@ -6,6 +6,7 @@ import { canAccessList } from "@/lib/api/permissions";
 import { createServiceClient } from "@/lib/supabase/server";
 import type { LeadList } from "@/types/database";
 import Link from "next/link";
+import { PageTitle } from "@/components/ui/page-title";
 
 export default async function LeadsOrganisePage() {
   const tenantData = await getCurrentUserTenant();
@@ -51,12 +52,7 @@ export default async function LeadsOrganisePage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-base font-bold">Leads Organise</h1>
-        <p className="text-sm text-muted-foreground mt-1">
-          Staging lists where imported leads land. Route chunks into the live pipeline.
-        </p>
-      </div>
+      <PageTitle description="Staging lists where imported leads land. Route chunks into the live pipeline.">Leads Organise</PageTitle>
 
       <div className="grid gap-3">
         {stagingLists.map((list) => (

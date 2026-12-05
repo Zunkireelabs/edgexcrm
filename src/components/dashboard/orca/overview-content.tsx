@@ -14,6 +14,7 @@ import {
 } from "@/components/icons";
 import { formatRelativeTime } from "@/lib/ai/tools/universal/lib/approval-resolve";
 import type { OrcaOverviewStats } from "@/lib/ai/agents/queries";
+import { PageTitle } from "@/components/ui/page-title";
 
 interface OverviewContentProps {
   stats: OrcaOverviewStats;
@@ -29,12 +30,7 @@ export function OverviewContent({ stats }: OverviewContentProps) {
         <div className="p-2 bg-[#eb1600] rounded-lg">
           <BrainIcon className="w-6 h-6 text-white" />
         </div>
-        <div>
-          <h1 className="text-lg font-bold">Orca Overview</h1>
-          <p className="text-sm text-muted-foreground">
-            AI Orchestration Dashboard
-          </p>
-        </div>
+        <PageTitle description="AI Orchestration Dashboard">Orca Overview</PageTitle>
       </div>
 
       {/* Stats Grid */}

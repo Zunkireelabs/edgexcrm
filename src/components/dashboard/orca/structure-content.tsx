@@ -15,6 +15,7 @@ import {
   GitBranchIcon,
 } from "@/components/icons";
 import { cn } from "@/lib/utils";
+import { PageTitle } from "@/components/ui/page-title";
 
 // Types
 interface Role {
@@ -114,12 +115,7 @@ export function StructureContent() {
           <div className="p-2 bg-[#eb1600] rounded-lg">
             <NetworkIcon className="w-6 h-6 text-white" />
           </div>
-          <div>
-            <h1 className="text-lg font-bold">Organisation Structure</h1>
-            <p className="text-sm text-muted-foreground">
-              Define layers and roles in your hierarchy
-            </p>
-          </div>
+          <PageTitle description="Define layers and roles in your hierarchy">Organisation Structure</PageTitle>
         </div>
 
         {/* View Toggle + Add Layer */}

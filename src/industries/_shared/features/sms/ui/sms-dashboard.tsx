@@ -19,6 +19,7 @@ import { CreditLedgerTable } from "./credit-ledger-table";
 import { SuppressionList } from "./suppression-list";
 import { SmsSettingsForm } from "./sms-settings-form";
 import type { SmsBlastRow, SmsBlastStatus, SmsCreditAccount, SmsSettings } from "../lib/types";
+import { PageTitle } from "@/components/ui/page-title";
 
 interface SmsDashboardProps {
   canSendSms: boolean;
@@ -82,10 +83,7 @@ export function SmsDashboard({ canSendSms, isAdmin }: SmsDashboardProps) {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold">SMS</h1>
-          <p className="text-sm text-muted-foreground mt-1">Blast messages to your leads.</p>
-        </div>
+        <PageTitle description="Blast messages to your leads.">SMS</PageTitle>
         {canSendSms && (
           <Button onClick={handleNewBlast} disabled={creatingDraft}>
             <PlusIcon className="h-4 w-4" />

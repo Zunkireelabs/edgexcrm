@@ -42,6 +42,7 @@ import { countSuffix, sortByCountDesc } from "@/lib/leads/facet-labels";
 import type { FilterOption } from "@/components/ui/filter-dropdown";
 import type { FieldDef, FilterTree } from "@/lib/filters/types";
 import type { Application, ApplicationStage, ApplicationPipelineWithCounts, UserRole } from "@/types/database";
+import { PageTitle } from "@/components/ui/page-title";
 
 interface ApplicationsWorkspaceTeamMember {
   user_id: string;
@@ -368,7 +369,7 @@ export function ApplicationsWorkspace({
     <div className="flex flex-col flex-1 min-h-0 gap-3 max-md:gap-0">
       {/* Header (phone: title, pipeline button, 32px ink "+"; count pill and gear hidden) */}
       <div className="flex items-center gap-2.5 shrink-0 max-md:h-8 max-md:gap-2">
-        <h1 className="text-[20px] font-semibold tracking-[-0.02em] text-[#101112]">Applications</h1>
+        <PageTitle>Applications</PageTitle>
         <span
           data-testid="header-count"
           className="rounded-full bg-[#f6f7f9] px-2 py-0.5 text-[12px] text-[#6b6f76] tabular-nums max-md:hidden"

@@ -18,6 +18,7 @@ import { StepBar } from "./step-bar";
 import { SuggestSheet } from "./suggest-sheet";
 import { UnderlineTabs } from "./underline-tabs";
 import { useProcessesFetch } from "./use-processes";
+import { PageTitle } from "@/components/ui/page-title";
 
 type VersionListRow = Omit<VersionRow, "spec" | "process_id">;
 interface DetailResponse {
@@ -81,7 +82,7 @@ export function ProcessDetail({ processKey, tenantName }: { processKey: string; 
           <div className="mt-3 flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
             <div>
               <div className="flex flex-wrap items-center gap-3">
-                <h1 className="text-[26px] font-semibold leading-tight tracking-[-0.02em] text-ds-ink">{p.name}</h1>
+                <PageTitle>{p.name}</PageTitle>
                 {p.shown ? (
                   <VChip tone={p.shown.status === "draft" ? "warn" : "live"}>
                     v{p.shown.version} {p.shown.status === "draft" ? "draft" : STATUS_LABEL[p.shown.status].toLowerCase()}

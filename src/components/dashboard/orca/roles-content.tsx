@@ -20,6 +20,7 @@ import {
   ListChecksIcon,
 } from "@/components/icons";
 import { cn } from "@/lib/utils";
+import { PageTitle } from "@/components/ui/page-title";
 
 // Types
 interface Role {
@@ -121,12 +122,7 @@ export function RolesContent() {
           <div className="p-2 bg-[#eb1600] rounded-lg">
             <UsersIcon className="w-6 h-6 text-white" />
           </div>
-          <div>
-            <h1 className="text-lg font-bold">Roles</h1>
-            <p className="text-sm text-muted-foreground">
-              Manage human and agent roles
-            </p>
-          </div>
+          <PageTitle description="Manage human and agent roles">Roles</PageTitle>
         </div>
         <button className="inline-flex items-center gap-2 px-4 py-2 bg-[#eb1600] hover:bg-[#cc1300] rounded-lg text-sm font-medium text-white transition-colors">
           <PlusIcon className="w-4 h-4" />

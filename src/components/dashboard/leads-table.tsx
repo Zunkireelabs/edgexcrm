@@ -1,5 +1,6 @@
 "use client";
 
+import { PageTitle } from "@/components/ui/page-title";
 import { stageDotColor } from "@/components/dashboard/leads/table/stage-color";
 import { matchesCollaboratorFilter } from "@/lib/leads/collaborator-filter";
 import { countSuffix, isOfferedByCount, sortByCountDesc, formerCollaboratorOptions, holderLabel, type FacetOptionLike } from "@/lib/leads/facet-labels";
@@ -43,7 +44,7 @@ import type { CompileCtx } from "@/lib/filters/types";
 
 // Shared list/page title style — keep every leads-family heading (All Leads, Pre-qualified,
 // New Leads (Unrouted), Contacts, Leads Organise, ...) on one consistent size.
-export const PAGE_HEADING_CLASSNAME = "shrink-0 text-base font-bold mb-4 pr-6";
+export const PAGE_HEADING_CLASSNAME = "shrink-0 mb-4 pr-6";
 import {
   Dialog,
   DialogContent,
@@ -3031,7 +3032,7 @@ export function LeadsTable({
     <div className="relative flex flex-1 min-h-0 gap-0">
       {/* Main Table Section - shrinks when preview is open (non-education); education's record preview floats over it */}
       <div className="flex flex-col flex-1 min-h-0 min-w-0 gap-1 overflow-hidden">
-        {pageHeading && !useToolbarV2 && <h1 className={pageHeadingClassName}>{pageHeading}</h1>}
+        {pageHeading && !useToolbarV2 && <PageTitle className={pageHeadingClassName}>{pageHeading}</PageTitle>}
         {pageSubheading && (
           <p className="shrink-0 text-sm text-muted-foreground mb-4 pr-6">{pageSubheading}</p>
         )}

@@ -11,6 +11,7 @@ import { FEATURES } from "@/industries/_registry";
 import { canSeeNav } from "@/lib/api/permissions";
 import { createRequestLogger } from "@/lib/logger";
 import type { FormConfig } from "@/types/database";
+import { PageTitle } from "@/components/ui/page-title";
 
 export default async function FormsPage() {
   const tenantData = await getCurrentUserTenant();
@@ -70,7 +71,7 @@ export default async function FormsPage() {
   return (
     <div className="space-y-8">
       <div className="flex items-center justify-between gap-4">
-        <h1 className="text-lg font-bold">Forms</h1>
+        <PageTitle>Forms</PageTitle>
         <div className="flex items-center gap-2">
           <Link href="/forms/utm-builder">
             <Button variant="outline" size="sm">

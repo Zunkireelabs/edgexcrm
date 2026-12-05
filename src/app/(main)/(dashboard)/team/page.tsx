@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { getCurrentUserTenant } from "@/lib/supabase/queries";
 import { OrgStructureContent } from "@/components/dashboard/org-structure/org-structure-content";
 import { canSeeNav } from "@/lib/api/permissions";
+import { PageTitle } from "@/components/ui/page-title";
 
 export default async function TeamPage() {
   const tenantData = await getCurrentUserTenant();
@@ -10,7 +11,7 @@ export default async function TeamPage() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-lg font-bold">Org Structure</h1>
+      <PageTitle>Org Structure</PageTitle>
       <OrgStructureContent
         role={tenantData.role}
         tenantId={tenantData.tenant.id}

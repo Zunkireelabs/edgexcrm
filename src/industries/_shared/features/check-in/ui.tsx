@@ -54,6 +54,7 @@ import {
   canBypassProspectQualification,
 } from "@/lib/leads/prospect-qualification";
 import { ProspectQualificationDialog } from "@/components/dashboard/leads/prospect-qualification-dialog";
+import { PageTitle } from "@/components/ui/page-title";
 
 interface LeadResult {
   id: string;
@@ -803,7 +804,7 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
       {/* Search Section — compact, does not grow */}
       <div className="shrink-0 max-w-2xl mx-auto w-full mb-6">
         <div className="mb-4">
-          <h1 className="text-base font-bold">Check-In</h1>
+          <PageTitle>Check-In</PageTitle>
           <p className="text-sm text-muted-foreground mt-1">
             Search by email or phone number to check in a visitor
           </p>

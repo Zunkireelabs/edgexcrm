@@ -3,6 +3,7 @@ import { getCurrentUserTenant } from "@/lib/supabase/queries";
 import { getFeatureAccess } from "@/industries/_loader";
 import { FEATURES } from "@/industries/_registry";
 import { CampaignsList } from "@/industries/education-consultancy/features/campaigns/ui/campaigns-list";
+import { PageTitle } from "@/components/ui/page-title";
 
 export default async function CampaignsRoute() {
   const tenantData = await getCurrentUserTenant();
@@ -12,12 +13,7 @@ export default async function CampaignsRoute() {
 
   return (
     <div className="flex flex-col gap-6 p-6">
-      <div>
-        <h1 className="text-2xl font-semibold">Campaigns</h1>
-        <p className="text-sm text-muted-foreground mt-1">
-          Prediction leaderboards and engagement campaigns.
-        </p>
-      </div>
+      <PageTitle description="Prediction leaderboards and engagement campaigns.">Campaigns</PageTitle>
       <CampaignsList />
     </div>
   );
