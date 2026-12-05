@@ -38,7 +38,7 @@ export function CheckInHistoryCard({ leadId, teamMemberNames, teamMemberEmails, 
         <div className="flex items-center justify-between">
           <span className={`${SECTION_TITLE_CLASS} flex items-center gap-2`}>
             <ClockIcon className="h-3.5 w-3.5" />
-            Check-In History
+            Check-in history
             {!loading && (
               <Badge variant="secondary" className="h-5 px-1.5 text-xs normal-case">
                 {records.length}

@@ -408,7 +408,7 @@ export function OrgStructureEditor({ layers, isAdmin, onRefetch, unassignedMembe
       {unassignedLayer && unassignedLayer.positions.length > 0 && (
         <div className="bg-white rounded-lg border border-dashed border-gray-300 overflow-hidden">
           <div className="px-5 py-3 bg-gray-50 border-b border-gray-200">
-            <p className="text-xs font-semibold uppercase tracking-wider text-gray-400">Unassigned</p>
+            <p className="text-[14px] font-medium leading-5 text-black/[.63]">Unassigned</p>
           </div>
           <div className="p-5">
             <div className="flex flex-wrap gap-3">

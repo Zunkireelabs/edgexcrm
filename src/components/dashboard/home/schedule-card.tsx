@@ -32,7 +32,7 @@ export function ScheduleCard({ schedule }: ScheduleCardProps) {
           <div className="space-y-4">
             {overdue.length > 0 && (
               <div>
-                <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-2">
+                <p className="mb-2 text-[14px] font-medium leading-5 text-black/[.63]">
                   Overdue
                 </p>
                 <div className="space-y-1">
@@ -44,7 +44,7 @@ export function ScheduleCard({ schedule }: ScheduleCardProps) {
             )}
             {upcoming.length > 0 && (
               <div>
-                <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-2">
+                <p className="mb-2 text-[14px] font-medium leading-5 text-black/[.63]">
                   Upcoming
                 </p>
                 <div className="space-y-1">

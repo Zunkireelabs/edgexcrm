@@ -62,7 +62,7 @@ export function DayGlanceRail({
     <div className={cn("lg:sticky lg:top-6 lg:h-[calc(100vh_-_140px)] lg:overflow-y-auto lg:overflow-x-hidden lg:[scrollbar-gutter:stable] lg:shrink-0 lg:border-l lg:border-border lg:pl-6 pt-16", className)}>
       <div className="space-y-6 flex-1 flex flex-col h-full">
         <div>
-          <CardTitle className="text-xs font-medium uppercase tracking-wide text-muted-foreground mb-4">
+          <CardTitle className="mb-4 text-[14px] font-medium leading-5 text-black/[.63]">
             Your day at a glance
           </CardTitle>
           <div className="grid grid-cols-2 gap-3">

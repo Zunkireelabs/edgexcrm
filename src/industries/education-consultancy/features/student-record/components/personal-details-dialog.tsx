@@ -1024,7 +1024,7 @@ export function PersonalDetailsDialog({ lead, open, onOpenChange, submissionHist
 
               {/* Same card as Nationality and City: the client asked for the address "together with" them. */}
               <div className="mt-5 border-t pt-4">
-                <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Address</p>
+                <p className="mb-3 text-[14px] font-medium leading-5 text-black/[.63]">Address</p>
                 {addressBlock}
               </div>
             </CardSection>

@@ -17,6 +17,11 @@ const SCOPE = [
 const ALLOWLIST: string[] = []
 // Login/register keep their big title (EDGEX-200): not part of the dashboard clean-up.
 const EXCLUDED_PREFIX = ["src/app/(main)/(auth)/"]
+// EDGEX-201: headings that may keep uppercase. One-line reason each.
+const UPPERCASE_HEADING_ALLOWLIST: Record<string, string> = {
+  "src/components/dashboard/stats-cards.tsx": "KPI tile caption above a big number, part of the tile design",
+  "src/industries/_shared/features/outreach/ui/lead-subscriptions-tab.tsx": "old caption kept for non-education tenants (plain variant is sentence case)",
+}
 // EDGEX-200: raw page <h1> is only allowed where it is NOT a page title. One-line reason each.
 const H1_ALLOWLIST: Record<string, string> = {
   "src/components/ui/page-title.tsx": "the PageTitle component itself",
@@ -106,6 +111,12 @@ describe("UI consistency guard (EDGEX-198)", () => {
   it("5. page titles use <PageTitle>, not a raw <h1> (EDGEX-200)", () => {
     const hits = files.filter((f) => !(f in H1_ALLOWLIST) && /<h1[\s>]/.test(fs.readFileSync(path.join(ROOT, f), "utf8")))
     expect(hits, `Use <PageTitle> from @/components/ui/page-title (or add to H1_ALLOWLIST with a reason): ${hits.join(", ")}`).toEqual([])
+  })
+
+  it("6. section headings are sentence case, not UPPERCASE (EDGEX-201)", () => {
+    // Only real headings (h2/h3/h4, CardTitle). Table headers, badges, kbd, menu/filter group labels and KPI captions are not headings.
+    const hits = files.filter((f) => !(f in UPPERCASE_HEADING_ALLOWLIST) && /<(h[234]|CardTitle)\b[^>]*\buppercase\b/.test(fs.readFileSync(path.join(ROOT, f), "utf8")))
+    expect(hits, `Use <SectionHeading> / the sentence-case heading classes, not uppercase: ${hits.join(", ")}`).toEqual([])
   })
 
   it("3. the shared UI pieces carry no uppercase, wide tracking or window.confirm (EDGEX-199)", () => {

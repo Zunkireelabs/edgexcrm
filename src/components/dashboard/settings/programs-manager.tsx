@@ -224,7 +224,7 @@ export function ProgramsManager() {
           <div className="space-y-4">
             {grouped.map(([universityId, rows]) => (
               <div key={universityId}>
-                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">
+                <p className="mb-1 text-[14px] font-medium leading-5 text-black/[.63]">
                   {universityName(universityId)}
                 </p>
                 <div className="space-y-2">

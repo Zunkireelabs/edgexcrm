@@ -229,7 +229,7 @@ export function ColumnManagerDialog({
                 <>
                   {groups.standard.length > 0 && (
                     <div className="mb-3">
-                      <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider px-2 mb-1">
+                      <p className="px-2 mb-1 text-[14px] font-medium leading-5 text-black/[.63]">
                         Standard
                       </p>
                       {renderChecklist(groups.standard)}
@@ -237,7 +237,7 @@ export function ColumnManagerDialog({
                   )}
                   {groups.industry.length > 0 && (
                     <div className="mb-3">
-                      <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider px-2 mb-1">
+                      <p className="px-2 mb-1 text-[14px] font-medium leading-5 text-black/[.63]">
                         Industry
                       </p>
                       {renderChecklist(groups.industry)}
@@ -245,7 +245,7 @@ export function ColumnManagerDialog({
                   )}
                   {groups.custom.length > 0 && (
                     <div className="mb-3">
-                      <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider px-2 mb-1">
+                      <p className="px-2 mb-1 text-[14px] font-medium leading-5 text-black/[.63]">
                         Custom fields
                       </p>
                       {renderChecklist(groups.custom)}
@@ -259,7 +259,7 @@ export function ColumnManagerDialog({
           {/* Right: Ordered selection */}
           <div className="w-52 flex flex-col overflow-hidden shrink-0">
             <div className="p-3 border-b shrink-0">
-              <p className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider">
+              <p className="text-[14px] font-medium leading-5 text-black/[.63]">
                 Selected ({middleKeys.length + 2})
               </p>
             </div>

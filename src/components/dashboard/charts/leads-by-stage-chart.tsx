@@ -169,7 +169,7 @@ export function LeadsByStageChart({ status, list, lists, stages }: LeadsByStageC
 
   const header = (
     <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
-      <CardTitle className="text-sm font-medium uppercase tracking-wide text-muted-foreground">
+      <CardTitle className="text-[14px] font-medium leading-5 text-black/[.63]">
         {title}
       </CardTitle>
       {listAvailable && (

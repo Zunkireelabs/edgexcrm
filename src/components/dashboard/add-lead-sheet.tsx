@@ -783,8 +783,8 @@ export function AddLeadSheet({
           </CollapsibleTrigger>
           <CollapsibleContent className="space-y-3 pt-2">
             <div className="rounded-md border bg-muted/30 p-3 space-y-3">
-              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-                Academic Qualification
+              <p className="text-[14px] font-medium leading-5 text-black/[.63]">
+                Academic qualification
               </p>
               {ACADEMIC_LEVELS.map((level) => (
                 <div key={level.key} className="space-y-1">
@@ -819,8 +819,8 @@ export function AddLeadSheet({
               ))}
             </div>
             <div className="rounded-md border bg-muted/30 p-3 space-y-3">
-              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-                Test Report &amp; Score
+              <p className="text-[14px] font-medium leading-5 text-black/[.63]">
+                Test report &amp; score
               </p>
               <div className="grid grid-cols-2 gap-3">
                 {TEST_TYPES.map((t) => (

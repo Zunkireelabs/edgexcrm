@@ -1,6 +1,7 @@
 "use client";
 
 import { describeAuditEvent, type AuditKind } from "./activities/describe-audit-event";
+import { SectionHeading } from "@/components/ui/section-heading";
 import {
   GitBranchIcon,
   UserPlusIcon,
@@ -42,9 +43,9 @@ export function ActivityTab({ activities, teamMemberEmails }: ActivityTabProps) 
     <div className="space-y-6">
       {Object.entries(groupedActivities).map(([dateLabel, dayActivities]) => (
         <div key={dateLabel}>
-          <h3 className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-3">
+          <SectionHeading className="mb-3">
             {dateLabel}
-          </h3>
+          </SectionHeading>
           <div className="space-y-3">
             {dayActivities.map((activity) => (
               <ActivityItem

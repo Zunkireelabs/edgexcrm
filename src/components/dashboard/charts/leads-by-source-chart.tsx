@@ -28,8 +28,8 @@ export function LeadsBySourceChart({ sourceCounts }: LeadsBySourceChartProps) {
     return (
       <Card className="h-full self-stretch flex flex-col border border-sidebar-border shadow-sm">
         <CardHeader>
-          <CardTitle className="text-sm font-medium uppercase tracking-wide text-muted-foreground">
-            Leads by Source
+          <CardTitle className="text-[14px] font-medium leading-5 text-black/[.63]">
+            Leads by source
           </CardTitle>
         </CardHeader>
         <CardContent className="flex flex-1 items-center justify-center">
@@ -46,8 +46,8 @@ export function LeadsBySourceChart({ sourceCounts }: LeadsBySourceChartProps) {
   return (
     <Card className="h-full self-stretch flex flex-col border border-sidebar-border shadow-sm">
       <CardHeader>
-        <CardTitle className="text-sm font-medium uppercase tracking-wide text-muted-foreground">
-          Leads by Source
+        <CardTitle className="text-[14px] font-medium leading-5 text-black/[.63]">
+          Leads by source
         </CardTitle>
       </CardHeader>
       <CardContent className="flex flex-1 flex-col">

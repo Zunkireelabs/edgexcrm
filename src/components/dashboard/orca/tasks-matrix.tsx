@@ -1,6 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/utils";
+import { SectionHeading } from "@/components/ui/section-heading";
 import type { TaskRole, ViewMode, AutomationLevel } from "./types";
 import { AUTOMATION_COLORS } from "./types";
 
@@ -29,9 +30,9 @@ export function TasksMatrix({ roles, mode }: TasksMatrixProps) {
 
   return (
     <div className="space-y-4">
-      <h3 className="text-xs font-semibold uppercase tracking-wider text-gray-500">
-        Tasks by Role
-      </h3>
+      <SectionHeading>
+        Tasks by role
+      </SectionHeading>
 
       <div className="overflow-x-auto">
         <div className="inline-flex gap-0 min-w-full">

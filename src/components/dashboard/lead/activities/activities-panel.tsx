@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useMemo, useCallback, useRef, useImperativeHandle, forwardRef } from "react";
+import { SectionHeading } from "@/components/ui/section-heading";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import {
@@ -633,8 +634,8 @@ export const ActivitiesPanel = forwardRef<ActivitiesPanelRef, ActivitiesPanelPro
         <div className="space-y-4">
           <Card className="shadow-none rounded-lg">
             <CardContent className="p-4">
-              <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-2">
-                Assigned Tasks
+              <p className="mb-2 text-[14px] font-medium leading-5 text-black/[.63]">
+                Assigned tasks
               </p>
               <TaskList
                 ref={taskListRef}
@@ -710,9 +711,9 @@ export const ActivitiesPanel = forwardRef<ActivitiesPanelRef, ActivitiesPanelPro
               {/* Logged emails — "Past activity" subheader */}
               {loggedEmailActivities.length > 0 && (
                 <div className="mt-2">
-                  <h3 className="text-xs font-medium text-muted-foreground mb-2 uppercase tracking-wide">
+                  <SectionHeading className="mb-2">
                     Past activity
-                  </h3>
+                  </SectionHeading>
                   <div className="space-y-2">
                     {loggedEmailActivities.map((activity) => (
                       <div key={`logged-${activity.id}`} className="relative">

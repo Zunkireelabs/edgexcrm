@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect, useCallback } from "react";
+import { SectionHeading } from "@/components/ui/section-heading";
 import { useRouter } from "next/navigation";
 import { Input } from "@/components/ui/input";
 import { PhoneInput } from "@/components/ui/phone-input";
@@ -185,7 +186,7 @@ function LeadExtraDetails({ details }: { details: Record<string, unknown> }) {
       )}
       {customFields && Object.keys(customFields).length > 0 && (
         <div className="mt-4">
-          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2">Additional Info</p>
+          <p className="mb-2 text-[14px] font-medium leading-5 text-black/[.63]">Additional info</p>
           <div className="space-y-1.5">
             {Object.entries(customFields).map(([key, value]) => (
               <div key={key} className="flex justify-between text-sm">
@@ -1082,8 +1083,8 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
                         </CollapsibleTrigger>
                         <CollapsibleContent className="space-y-3 pt-1">
                           <div className="rounded-md border bg-muted/30 p-3 space-y-3">
-                            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-                              Academic Qualification
+                            <p className="text-[14px] font-medium leading-5 text-black/[.63]">
+                              Academic qualification
                             </p>
                             {ACADEMIC_LEVELS.map((level) => (
                               <div key={level.key} className="space-y-1">
@@ -1117,8 +1118,8 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
                             ))}
                           </div>
                           <div className="rounded-md border bg-muted/30 p-3 space-y-3">
-                            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-                              Test Report &amp; Score
+                            <p className="text-[14px] font-medium leading-5 text-black/[.63]">
+                              Test report &amp; score
                             </p>
                             <div className="grid grid-cols-2 gap-3">
                               {TEST_TYPES.map((t) => (
@@ -1496,7 +1497,7 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
           <div className="p-5">
             {/* Header */}
             <div className="flex items-center justify-between mb-5">
-              <h3 className="font-semibold text-sm text-muted-foreground uppercase tracking-wide">Lead Details</h3>
+              <SectionHeading>Lead details</SectionHeading>
               <button
                 onClick={handleCloseDetails}
                 className="p-1 rounded hover:bg-muted text-muted-foreground"
@@ -1589,7 +1590,7 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
               <div className="mb-4 space-y-3">
                 {selectedLead.list_slug !== "qualified" && (
                   <div>
-                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2">Move to stage</p>
+                    <p className="mb-2 text-[14px] font-medium leading-5 text-black/[.63]">Move to stage</p>
                     <Select value={moveToStage || "__none__"} onValueChange={(v) => setMoveToStage(v === "__none__" ? "" : v)}>
                       <SelectTrigger className="h-9">
                         <SelectValue placeholder="Keep current stage" />
@@ -1612,7 +1613,7 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
                     : "Assign assignee (optional)";
                   return (
                     <div>
-                      <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2">Assign to</p>
+                      <p className="mb-2 text-[14px] font-medium leading-5 text-black/[.63]">Assign to</p>
                       <Select value={assignToId || "__none__"} onValueChange={(v) => setAssignToId(v === "__none__" ? "" : v)}>
                         <SelectTrigger className="h-9">
                           <SelectValue placeholder={placeholder} />
@@ -1642,7 +1643,7 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
 
             {/* Meet with — who the visitor is meeting today */}
             <div className="mb-4">
-              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2">Meet with</p>
+              <p className="mb-2 text-[14px] font-medium leading-5 text-black/[.63]">Meet with</p>
               <Select value={meetWithId || "__none__"} onValueChange={(v) => setMeetWithId(v === "__none__" ? "" : v)}>
                 <SelectTrigger className="h-9">
                   <SelectValue placeholder="Select person (optional)" />

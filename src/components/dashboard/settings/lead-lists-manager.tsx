@@ -289,7 +289,7 @@ function FunnelSection({
     <div>
       {title && (
         <div className="flex items-center justify-between pt-3 pb-1">
-          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
+          <p className="text-[14px] font-medium leading-5 text-black/[.63]">
             {title}
           </p>
           {onAddStage && (

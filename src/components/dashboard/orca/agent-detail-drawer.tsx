@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { SectionHeading } from "@/components/ui/section-heading";
 import { RobotIcon, ArrowUUpLeftIcon } from "@/components/icons";
 import { toast } from "sonner";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
@@ -165,7 +166,7 @@ export function AgentDetailDrawer({ agentId, open, onOpenChange }: AgentDetailDr
             <>
               {detail.capabilities && (
                 <section className="space-y-2">
-                  <h3 className="text-xs font-semibold uppercase text-gray-500">Capabilities</h3>
+                  <SectionHeading>Capabilities</SectionHeading>
                   <p className="text-sm text-gray-700">{detail.capabilities.trigger}</p>
                   {detail.capabilities.reads.length > 0 && (
                     <p className="text-sm text-gray-600">
@@ -206,7 +207,7 @@ export function AgentDetailDrawer({ agentId, open, onOpenChange }: AgentDetailDr
               </section>
 
               <section className="space-y-2">
-                <h3 className="text-xs font-semibold uppercase text-gray-500">What it&apos;s done</h3>
+                <SectionHeading>What it&apos;s done</SectionHeading>
                 {detail.recentRuns.length === 0 ? (
                   <p className="text-sm text-gray-500">No runs yet</p>
                 ) : (
@@ -234,7 +235,7 @@ export function AgentDetailDrawer({ agentId, open, onOpenChange }: AgentDetailDr
               </section>
 
               <section className="space-y-2">
-                <h3 className="text-xs font-semibold uppercase text-gray-500">Drafts produced</h3>
+                <SectionHeading>Drafts produced</SectionHeading>
                 {detail.recentOutputs.length === 0 ? (
                   <p className="text-sm text-gray-500">No outputs yet</p>
                 ) : (
@@ -258,7 +259,7 @@ export function AgentDetailDrawer({ agentId, open, onOpenChange }: AgentDetailDr
               </section>
 
               <section className="space-y-2">
-                <h3 className="text-xs font-semibold uppercase text-gray-500">Actions taken</h3>
+                <SectionHeading>Actions taken</SectionHeading>
                 {detail.recentWrites.length === 0 ? (
                   <p className="text-sm text-gray-500">No executed actions yet</p>
                 ) : (

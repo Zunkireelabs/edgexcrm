@@ -371,7 +371,7 @@ export function ClassesWorkspace({ classes, enrollments: initialEnrollments, can
         {/* Left: class list */}
         <div className="w-72 shrink-0 border rounded-lg overflow-y-auto p-2 space-y-2">
           <div className="px-1 py-1 flex items-center justify-between">
-            <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">All Classes</span>
+            <span className="text-[14px] font-medium leading-5 text-black/[.63]">All classes</span>
             {canManage && (
               <button type="button" onClick={() => openSettings("academic-operations")} className="text-xs text-muted-foreground hover:text-foreground transition-colors">
                 Manage →
