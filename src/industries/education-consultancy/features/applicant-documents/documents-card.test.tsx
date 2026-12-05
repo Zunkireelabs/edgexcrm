@@ -14,6 +14,7 @@
 // crypto.subtle support is inconsistent across environments, and the API
 // contract itself already has full route-level test coverage.
 
+import { answerConfirm } from "@/components/ui/confirm-test-utils";
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen, waitFor, fireEvent, cleanup } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
@@ -71,16 +72,13 @@ function mockFetch(initialDocuments: typeof PASSPORT_DOC[]) {
 
 describe("ApplicantDocumentsCard", () => {
   const originalFetch = global.fetch;
-  const originalConfirm = window.confirm;
 
   beforeEach(() => {
-    window.confirm = vi.fn(() => true);
   });
 
   afterEach(() => {
     cleanup();
     global.fetch = originalFetch;
-    window.confirm = originalConfirm;
     vi.restoreAllMocks();
   });
 
@@ -200,14 +198,26 @@ describe("ApplicantDocumentsCard", () => {
     await waitFor(() => expect(screen.getByText("passport.pdf")).toBeInTheDocument());
 
     fireEvent.click(screen.getByTitle("Delete"));
+    await answerConfirm("confirm");
 
     await waitFor(() => expect(screen.queryByText("passport.pdf")).not.toBeInTheDocument());
-    expect(window.confirm).toHaveBeenCalled();
     expect(fetchMock).toHaveBeenCalledWith(
       "/api/v1/documents/doc-1",
       expect.objectContaining({ method: "DELETE" }),
     );
     expect(toastSuccess).toHaveBeenCalledWith("Document deleted");
+  });
+
+  it("Cancel in the delete pop-up does not call the API", async () => {
+    const fetchMock = mockFetch([PASSPORT_DOC]);
+    global.fetch = fetchMock as unknown as typeof fetch;
+    render(<ApplicantDocumentsCard leadId="lead-1" canManage={true} currentUserId="user-1" isAdmin={false} />);
+    await waitFor(() => expect(screen.getByText("passport.pdf")).toBeInTheDocument());
+    fireEvent.click(screen.getByTitle("Delete"));
+    await answerConfirm("cancel");
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(fetchMock).not.toHaveBeenCalledWith("/api/v1/documents/doc-1", expect.objectContaining({ method: "DELETE" }));
+    expect(screen.getByText("passport.pdf")).toBeInTheDocument();
   });
 
   it("page variant: search filters documents by name or type", async () => {

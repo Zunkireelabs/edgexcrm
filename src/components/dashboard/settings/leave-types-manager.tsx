@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/card";
 import { CalendarDotsIcon, PlusIcon, TrashIcon } from "@/components/icons";
 import { toast } from "sonner";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 
 interface LeaveType {
   id: string;
@@ -28,6 +29,7 @@ interface LeaveType {
 }
 
 export function LeaveTypesManager() {
+  const { confirm, confirmDialog } = useConfirm();
   const [types, setTypes] = useState<LeaveType[]>([]);
   const [loading, setLoading] = useState(true);
   const [createName, setCreateName] = useState("");
@@ -95,7 +97,7 @@ export function LeaveTypesManager() {
   }
 
   async function deactivateType(id: string, name: string) {
-    if (!confirm(`Deactivate leave type "${name}"? Existing requests keep referencing it.`)) return;
+    if (!(await confirm({ title: `Deactivate leave type "${name}"?`, description: "Existing requests keep referencing it.", confirmLabel: "Deactivate" }))) return;
     try {
       const res = await fetch(`/api/v1/leave/types/${id}`, { method: "DELETE" });
       const d = await res.json();
@@ -215,6 +217,7 @@ export function LeaveTypesManager() {
           </Button>
         </div>
       </CardContent>
+      {confirmDialog}
     </Card>
   );
 }

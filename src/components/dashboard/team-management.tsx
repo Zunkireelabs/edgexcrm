@@ -33,6 +33,7 @@ import {
 import { toast } from "sonner";
 import { MemberAvatar } from "@/components/ui/member-avatar";
 import type { Branch } from "@/types/database";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 
 interface TeamMember {
   id: string;
@@ -84,6 +85,7 @@ const roleColors: Record<string, string> = {
 };
 
 export function TeamManagement({ role, userId, industryId, maxBranches = 1 }: TeamManagementProps) {
+  const { confirm, confirmDialog } = useConfirm();
   const [members, setMembers] = useState<TeamMember[]>([]);
   const [invites, setInvites] = useState<Invite[]>([]);
   const [positions, setPositions] = useState<Position[]>([]);
@@ -254,7 +256,7 @@ export function TeamManagement({ role, userId, industryId, maxBranches = 1 }: Te
   }
 
   async function removeMember(memberUserId: string) {
-    if (!confirm("Remove this member from the team?")) return;
+    if (!(await confirm({ title: "Remove this member from the team?", confirmLabel: "Remove" }))) return;
     try {
       const res = await fetch("/api/v1/team", {
         method: "DELETE",
@@ -273,12 +275,7 @@ export function TeamManagement({ role, userId, industryId, maxBranches = 1 }: Te
   // whole point is to keep their tenant_users row (and therefore their name,
   // resolved live off this same roster everywhere else in the app) intact.
   async function suspendMember(memberUserId: string) {
-    if (
-      !confirm(
-        "Suspend this member? They will be blocked from logging in, but their name stays visible on leads assigned to them."
-      )
-    )
-      return;
+    if (!(await confirm({ title: "Suspend this member?", description: "They will be blocked from logging in, but their name stays visible on leads assigned to them.", confirmLabel: "Suspend" }))) return;
     try {
       const res = await fetch("/api/v1/team", {
         method: "PATCH",
@@ -768,6 +765,7 @@ export function TeamManagement({ role, userId, industryId, maxBranches = 1 }: Te
           </CardContent>
         </Card>
       )}
+      {confirmDialog}
     </div>
   );
 }

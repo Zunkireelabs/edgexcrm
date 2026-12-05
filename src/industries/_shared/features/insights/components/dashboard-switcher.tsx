@@ -14,6 +14,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { DashboardBuilderDialog } from "./dashboard-builder-dialog";
 import type { Dashboard } from "@/types/database";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 
 interface DashboardSwitcherProps {
   dashboards: Dashboard[];
@@ -28,6 +29,7 @@ export function DashboardSwitcher({
   canManage,
   industryId,
 }: DashboardSwitcherProps) {
+  const { confirm, confirmDialog } = useConfirm();
   const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
   const [builderOpen, setBuilderOpen] = useState(false);
@@ -91,7 +93,7 @@ export function DashboardSwitcher({
   }
 
   async function handleDelete() {
-    if (!confirm(`Delete "${currentDashboard.name}"? This cannot be undone.`)) return;
+    if (!(await confirm({ title: `Delete "${currentDashboard.name}"?`, description: "This cannot be undone.", confirmLabel: "Delete" }))) return;
     setDeleting(true);
     try {
       const res = await fetch(`/api/v1/dashboards/${currentDashboard.id}`, { method: "DELETE" });
@@ -221,6 +223,7 @@ export function DashboardSwitcher({
         onCreated={handleCreated}
         industryId={industryId}
       />
+      {confirmDialog}
     </>
   );
 }

@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 import { PositionCard } from "./position-card";
 import { UnassignedMembersTray } from "./unassigned-members-tray";
 import type { OrgLayerWithPositions, OrgMember } from "./types";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 
 interface OrgStructureEditorProps {
   layers: OrgLayerWithPositions[];
@@ -31,6 +32,7 @@ interface EditState {
 }
 
 export function OrgStructureEditor({ layers, isAdmin, onRefetch, unassignedMembers }: OrgStructureEditorProps) {
+  const { confirm, confirmDialog } = useConfirm();
   const [editState, setEditState] = useState<EditState | null>(null);
   const [addRoleLayerId, setAddRoleLayerId] = useState<string | null>(null);
   const [newRoleName, setNewRoleName] = useState("");
@@ -186,7 +188,7 @@ export function OrgStructureEditor({ layers, isAdmin, onRefetch, unassignedMembe
 
   async function handleRemoveMember(userId: string) {
     if (!isAdmin || loading) return;
-    if (!confirm("Remove this person from the team?")) return;
+    if (!(await confirm({ title: "Remove this person from the team?", confirmLabel: "Remove" }))) return;
     setLoading(true);
     try {
       await apiCall("/api/v1/team", "DELETE", { user_id: userId });
@@ -466,6 +468,7 @@ export function OrgStructureEditor({ layers, isAdmin, onRefetch, unassignedMembe
           {realLayers.length === 0 ? "Add First Layer" : "Add Layer Below"}
         </button>
       )}
+      {confirmDialog}
     </div>
   );
 }

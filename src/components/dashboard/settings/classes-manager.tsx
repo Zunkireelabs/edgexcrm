@@ -28,6 +28,7 @@ import {
   ToggleRightIcon,
 } from "@/components/icons";
 import { toast } from "sonner";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 
 interface ClassRow {
   id: string;
@@ -64,6 +65,7 @@ function formatFee(fee: number | null): string {
 }
 
 export function ClassesManager() {
+  const { confirm, confirmDialog } = useConfirm();
   const [classes, setClasses] = useState<ClassRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -143,7 +145,7 @@ export function ClassesManager() {
   }
 
   async function handleDelete(cls: ClassRow) {
-    if (!confirm(`Delete class "${cls.name}"?`)) return;
+    if (!(await confirm({ title: `Delete class "${cls.name}"?`, confirmLabel: "Delete" }))) return;
     try {
       const res = await fetch(`/api/v1/classes/${cls.id}`, { method: "DELETE" });
       if (!res.ok) {
@@ -343,6 +345,7 @@ export function ClassesManager() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {confirmDialog}
     </>
   );
 }

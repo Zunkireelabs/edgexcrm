@@ -25,6 +25,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import type { LeaveTypeOption, LeaveRequestRow } from "./types";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 
 const STATUS_VARIANT: Record<string, "default" | "secondary" | "destructive" | "outline"> = {
   pending: "secondary",
@@ -34,6 +35,7 @@ const STATUS_VARIANT: Record<string, "default" | "secondary" | "destructive" | "
 };
 
 export function MyLeavePanel() {
+  const { confirm, confirmDialog } = useConfirm();
   const [balances, setBalances] = useState<LeaveTypeOption[]>([]);
   const [requests, setRequests] = useState<LeaveRequestRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -116,7 +118,7 @@ export function MyLeavePanel() {
   }
 
   async function handleCancel(id: string) {
-    if (!confirm("Cancel this leave request?")) return;
+    if (!(await confirm({ title: "Cancel this leave request?", confirmLabel: "Cancel request" }))) return;
     setCancellingId(id);
     try {
       const res = await fetch(`/api/v1/leave/requests/${id}`, {
@@ -313,6 +315,7 @@ export function MyLeavePanel() {
           </form>
         </SheetContent>
       </Sheet>
+      {confirmDialog}
     </div>
   );
 }

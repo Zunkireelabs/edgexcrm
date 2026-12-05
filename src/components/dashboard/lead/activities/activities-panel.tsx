@@ -56,6 +56,7 @@ import { FEATURES } from "@/industries/_registry";
 import { LeadCadenceStrip } from "@/industries/_shared/features/outreach/ui/lead-cadence-strip";
 import { LeadSubscriptionsTab } from "@/industries/_shared/features/outreach/ui/lead-subscriptions-tab";
 import { ApplicantDocumentsCard } from "@/industries/education-consultancy/features/applicant-documents/documents-card";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 
 // Lazy-load compose dialog so TipTap only loads when the modal is opened
 const ComposeEmailDialog = dynamic(
@@ -165,6 +166,7 @@ export const ActivitiesPanel = forwardRef<ActivitiesPanelRef, ActivitiesPanelPro
   onActivityDeleted,
   emailsEmpty,
 }: ActivitiesPanelProps, ref) {
+  const { confirm, confirmDialog } = useConfirm();
   const [activeTab, setActiveTab] = useState<SubTab>(forcedTab ?? "all");
   const notesTabRef = useRef<NotesTabRef>(null);
   const taskListRef = useRef<TaskListRef>(null);
@@ -326,7 +328,7 @@ export const ActivitiesPanel = forwardRef<ActivitiesPanelRef, ActivitiesPanelPro
   };
 
   const handleDeleteActivity = async (activityId: string) => {
-    if (!confirm("Delete this activity?")) return;
+    if (!(await confirm({ title: "Delete this activity?", confirmLabel: "Delete" }))) return;
 
     try {
       const res = await fetch(`/api/v1/leads/${leadId}/activities/${activityId}`, {
@@ -1066,6 +1068,7 @@ export const ActivitiesPanel = forwardRef<ActivitiesPanelRef, ActivitiesPanelPro
           onSent={handleSent}
         />
       )}
+      {confirmDialog}
     </div>
   );
 });

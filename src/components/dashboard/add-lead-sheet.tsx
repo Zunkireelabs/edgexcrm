@@ -1,5 +1,6 @@
 "use client";
 
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -201,6 +202,7 @@ export function AddLeadSheet({
   const [errors, setErrors] = useState<FormErrors>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
+  const { confirm, confirmDialog } = useConfirm();
   const [sourceOpen, setSourceOpen] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
   const [academicsOpen, setAcademicsOpen] = useState(false);
@@ -402,9 +404,10 @@ export function AddLeadSheet({
     }
   };
 
-  const handleClose = () => {
+  // The sheet stays open (it is controlled by `open`) until the pop-up is answered; only "Discard" closes it.
+  const handleClose = async () => {
     if (isDirty && !isSubmitting) {
-      if (confirm("You have unsaved changes. Discard them?")) {
+      if (await confirm({ title: "Discard your changes?", description: "You have unsaved changes.", confirmLabel: "Discard" })) {
         onOpenChange(false);
       }
     } else {
@@ -1136,7 +1139,8 @@ export function AddLeadSheet({
   );
 
   return (
-    <Dialog open={open} onOpenChange={(o) => { if (!o) handleClose(); }}>
+    <>
+    <Dialog open={open} onOpenChange={(o) => { if (!o) void handleClose(); }}>
       <DialogContent
         size="form"
         showCloseButton={!isSubmitting}
@@ -1201,5 +1205,7 @@ export function AddLeadSheet({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+    {confirmDialog}
+    </>
   );
 }

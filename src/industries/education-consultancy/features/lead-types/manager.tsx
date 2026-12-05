@@ -35,6 +35,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 
 interface LeadType {
   id: string;
@@ -45,6 +46,7 @@ interface LeadType {
 }
 
 export function LeadTypesManager() {
+  const { confirm, confirmDialog } = useConfirm();
   const [types, setTypes] = useState<LeadType[]>([]);
   const [loading, setLoading] = useState(true);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -110,7 +112,7 @@ export function LeadTypesManager() {
   }
 
   async function handleDelete(t: LeadType) {
-    if (!confirm(`Delete "${t.label}"? Leads using it will block deletion.`)) return;
+    if (!(await confirm({ title: `Delete "${t.label}"?`, description: "Leads using it will block deletion.", confirmLabel: "Delete" }))) return;
     setDeletingId(t.id);
     try {
       const res = await fetch(`/api/v1/lead-types/${t.id}`, { method: "DELETE" });
@@ -245,6 +247,7 @@ export function LeadTypesManager() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {confirmDialog}
     </>
   );
 }

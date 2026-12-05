@@ -36,6 +36,7 @@ import {
   ToggleRightIcon,
 } from "@/components/icons";
 import { toast } from "sonner";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 
 interface CollegeRow {
   id: string;
@@ -58,6 +59,7 @@ function buildDefaultForm(): CollegeFormState {
 }
 
 export function PartnerCollegesManager() {
+  const { confirm, confirmDialog } = useConfirm();
   const [colleges, setColleges] = useState<CollegeRow[]>([]);
   const [countries, setCountries] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
@@ -135,7 +137,7 @@ export function PartnerCollegesManager() {
   }
 
   async function handleDelete(college: CollegeRow) {
-    if (!confirm(`Delete "${college.name}"?`)) return;
+    if (!(await confirm({ title: `Delete "${college.name}"?`, confirmLabel: "Delete" }))) return;
     try {
       const res = await fetch(`/api/v1/partner-colleges/${college.id}`, { method: "DELETE" });
       if (!res.ok) {
@@ -329,6 +331,7 @@ export function PartnerCollegesManager() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {confirmDialog}
     </>
   );
 }

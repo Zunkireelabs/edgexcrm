@@ -20,6 +20,7 @@ import {
 import { CalendarDotsIcon, PlusIcon, TrashIcon } from "@/components/icons";
 import { toast } from "sonner";
 import type { Branch } from "@/types/database";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 
 interface Holiday {
   id: string;
@@ -31,6 +32,7 @@ interface Holiday {
 const TENANT_DEFAULT = "__tenant_default__";
 
 export function HolidayCalendarsManager() {
+  const { confirm, confirmDialog } = useConfirm();
   const [branches, setBranches] = useState<Branch[]>([]);
   const [selectedCalendar, setSelectedCalendar] = useState(TENANT_DEFAULT);
   const [holidays, setHolidays] = useState<Holiday[]>([]);
@@ -95,7 +97,7 @@ export function HolidayCalendarsManager() {
   }
 
   async function deleteHoliday(id: string, name: string) {
-    if (!confirm(`Remove holiday "${name}"?`)) return;
+    if (!(await confirm({ title: `Remove holiday "${name}"?`, confirmLabel: "Remove" }))) return;
     try {
       const res = await fetch(`/api/v1/leave/holidays/${id}`, { method: "DELETE" });
       const d = await res.json();
@@ -197,6 +199,7 @@ export function HolidayCalendarsManager() {
           </Button>
         </div>
       </CardContent>
+      {confirmDialog}
     </Card>
   );
 }

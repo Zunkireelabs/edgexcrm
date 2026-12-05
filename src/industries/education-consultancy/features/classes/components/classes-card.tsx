@@ -28,6 +28,7 @@ import {
 import { toast } from "sonner";
 import { failureMessage } from "@/lib/permission-denied";
 import { useLeadEnrollments, type Enrollment, type EnrollmentsApi } from "../hooks/use-lead-enrollments";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 
 const STATUS_STYLES: Record<Enrollment["status"], string> = {
   active: "bg-green-50 text-green-700 border-green-200",
@@ -43,6 +44,7 @@ interface ClassesCardProps {
 }
 
 export function ClassesCard({ leadId, canManage, store }: ClassesCardProps) {
+  const { confirm, confirmDialog } = useConfirm();
   const own = useLeadEnrollments(leadId, { enabled: !store });
   const { enrollments, loading, loadError, fetchEnrollments, openAdd } = store ?? own;
   const [markPaidTarget, setMarkPaidTarget] = useState<Enrollment | null>(null);
@@ -123,7 +125,7 @@ export function ClassesCard({ leadId, canManage, store }: ClassesCardProps) {
 
   async function handleUnenroll(enrollment: Enrollment) {
     const className = enrollment.classes?.name ?? "this class";
-    if (!confirm(`Un-enroll from ${className}?`)) return;
+    if (!(await confirm({ title: `Un-enroll from ${className}?`, confirmLabel: "Un-enroll" }))) return;
     try {
       const res = await fetch(`/api/v1/class-enrollments/${enrollment.id}`, { method: "DELETE" });
       if (!res.ok) {
@@ -293,6 +295,7 @@ export function ClassesCard({ leadId, canManage, store }: ClassesCardProps) {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {confirmDialog}
     </>
   );
 }
