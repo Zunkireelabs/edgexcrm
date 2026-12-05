@@ -195,7 +195,7 @@ export function TaskDetailBody({
       setDescInput(result.task.description ?? "");
       setEstimateInput(minutesToHoursInput(result.task.estimated_minutes));
     } catch {
-      toast.error("Failed to load task");
+      toast.error("Couldn't load task. Try again.");
       setNotFound(true);
     } finally {
       setLoading(false);
@@ -238,7 +238,7 @@ export function TaskDetailBody({
       const json = await res.json();
       if (!res.ok) {
         setTask(snapshot);
-        toast.error(json.error?.message ?? "Failed to update task");
+        toast.error(json.error?.message ?? "Couldn't update task. Try again.");
         return;
       }
       setTask((prev) => (prev ? { ...prev, ...(json.data as Partial<TaskDetailTask>) } : prev));
@@ -246,7 +246,7 @@ export function TaskDetailBody({
       notifyTaskChanged();
     } catch {
       setTask(snapshot);
-      toast.error("Failed to update task");
+      toast.error("Couldn't update task. Try again.");
     }
   }
 
@@ -267,7 +267,7 @@ export function TaskDetailBody({
       const res = await fetch(url, { method: "DELETE" });
       if (!res.ok) {
         const json = await res.json().catch(() => null);
-        toast.error(json?.error?.message ?? "Failed to delete task");
+        toast.error(json?.error?.message ?? "Couldn't delete task. Try again.");
         return;
       }
       toast.success("Task deleted");
@@ -275,7 +275,7 @@ export function TaskDetailBody({
       notifyTaskChanged();
       onDeleted?.();
     } catch {
-      toast.error("Failed to delete task");
+      toast.error("Couldn't delete task. Try again.");
     }
   }
 
@@ -284,7 +284,7 @@ export function TaskDetailBody({
     const url = `${window.location.origin}/tasks/${task.id}`;
     navigator.clipboard.writeText(url).then(
       () => toast.success("Link copied"),
-      () => toast.error("Failed to copy link"),
+      () => toast.error("Couldn't copy link. Try again."),
     );
   }
 

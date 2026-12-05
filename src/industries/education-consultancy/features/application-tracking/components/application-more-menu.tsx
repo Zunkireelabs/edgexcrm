@@ -11,7 +11,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
  */
 export function ApplicationMoreMenu({ applicationId }: { applicationId: string }) {
   const copy = async (text: string, ok: string) => {
-    try { await navigator.clipboard.writeText(text); toast.success(ok); } catch { toast.error("Failed to copy"); }
+    try { await navigator.clipboard.writeText(text); toast.success(ok); } catch { toast.error("Couldn't copy. Try again."); }
   };
   return (
     <DropdownMenu>

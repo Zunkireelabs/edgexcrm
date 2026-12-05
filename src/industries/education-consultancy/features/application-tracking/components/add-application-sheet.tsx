@@ -285,7 +285,7 @@ export function AddApplicationSheet({
       onOpenChange(false);
       onSuccess();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to create application");
+      toast.error(err instanceof Error ? err.message : "Couldn't create application. Try again.");
     } finally {
       setSubmitting(false);
     }

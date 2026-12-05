@@ -101,7 +101,7 @@ export function PeopleDirectory({
       const { data } = await res.json();
       setRows((data ?? []) as EmployeeRow[]);
     } catch {
-      toast.error("Failed to load the People directory");
+      toast.error("Couldn't load the People directory. Try again.");
     } finally {
       setLoading(false);
     }
@@ -146,7 +146,7 @@ export function PeopleDirectory({
       setDeptDialogOpen(false);
       toast.success("Department created");
     } catch {
-      toast.error("Failed to create department");
+      toast.error("Couldn't create department. Try again.");
     }
   }
 
@@ -351,7 +351,7 @@ function EmployeeEditSheet({
       setPhotoUrl(photoJson?.data?.url ?? null);
       toast.success("Photo updated");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to upload photo");
+      toast.error(err instanceof Error ? err.message : "Couldn't upload photo. Try again.");
     } finally {
       setUploadingPhoto(false);
     }
@@ -393,7 +393,7 @@ function EmployeeEditSheet({
       onSaved({ ...row, profile: data });
       toast.success("Profile updated");
     } catch {
-      toast.error("Failed to update profile");
+      toast.error("Couldn't update profile. Try again.");
     } finally {
       setSaving(false);
     }
@@ -412,7 +412,7 @@ function EmployeeEditSheet({
       setSkills((prev) => [...prev, data]);
       setNewSkillId("");
     } catch {
-      toast.error("Failed to add skill");
+      toast.error("Couldn't add skill. Try again.");
     }
   }
 
@@ -422,7 +422,7 @@ function EmployeeEditSheet({
       if (!res.ok) throw new Error();
       setSkills((prev) => prev.filter((s) => s.skill_id !== skillId));
     } catch {
-      toast.error("Failed to remove skill");
+      toast.error("Couldn't remove skill. Try again.");
     }
   }
 

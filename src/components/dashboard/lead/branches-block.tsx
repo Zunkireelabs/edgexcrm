@@ -142,7 +142,7 @@ export function BranchesBlock({ leadId, isAdmin, userId, userBranchId, leadScope
       setSelectedAssignee("");
       await fetchData();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to share lead");
+      toast.error(err instanceof Error ? err.message : "Couldn't share lead. Try again.");
     } finally {
       setSending(false);
     }
@@ -167,7 +167,7 @@ export function BranchesBlock({ leadId, isAdmin, userId, userBranchId, leadScope
       );
       toast.success(assignTo === userId ? "Lead claimed" : "Assignee updated");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to assign");
+      toast.error(err instanceof Error ? err.message : "Couldn't assign. Try again.");
     } finally {
       setAssigning((prev) => ({ ...prev, [branchId]: false }));
     }

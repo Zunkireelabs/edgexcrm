@@ -87,7 +87,7 @@ export function UtmLinkBuilder({ tenantSlug, forms, onSaved }: UtmLinkBuilderPro
       toast.success("Link saved");
       onSaved?.(json.data as UtmLink);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to save link");
+      toast.error(err instanceof Error ? err.message : "Couldn't save link. Try again.");
     } finally {
       setSaving(false);
     }

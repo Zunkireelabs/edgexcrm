@@ -83,7 +83,7 @@ export function QualifyRowButton({
       toast.success(`Moved to ${qualifiedList.name}`);
       setOpen(false);
     } catch {
-      toast.error("Failed to qualify lead");
+      toast.error("Couldn't qualify lead. Try again.");
     } finally {
       setQualifying(false);
     }

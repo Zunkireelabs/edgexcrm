@@ -84,14 +84,14 @@ export function TaskComments({ taskId, currentUserId, isAdmin, team }: TaskComme
       if (!res.ok) {
         setComments((prev) => prev.filter((c) => c.id !== optimisticId));
         setDraft(body);
-        toast.error(json?.error?.message ?? "Failed to post comment");
+        toast.error(json?.error?.message ?? "Couldn't post comment. Try again.");
         return;
       }
       setComments((prev) => prev.map((c) => (c.id === optimisticId ? (json.data as TaskComment) : c)));
     } catch {
       setComments((prev) => prev.filter((c) => c.id !== optimisticId));
       setDraft(body);
-      toast.error("Failed to post comment");
+      toast.error("Couldn't post comment. Try again.");
     } finally {
       setSending(false);
     }
@@ -104,11 +104,11 @@ export function TaskComments({ taskId, currentUserId, isAdmin, team }: TaskComme
       const res = await fetch(`/api/v1/tasks/${taskId}/comments/${id}`, { method: "DELETE" });
       if (!res.ok) {
         setComments(snapshot);
-        toast.error("Failed to delete comment");
+        toast.error("Couldn't delete comment. Try again.");
       }
     } catch {
       setComments(snapshot);
-      toast.error("Failed to delete comment");
+      toast.error("Couldn't delete comment. Try again.");
     }
   }
 

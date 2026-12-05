@@ -51,7 +51,7 @@ export function AttendanceSheet({ open, onOpenChange, classId, className }: Atte
       const { data } = await res.json();
       setStudents(data.students ?? []);
     } catch {
-      toast.error("Failed to load attendance");
+      toast.error("Couldn't load attendance. Try again.");
       setStudents([]);
     } finally {
       setLoading(false);
@@ -93,7 +93,7 @@ export function AttendanceSheet({ open, onOpenChange, classId, className }: Atte
       toast.success("Attendance saved");
       onOpenChange(false);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to save attendance");
+      toast.error(err instanceof Error ? err.message : "Couldn't save attendance. Try again.");
     } finally {
       setSubmitting(false);
     }

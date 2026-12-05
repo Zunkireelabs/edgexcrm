@@ -213,7 +213,7 @@ export function FunnelKanbanBoard({ lists, initialColumns, canEdit, restrictToSe
       });
     } catch (err) {
       if (prevColumnsRef.current) setColumns(prevColumnsRef.current);
-      toast.error(err instanceof Error && err.message !== "Failed to move lead" ? err.message : "Failed to move lead. Please try again.");
+      toast.error(err instanceof Error && err.message !== "Couldn't move lead. Try again." ? err.message : "Couldn't move lead. Please try again.");
     }
 
     prevColumnsRef.current = null;
@@ -251,7 +251,7 @@ export function FunnelKanbanBoard({ lists, initialColumns, canEdit, restrictToSe
       });
       setPendingMove(null);
     } catch {
-      toast.error("Failed to move lead. Please try again.");
+      toast.error("Couldn't move lead. Please try again.");
     }
   }
 

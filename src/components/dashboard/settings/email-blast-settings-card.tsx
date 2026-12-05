@@ -58,7 +58,7 @@ export function EmailBlastSettingsCard({ isAdmin }: EmailBlastSettingsCardProps)
         if (d.daily_send_cap_min !== undefined) setDailyMin(d.daily_send_cap_min);
         if (d.daily_send_cap_max !== undefined) setDailyMax(d.daily_send_cap_max);
       })
-      .catch(() => toast.error("Failed to load email blast settings"))
+      .catch(() => toast.error("Couldn't load email blast settings. Try again."))
       .finally(() => setLoading(false));
   }, []);
 
@@ -106,7 +106,7 @@ export function EmailBlastSettingsCard({ isAdmin }: EmailBlastSettingsCardProps)
         // this second read was added (PR #514 review, Finding 3).
         const firstError =
           (Object.values(json.errors ?? {}).flat()[0] as string | undefined) ?? (json.error?.message as string | undefined);
-        toast.error(firstError ?? "Failed to save settings");
+        toast.error(firstError ?? "Couldn't save settings. Try again.");
         return;
       }
       setCap(json.data.max_recipients_per_blast);
@@ -116,7 +116,7 @@ export function EmailBlastSettingsCard({ isAdmin }: EmailBlastSettingsCardProps)
       }
       toast.success("Email limits saved");
     } catch {
-      toast.error("Failed to save settings");
+      toast.error("Couldn't save settings. Try again.");
     } finally {
       setSaving(false);
     }

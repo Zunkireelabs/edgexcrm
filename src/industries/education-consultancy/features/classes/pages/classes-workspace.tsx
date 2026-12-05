@@ -238,13 +238,13 @@ export function ClassesWorkspace({ classes, enrollments: initialEnrollments, can
         body: JSON.stringify({ status }),
       });
       if (!res.ok) {
-        toast.error(failureMessage(res, "Failed to update status"));
+        toast.error(failureMessage(res, "Couldn't update status. Try again."));
         return;
       }
       toast.success("Status updated");
       handleRefresh();
     } catch {
-      toast.error("Failed to update status");
+      toast.error("Couldn't update status. Try again.");
     } finally {
       setStatusUpdatingId(null);
     }
@@ -270,13 +270,13 @@ export function ClassesWorkspace({ classes, enrollments: initialEnrollments, can
         }),
       });
       if (!res.ok) {
-        toast.error(failureMessage(res, "Failed to convert to actual class"));
+        toast.error(failureMessage(res, "Couldn't convert to actual class. Try again."));
         return;
       }
       toast.success("Converted to actual class");
       handleRefresh();
     } catch {
-      toast.error("Failed to convert to actual class");
+      toast.error("Couldn't convert to actual class. Try again.");
     } finally {
       setConvertingLeadId(null);
     }
@@ -295,14 +295,14 @@ export function ClassesWorkspace({ classes, enrollments: initialEnrollments, can
         }),
       });
       if (!res.ok) {
-        toast.error(failureMessage(res, "Failed to update fee"));
+        toast.error(failureMessage(res, "Couldn't update fee. Try again."));
         return;
       }
       toast.success("Fee updated");
       setEditFeeTarget(null);
       handleRefresh();
     } catch {
-      toast.error("Failed to update fee");
+      toast.error("Couldn't update fee. Try again.");
     } finally {
       setEditFeeSubmitting(false);
     }

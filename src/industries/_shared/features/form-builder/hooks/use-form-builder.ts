@@ -211,7 +211,7 @@ export function useFormBuilder(initialConfig: Parameters<typeof buildInitialStat
       toast.success("Form saved");
     } catch (err) {
       dispatch({ type: "SET_SAVING", payload: false });
-      toast.error(err instanceof Error ? err.message : "Failed to save form");
+      toast.error(err instanceof Error ? err.message : "Couldn't save form. Try again.");
     }
   }, [state]);
 

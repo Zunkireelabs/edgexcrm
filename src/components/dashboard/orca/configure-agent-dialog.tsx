@@ -85,7 +85,7 @@ export function ConfigureAgentDialog({ agentId, open, onOpenChange }: ConfigureA
       }
       toast.success("Automation level updated");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to update automation level");
+      toast.error(err instanceof Error ? err.message : "Couldn't update automation level. Try again.");
       setDetail((d) => (d ? { ...d, toolPolicies: previousPolicies } : d));
     } finally {
       setSavingToolId(null);

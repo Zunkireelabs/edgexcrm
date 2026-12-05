@@ -132,7 +132,7 @@ export function KnowledgeBaseItemsTable({
       onUpdated(json.data as KBItem);
       setEditItem(null);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to update");
+      toast.error(err instanceof Error ? err.message : "Couldn't update. Try again.");
     } finally {
       setIsSubmitting(false);
     }
@@ -149,7 +149,7 @@ export function KnowledgeBaseItemsTable({
       toast.success("Deleted");
       onDeleted(item.id);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to delete");
+      toast.error(err instanceof Error ? err.message : "Couldn't delete. Try again.");
     }
   };
 
@@ -160,7 +160,7 @@ export function KnowledgeBaseItemsTable({
       if (!res.ok) throw new Error(json.error?.message || "Failed to get download URL");
       window.open(json.data.url, "_blank", "noopener,noreferrer");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to download");
+      toast.error(err instanceof Error ? err.message : "Couldn't download. Try again.");
     }
   };
 

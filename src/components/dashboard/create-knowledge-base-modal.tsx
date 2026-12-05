@@ -44,7 +44,7 @@ export function CreateKnowledgeBaseModal({ open, onClose }: CreateKnowledgeBaseM
       setDescription("");
       onClose(json.data?.id);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to create knowledge base");
+      toast.error(err instanceof Error ? err.message : "Couldn't create knowledge base. Try again.");
     } finally {
       setIsSubmitting(false);
     }

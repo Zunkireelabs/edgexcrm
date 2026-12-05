@@ -94,7 +94,7 @@ export function ApplicantDocumentsCard({
       const res = await fetch(`/api/v1/documents/${doc.id}`, { method: "DELETE" });
       if (!res.ok) {
         const j = await res.json().catch(() => null);
-        toast.error(j?.error?.message ?? "Failed to delete document");
+        toast.error(j?.error?.message ?? "Couldn't delete document. Try again.");
         return;
       }
       toast.success("Document deleted");
@@ -102,7 +102,7 @@ export function ApplicantDocumentsCard({
       // the other Documents card showing this student (tab + summary) refreshes too
       notifyDocumentsChanged(leadId);
     } catch {
-      toast.error("Failed to delete document");
+      toast.error("Couldn't delete document. Try again.");
     }
   }
 
@@ -139,13 +139,13 @@ export function ApplicantDocumentsCard({
       const res = await fetch(`/api/v1/documents/${doc.id}/download-url`);
       const json = await res.json();
       if (!res.ok) {
-        toast.error(json?.error?.message ?? "Failed to load document");
+        toast.error(json?.error?.message ?? "Couldn't load document. Try again.");
         setViewerDoc(null);
         return;
       }
       setViewerUrl(json.data.url as string);
     } catch {
-      toast.error("Failed to load document");
+      toast.error("Couldn't load document. Try again.");
       setViewerDoc(null);
     } finally {
       setViewerLoading(false);

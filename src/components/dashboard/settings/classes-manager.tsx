@@ -80,7 +80,7 @@ export function ClassesManager() {
         setClasses(json.data ?? []);
       }
     } catch {
-      toast.error("Failed to load classes");
+      toast.error("Couldn't load classes. Try again.");
     } finally {
       setLoading(false);
     }
@@ -136,7 +136,7 @@ export function ClassesManager() {
       setDialogOpen(false);
       fetchClasses();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to save class");
+      toast.error(err instanceof Error ? err.message : "Couldn't save class. Try again.");
     } finally {
       setSaving(false);
     }
@@ -153,7 +153,7 @@ export function ClassesManager() {
       toast.success("Class deleted");
       fetchClasses();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to delete");
+      toast.error(err instanceof Error ? err.message : "Couldn't delete. Try again.");
     }
   }
 
@@ -167,7 +167,7 @@ export function ClassesManager() {
       if (!res.ok) throw new Error("Failed to update class");
       fetchClasses();
     } catch {
-      toast.error("Failed to update class");
+      toast.error("Couldn't update class. Try again.");
     }
   }
 

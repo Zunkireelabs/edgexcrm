@@ -112,7 +112,7 @@ export function AddEnrollmentDialog({
       onSaved();
       onOpenChange(false);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to add enrollment");
+      toast.error(err instanceof Error ? err.message : "Couldn't add enrollment. Try again.");
     } finally {
       setSubmitting(false);
     }

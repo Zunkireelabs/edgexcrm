@@ -19,7 +19,7 @@ export function useLeaveApproveReject(opts: {
       toast.success("Leave request approved");
       opts.onSuccess?.(id, "approve");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to approve");
+      toast.error(err instanceof Error ? err.message : "Couldn't approve. Try again.");
     } finally {
       setProcessingIds((prev) => {
         const next = new Set(prev);
@@ -44,7 +44,7 @@ export function useLeaveApproveReject(opts: {
       toast.success("Leave request rejected");
       opts.onSuccess?.(id, "reject");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to reject");
+      toast.error(err instanceof Error ? err.message : "Couldn't reject. Try again.");
     } finally {
       setProcessingIds((prev) => {
         const next = new Set(prev);

@@ -67,7 +67,7 @@ export function SequencePauseDialog({ sequence, action, onClose }: SequencePause
       });
       const json = await res.json().catch(() => null);
       if (!res.ok) {
-        toast.error(json?.error?.message ?? `Failed to ${action} the sequence`);
+        toast.error(json?.error?.message ?? `Couldn't ${action} the sequence. Try again.`);
         return;
       }
       const n = (json.data?.affected ?? 0) as number;

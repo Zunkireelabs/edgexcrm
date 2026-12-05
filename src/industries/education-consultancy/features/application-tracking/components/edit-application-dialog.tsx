@@ -237,7 +237,7 @@ export function EditApplicationDialog({
       onOpenChange(false);
     } catch (err) {
       // Stay open so nothing the admin typed is lost.
-      toast.error(err instanceof Error ? err.message : "Failed to save");
+      toast.error(err instanceof Error ? err.message : "Couldn't save. Try again.");
     } finally {
       setSaving(false);
     }

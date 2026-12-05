@@ -423,7 +423,7 @@ export function SequenceEditorDialog({ open, onOpenChange, sequence, onSaved, in
         if (res.status === 409) {
           toast.error(json?.error?.message ?? "Some of these steps are in use by leads and can't be changed that way");
         } else {
-          toast.error(json?.error?.message ?? "Failed to save sequence");
+          toast.error(json?.error?.message ?? "Couldn't save sequence. Try again.");
         }
         return;
       }

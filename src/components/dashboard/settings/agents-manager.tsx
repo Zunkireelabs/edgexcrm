@@ -74,7 +74,7 @@ export function AgentsManager() {
         setAgents(json.data ?? []);
       }
     } catch {
-      toast.error("Failed to load agents");
+      toast.error("Couldn't load agents. Try again.");
     } finally {
       setLoading(false);
     }
@@ -116,7 +116,7 @@ export function AgentsManager() {
       setDialogOpen(false);
       fetchAgents();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to save agent");
+      toast.error(err instanceof Error ? err.message : "Couldn't save agent. Try again.");
     } finally {
       setSaving(false);
     }
@@ -133,7 +133,7 @@ export function AgentsManager() {
       toast.success("Agent deleted");
       fetchAgents();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to delete");
+      toast.error(err instanceof Error ? err.message : "Couldn't delete. Try again.");
     }
   }
 
@@ -147,7 +147,7 @@ export function AgentsManager() {
       if (!res.ok) throw new Error("Failed to update agent");
       fetchAgents();
     } catch {
-      toast.error("Failed to update agent");
+      toast.error("Couldn't update agent. Try again.");
     }
   }
 

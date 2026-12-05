@@ -64,7 +64,7 @@ export function MyLeavePanel() {
         setRequests(d.data ?? []);
       }
     } catch {
-      toast.error("Failed to load leave data");
+      toast.error("Couldn't load leave data. Try again.");
     } finally {
       setLoading(false);
     }
@@ -109,7 +109,7 @@ export function MyLeavePanel() {
       resetForm();
       load();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to submit leave request");
+      toast.error(err instanceof Error ? err.message : "Couldn't submit leave request. Try again.");
     } finally {
       setSubmitting(false);
     }
@@ -129,7 +129,7 @@ export function MyLeavePanel() {
       setRequests((prev) => prev.map((r) => (r.id === id ? { ...r, approval_status: "cancelled" } : r)));
       toast.success("Leave request cancelled");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to cancel request");
+      toast.error(err instanceof Error ? err.message : "Couldn't cancel request. Try again.");
     } finally {
       setCancellingId(null);
     }

@@ -445,7 +445,7 @@ export function LeadDetailV2({
       setIsEditing(false);
       toast.success("Lead updated");
     } catch {
-      toast.error("Failed to save changes");
+      toast.error("Couldn't save changes. Try again.");
     } finally {
       setIsSaving(false);
     }
@@ -494,7 +494,7 @@ export function LeadDetailV2({
       if (!res.ok) throw new Error("Failed to update stage");
       toast.success("Stage updated");
     } catch {
-      toast.error("Failed to update stage");
+      toast.error("Couldn't update stage. Try again.");
       setStageId(lead.stage_id);
       setStatus(lead.status);
     }
@@ -511,7 +511,7 @@ export function LeadDetailV2({
       router.push("/leads");
       router.refresh();
     } catch {
-      toast.error("Failed to delete lead");
+      toast.error("Couldn't delete lead. Try again.");
       setDeleting(false);
     }
   };
@@ -560,14 +560,14 @@ export function LeadDetailV2({
         });
         if (!noteRes.ok) {
           const noteJson = await noteRes.json().catch(() => null);
-          toast.error(noteJson?.error?.message || "Failed to add note");
+          toast.error(noteJson?.error?.message || "Couldn't add note. Try again.");
         }
       }
 
       toast.success(`Moved to ${qualifiedList.name}`);
       setQualifyOpen(false);
     } catch {
-      toast.error("Failed to qualify lead");
+      toast.error("Couldn't qualify lead. Try again.");
     } finally {
       setQualifying(false);
     }
@@ -697,7 +697,7 @@ export function LeadDetailV2({
                 });
                 toast.success(`Changed to ${newType}`);
               } catch {
-                toast.error("Failed to update lead type");
+                toast.error("Couldn't update lead type. Try again.");
               }
             }}
             leadLists={leadLists}

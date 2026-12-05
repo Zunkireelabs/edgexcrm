@@ -335,7 +335,7 @@ export function ApplicationPipelineSettingsModal({
       toast.success("Pipeline deleted");
       onClose();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to delete pipeline");
+      toast.error(e instanceof Error ? e.message : "Couldn't delete pipeline. Try again.");
     }
   };
 

@@ -60,7 +60,7 @@ export function CreateApplicationPipelineModal({ open, onClose, pipelines }: Cre
       setCopyFromId("");
       onClose(json.data?.id);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Failed to create pipeline");
+      toast.error(error instanceof Error ? error.message : "Couldn't create pipeline. Try again.");
     } finally {
       setIsSubmitting(false);
     }

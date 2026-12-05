@@ -539,7 +539,7 @@ export function KanbanBoard({
       });
     } catch {
       if (prevColumnsRef.current) setColumns(prevColumnsRef.current);
-      toast.error("Failed to move lead. Please try again.");
+      toast.error("Couldn't move lead. Please try again.");
     }
 
     prevColumnsRef.current = null;

@@ -60,7 +60,7 @@ export const UtmLinkList = forwardRef<UtmLinkListHandle, UtmLinkListProps>(
         toast.success("Link deleted");
         setPendingDelete(null);
       } catch (err) {
-        toast.error(err instanceof Error ? err.message : "Failed to delete link");
+        toast.error(err instanceof Error ? err.message : "Couldn't delete link. Try again.");
       } finally {
         setDeleting(false);
       }

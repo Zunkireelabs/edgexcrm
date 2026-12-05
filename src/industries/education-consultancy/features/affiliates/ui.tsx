@@ -45,7 +45,7 @@ export function AffiliatesPage() {
       if (json.error) throw new Error(json.error.message);
       setAffiliates(json.data ?? []);
     } catch (e) {
-      toast.error("Failed to load affiliates");
+      toast.error("Couldn't load affiliates. Try again.");
       console.error(e);
     } finally {
       setLoading(false);

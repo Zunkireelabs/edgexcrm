@@ -369,7 +369,7 @@ export function LeadListsManager() {
         setPositions(json.data ?? []);
       }
     } catch {
-      toast.error("Failed to load lead lists");
+      toast.error("Couldn't load lead lists. Try again.");
     } finally {
       setLoading(false);
     }
@@ -433,7 +433,7 @@ export function LeadListsManager() {
       setDialogOpen(false);
       fetchData();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to save list");
+      toast.error(err instanceof Error ? err.message : "Couldn't save list. Try again.");
     } finally {
       setSaving(false);
     }
@@ -450,7 +450,7 @@ export function LeadListsManager() {
       toast.success("List deleted");
       fetchData();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to delete");
+      toast.error(err instanceof Error ? err.message : "Couldn't delete. Try again.");
     }
   }
 
@@ -471,7 +471,7 @@ export function LeadListsManager() {
       router.refresh();
     } catch (err) {
       setLists(previous);
-      toast.error(err instanceof Error ? err.message : "Failed to reorder");
+      toast.error(err instanceof Error ? err.message : "Couldn't reorder. Try again.");
     }
   }
 

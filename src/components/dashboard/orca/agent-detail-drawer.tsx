@@ -138,7 +138,7 @@ export function AgentDetailDrawer({ agentId, open, onOpenChange }: AgentDetailDr
       toast.success("Action undone");
       setDetail((d) => (d ? { ...d, recentWrites: d.recentWrites.map((w) => (w.id === write.id ? { ...w, undone: true } : w)) } : d));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to undo this action");
+      toast.error(err instanceof Error ? err.message : "Couldn't undo this action. Try again.");
     } finally {
       setUndoingId(null);
     }

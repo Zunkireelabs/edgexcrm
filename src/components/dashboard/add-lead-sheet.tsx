@@ -396,7 +396,7 @@ export function AddLeadSheet({
     } catch (error) {
       const message = error instanceof Error ? error.message : "Failed to create lead";
       setErrors({ general: message });
-      toast.error("Failed to create lead", { description: message });
+      toast.error("Couldn't create lead. Try again.", { description: message });
     } finally {
       setIsSubmitting(false);
     }

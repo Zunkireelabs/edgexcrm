@@ -182,8 +182,8 @@ export function LeftColumn(p: LeftColumnProps) {
   const sourceName = data?.source_name ?? (lead.intake_source ? lead.intake_source.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase()) : null);
   const created = `Added ${addedLabel(lead.created_at)}${sourceName ? ` · ${sourceName}` : ""}`;
 
-  const copyLink = async () => { try { await navigator.clipboard.writeText(`${window.location.origin}/leads/${lead.id}`); toast.success("Link copied"); } catch { toast.error("Failed to copy"); } };
-  const copyId = async () => { try { await navigator.clipboard.writeText(lead.display_id ?? lead.id); toast.success("Lead ID copied"); } catch { toast.error("Failed to copy"); } };
+  const copyLink = async () => { try { await navigator.clipboard.writeText(`${window.location.origin}/leads/${lead.id}`); toast.success("Link copied"); } catch { toast.error("Couldn't copy. Try again."); } };
+  const copyId = async () => { try { await navigator.clipboard.writeText(lead.display_id ?? lead.id); toast.success("Lead ID copied"); } catch { toast.error("Couldn't copy. Try again."); } };
 
   if (allValues) {
     return <AllValues lead={lead} name={name} canEdit={canFields} onPatch={p.actions.patchLead} onBack={() => setAllValues(false)} />;

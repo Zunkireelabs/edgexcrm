@@ -124,7 +124,7 @@ function useCollaborators(leadId: string, canManage: boolean, currentUserId: str
       if (json?.data?.collaborator) setList((l) => l.map((c) => (c.user_id === p.user_id ? (json.data.collaborator as Collaborator) : c)));
     } catch (err) {
       setList(prev);
-      toast.error(err instanceof Error ? err.message : "Failed to add collaborator");
+      toast.error(err instanceof Error ? err.message : "Couldn't add collaborator. Try again.");
     }
   }, [canManage, leadId, list]);
 
@@ -140,7 +140,7 @@ function useCollaborators(leadId: string, canManage: boolean, currentUserId: str
       });
     } catch (err) {
       setList(prev);
-      toast.error(err instanceof Error ? err.message : "Failed to remove collaborator");
+      toast.error(err instanceof Error ? err.message : "Couldn't remove collaborator. Try again.");
     }
   }, [canManage, currentUserId, leadId, list]);
 

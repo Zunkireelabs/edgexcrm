@@ -195,7 +195,7 @@ export function ApprovalsSection({ items: initialItems }: ApprovalsSectionProps)
       setItems((prev) => prev.filter((i) => i.id !== item.id));
       router.refresh();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to update approval");
+      toast.error(err instanceof Error ? err.message : "Couldn't update approval. Try again.");
     } finally {
       setPendingId(null);
     }

@@ -103,7 +103,7 @@ function LeadTypeBadge({
       toast.success(`Set to ${options.find((o) => o.slug === slug)?.label ?? slug}`);
     } catch {
       setCurrentTags(prev);
-      toast.error("Failed to update lead type");
+      toast.error("Couldn't update lead type. Try again.");
     } finally {
       setSaving(false);
     }
@@ -282,9 +282,9 @@ export function ContactCard({
   const handleCopyLink = async () => {
     try {
       await navigator.clipboard.writeText(window.location.href);
-      toast.success("Link copied to clipboard");
+      toast.success("Link copied");
     } catch {
-      toast.error("Failed to copy link");
+      toast.error("Couldn't copy link. Try again.");
     }
   };
 

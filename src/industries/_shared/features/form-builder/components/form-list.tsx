@@ -60,7 +60,7 @@ export function FormList({ forms: initialForms, tenantSlug, submissionCounts = {
       );
       toast.success(`Form ${!form.is_active ? "activated" : "deactivated"}`);
     } catch {
-      toast.error("Failed to update form status");
+      toast.error("Couldn't update form status. Try again.");
     } finally {
       setLoadingId(null);
     }
@@ -77,7 +77,7 @@ export function FormList({ forms: initialForms, tenantSlug, submissionCounts = {
       setForms((prev) => [data, ...prev]);
       toast.success("Form duplicated");
     } catch {
-      toast.error("Failed to duplicate form");
+      toast.error("Couldn't duplicate form. Try again.");
     } finally {
       setLoadingId(null);
     }
@@ -93,7 +93,7 @@ export function FormList({ forms: initialForms, tenantSlug, submissionCounts = {
       setForms((prev) => prev.filter((f) => f.id !== form.id));
       toast.success("Form deleted");
     } catch {
-      toast.error("Failed to delete form");
+      toast.error("Couldn't delete form. Try again.");
     } finally {
       setLoadingId(null);
       setDeleteDialog({ open: false, form: null });

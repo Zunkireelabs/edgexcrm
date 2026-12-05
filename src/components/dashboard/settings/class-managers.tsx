@@ -88,7 +88,7 @@ export function ClassManagers() {
 
       setRows(merged);
     } catch {
-      toast.error("Failed to load class managers");
+      toast.error("Couldn't load class managers. Try again.");
     } finally {
       setLoading(false);
     }
@@ -133,7 +133,7 @@ export function ClassManagers() {
       setRows((prev) =>
         prev.map((r) => (r.userId === row.userId ? { ...r, [field]: previousValue } : r))
       );
-      toast.error("Failed to update class manager access");
+      toast.error("Couldn't update class manager access. Try again.");
     } finally {
       setSavingKey(null);
     }

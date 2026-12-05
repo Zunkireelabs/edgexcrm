@@ -63,7 +63,7 @@ export function ConsentManager() {
         }
       }
     } catch {
-      toast.error("Failed to load consent template");
+      toast.error("Couldn't load consent template. Try again.");
     } finally {
       setLoading(false);
     }
@@ -91,7 +91,7 @@ export function ConsentManager() {
       setTemplate(saved);
       toast.success(`Consent template saved (v${saved.version})`);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to save template");
+      toast.error(err instanceof Error ? err.message : "Couldn't save template. Try again.");
     } finally {
       setSaving(false);
     }
@@ -114,7 +114,7 @@ export function ConsentManager() {
       setForm((f) => ({ ...f, is_active: newActive }));
       toast.success(newActive ? "Consent gate activated" : "Consent gate deactivated");
     } catch {
-      toast.error("Failed to update consent gate");
+      toast.error("Couldn't update consent gate. Try again.");
     } finally {
       setSaving(false);
     }

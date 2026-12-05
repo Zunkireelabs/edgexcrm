@@ -98,7 +98,7 @@ export function LeadTypesManager() {
       });
       const json = await res.json();
       if (!res.ok) {
-        toast.error(json.error?.message ?? `Failed to ${isEdit ? "update" : "create"}`);
+        toast.error(json.error?.message ?? `Couldn't ${isEdit ? "update" : "create"}. Try again.`);
         return;
       }
       toast.success(isEdit ? "Lead type updated" : "Lead type added");
@@ -116,7 +116,7 @@ export function LeadTypesManager() {
       const res = await fetch(`/api/v1/lead-types/${t.id}`, { method: "DELETE" });
       const json = await res.json();
       if (!res.ok) {
-        toast.error(json.error?.message ?? "Failed to delete");
+        toast.error(json.error?.message ?? "Couldn't delete. Try again.");
         return;
       }
       toast.success(`"${t.label}" deleted`);
@@ -135,7 +135,7 @@ export function LeadTypesManager() {
     });
     if (!res.ok) {
       const json = await res.json().catch(() => ({}));
-      toast.error(json.error?.message ?? "Failed to set default");
+      toast.error(json.error?.message ?? "Couldn't set default. Try again.");
       return;
     }
     toast.success(`"${t.label}" set as default`);

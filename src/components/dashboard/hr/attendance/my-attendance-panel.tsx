@@ -41,7 +41,7 @@ export function MyAttendancePanel() {
       setToday(data.today);
       setMember((data.members?.[0] as MemberAttendance) ?? null);
     } catch {
-      toast.error("Failed to load attendance");
+      toast.error("Couldn't load attendance. Try again.");
     } finally {
       setLoading(false);
     }
@@ -62,7 +62,7 @@ export function MyAttendancePanel() {
       toast.success("Clocked in");
       load();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to clock in");
+      toast.error(err instanceof Error ? err.message : "Couldn't clock in. Try again.");
     } finally {
       setClocking(false);
     }
@@ -77,7 +77,7 @@ export function MyAttendancePanel() {
       toast.success("Clocked out");
       load();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to clock out");
+      toast.error(err instanceof Error ? err.message : "Couldn't clock out. Try again.");
     } finally {
       setClocking(false);
     }

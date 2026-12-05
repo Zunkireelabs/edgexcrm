@@ -82,7 +82,7 @@ export function TenantLocaleManager({ timezone, weekendDays, defaultCurrency }: 
       if (!res.ok) throw new Error(d.error?.message ?? "Failed to save locale settings");
       toast.success("Locale settings saved");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to save locale settings");
+      toast.error(err instanceof Error ? err.message : "Couldn't save locale settings. Try again.");
     } finally {
       setSaving(false);
     }

@@ -55,7 +55,7 @@ export function TeamAttendancePanel({ canManageHR }: TeamAttendancePanelProps) {
       setTodayDate(data.date);
       setTodayMembers(data.members ?? []);
     } catch {
-      toast.error("Failed to load today's board");
+      toast.error("Couldn't load today's board. Try again.");
     } finally {
       setLoadingToday(false);
     }
@@ -73,7 +73,7 @@ export function TeamAttendancePanel({ canManageHR }: TeamAttendancePanelProps) {
       setMembers(nextMembers);
       setSelectedId((prev) => (nextMembers.some((m) => m.tenant_user_id === prev) ? prev : nextMembers[0]?.tenant_user_id ?? ""));
     } catch {
-      toast.error("Failed to load attendance");
+      toast.error("Couldn't load attendance. Try again.");
     } finally {
       setLoadingMonth(false);
     }

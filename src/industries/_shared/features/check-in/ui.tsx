@@ -327,7 +327,7 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
         setCheckIns(json.data);
       }
     } catch {
-      toast.error("Failed to load check-in history");
+      toast.error("Couldn't load check-in history. Try again.");
     } finally {
       setLoadingHistory(false);
     }
@@ -414,7 +414,7 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
         }),
       });
       if (!res.ok) {
-        toast.error("Failed to check in");
+        toast.error("Couldn't check in. Try again.");
         setCheckingIn(null);
         return;
       }
@@ -429,7 +429,7 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
       setExistingLeadNotes("");
       setCheckingIn(null);
     } catch {
-      toast.error("Failed to check in");
+      toast.error("Couldn't check in. Try again.");
       setCheckingIn(null);
     }
   };
@@ -456,7 +456,7 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
             setPendingAssignGate({ record, userId });
             return;
           }
-          toast.error("Failed to assign lead");
+          toast.error("Couldn't assign lead. Try again.");
           return;
         }
         setCheckIns((prev) =>
@@ -474,7 +474,7 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
           body: JSON.stringify({ meet_with_id: userId }),
         });
         if (!res.ok) {
-          toast.error("Failed to update meet-with");
+          toast.error("Couldn't update meet-with. Try again.");
           return;
         }
         setCheckIns((prev) =>
@@ -485,7 +485,7 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
         toast.success(userId ? "Meet-with updated" : "Meet-with cleared");
       }
     } catch {
-      toast.error("Failed to update");
+      toast.error("Couldn't update. Try again.");
     } finally {
       setAssigningId(null);
     }
@@ -512,7 +512,7 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
           setPendingAssignGate({ record, userId });
           return;
         }
-        toast.error("Failed to assign lead");
+        toast.error("Couldn't assign lead. Try again.");
         return;
       }
       setCheckIns((prev) =>
@@ -522,7 +522,7 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
       );
       toast.success(userId ? "Lead assigned" : "Lead unassigned");
     } catch {
-      toast.error("Failed to update");
+      toast.error("Couldn't update. Try again.");
     } finally {
       setAssigningId(null);
     }
@@ -541,7 +541,7 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
         body: JSON.stringify({ meet_with_id: userId }),
       });
       if (!res.ok) {
-        toast.error("Failed to update meet-with");
+        toast.error("Couldn't update meet-with. Try again.");
         return;
       }
       setCheckIns((prev) =>
@@ -551,7 +551,7 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
       );
       toast.success(userId ? "Meet-with updated" : "Meet-with cleared");
     } catch {
-      toast.error("Failed to update");
+      toast.error("Couldn't update. Try again.");
     } finally {
       setAssigningId(null);
     }
@@ -580,7 +580,7 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
       toast.success("Lead assigned");
       setPendingAssignGate(null);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to assign lead");
+      toast.error(err instanceof Error ? err.message : "Couldn't assign lead. Try again.");
     }
   };
 
@@ -589,14 +589,14 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
     setCheckingOutId(record.id);
     try {
       const res = await fetch(`/api/v1/check-ins/${record.id}/checkout`, { method: "PATCH" });
-      if (!res.ok) { toast.error("Failed to check out"); return; }
+      if (!res.ok) { toast.error("Couldn't check out. Try again."); return; }
       const now = new Date().toISOString();
       setCheckIns((prev) =>
         prev.map((c) => c.id === record.id ? { ...c, checked_out_at: now } : c),
       );
       toast.success("Checked out");
     } catch {
-      toast.error("Failed to check out");
+      toast.error("Couldn't check out. Try again.");
     } finally {
       setCheckingOutId(null);
     }
@@ -677,7 +677,7 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
 
       const json = await res.json();
       if (!res.ok) {
-        toast.error(json.error?.message || "Failed to create lead");
+        toast.error(json.error?.message || "Couldn't create lead. Try again.");
         setSubmitting(false);
         return;
       }
@@ -720,7 +720,7 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
         setSubmitting(false);
       }
     } catch {
-      toast.error("Failed to create lead");
+      toast.error("Couldn't create lead. Try again.");
       setSubmitting(false);
     }
   };

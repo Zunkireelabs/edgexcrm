@@ -73,7 +73,7 @@ export function KnowledgeBaseDetail({ id, role }: KnowledgeBaseDetailProps) {
           setDescValue(json.data.description ?? "");
         }
       } catch {
-        if (!cancelled) toast.error("Failed to load knowledge base");
+        if (!cancelled) toast.error("Couldn't load knowledge base. Try again.");
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -107,7 +107,7 @@ export function KnowledgeBaseDetail({ id, role }: KnowledgeBaseDetailProps) {
       setKb((prev) => prev ? { ...prev, name: json.data.name } : prev);
       toast.success("Name saved");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to save");
+      toast.error(err instanceof Error ? err.message : "Couldn't save. Try again.");
       setNameValue(kb?.name ?? "");
     } finally {
       setEditingName(false);
@@ -131,7 +131,7 @@ export function KnowledgeBaseDetail({ id, role }: KnowledgeBaseDetailProps) {
       setKb((prev) => prev ? { ...prev, description: json.data.description } : prev);
       toast.success("Description saved");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to save");
+      toast.error(err instanceof Error ? err.message : "Couldn't save. Try again.");
       setDescValue(kb?.description ?? "");
     } finally {
       setEditingDesc(false);

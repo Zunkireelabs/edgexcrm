@@ -50,7 +50,7 @@ export function AttendanceSessions({ classId, className }: { classId: string; cl
       setDates(data.dates ?? []);
       setStudents(data.students ?? []);
     } catch {
-      toast.error("Failed to load sessions");
+      toast.error("Couldn't load sessions. Try again.");
       setDates([]);
       setStudents([]);
     } finally {

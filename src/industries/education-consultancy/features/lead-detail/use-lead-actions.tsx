@@ -189,7 +189,7 @@ export function useLeadActions(p: Params) {
       setCurrentLead((await res.json()).data as Lead);
       if (qNote.trim()) {
         const noteRes = await fetch(`/api/v1/leads/${currentLead.id}/notes`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ content: qNote.trim() }) });
-        if (!noteRes.ok) toast.error((await noteRes.json().catch(() => null))?.error?.message || "Failed to add note");
+        if (!noteRes.ok) toast.error((await noteRes.json().catch(() => null))?.error?.message || "Couldn't add note. Try again.");
       }
       toast.success(`Moved to ${qualified.name}`);
       setQualifyOpen(false);

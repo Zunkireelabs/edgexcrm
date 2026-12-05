@@ -189,7 +189,7 @@ export function ApplicationDetailPage({
       toast.success("Application deleted");
       router.push(backHref);
     } catch {
-      toast.error("Failed to delete application");
+      toast.error("Couldn't delete application. Try again.");
       setDeleting(false);
     }
   }

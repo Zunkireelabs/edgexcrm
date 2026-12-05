@@ -119,7 +119,7 @@ export function ApplicationTabs({
         setNotes(json.data ?? []);
       }
     } catch {
-      toast.error("Failed to load notes");
+      toast.error("Couldn't load notes. Try again.");
     } finally {
       setLoadingNotes(false);
     }
@@ -251,7 +251,7 @@ export function ApplicationTabs({
         if (pending.length > 0) toast.success(retrying ? "Documents attached" : "Note added with documents");
       }
     } catch {
-      toast.error("Failed to add note");
+      toast.error("Couldn't add note. Try again.");
     } finally {
       setSaving(false);
     }

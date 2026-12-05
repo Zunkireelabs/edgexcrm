@@ -51,7 +51,7 @@ export function AttendanceHistory({ classId, className }: { classId: string; cla
       setDates(data.dates ?? []);
       setStudents(data.students ?? []);
     } catch {
-      toast.error("Failed to load attendance history");
+      toast.error("Couldn't load attendance history. Try again.");
       setDates([]);
       setStudents([]);
     } finally {

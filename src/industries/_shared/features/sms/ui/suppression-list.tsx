@@ -48,7 +48,7 @@ export function SuppressionList({ canManage }: SuppressionListProps) {
       toast.success("Added to suppression list.");
       load();
     } catch (e) {
-      toast.error(e instanceof SmsApiError ? e.message : "Failed to add suppression.");
+      toast.error(e instanceof SmsApiError ? e.message : "Couldn't add suppression. Try again.");
     } finally {
       setAdding(false);
     }
@@ -60,7 +60,7 @@ export function SuppressionList({ canManage }: SuppressionListProps) {
       setRows((r) => r.filter((row) => row.id !== id));
       toast.success("Removed from suppression list.");
     } catch (e) {
-      toast.error(e instanceof SmsApiError ? e.message : "Failed to remove suppression.");
+      toast.error(e instanceof SmsApiError ? e.message : "Couldn't remove suppression. Try again.");
     }
   }
 

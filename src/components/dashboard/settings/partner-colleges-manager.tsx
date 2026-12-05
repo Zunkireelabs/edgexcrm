@@ -75,7 +75,7 @@ export function PartnerCollegesManager() {
         setColleges(json.data ?? []);
       }
     } catch {
-      toast.error("Failed to load partner colleges");
+      toast.error("Couldn't load partner colleges. Try again.");
     } finally {
       setLoading(false);
     }
@@ -128,7 +128,7 @@ export function PartnerCollegesManager() {
       setDialogOpen(false);
       fetchColleges();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to save college");
+      toast.error(err instanceof Error ? err.message : "Couldn't save college. Try again.");
     } finally {
       setSaving(false);
     }
@@ -145,7 +145,7 @@ export function PartnerCollegesManager() {
       toast.success("College deleted");
       fetchColleges();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to delete");
+      toast.error(err instanceof Error ? err.message : "Couldn't delete. Try again.");
     }
   }
 
@@ -159,7 +159,7 @@ export function PartnerCollegesManager() {
       if (!res.ok) throw new Error("Failed to update college");
       fetchColleges();
     } catch {
-      toast.error("Failed to update college");
+      toast.error("Couldn't update college. Try again.");
     }
   }
 

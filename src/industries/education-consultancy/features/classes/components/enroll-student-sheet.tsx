@@ -137,7 +137,7 @@ export function EnrollStudentSheet({
       onOpenChange(false);
       onSuccess();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to enroll student");
+      toast.error(err instanceof Error ? err.message : "Couldn't enroll student. Try again.");
     } finally {
       setSubmitting(false);
     }

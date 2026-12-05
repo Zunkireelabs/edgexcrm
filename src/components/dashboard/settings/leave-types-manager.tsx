@@ -43,7 +43,7 @@ export function LeaveTypesManager() {
         setTypes(d.data ?? []);
       }
     } catch {
-      toast.error("Failed to load leave types");
+      toast.error("Couldn't load leave types. Try again.");
     } finally {
       setLoading(false);
     }
@@ -70,7 +70,7 @@ export function LeaveTypesManager() {
       setCreateAllotment("0");
       toast.success(`Leave type "${name}" created`);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to create leave type");
+      toast.error(err instanceof Error ? err.message : "Couldn't create leave type. Try again.");
     } finally {
       setCreating(false);
     }
@@ -88,7 +88,7 @@ export function LeaveTypesManager() {
       if (!res.ok) throw new Error(d.error?.message ?? "Failed to update leave type");
       setTypes((prev) => prev.map((t) => (t.id === id ? { ...t, ...(d.data as LeaveType) } : t)));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to update leave type");
+      toast.error(err instanceof Error ? err.message : "Couldn't update leave type. Try again.");
     } finally {
       setSavingId(null);
     }
@@ -103,7 +103,7 @@ export function LeaveTypesManager() {
       setTypes((prev) => prev.filter((t) => t.id !== id));
       toast.success(`Leave type "${name}" deactivated`);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to deactivate leave type");
+      toast.error(err instanceof Error ? err.message : "Couldn't deactivate leave type. Try again.");
     }
   }
 

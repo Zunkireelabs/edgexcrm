@@ -43,7 +43,7 @@ export function TeamLeavePanel({ canManageHR }: TeamLeavePanelProps) {
       const { data } = await res.json();
       setRequests((data ?? []) as LeaveRequestRow[]);
     } catch {
-      toast.error("Failed to load pending leave requests");
+      toast.error("Couldn't load pending leave requests. Try again.");
     } finally {
       setLoading(false);
     }

@@ -874,7 +874,7 @@ export function LeadsTable({
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted) return;
-        toast.error(err instanceof Error ? err.message : "Failed to load leads");
+        toast.error(err instanceof Error ? err.message : "Couldn't load leads. Try again.");
       })
       .finally(() => {
         if (!controller.signal.aborted) setTableLoading(false);
@@ -1543,7 +1543,7 @@ export function LeadsTable({
       }
       setSelectedIds(new Set(collected));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to select all matching leads");
+      toast.error(err instanceof Error ? err.message : "Couldn't select all matching leads. Try again.");
     } finally {
       setTableLoading(false);
     }
@@ -1668,7 +1668,7 @@ export function LeadsTable({
       router.refresh();
       reloadCurrentView(); // EDGEX-146: keep the current view
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Failed to delete leads");
+      toast.error(error instanceof Error ? error.message : "Couldn't delete leads. Try again.");
     } finally {
       setIsDeleting(false);
     }
@@ -1733,7 +1733,7 @@ export function LeadsTable({
       reloadCurrentView(); // EDGEX-146: keep the current view
       return true;
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Failed to assign leads");
+      toast.error(error instanceof Error ? error.message : "Couldn't assign leads. Try again.");
       return false;
     } finally {
       setIsAssigning(false);
@@ -1829,7 +1829,7 @@ export function LeadsTable({
       router.refresh();
       reloadCurrentView(); // EDGEX-146: keep the current view
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Failed to share leads");
+      toast.error(error instanceof Error ? error.message : "Couldn't share leads. Try again.");
     } finally {
       setIsAssigningBranch(false);
     }
@@ -1865,7 +1865,7 @@ export function LeadsTable({
       router.refresh();
       reloadCurrentView(); // EDGEX-146: keep the current view
     } catch {
-      toast.error("Failed to restore");
+      toast.error("Couldn't restore. Try again.");
     }
   }
 
@@ -1973,7 +1973,7 @@ export function LeadsTable({
       router.refresh();
       reloadCurrentView(); // EDGEX-146: keep the current view
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Failed to restore leads");
+      toast.error(error instanceof Error ? error.message : "Couldn't restore leads. Try again.");
     } finally {
       setIsRestoring(false);
     }
@@ -2072,7 +2072,7 @@ export function LeadsTable({
       return true;
     } catch (error) {
       toast.dismiss("bulk-move");
-      toast.error(error instanceof Error ? error.message : "Failed to move leads");
+      toast.error(error instanceof Error ? error.message : "Couldn't move leads. Try again.");
       return false;
     } finally {
       setIsMoveList(false);
@@ -2105,7 +2105,7 @@ export function LeadsTable({
         }
         exportLeads = collected;
       } catch (err) {
-        toast.error(err instanceof Error ? err.message : "Failed to export leads");
+        toast.error(err instanceof Error ? err.message : "Couldn't export leads. Try again.");
         setTableLoading(false);
         return;
       }
@@ -2284,7 +2284,7 @@ export function LeadsTable({
         throw new Error(moveErrorMessage(errJson, "Failed to change stage"));
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to change stage");
+      toast.error(err instanceof Error ? err.message : "Couldn't change stage. Try again.");
       setLocalLeads((prev) => prev.map((l) => (l.id === lead.id ? { ...before } : l)));
     }
   };
@@ -2577,7 +2577,7 @@ export function LeadsTable({
                 throw new Error(moveErrorMessage(errJson, "Failed to move lead"));
               }
             } catch (err) {
-              toast.error(err instanceof Error ? err.message : "Failed to move lead");
+              toast.error(err instanceof Error ? err.message : "Couldn't move lead. Try again.");
               // Revert on failure
               setLocalLeads((prev) =>
                 prev.map((l) =>

@@ -94,7 +94,7 @@ export function LookupTableManager({
         setItems(json.data ?? []);
       }
     } catch {
-      toast.error(`Failed to load ${itemLabel.toLowerCase()}s`);
+      toast.error(`Couldn't load ${itemLabel.toLowerCase()}s. Try again.`);
     } finally {
       setLoading(false);
     }
@@ -139,7 +139,7 @@ export function LookupTableManager({
       setDialogOpen(false);
       fetchItems();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : `Failed to save ${itemLabel.toLowerCase()}`);
+      toast.error(err instanceof Error ? err.message : `Couldn't save ${itemLabel.toLowerCase()}. Try again.`);
     } finally {
       setSaving(false);
     }
@@ -156,7 +156,7 @@ export function LookupTableManager({
       toast.success(`${itemLabel} deleted`);
       fetchItems();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to delete");
+      toast.error(err instanceof Error ? err.message : "Couldn't delete. Try again.");
     }
   }
 
@@ -170,7 +170,7 @@ export function LookupTableManager({
       if (!res.ok) throw new Error(`Failed to update ${itemLabel.toLowerCase()}`);
       fetchItems();
     } catch {
-      toast.error(`Failed to update ${itemLabel.toLowerCase()}`);
+      toast.error(`Couldn't update ${itemLabel.toLowerCase()}. Try again.`);
     }
   }
 

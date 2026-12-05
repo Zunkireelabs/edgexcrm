@@ -180,7 +180,7 @@ export function PipelineSettingsModal({
         setStages(json.data.stages || []);
       }
     } catch {
-      toast.error("Failed to load pipeline details");
+      toast.error("Couldn't load pipeline details. Try again.");
     } finally {
       setIsLoading(false);
     }
@@ -216,7 +216,7 @@ export function PipelineSettingsModal({
         throw new Error("Failed to reorder");
       }
     } catch {
-      toast.error("Failed to save stage order");
+      toast.error("Couldn't save stage order. Try again.");
       // Revert on error
       fetchPipelineDetails();
     }
@@ -247,7 +247,7 @@ export function PipelineSettingsModal({
       toast.success("Pipeline updated");
       onClose();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Failed to save pipeline");
+      toast.error(error instanceof Error ? error.message : "Couldn't save pipeline. Try again.");
     } finally {
       setIsSaving(false);
     }
@@ -277,7 +277,7 @@ export function PipelineSettingsModal({
       toast.success("Pipeline deleted");
       onClose();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Failed to delete pipeline");
+      toast.error(error instanceof Error ? error.message : "Couldn't delete pipeline. Try again.");
     }
   };
 
@@ -309,7 +309,7 @@ export function PipelineSettingsModal({
       setEditingStage(null);
       fetchPipelineDetails();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Failed to update stage");
+      toast.error(error instanceof Error ? error.message : "Couldn't update stage. Try again.");
     }
   };
 
@@ -336,7 +336,7 @@ export function PipelineSettingsModal({
       setIsAddingStage(false);
       fetchPipelineDetails();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Failed to add stage");
+      toast.error(error instanceof Error ? error.message : "Couldn't add stage. Try again.");
     }
   };
 
@@ -356,7 +356,7 @@ export function PipelineSettingsModal({
       setDeleteConfirm(null);
       fetchPipelineDetails();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Failed to delete stage");
+      toast.error(error instanceof Error ? error.message : "Couldn't delete stage. Try again.");
     }
   };
 

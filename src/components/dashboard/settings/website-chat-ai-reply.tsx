@@ -49,7 +49,7 @@ export function WebsiteChatAiReply({ initial }: { initial?: AiReplyInitial }) {
       }
       toast.success("AI replies saved");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not save AI replies");
+      toast.error(err instanceof Error ? err.message : "Couldn't save AI replies. Try again.");
     } finally {
       setBusy(false);
     }

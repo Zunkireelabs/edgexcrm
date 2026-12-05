@@ -53,7 +53,7 @@ export function AddLinkDialog({ open, kbId, onClose, onAdded }: AddLinkDialogPro
       setUrl("");
       onClose();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to add link");
+      toast.error(err instanceof Error ? err.message : "Couldn't add link. Try again.");
     } finally {
       setIsSubmitting(false);
     }

@@ -48,7 +48,7 @@ export function KnowledgeBases({ role }: KnowledgeBasesProps) {
         if (!res.ok) throw new Error(json.error?.message || "Failed to load");
         if (!cancelled) setKbs(json.data ?? []);
       } catch {
-        if (!cancelled) toast.error("Failed to load knowledge bases");
+        if (!cancelled) toast.error("Couldn't load knowledge bases. Try again.");
       } finally {
         if (!cancelled) setLoading(false);
       }

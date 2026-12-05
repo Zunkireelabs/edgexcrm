@@ -38,7 +38,7 @@ export function TeamPerformanceThresholdsSettingsCard({ isAdmin }: { isAdmin: bo
         setBucket1Form(String(d.intakeAlarmBucketsHours[0]));
         setBucket2Form(String(d.intakeAlarmBucketsHours[1]));
       })
-      .catch(() => toast.error("Failed to load team performance thresholds"))
+      .catch(() => toast.error("Couldn't load team performance thresholds. Try again."))
       .finally(() => setLoading(false));
   }, []);
 
@@ -76,13 +76,13 @@ export function TeamPerformanceThresholdsSettingsCard({ isAdmin }: { isAdmin: bo
       if (!res.ok) {
         const firstError =
           (Object.values(json.errors ?? {}).flat()[0] as string | undefined) ?? (json.error?.message as string | undefined);
-        toast.error(firstError ?? "Failed to save thresholds");
+        toast.error(firstError ?? "Couldn't save thresholds. Try again.");
         return;
       }
       setSaved(json.data);
       toast.success("Team performance thresholds saved");
     } catch {
-      toast.error("Failed to save thresholds");
+      toast.error("Couldn't save thresholds. Try again.");
     } finally {
       setSaving(false);
     }

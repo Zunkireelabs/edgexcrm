@@ -107,7 +107,7 @@ export function LogActivityModal({
       resetForm();
       onOpenChange(false);
     } catch {
-      toast.error("Failed to log activity");
+      toast.error("Couldn't log activity. Try again.");
     } finally {
       setIsSubmitting(false);
     }

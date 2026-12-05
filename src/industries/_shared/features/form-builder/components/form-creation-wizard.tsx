@@ -69,7 +69,7 @@ export function FormCreationWizard({ tenantPrimaryColor, tenantSlug, industryId 
       toast.success("Form published and live!");
       router.push(`/forms/${data.id}`);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to create form");
+      toast.error(err instanceof Error ? err.message : "Couldn't create form. Try again.");
       setCreating(false);
     }
   }

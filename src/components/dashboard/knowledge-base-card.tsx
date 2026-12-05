@@ -69,7 +69,7 @@ export function KnowledgeBaseCard({ kb, isAdmin, onDeleted, onRenamed }: Knowled
       onRenamed(kb.id, newName.trim(), newDescription.trim() || null);
       setRenameOpen(false);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to rename");
+      toast.error(err instanceof Error ? err.message : "Couldn't rename. Try again.");
     } finally {
       setIsSubmitting(false);
     }
@@ -85,7 +85,7 @@ export function KnowledgeBaseCard({ kb, isAdmin, onDeleted, onRenamed }: Knowled
       onDeleted(kb.id);
       setDeleteOpen(false);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to delete");
+      toast.error(err instanceof Error ? err.message : "Couldn't delete. Try again.");
     } finally {
       setIsSubmitting(false);
     }

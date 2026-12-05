@@ -163,7 +163,7 @@ export function ApplicationsCard({ leadId, canManage, disabled = false, isOwner 
         if (!res.ok) throw new Error("Failed to reorder");
       } catch {
         setApplications(prev); // revert
-        toast.error("Failed to reorder applications. Please try again.");
+        toast.error("Couldn't reorder applications. Please try again.");
       }
     },
     [applications, leadId, setApplications]

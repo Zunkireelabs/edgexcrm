@@ -71,7 +71,7 @@ export function CollaboratorsBlock({ leadId, teamMembers = [], canManage = false
       setSelectedUserId("");
       toast.success("Collaborator added");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to add collaborator");
+      toast.error(err instanceof Error ? err.message : "Couldn't add collaborator. Try again.");
     } finally {
       setAdding(false);
     }
@@ -89,7 +89,7 @@ export function CollaboratorsBlock({ leadId, teamMembers = [], canManage = false
       setCollaborators((prev) => prev.filter((c) => c.user_id !== userId));
       toast.success("Collaborator removed");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to remove collaborator");
+      toast.error(err instanceof Error ? err.message : "Couldn't remove collaborator. Try again.");
     } finally {
       setRemovingId(null);
     }

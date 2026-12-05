@@ -251,7 +251,7 @@ export function ReviewContent({ items: initialItems, approvals }: ReviewContentP
       setEditingId(null);
       router.refresh();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to update suggestion");
+      toast.error(err instanceof Error ? err.message : "Couldn't update suggestion. Try again.");
     } finally {
       setPendingId(null);
     }

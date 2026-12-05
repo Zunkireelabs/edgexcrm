@@ -202,7 +202,7 @@ export function PositionsManager({ navCatalog, widgetCatalog }: PositionsManager
         setLeadLists(json.data ?? []);
       }
     } catch {
-      toast.error("Failed to load positions");
+      toast.error("Couldn't load positions. Try again.");
     } finally {
       setLoading(false);
     }
@@ -259,7 +259,7 @@ export function PositionsManager({ navCatalog, widgetCatalog }: PositionsManager
       setDialogOpen(false);
       fetchData();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to save position");
+      toast.error(err instanceof Error ? err.message : "Couldn't save position. Try again.");
     } finally {
       setSaving(false);
     }
@@ -276,7 +276,7 @@ export function PositionsManager({ navCatalog, widgetCatalog }: PositionsManager
       toast.success("Role deleted");
       fetchData();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to delete");
+      toast.error(err instanceof Error ? err.message : "Couldn't delete. Try again.");
     }
   }
 

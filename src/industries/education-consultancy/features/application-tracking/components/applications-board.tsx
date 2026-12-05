@@ -363,7 +363,7 @@ export function ApplicationsBoard({
         onRefresh();
       } catch {
         rollback();
-        toast.error("Failed to move application. Please try again.");
+        toast.error("Couldn't move application. Please try again.");
       }
 
       prevColumnsRef.current = null;
@@ -405,7 +405,7 @@ export function ApplicationsBoard({
         onRefresh();
         return true;
       } catch (e) {
-        toast.error(e instanceof Error ? e.message : "Failed to rename stage");
+        toast.error(e instanceof Error ? e.message : "Couldn't rename stage. Try again.");
         return false;
       }
     },
@@ -431,7 +431,7 @@ export function ApplicationsBoard({
       setDeleteTarget(null);
       onRefresh();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to delete stage");
+      toast.error(e instanceof Error ? e.message : "Couldn't delete stage. Try again.");
     } finally {
       setDeleting(false);
     }

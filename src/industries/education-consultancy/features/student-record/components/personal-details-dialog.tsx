@@ -637,7 +637,7 @@ export function PersonalDetailsDialog({ lead, open, onOpenChange, submissionHist
       toast.error(
         listsFailed
           ? "Your other changes were saved, but the work experience, references or test scores could not be saved. Your entries are still here — try again."
-          : "Failed to save — nothing was changed. Your edits are still here, try again.",
+          : "Couldn't save — nothing was changed. Your edits are still here, try again.",
       );
     } finally {
       setIsSaving(false);

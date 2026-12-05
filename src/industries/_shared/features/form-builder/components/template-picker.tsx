@@ -69,7 +69,7 @@ export function TemplatePicker({ onSelect, selectedId, industryId }: TemplatePic
       toast.success("Form created");
       router.push(`/forms/${data.id}`);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to create form");
+      toast.error(err instanceof Error ? err.message : "Couldn't create form. Try again.");
       setCreating(null);
     }
   }

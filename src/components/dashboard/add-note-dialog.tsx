@@ -54,7 +54,7 @@ export function AddNoteDialog({ open, kbId, onClose, onAdded }: AddNoteDialogPro
       setContent("");
       onClose();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to add note");
+      toast.error(err instanceof Error ? err.message : "Couldn't add note. Try again.");
     } finally {
       setIsSubmitting(false);
     }

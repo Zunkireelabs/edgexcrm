@@ -70,7 +70,7 @@ export function BranchesManager({ maxBranches }: BranchesManagerProps) {
         );
       }
     } catch {
-      toast.error("Failed to load branches");
+      toast.error("Couldn't load branches. Try again.");
     } finally {
       setLoading(false);
     }
@@ -99,7 +99,7 @@ export function BranchesManager({ maxBranches }: BranchesManagerProps) {
       setCreateName("");
       toast.success(`Branch "${name}" created`);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to create branch");
+      toast.error(err instanceof Error ? err.message : "Couldn't create branch. Try again.");
     } finally {
       setCreating(false);
     }
@@ -123,7 +123,7 @@ export function BranchesManager({ maxBranches }: BranchesManagerProps) {
       toast.success("Branch renamed");
       setEditingId(null);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to rename branch");
+      toast.error(err instanceof Error ? err.message : "Couldn't rename branch. Try again.");
     } finally {
       setSavingEdit(false);
     }
@@ -143,7 +143,7 @@ export function BranchesManager({ maxBranches }: BranchesManagerProps) {
       );
       toast.success("Manager updated");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to set manager");
+      toast.error(err instanceof Error ? err.message : "Couldn't set manager. Try again.");
     }
   }
 
@@ -157,7 +157,7 @@ export function BranchesManager({ maxBranches }: BranchesManagerProps) {
       setBranches((prev) => prev.filter((b) => b.id !== id));
       toast.success(`Branch "${name}" deleted`);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to delete branch");
+      toast.error(err instanceof Error ? err.message : "Couldn't delete branch. Try again.");
     } finally {
       setDeletingId(null);
     }
