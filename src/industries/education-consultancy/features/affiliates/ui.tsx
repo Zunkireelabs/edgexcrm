@@ -127,7 +127,7 @@ export function AffiliatesPage() {
       {/* Header */}
       <div className="flex items-start justify-between gap-4">
         <PageTitle description="Track affiliate referrals by ref code.">Affiliates</PageTitle>
-        <Button onClick={openAdd} size="sm">Add Affiliate</Button>
+        <Button onClick={openAdd} variant="create" size="create">Add affiliate</Button>
       </div>
 
       {/* Content */}

@@ -131,8 +131,8 @@ export function EmailCampaignsDashboard({ canSendEmail }: EmailCampaignsDashboar
       <div className="flex items-center justify-between">
         <PageTitle description="One-shot email blasts to your leads.">Email Campaigns</PageTitle>
         {canSendEmail && (
-          <Button onClick={handleNewBlast} disabled={creatingDraft}>
-            <PlusIcon className="h-4 w-4" />
+          <Button variant="create" size="create" onClick={handleNewBlast} disabled={creatingDraft}>
+            <PlusIcon />
             New blast
           </Button>
         )}

@@ -149,8 +149,8 @@ export function MyLeavePanel() {
     <div className="space-y-5">
       <div className="flex items-center justify-between">
         <h2 className="text-base font-semibold">My Leave</h2>
-        <Button size="sm" onClick={() => setSheetOpen(true)}>
-          <PlusIcon className="h-4 w-4 mr-1" />
+        <Button variant="create" size="create" onClick={() => setSheetOpen(true)}>
+          <PlusIcon />
           Request leave
         </Button>
       </div>

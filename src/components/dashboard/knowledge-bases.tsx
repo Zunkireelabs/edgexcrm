@@ -124,14 +124,10 @@ export function KnowledgeBases({ role }: KnowledgeBasesProps) {
             </button>
           </div>
           {isAdmin && (
-            <button
-              type="button"
-              onClick={() => setCreateOpen(true)}
-              className="inline-flex items-center gap-1.5 h-7 px-2.5 text-xs font-medium rounded-md transition-colors bg-[#0f0f10] text-white hover:bg-[#0f0f10]/90"
-            >
-              <PlusIcon className="w-3 h-3 shrink-0" />
-              New Knowledge Base
-            </button>
+            <Button variant="create" size="create" onClick={() => setCreateOpen(true)}>
+              <PlusIcon />
+              New knowledge base
+            </Button>
           )}
         </div>
       </div>
@@ -153,9 +149,9 @@ export function KnowledgeBases({ role }: KnowledgeBasesProps) {
             </p>
           </div>
           {!search && isAdmin && (
-            <Button onClick={() => setCreateOpen(true)} className="gap-1.5">
-              <PlusIcon className="w-4 h-4" />
-              New Knowledge Base
+            <Button variant="create" size="create" onClick={() => setCreateOpen(true)}>
+              <PlusIcon />
+              New knowledge base
             </Button>
           )}
         </div>

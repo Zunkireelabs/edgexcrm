@@ -80,9 +80,9 @@ export default async function FormsPage() {
             </Button>
           </Link>
           <Link href="/forms/new">
-            <Button size="sm">
-              <PlusIcon className="h-4 w-4 mr-2" />
-              New Form
+            <Button variant="create" size="create">
+              <PlusIcon />
+              New form
             </Button>
           </Link>
         </div>

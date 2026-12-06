@@ -165,8 +165,8 @@ export function PeopleDirectory({
       <div className="flex items-center justify-between shrink-0 mb-4">
         <PageTitle>People</PageTitle>
         {canManageHR && (
-          <Button size="sm" variant="outline" onClick={() => setDeptDialogOpen(true)}>
-            <PlusIcon className="h-4 w-4 mr-1.5" /> New department
+          <Button variant="create" size="create" onClick={() => setDeptDialogOpen(true)}>
+            <PlusIcon /> New department
           </Button>
         )}
       </div>

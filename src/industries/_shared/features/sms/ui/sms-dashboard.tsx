@@ -85,8 +85,8 @@ export function SmsDashboard({ canSendSms, isAdmin }: SmsDashboardProps) {
       <div className="flex items-center justify-between">
         <PageTitle description="Blast messages to your leads.">SMS</PageTitle>
         {canSendSms && (
-          <Button onClick={handleNewBlast} disabled={creatingDraft}>
-            <PlusIcon className="h-4 w-4" />
+          <Button variant="create" size="create" onClick={handleNewBlast} disabled={creatingDraft}>
+            <PlusIcon />
             New blast
           </Button>
         )}

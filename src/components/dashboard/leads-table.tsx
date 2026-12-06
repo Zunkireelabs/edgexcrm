@@ -27,7 +27,7 @@ import { AdvancedFilterBar, DEFAULT_MAX_CONDITIONS } from "@/components/filters/
 import { LeadsToolbar } from "@/components/dashboard/leads/toolbar/leads-toolbar";
 import type { CountLoader, OptionContext } from "@/components/filters/toolbar/condition-body";
 import { fetchLeadCount, treeWithoutField } from "@/components/dashboard/leads/toolbar/lead-count";
-import { CTRL, CTRL_BORDERED, CTRL_PRIMARY } from "@/components/filters/toolbar/tokens";
+import { CTRL, CTRL_BORDERED } from "@/components/filters/toolbar/tokens";
 import { LEADS_V2_DEFAULT_SORT } from "@/lib/leads/default-sort";
 import { SortControl } from "@/components/dashboard/leads/toolbar/sort-control";
 import { AddFilterButton } from "@/components/filters/add-filter-button";
@@ -3149,10 +3149,10 @@ export function LeadsTable({
                 </button>
               )}
               {canCreateLead && tenantId && (
-                <button type="button" onClick={() => setAddLeadOpen(true)} className={CTRL_PRIMARY}>
-                  <PlusIcon className="size-4" />
+                <Button variant="create" size="create" onClick={() => setAddLeadOpen(true)}>
+                  <PlusIcon />
                   Add lead
-                </button>
+                </Button>
               )}
             </>
           }

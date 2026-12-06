@@ -320,9 +320,9 @@ export function ClassesWorkspace({ classes, enrollments: initialEnrollments, can
           </p>
         </div>
         {canEnroll && (
-          <Button size="sm" onClick={() => setEnrollOpen(true)}>
-            <PlusIcon className="h-4 w-4 mr-1.5" />
-            Enroll Student
+          <Button variant="create" size="create" onClick={() => setEnrollOpen(true)}>
+            <PlusIcon />
+            Enroll student
           </Button>
         )}
       </div>
