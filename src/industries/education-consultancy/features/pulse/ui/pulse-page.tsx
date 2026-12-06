@@ -71,13 +71,11 @@ export function PulsePage() {
   return (
     <div className="pulse">
       <div className="body">
-        <div className="row" style={{ justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: 12 }}>
-          <div>
-            <PageTitle>{title}</PageTitle>
-            <div className="lede">
-              {data ? (<><b>{data.header.newLeads.toLocaleString("en-US")}</b> new leads · <b>{data.header.students.toLocaleString("en-US")}</b> students reached Applications · <b>{data.header.needsAction}</b> {data.header.needsAction === 1 ? "thing needs" : "things need"} you</>) : " "}
-            </div>
-          </div>
+        <PageTitle
+          description={
+            data ? (<><b>{data.header.newLeads.toLocaleString("en-US")}</b> new leads · <b>{data.header.students.toLocaleString("en-US")}</b> students reached Applications · <b>{data.header.needsAction}</b> {data.header.needsAction === 1 ? "thing needs" : "things need"} you</>) : " "
+          }
+          actions={
           <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
             <SegmentedControl
               aria-label="Time window"
@@ -103,7 +101,10 @@ export function PulsePage() {
             )}
             <Button look="v2" variant="ghost" onClick={exportCsv} disabled={!data}><DownloadIcon className="i s" aria-hidden />Export</Button>
           </div>
-        </div>
+          }
+        >
+          {title}
+        </PageTitle>
 
         {error && (
           <div role="alert" style={{ marginTop: 22, border: "1px solid #f3c6c1", background: "var(--bad-soft)", color: "var(--bad)", borderRadius: 12, padding: 20 }}>

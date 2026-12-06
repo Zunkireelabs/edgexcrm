@@ -133,14 +133,11 @@ export function ProcessesPage({ tenantName = "" }: { tenantName?: string }) {
 
   return (
     <div className={PAGE}>
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <PageTitle>Processes</PageTitle>
-          <p className="mt-1 text-[13.5px] text-ds-muted">
-            How {team} works, written down, measured from your data, and improved with you. <strong className="font-semibold text-ds-ink">Only owners and admins see this page.</strong>
-          </p>
-        </div>
-      </div>
+      <PageTitle
+        description={<>How {team} works, written down, measured from your data, and improved with you. <strong className="font-semibold text-ds-ink">Only owners and admins see this page.</strong></>}
+      >
+        Processes
+      </PageTitle>
 
       {error ? (
         <div className="mt-6 rounded-ds-lg border border-ds-border bg-ds-surface p-4 text-[13px] text-ds-bad">

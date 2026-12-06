@@ -93,8 +93,6 @@ export function MyAttendancePanel() {
 
   return (
     <div className="space-y-5">
-      <h2 className="text-base font-semibold">My Attendance</h2>
-
       <Card>
         <CardHeader className="pb-2">
           <CardTitle className="text-sm font-medium">Today</CardTitle>

@@ -799,15 +799,10 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
   return (
     <div className="flex h-full">
       {/* Main content */}
-      <div className={`flex-1 flex flex-col h-full p-6 overflow-y-auto transition-all ${selectedLead ? "mr-0" : ""}`}>
+      <div className={`flex-1 flex flex-col h-full pb-6 overflow-y-auto transition-all ${selectedLead ? "mr-0" : ""}`}>
       {/* Search Section — compact, does not grow */}
-      <div className="shrink-0 max-w-2xl mx-auto w-full mb-6">
-        <div className="mb-4">
-          <PageTitle>Check-In</PageTitle>
-          <p className="text-sm text-muted-foreground mt-1">
-            Search by email or phone number to check in a visitor
-          </p>
-        </div>
+      <div className="shrink-0 max-w-2xl w-full mb-6">
+        <PageTitle className="mb-4" description="Search by email or phone number to check in a visitor">Check-in</PageTitle>
 
         {/* Search Input */}
         <div className="relative">
@@ -1245,13 +1240,10 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
       <div className="flex-1 flex flex-col min-h-0">
         {/* Header row: title left, filter right */}
         <div className="flex items-center justify-between gap-3 flex-wrap mb-3">
-          <h2 className="text-lg font-semibold flex items-center gap-2">
-            <ClockIcon className="h-4 w-4" />
+          <SectionHeading as="h2" className="flex items-center gap-2">
             Check-in history
-            <Badge variant="secondary" className="text-xs ml-1 rounded-full">
-              {visibleCheckIns.length}
-            </Badge>
-          </h2>
+            <span className="rounded-full bg-[#f6f7f9] px-2 py-0.5 text-[12px] font-normal leading-4 text-[#6b6f76] tabular-nums">{visibleCheckIns.length}</span>
+          </SectionHeading>
 
           <div className="flex items-center gap-2 flex-wrap">
             <div className="flex gap-1">

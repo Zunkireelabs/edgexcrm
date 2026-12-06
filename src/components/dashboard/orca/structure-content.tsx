@@ -109,55 +109,52 @@ export function StructureContent() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="p-2 bg-[#eb1600] rounded-lg">
-            <NetworkIcon className="w-6 h-6 text-white" />
-          </div>
-          <PageTitle description="Define layers and roles in your hierarchy">Organization Structure</PageTitle>
-        </div>
+      {/* Header: one title, actions on the right (EDGEX-211 step 4) */}
+      <PageTitle
+        description="Define layers and roles in your hierarchy"
+        actions={
+            <div className="flex items-center gap-3">
+              {/* View Toggle */}
+              <div className="flex items-center p-1 bg-gray-100 rounded-lg">
+                <button
+                  onClick={() => setViewMode("editor")}
+                  className={cn(
+                    "flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-all",
+                    viewMode === "editor"
+                      ? "bg-white text-gray-900 shadow-sm"
+                      : "text-gray-500 hover:text-gray-700"
+                  )}
+                >
+                  <ListIcon className="w-4 h-4" />
+                  <span className="hidden sm:inline">Editor</span>
+                </button>
+                <button
+                  onClick={() => setViewMode("hierarchy")}
+                  className={cn(
+                    "flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-all",
+                    viewMode === "hierarchy"
+                      ? "bg-white text-gray-900 shadow-sm"
+                      : "text-gray-500 hover:text-gray-700"
+                  )}
+                >
+                  <GitBranchIcon className="w-4 h-4" />
+                  <span className="hidden sm:inline">Hierarchy</span>
+                </button>
+              </div>
 
-        {/* View Toggle + Add layer */}
-        <div className="flex items-center gap-3">
-          {/* View Toggle */}
-          <div className="flex items-center p-1 bg-gray-100 rounded-lg">
-            <button
-              onClick={() => setViewMode("editor")}
-              className={cn(
-                "flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-all",
-                viewMode === "editor"
-                  ? "bg-white text-gray-900 shadow-sm"
-                  : "text-gray-500 hover:text-gray-700"
-              )}
-            >
-              <ListIcon className="w-4 h-4" />
-              <span className="hidden sm:inline">Editor</span>
-            </button>
-            <button
-              onClick={() => setViewMode("hierarchy")}
-              className={cn(
-                "flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-all",
-                viewMode === "hierarchy"
-                  ? "bg-white text-gray-900 shadow-sm"
-                  : "text-gray-500 hover:text-gray-700"
-              )}
-            >
-              <GitBranchIcon className="w-4 h-4" />
-              <span className="hidden sm:inline">Hierarchy</span>
-            </button>
-          </div>
-
-          {/* Add layer Button */}
-          <button
-            onClick={addLayer}
-            className="inline-flex items-center gap-2 px-4 py-2 bg-[#eb1600] hover:bg-[#cc1300] rounded-lg text-sm font-medium text-white transition-colors"
-          >
-            <PlusIcon className="w-4 h-4" />
-            Add layer
-          </button>
-        </div>
-      </div>
+              {/* Add layer Button */}
+              <button
+                onClick={addLayer}
+                className="inline-flex items-center gap-2 px-4 py-2 bg-[#eb1600] hover:bg-[#cc1300] rounded-lg text-sm font-medium text-white transition-colors"
+              >
+                <PlusIcon className="w-4 h-4" />
+                Add layer
+              </button>
+            </div>
+        }
+      >
+        Org structure
+      </PageTitle>
 
       {/* Editor View */}
       {viewMode === "editor" && (

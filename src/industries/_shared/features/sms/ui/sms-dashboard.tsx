@@ -83,15 +83,18 @@ export function SmsDashboard({ canSendSms, isAdmin }: SmsDashboardProps) {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex items-center justify-between">
-        <PageTitle description="Blast messages to your leads.">SMS</PageTitle>
-        {canSendSms && (
+      <PageTitle
+        description="Blast messages to your leads."
+        count={loading ? undefined : blasts.length}
+        actions={canSendSms && (
           <Button variant="create" size="create" onClick={handleNewBlast} disabled={creatingDraft}>
             <PlusIcon />
             New blast
           </Button>
         )}
-      </div>
+      >
+        SMS
+      </PageTitle>
 
       {error && <div className="text-sm text-destructive">{error}</div>}
 

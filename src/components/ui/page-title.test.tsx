@@ -15,6 +15,17 @@ describe("PageTitle", () => {
   });
 });
 
+describe("PageTitle count pill", () => {
+  it("shows a grey count pill right after the title, and none when no count is known", () => {
+    const { rerender } = render(<PageTitle count={4}>Classes</PageTitle>);
+    expect(screen.getByTestId("page-title-count").textContent).toBe("4");
+    rerender(<PageTitle>Classes</PageTitle>);
+    expect(screen.queryByTestId("page-title-count")).toBeNull();
+    rerender(<PageTitle count={0}>Classes</PageTitle>);
+    expect(screen.getByTestId("page-title-count").textContent).toBe("0");
+  });
+});
+
 describe("EmptyState", () => {
   it("renders title, line and a working button", () => {
     let clicked = 0;

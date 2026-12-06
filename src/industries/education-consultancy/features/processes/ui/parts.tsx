@@ -3,7 +3,7 @@ import { CaretRightIcon, CheckIcon, ClockIcon, PencilSimpleIcon, TrendUpIcon, Tr
 import type { LogKind } from "../lib/improvements-log";
 
 /** The mockup's `.pg`: max-width 1160, 32px side padding. Every Processes page uses it. */
-export const PAGE = "mx-auto max-w-[1160px] px-4 py-7 sm:px-8";
+export const PAGE = "max-w-[1160px]";
 
 /** Breadcrumb: the tree icon, then each part; the last is the current page (ink, 500). */
 export function Crumb({ items }: { items: Array<{ label: string; href?: string }> }) {

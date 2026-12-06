@@ -94,44 +94,45 @@ export function KnowledgeBases({ role }: KnowledgeBasesProps) {
   return (
     <div className="space-y-4">
       {/* Header */}
-      <div className="flex items-center justify-between gap-3">
-        <PageTitle>Knowledge Bases</PageTitle>
-        <div className="flex items-center gap-2">
-          {/* Search */}
-          <div className="relative">
-            <MagnifyingGlassIcon className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3 h-3 text-gray-400" />
-            <Input
-              placeholder="Search..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="pl-7 h-7 w-48 text-xs"
-            />
-          </div>
-          {/* View toggle */}
-          <div className="flex items-center border rounded-md overflow-hidden">
-            <button
-              className={`p-2 transition-colors ${view === "grid" ? "bg-gray-100 text-gray-900" : "text-muted-foreground hover:bg-gray-50"}`}
-              onClick={() => setView("grid")}
-              title="Grid view"
-            >
-              <SquaresFourIcon className="w-4 h-4" />
-            </button>
-            <button
-              className={`p-2 transition-colors ${view === "list" ? "bg-gray-100 text-gray-900" : "text-muted-foreground hover:bg-gray-50"}`}
-              onClick={() => setView("list")}
-              title="List view"
-            >
-              <ListIcon className="w-4 h-4" />
-            </button>
-          </div>
-          {isAdmin && (
-            <Button variant="create" size="create" onClick={() => setCreateOpen(true)}>
-              <PlusIcon />
-              New knowledge base
-            </Button>
-          )}
-        </div>
-      </div>
+      <PageTitle count={loading ? undefined : kbs.length} actions={
+            <div className="flex items-center gap-2">
+              {/* Search */}
+              <div className="relative">
+                <MagnifyingGlassIcon className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3 h-3 text-gray-400" />
+                <Input
+                  placeholder="Search..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  className="pl-7 h-7 w-48 text-xs"
+                />
+              </div>
+              {/* View toggle */}
+              <div className="flex items-center border rounded-md overflow-hidden">
+                <button
+                  className={`p-2 transition-colors ${view === "grid" ? "bg-gray-100 text-gray-900" : "text-muted-foreground hover:bg-gray-50"}`}
+                  onClick={() => setView("grid")}
+                  title="Grid view"
+                >
+                  <SquaresFourIcon className="w-4 h-4" />
+                </button>
+                <button
+                  className={`p-2 transition-colors ${view === "list" ? "bg-gray-100 text-gray-900" : "text-muted-foreground hover:bg-gray-50"}`}
+                  onClick={() => setView("list")}
+                  title="List view"
+                >
+                  <ListIcon className="w-4 h-4" />
+                </button>
+              </div>
+              {isAdmin && (
+                <Button variant="create" size="create" onClick={() => setCreateOpen(true)}>
+                  <PlusIcon />
+                  New knowledge base
+                </Button>
+              )}
+            </div>
+      }>
+        Knowledge bases
+      </PageTitle>
 
       {/* Empty state */}
       {filtered.length === 0 && (

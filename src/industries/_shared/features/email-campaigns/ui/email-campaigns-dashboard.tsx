@@ -130,15 +130,18 @@ export function EmailCampaignsDashboard({ canSendEmail }: EmailCampaignsDashboar
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex items-center justify-between">
-        <PageTitle description="One-shot email blasts to your leads.">Email Campaigns</PageTitle>
-        {canSendEmail && (
+      <PageTitle
+        description="One-shot email blasts to your leads."
+        count={loading ? undefined : blasts.length}
+        actions={canSendEmail && (
           <Button variant="create" size="create" onClick={handleNewBlast} disabled={creatingDraft}>
             <PlusIcon />
             New blast
           </Button>
         )}
-      </div>
+      >
+        Email campaigns
+      </PageTitle>
 
       {error && <div className="text-sm text-destructive">{error}</div>}
 

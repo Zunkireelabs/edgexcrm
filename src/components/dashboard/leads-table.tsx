@@ -3129,7 +3129,7 @@ export function LeadsTable({
       {/* Main Table Section - shrinks when preview is open (non-education); education's record preview floats over it */}
       <div className="flex flex-col flex-1 min-h-0 min-w-0 gap-1 overflow-hidden">
         {pageHeading && !useToolbarV2 && <PageTitle className={pageHeadingClassName}>{pageHeading}</PageTitle>}
-        {pageSubheading && (
+        {pageSubheading && !useToolbarV2 && (
           <p className="shrink-0 text-sm text-muted-foreground mb-4 pr-6">{pageSubheading}</p>
         )}
         {beforeTable}
@@ -3139,6 +3139,7 @@ export function LeadsTable({
           key={`${activeListSlug ?? activeFunnelKey ?? "all"}:${viewMode}`}
           onActiveViewLabel={setActiveViewLabel}
           title={!pageHeading || pageHeading === "All Leads" ? "Leads" : pageHeading}
+          description={pageSubheading}
           total={effectiveTotal}
           titleActions={
             <>

@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/select";
 import { useLeaveApproveReject } from "./use-leave-approve-reject";
 import type { LeaveRequestRow } from "./types";
+import { SectionHeading } from "@/components/ui/section-heading";
 
 interface TeamLeavePanelProps {
   canManageHR: boolean;
@@ -76,7 +77,7 @@ export function TeamLeavePanel({ canManageHR }: TeamLeavePanelProps) {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h2 className="text-base font-semibold">Team Leave — Pending Approvals</h2>
+        <SectionHeading as="h2">Pending approvals</SectionHeading>
         {canManageHR && (
           <Select value={scope} onValueChange={(v) => setScope(v as "team" | "all")}>
             <SelectTrigger className="w-40 h-8 text-xs">

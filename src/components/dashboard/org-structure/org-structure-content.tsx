@@ -61,46 +61,43 @@ export function OrgStructureContent({ role, tenantId, userId, industryId, maxBra
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="p-2 bg-[#0f0f10] rounded-lg">
-            <NetworkIcon className="w-6 h-6 text-white" />
-          </div>
-          <PageTitle description="Define layers and positions in your hierarchy">Organization Structure</PageTitle>
-        </div>
-
-        {/* View toggle */}
-        <div className="flex items-center p-1 bg-gray-100 rounded-lg">
-          {(["editor", "hierarchy", "manage"] as ViewMode[]).map((mode) => {
-            const icons: Record<ViewMode, React.ReactNode> = {
-              editor: <ListIcon className="w-4 h-4" />,
-              hierarchy: <GitBranchIcon className="w-4 h-4" />,
-              manage: <UsersIcon className="w-4 h-4" />,
-            };
-            const labels: Record<ViewMode, string> = {
-              editor: "Editor",
-              hierarchy: "Hierarchy",
-              manage: "Manage",
-            };
-            return (
-              <button
-                key={mode}
-                onClick={() => handleSetViewMode(mode)}
-                className={cn(
-                  "flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-all",
-                  viewMode === mode
-                    ? "bg-white text-gray-900 shadow-sm"
-                    : "text-gray-500 hover:text-gray-700"
-                )}
-              >
-                {icons[mode]}
-                <span className="hidden sm:inline">{labels[mode]}</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      {/* Header: one title, the view switch on the right (EDGEX-211 step 4) */}
+      <PageTitle
+        description="Define layers and positions in your hierarchy"
+        actions={
+            <div className="flex items-center p-1 bg-gray-100 rounded-lg">
+              {(["editor", "hierarchy", "manage"] as ViewMode[]).map((mode) => {
+                const icons: Record<ViewMode, React.ReactNode> = {
+                  editor: <ListIcon className="w-4 h-4" />,
+                  hierarchy: <GitBranchIcon className="w-4 h-4" />,
+                  manage: <UsersIcon className="w-4 h-4" />,
+                };
+                const labels: Record<ViewMode, string> = {
+                  editor: "Editor",
+                  hierarchy: "Hierarchy",
+                  manage: "Manage",
+                };
+                return (
+                  <button
+                    key={mode}
+                    onClick={() => handleSetViewMode(mode)}
+                    className={cn(
+                      "flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-all",
+                      viewMode === mode
+                        ? "bg-white text-gray-900 shadow-sm"
+                        : "text-gray-500 hover:text-gray-700"
+                    )}
+                  >
+                    {icons[mode]}
+                    <span className="hidden sm:inline">{labels[mode]}</span>
+                  </button>
+                );
+              })}
+            </div>
+        }
+      >
+        Org structure
+      </PageTitle>
 
       {/* Empty state (before migration is applied) */}
       {!loading && !error && realLayers.length === 0 && viewMode !== "manage" && (

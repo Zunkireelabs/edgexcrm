@@ -3,6 +3,7 @@
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { MyAttendancePanel } from "./my-attendance-panel";
 import { TeamAttendancePanel } from "./team-attendance-panel";
+import { PageTitle } from "@/components/ui/page-title";
 
 interface AttendanceWorkspaceProps {
   canManageHR: boolean;
@@ -14,14 +15,16 @@ export function AttendanceWorkspace({ canManageHR, isManager }: AttendanceWorksp
 
   if (!showTeamTab) {
     return (
-      <div className="max-w-4xl mx-auto p-4 sm:p-6">
+      <div>
+        <PageTitle className="mb-4">Attendance</PageTitle>
         <MyAttendancePanel />
       </div>
     );
   }
 
   return (
-    <div className="max-w-4xl mx-auto p-4 sm:p-6">
+    <div>
+      <PageTitle className="mb-4">Attendance</PageTitle>
       <Tabs defaultValue="mine">
         <TabsList className="mb-4">
           <TabsTrigger value="mine">My attendance</TabsTrigger>

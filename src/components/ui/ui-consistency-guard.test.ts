@@ -259,6 +259,18 @@ describe("UI consistency guard (EDGEX-198)", () => {
     expect(hits, `Use formatDate / formatDateTime / formatTime from @/lib/date: ${hits.join(", ")}`).toEqual([])
   })
 
+  it("15. list pages sit at the shell's page edge: no own padding or centred column (EDGEX-211 step 4b)", () => {
+    const pages = [
+      "src/app/(main)/(dashboard)/sms/page.tsx",
+      "src/app/(main)/(dashboard)/campaigns/page.tsx",
+      "src/app/(main)/(dashboard)/email-campaigns/page.tsx",
+      "src/components/dashboard/hr/leave/leave-workspace.tsx",
+      "src/components/dashboard/hr/attendance/attendance-workspace.tsx",
+    ]
+    const hits = pages.filter((f) => /\bp-6\b|\bmx-auto\b/.test(fs.readFileSync(path.join(ROOT, f), "utf8")))
+    expect(hits, `Use <PageContainer> and no own padding / mx-auto: ${hits.join(", ")}`).toEqual([])
+  })
+
   it("3. the shared UI pieces carry no uppercase, wide tracking or window.confirm (EDGEX-199)", () => {
     const pieces = ["confirm-dialog.tsx", "page-title.tsx", "section-heading.tsx", "empty-state.tsx"]
     for (const f of pieces) {

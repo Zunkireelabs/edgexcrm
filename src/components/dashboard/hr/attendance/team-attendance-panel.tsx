@@ -90,8 +90,7 @@ export function TeamAttendancePanel({ canManageHR }: TeamAttendancePanelProps) {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h2 className="text-base font-semibold">Team Attendance</h2>
+      <div className="flex items-center justify-end">
         {canManageHR && (
           <Select value={scope} onValueChange={(v) => setScope(v as "team" | "all")}>
             <SelectTrigger className="w-40 h-8 text-xs">

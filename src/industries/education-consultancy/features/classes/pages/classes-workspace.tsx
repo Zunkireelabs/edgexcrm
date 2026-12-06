@@ -313,20 +313,18 @@ export function ClassesWorkspace({ classes, enrollments: initialEnrollments, can
   return (
     <div className="flex flex-col flex-1 min-h-0 gap-3">
       {/* Header */}
-      <div className="flex items-center justify-between shrink-0">
-        <div>
-          <PageTitle>Classes</PageTitle>
-          <p className="text-sm text-muted-foreground">
-            {classes.length} class{classes.length !== 1 ? "es" : ""}
-          </p>
-        </div>
-        {canEnroll && (
+      <PageTitle
+        className="shrink-0"
+        count={classes.length}
+        actions={canEnroll && (
           <Button variant="create" size="create" onClick={() => setEnrollOpen(true)}>
             <PlusIcon />
             Enroll student
           </Button>
         )}
-      </div>
+      >
+        Classes
+      </PageTitle>
 
       {/* Stat strip */}
       <div
