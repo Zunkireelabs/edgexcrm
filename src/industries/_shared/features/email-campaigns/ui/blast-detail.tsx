@@ -8,7 +8,6 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { BlastContentPreviewDialog } from "./blast-content-preview-dialog";
 import { emailBlastGet, emailBlastSend, EmailBlastApiError } from "../lib/api-client";
@@ -39,16 +38,16 @@ const CANCELLABLE_STATUSES = new Set<EmailBlastStatus>(["scheduled", "queued", "
 const POLL_INTERVAL_MS = 4000;
 const RECIPIENTS_PAGE_SIZE = 50;
 
-const RECIPIENT_STATUS_BADGE: Record<string, "default" | "secondary" | "outline" | "destructive"> = {
-  queued: "outline",
-  sending: "secondary",
-  sent: "secondary",
-  delivered: "default",
-  failed: "destructive",
-  bounced: "destructive",
-  complained: "destructive",
-  suppressed: "outline",
-  cancelled: "outline",
+const RECIPIENT_STATUS_TONE: Record<string, StatusDotTone> = {
+  queued: "neutral",
+  sending: "warning",
+  sent: "info",
+  bounced: "danger",
+  complained: "danger",
+  delivered: "success",
+  failed: "danger",
+  suppressed: "neutral",
+  cancelled: "danger",
 };
 
 export function BlastDetail({ blast, canSendEmail, onRefresh }: BlastDetailProps) {
@@ -103,7 +102,7 @@ export function BlastDetail({ blast, canSendEmail, onRefresh }: BlastDetailProps
     setCancelling(true);
     try {
       await emailBlastSend(`/api/v1/email-blasts/${blast.id}/cancel`, "POST");
-      toast.success("Blast cancelled.");
+      toast.success("Blast canceled.");
       onRefresh();
     } catch (e) {
       toast.error(e instanceof EmailBlastApiError ? e.message : "Couldn't cancel blast. Try again.");
@@ -214,7 +213,7 @@ export function BlastDetail({ blast, canSendEmail, onRefresh }: BlastDetailProps
                   <tr key={r.id} className="border-b last:border-0">
                     <td className="px-3 py-2">{r.to_email}</td>
                     <td className="px-3 py-2">
-                      <Badge variant={RECIPIENT_STATUS_BADGE[r.status] ?? "outline"}>{r.status.replace(/_/g, " ")}</Badge>
+                      <StatusDot tone={RECIPIENT_STATUS_TONE[r.status] ?? "neutral"}>{r.status.replace(/_/g, " ")}</StatusDot>
                     </td>
                     <td className="px-3 py-2 text-muted-foreground">{r.error_message ?? r.error_code ?? "—"}</td>
                     <td className="px-3 py-2 text-muted-foreground">{r.sent_at ? new Date(r.sent_at).toLocaleString() : "—"}</td>

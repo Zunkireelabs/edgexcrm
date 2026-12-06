@@ -1,7 +1,7 @@
 "use client";
 
 // Settings > Communications > "Website chat" (admin only). Connect once, then manage the bubble:
-// on/off, colour, wording, the short form, and the one-line code for the website. All server rules
+// on/off, color, wording, the short form, and the one-line code for the website. All server rules
 // live in /api/v1/inbox/website-chat; this card only shows state and sends changes.
 
 import { useCallback, useEffect, useState } from "react";
@@ -73,8 +73,8 @@ export function WebsiteChatCard() {
   const [draft, setDraft] = useState<WebsiteChatSettings | null>(null);
   const [websiteHost, setWebsiteHost] = useState("");
   const [busy, setBusy] = useState(false);
-  // What the admin typed in the custom colour box. Kept apart from draft.color, which only ever holds a
-  // listed colour or a custom colour that passed the readability check.
+  // What the admin typed in the custom color box. Kept apart from draft.color, which only ever holds a
+  // listed color or a custom color that passed the readability check.
   const [customText, setCustomText] = useState("");
 
   const apply = useCallback((next: WebsiteChatState) => {
@@ -162,13 +162,13 @@ export function WebsiteChatCard() {
     customText.trim() === ""
       ? null
       : !customHex
-        ? "Enter a colour like #001353."
+        ? "Enter a color like #001353."
         : (customContrast ?? 0) < MIN_COLOR_CONTRAST
-          ? `Too light for white text (${customContrast?.toFixed(1)}:1, needs ${MIN_COLOR_CONTRAST}:1). Pick a darker colour.`
+          ? `Too light for white text (${customContrast?.toFixed(1)}:1, needs ${MIN_COLOR_CONTRAST}:1). Pick a darker color.`
           : null;
 
-  /** Only a readable colour reaches the draft, so Save can never send one the server would refuse. */
-  function chooseCustomColour(text: string) {
+  /** Only a readable color reaches the draft, so Save can never send one the server would refuse. */
+  function chooseCustomColor(text: string) {
     setCustomText(text);
     const hex = normalizeHexColor(text);
     if (hex && contrastWithWhite(hex) >= MIN_COLOR_CONTRAST && draft) setDraft({ ...draft, color: hex });
@@ -224,7 +224,7 @@ export function WebsiteChatCard() {
               <div className="space-y-1">
                 <p className="text-sm font-medium">Branded chat widget</p>
                 <p className="text-xs text-muted-foreground">
-                  Your own styled chat window, with your colours, logo and wording set in your website&apos;s code. Chats arrive in your Inbox.
+                  Your own styled chat window, with your colors, logo and wording set in your website&apos;s code. Chats arrive in your Inbox.
                 </p>
               </div>
               <Button size="sm" disabled={busy || !websiteHost.trim()} onClick={() => send("POST", { websiteHost, branded: true }, "Branded chat widget is connected")}>
@@ -235,7 +235,7 @@ export function WebsiteChatCard() {
               <div className="space-y-1">
                 <p className="text-sm font-medium">Standard chat window</p>
                 <p className="text-xs text-muted-foreground">
-                  The ready-made chat window, styled here with a logo, colour and office hours. One line of code to paste on your site.
+                  The ready-made chat window, styled here with a logo, color and office hours. One line of code to paste on your site.
                 </p>
               </div>
               <Button size="sm" variant="outline" disabled={busy || !websiteHost.trim()} onClick={() => send("POST", { websiteHost }, "Website chat is connected")}>
@@ -269,7 +269,7 @@ export function WebsiteChatCard() {
         {branded && (
           <div className="max-w-2xl space-y-1.5 rounded-[12px] border p-3 text-xs text-muted-foreground">
             <p>
-              <span className="font-medium text-foreground">Branded chat widget.</span> Its colours, logo, wording and contact form are set in your
+              <span className="font-medium text-foreground">Branded chat widget.</span> Its colors, logo, wording and contact form are set in your
               website&apos;s code, not here. Visitors&apos; chats arrive in your Inbox.
             </p>
             <p>
@@ -317,7 +317,7 @@ export function WebsiteChatCard() {
             <p className="text-xs text-muted-foreground">A square PNG, JPG or WebP under 1 MB. It shows at the top of the chat window.</p>
           </div>
           <div className="space-y-1.5">
-            <Label>Colour</Label>
+            <Label>Color</Label>
             <div className="flex flex-wrap gap-2">
               {BRAND_COLORS.map((c) => (
                 <button
@@ -335,24 +335,24 @@ export function WebsiteChatCard() {
             <div className="flex flex-wrap items-center gap-2 pt-1">
               <input
                 type="color"
-                aria-label="Pick a custom colour"
+                aria-label="Pick a custom color"
                 value={customHex ?? "#001353"}
-                onChange={(e) => chooseCustomColour(e.target.value)}
+                onChange={(e) => chooseCustomColor(e.target.value)}
                 className={`h-7 w-7 cursor-pointer rounded-full border-2 bg-transparent p-0 ${draft.color.startsWith("#") ? "border-foreground" : "border-transparent"}`}
               />
               <Input
-                aria-label="Custom colour"
+                aria-label="Custom color"
                 placeholder="#001353"
                 maxLength={7}
                 value={customText}
-                onChange={(e) => chooseCustomColour(e.target.value)}
+                onChange={(e) => chooseCustomColor(e.target.value)}
                 className="h-8 w-28"
               />
-              <span className="text-xs text-muted-foreground">or enter your brand colour</span>
+              <span className="text-xs text-muted-foreground">or enter your brand color</span>
             </div>
             {customText.trim() !== "" && (
               <p className={`text-xs ${customProblem ? "text-destructive" : "text-muted-foreground"}`}>
-                {customProblem ?? `Readable: white text on this colour is ${customContrast?.toFixed(1)}:1.`}
+                {customProblem ?? `Readable: white text on this color is ${customContrast?.toFixed(1)}:1.`}
               </p>
             )}
           </div>

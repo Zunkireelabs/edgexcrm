@@ -105,7 +105,7 @@ export function FilterMenu({ filters, activeCount, onClearAll }: FilterMenuProps
         {!drilledFilter ? (
           <>
             <div className="px-3 py-2 border-b border-gray-100">
-              <span className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+              <span className="text-[11px] font-medium text-muted-foreground">
                 Filter by
               </span>
             </div>

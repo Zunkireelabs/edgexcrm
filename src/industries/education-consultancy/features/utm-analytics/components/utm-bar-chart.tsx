@@ -156,7 +156,7 @@ export function UtmBarChart({
                           </p>
                           {d.otherNames ? (
                             <div className="mt-1.5 border-t border-border pt-1.5">
-                              <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                              <p className="text-[11px] font-medium text-muted-foreground">
                                 Includes
                               </p>
                               <ul className="mt-1 space-y-0.5">
@@ -236,7 +236,7 @@ export function UtmBarChart({
                     <TooltipTrigger asChild>{row}</TooltipTrigger>
                     <TooltipContent side="top" className="max-w-[240px] p-0">
                       <div className="px-3 py-2 text-left">
-                        <p className="text-[11px] font-medium uppercase tracking-wide text-background/70">
+                        <p className="text-[11px] font-medium text-background/70">
                           Includes
                         </p>
                         <ul className="mt-1 space-y-0.5">

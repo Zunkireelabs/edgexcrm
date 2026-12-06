@@ -5,10 +5,10 @@ import { toast } from "sonner";
 import { PencilSimpleIcon, TrashIcon, UsersIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { PageTitle } from "@/components/ui/page-title";
+import { StatusDot } from "@/components/ui/status-dot";
 
 interface Affiliate {
   id: string;
@@ -164,9 +164,9 @@ export function AffiliatesPage() {
                   </td>
                   <td className="px-4 py-3">
                     {a.status === "active" ? (
-                      <Badge className="bg-green-100 text-green-800 hover:bg-green-100 border-0 text-xs">Active</Badge>
+                      <StatusDot tone="success">Active</StatusDot>
                     ) : (
-                      <Badge variant="secondary" className="text-xs">Inactive</Badge>
+                      <StatusDot tone="neutral">Inactive</StatusDot>
                     )}
                   </td>
                   <td className="px-4 py-3">

@@ -197,6 +197,33 @@ describe("UI consistency guard (EDGEX-198)", () => {
     expect(hits, `No uppercase / wide tracking here: ${hits.join(", ")}`).toEqual([])
   })
 
+  it("12. no CSS uppercase anywhere in scope, except table column headers, kbd/initials and real acronyms (EDGEX-211 step 2f)", () => {
+    const ALLOW: Record<string, string> = {
+      "src/components/dashboard/leads-organise/reconciliation-panel.tsx": "table column header row",
+      "src/industries/_shared/features/sms/ui/character-counter.tsx": "GSM-7 / Unicode encoding tag (acronym)",
+    }
+    const hits: string[] = []
+    for (const f of files) {
+      if (f in ALLOW || f.endsWith(".css")) continue
+      fs.readFileSync(path.join(ROOT, f), "utf8").split("\n").forEach((line, i) => {
+        if (/^\s*(\/\/|\*|\{\/\*|\/\*)/.test(line)) return
+        if (/(^|[\s"'`:])uppercase([\s"'`]|$)/.test(line)) hits.push(`${f}:${i + 1}`)
+      })
+    }
+    expect(hits, `Use sentence case, not uppercase: ${hits.join(", ")}`).toEqual([])
+  })
+
+  it("13. visible text is American: color / behavior / canceled toasts (EDGEX-211 step 2f)", () => {
+    const hits: string[] = []
+    for (const f of files) {
+      fs.readFileSync(path.join(ROOT, f), "utf8").split("\n").forEach((line, i) => {
+        if (/^\s*(\/\/|\*|\{\/\*|\/\*)/.test(line)) return
+        if (/["`>][^"`<>]*\b(colours?|Colours?|behaviour)\b/.test(line) || /toast\.\w+\(\s*["`][^"`]*\bcancelled\b/i.test(line)) hits.push(`${f}:${i + 1}`)
+      })
+    }
+    expect(hits).toEqual([])
+  })
+
   it("3. the shared UI pieces carry no uppercase, wide tracking or window.confirm (EDGEX-199)", () => {
     const pieces = ["confirm-dialog.tsx", "page-title.tsx", "section-heading.tsx", "empty-state.tsx"]
     for (const f of pieces) {

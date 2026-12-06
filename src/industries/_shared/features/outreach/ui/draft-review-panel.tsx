@@ -296,7 +296,7 @@ export function DraftReviewPanel({ draft, isAdmin, onOpenChange, onSent, onSkipp
         toast.error(json?.error?.message ?? "Couldn't cancel the schedule");
         return;
       }
-      toast.success("Schedule cancelled");
+      toast.success("Schedule canceled");
       onUpdated({ ...draft, subject, body_html: bodyHtml, scheduled_send_at: null, scheduled_error: null });
     } finally {
       setScheduling(false);

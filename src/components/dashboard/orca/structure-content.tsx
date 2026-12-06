@@ -373,7 +373,7 @@ function HierarchyView({
           <div key={layer.id} className="w-full flex flex-col items-center">
             {/* Layer Label */}
             <div className="flex items-center gap-3 mb-4">
-              <p className="text-sm font-semibold uppercase tracking-wider text-gray-500">
+              <p className="text-sm font-semibold text-gray-500">
                 {layer.name}
               </p>
               <div className="flex items-center gap-1">

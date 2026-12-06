@@ -65,7 +65,7 @@ export function StageSelector({
       </PopoverTrigger>
 
       <PopoverContent className="w-48 p-1" align="start">
-        <p className="text-[10px] font-medium text-gray-400 px-2 py-1 uppercase tracking-wide">
+        <p className="text-[10px] font-medium text-gray-400 px-2 py-1">
           Stage
         </p>
         {stages.map((stage) => (

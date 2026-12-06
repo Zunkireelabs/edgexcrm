@@ -6,7 +6,6 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { smsGet, smsSend, SmsApiError } from "../lib/api-client";
 import type { SmsBlastRecipientRow, SmsBlastRow, SmsBlastStatus } from "../lib/types";
@@ -35,15 +34,15 @@ const CANCELLABLE_STATUSES = new Set<SmsBlastStatus>(["scheduled", "queued", "se
 const POLL_INTERVAL_MS = 4000;
 const RECIPIENTS_PAGE_SIZE = 50;
 
-const RECIPIENT_STATUS_BADGE: Record<string, "default" | "secondary" | "outline" | "destructive"> = {
-  queued: "outline",
-  deferred: "outline",
-  sending: "secondary",
-  submitted: "secondary",
-  delivered: "default",
-  failed: "destructive",
-  suppressed: "outline",
-  cancelled: "outline",
+const RECIPIENT_STATUS_TONE: Record<string, StatusDotTone> = {
+  queued: "neutral",
+  deferred: "neutral",
+  sending: "warning",
+  submitted: "info",
+  delivered: "success",
+  failed: "danger",
+  suppressed: "neutral",
+  cancelled: "danger",
 };
 
 export function BlastDetail({ blast, canSendSms, onRefresh }: BlastDetailProps) {
@@ -98,7 +97,7 @@ export function BlastDetail({ blast, canSendSms, onRefresh }: BlastDetailProps) 
     setCancelling(true);
     try {
       await smsSend(`/api/v1/sms/blasts/${blast.id}/cancel`, "POST");
-      toast.success("Blast cancelled.");
+      toast.success("Blast canceled.");
       onRefresh();
     } catch (e) {
       toast.error(e instanceof SmsApiError ? e.message : "Couldn't cancel blast. Try again.");
@@ -207,7 +206,7 @@ export function BlastDetail({ blast, canSendSms, onRefresh }: BlastDetailProps) 
                   <tr key={r.id} className="border-b last:border-0">
                     <td className="px-3 py-2 tabular-nums">{r.to_phone}</td>
                     <td className="px-3 py-2">
-                      <Badge variant={RECIPIENT_STATUS_BADGE[r.status] ?? "outline"}>{r.status.replace(/_/g, " ")}</Badge>
+                      <StatusDot tone={RECIPIENT_STATUS_TONE[r.status] ?? "neutral"}>{r.status.replace(/_/g, " ")}</StatusDot>
                     </td>
                     <td className="px-3 py-2 text-muted-foreground">{r.provider_network ?? "—"}</td>
                     <td className="px-3 py-2 text-muted-foreground">{r.error_message ?? r.error_code ?? "—"}</td>

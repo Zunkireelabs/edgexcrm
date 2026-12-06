@@ -76,7 +76,7 @@ export async function PUT(request: NextRequest) {
     errors.reply_to = ["Must be a valid email address"];
   }
 
-  // The no-reply address and the template colours are optional and only touched when the request carries them, so a client that
+  // The no-reply address and the template colors are optional and only touched when the request carries them, so a client that
   // only knows the original three fields can never wipe them. An empty string clears one.
   const optional = (v: unknown): string | null | undefined => (v === undefined ? undefined : typeof v === "string" ? v.trim() || null : null);
   const noReplyAddress = optional(body.no_reply_address);
@@ -95,8 +95,8 @@ export async function PUT(request: NextRequest) {
       errors.no_reply_address = ["Must be a different address from the From address"];
     }
   }
-  if (templateColor && !HEX_COLOR.test(templateColor)) errors.template_color = ["Use a colour like #0D1282"];
-  if (templateAccent && !HEX_COLOR.test(templateAccent)) errors.template_accent = ["Use a colour like #FDED22"];
+  if (templateColor && !HEX_COLOR.test(templateColor)) errors.template_color = ["Use a color like #0D1282"];
+  if (templateAccent && !HEX_COLOR.test(templateAccent)) errors.template_accent = ["Use a color like #FDED22"];
 
   if (templateLogoUrl) {
     // The email can only show an image from a public https link. .webp is refused because Outlook does not display it.

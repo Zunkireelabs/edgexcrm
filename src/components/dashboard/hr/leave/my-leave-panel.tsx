@@ -129,7 +129,7 @@ export function MyLeavePanel() {
       const d = await res.json();
       if (!res.ok) throw new Error(d.error?.message ?? "Couldn't cancel request. Try again.");
       setRequests((prev) => prev.map((r) => (r.id === id ? { ...r, approval_status: "cancelled" } : r)));
-      toast.success("Leave request cancelled");
+      toast.success("Leave request canceled");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Couldn't cancel request. Try again.");
     } finally {

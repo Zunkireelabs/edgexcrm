@@ -138,7 +138,7 @@ export function NotificationList({
           <Fragment key={notification.id}>
             {showHeader && (
               <p
-                className={`border-b border-gray-100 bg-white px-3 pb-1.5 pt-4 text-[11px] font-semibold uppercase tracking-wider text-gray-500 sm:px-4 ${
+                className={`border-b border-gray-100 bg-white px-3 pb-1.5 pt-4 text-[11px] font-semibold text-gray-500 sm:px-4 ${
                   stickyHeaders ? "sticky top-0 z-10" : ""
                 }`}
               >

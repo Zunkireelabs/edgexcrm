@@ -242,7 +242,7 @@ export function RolesContent() {
                     <h3 className="font-semibold text-gray-900">{role.name}</h3>
                     <span
                       className={cn(
-                        "text-[10px] font-medium px-2 py-0.5 rounded-full uppercase",
+                        "text-[10px] font-medium px-2 py-0.5 rounded-full capitalize",
                         role.type === "agent"
                           ? "bg-emerald-100 text-emerald-700"
                           : role.type === "hybrid"

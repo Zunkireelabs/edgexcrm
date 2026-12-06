@@ -121,7 +121,7 @@ export function FieldTypePicker({ onSelect, industryId }: FieldTypePickerProps) 
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-72 p-2" align="start" side="top">
-        <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide px-2 py-1 mb-1">
+        <p className="text-xs font-semibold text-muted-foreground px-2 py-1 mb-1">
           Choose field type
         </p>
         <div className="space-y-0.5">

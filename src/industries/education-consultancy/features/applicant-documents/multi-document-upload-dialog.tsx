@@ -280,7 +280,7 @@ export function MultiDocumentUploadDialog({
                             <SelectGroup key={g.category}>
                               {index > 0 && <SelectSeparator className="mx-0 my-1" />}
                               {/* The heading stays pinned to the top of the list while you scroll through its group. */}
-                              <SelectLabel className="sticky top-0 z-10 bg-popover px-2 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-foreground/70">
+                              <SelectLabel className="sticky top-0 z-10 bg-popover px-2 pb-1 pt-2 text-[11px] font-semibold text-foreground/70">
                                 {DOCUMENT_CATEGORY_LABELS[g.category]}
                               </SelectLabel>
                               {g.types.map((t) => (

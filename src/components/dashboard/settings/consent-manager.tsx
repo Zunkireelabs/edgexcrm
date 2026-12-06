@@ -17,6 +17,7 @@ import { toast } from "sonner";
 import { DEFAULT_CONSENT_TEMPLATE } from "@/lib/consent/default-template";
 import { CONSENT_MERGE_FIELDS, findUnknownPlaceholders } from "@/lib/consent/merge";
 import { consentRequirementGroups } from "@/lib/consent/readiness";
+import { StatusDot } from "@/components/ui/status-dot";
 
 interface ConsentTemplate {
   id: string;
@@ -152,9 +153,9 @@ export function ConsentManager() {
           </CardDescription>
         </div>
         <div className="flex items-center gap-2 shrink-0">
-          <span className="text-xs text-muted-foreground">
-            {form.is_active ? "Gate ON" : "Gate OFF"}
-          </span>
+          <StatusDot tone={form.is_active ? "success" : "neutral"}>
+            {form.is_active ? "Gate on" : "Gate off"}
+          </StatusDot>
           <button
             type="button"
             onClick={handleToggleActive}

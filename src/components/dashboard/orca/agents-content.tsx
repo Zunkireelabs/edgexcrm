@@ -40,6 +40,7 @@ import { formatAgentRelativeTime } from "@/lib/ai/agents/labels";
 import { AgentDetailDrawer } from "@/components/dashboard/orca/agent-detail-drawer";
 import { ConfigureAgentDialog } from "@/components/dashboard/orca/configure-agent-dialog";
 import { PageTitle } from "@/components/ui/page-title";
+import { StatusDot, type StatusDotTone } from "@/components/ui/status-dot";
 
 type AgentStatus = "active" | "paused";
 
@@ -58,18 +59,16 @@ function iconFor(agentKey: string): typeof RobotIcon {
   return AGENT_ICONS[agentKey] ?? RobotIcon;
 }
 
-const STATUS_CONFIG: Record<AgentStatus, { label: string; text: string; dot: string; iconBg: string; iconText: string }> = {
+const STATUS_CONFIG: Record<AgentStatus, { label: string; tone: StatusDotTone; iconBg: string; iconText: string }> = {
   active: {
     label: "Active",
-    text: "text-emerald-700",
-    dot: "bg-emerald-500",
+    tone: "success",
     iconBg: "bg-emerald-100",
     iconText: "text-emerald-600",
   },
   paused: {
     label: "Paused",
-    text: "text-amber-700",
-    dot: "bg-amber-500",
+    tone: "warning",
     iconBg: "bg-amber-100",
     iconText: "text-amber-600",
   },
@@ -271,10 +270,7 @@ export function AgentsContent({ agents, catalog, positions, agentsActive }: Agen
                   <div>
                     <h3 className="font-semibold text-gray-900">{agent.displayName}</h3>
                     <div className="flex items-center gap-2 mt-0.5">
-                      <div className={cn("w-1.5 h-1.5 rounded-full", statusConfig.dot)} />
-                      <span className={cn("text-xs font-medium", statusConfig.text)}>
-                        {statusConfig.label}
-                      </span>
+                      <StatusDot tone={statusConfig.tone}>{statusConfig.label}</StatusDot>
                     </div>
                   </div>
                 </div>

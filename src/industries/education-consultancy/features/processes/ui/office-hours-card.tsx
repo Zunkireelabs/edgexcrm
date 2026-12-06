@@ -114,7 +114,7 @@ export function OfficeHoursCard() {
       </div>
 
       <div className="mt-4 rounded-[10px] border border-ds-border bg-ds-sunken px-4 py-3">
-        <div className="flex items-center gap-2 text-[11.5px] font-semibold uppercase tracking-[.05em] text-ds-muted">
+        <div className="flex items-center gap-2 text-[11.5px] font-semibold text-ds-muted">
           <PulseIcon size={13} aria-hidden /> {status.label}
         </div>
         {sentence ? <p className="mt-1.5 text-[13.5px] leading-[1.55] text-ds-text">{sentence}</p> : null}

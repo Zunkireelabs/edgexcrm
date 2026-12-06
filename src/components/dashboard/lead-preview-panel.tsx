@@ -204,7 +204,7 @@ export function LeadPreviewPanel({
           <div className="grid grid-cols-2 gap-x-4 gap-y-3">
             {/* Status */}
             <div>
-              <p className="text-xs text-gray-500 uppercase tracking-wide mb-1">Status</p>
+              <p className="text-xs text-gray-500 mb-1">Status</p>
               <Badge
                 variant="secondary"
                 className="text-xs"
@@ -220,7 +220,7 @@ export function LeadPreviewPanel({
 
             {/* Assigned To */}
             <div>
-              <p className="text-xs text-gray-500 uppercase tracking-wide mb-1">Assigned</p>
+              <p className="text-xs text-gray-500 mb-1">Assigned</p>
               <div className="flex items-center gap-1.5 text-sm text-gray-700">
                 <UserIcon className="h-3.5 w-3.5 text-gray-400" />
                 <span className="truncate">
@@ -233,7 +233,7 @@ export function LeadPreviewPanel({
 
             {/* Source */}
             <div>
-              <p className="text-xs text-gray-500 uppercase tracking-wide mb-1">Source</p>
+              <p className="text-xs text-gray-500 mb-1">Source</p>
               <div className="flex items-center gap-1.5 text-sm text-gray-700">
                 <GlobeIcon className="h-3.5 w-3.5 text-gray-400" />
                 <span>{lead.intake_source || "—"}</span>
@@ -242,7 +242,7 @@ export function LeadPreviewPanel({
 
             {/* Location */}
             <div>
-              <p className="text-xs text-gray-500 uppercase tracking-wide mb-1">Location</p>
+              <p className="text-xs text-gray-500 mb-1">Location</p>
               <div className="flex items-center gap-1.5 text-sm text-gray-700">
                 <MapPinIcon className="h-3.5 w-3.5 text-gray-400" />
                 <span className="truncate">
@@ -255,7 +255,7 @@ export function LeadPreviewPanel({
 
             {/* Created */}
             <div>
-              <p className="text-xs text-gray-500 uppercase tracking-wide mb-1">Created</p>
+              <p className="text-xs text-gray-500 mb-1">Created</p>
               <div className="flex items-center gap-1.5 text-sm text-gray-700">
                 <CalendarIcon className="h-3.5 w-3.5 text-gray-400" />
                 <span>{new Date(lead.created_at).toLocaleDateString()}</span>
@@ -264,7 +264,7 @@ export function LeadPreviewPanel({
 
             {/* Phone */}
             <div>
-              <p className="text-xs text-gray-500 uppercase tracking-wide mb-1">Phone</p>
+              <p className="text-xs text-gray-500 mb-1">Phone</p>
               <div className="flex items-center gap-1.5 text-sm">
                 <PhoneIcon className="h-3.5 w-3.5 text-gray-400" />
                 {lead.phone ? (

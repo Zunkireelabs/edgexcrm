@@ -221,10 +221,10 @@ export function mergeWebsiteChatSettings(
     } else {
       const hex = typeof b.color === "string" ? normalizeHexColor(b.color) : null;
       if (!hex) {
-        errors.color = ["Pick a listed colour, or enter one like #001353"];
+        errors.color = ["Pick a listed color, or enter one like #001353"];
       } else if (contrastWithWhite(hex) < MIN_COLOR_CONTRAST) {
         errors.color = [
-          `That colour is too light for white text (${contrastWithWhite(hex).toFixed(1)}:1, it needs at least ${MIN_COLOR_CONTRAST}:1). Pick a darker one.`,
+          `That color is too light for white text (${contrastWithWhite(hex).toFixed(1)}:1, it needs at least ${MIN_COLOR_CONTRAST}:1). Pick a darker one.`,
         ];
       } else {
         next.color = hex;
@@ -314,7 +314,7 @@ function readOfficeHours(input: unknown, current: OfficeHoursSetting): OfficeHou
   return next;
 }
 
-/** The "#RRGGBB" Chatwoot gets. A stored custom colour that is no longer valid falls back to the first listed colour. */
+/** The "#RRGGBB" Chatwoot gets. A stored custom colour that is no longer valid falls back to the first listed color. */
 function colorHex(color: string): string {
   const preset = BRAND_COLORS.find((c) => c.id === color);
   if (preset) return preset.hex;

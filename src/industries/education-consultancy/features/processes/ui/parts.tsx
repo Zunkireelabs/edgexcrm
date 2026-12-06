@@ -55,8 +55,8 @@ export function SmallChip({ tone = "plain", children }: { tone?: "plain" | "good
   return <span className={`inline-flex h-5 items-center gap-1 whitespace-nowrap rounded-[6px] border px-[7px] text-[11.5px] font-medium ${t}`}>{children}</span>;
 }
 
-/** A section label: 10.5px uppercase, as the old/new boxes use. */
-export const MiniLabel = ({ children }: { children: React.ReactNode }) => <span className="mb-0.5 block text-[10.5px] font-semibold uppercase tracking-[.05em] text-ds-muted">{children}</span>;
+/** A section label: 10.5px, as the old/new boxes use. */
+export const MiniLabel = ({ children }: { children: React.ReactNode }) => <span className="mb-0.5 block text-[10.5px] font-semibold text-ds-muted">{children}</span>;
 
 /** "Suggested by Manish" / "Manish and 1 other". */
 export function suggestedBy(names: Array<string | null>): string {
