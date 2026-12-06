@@ -3,14 +3,7 @@
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
 import { CircleNotchIcon, MagnifyingGlassIcon } from "@/components/icons";
-import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-  SheetDescription,
-  SheetFooter,
-} from "@/components/ui/sheet";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogKeyHint, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -35,7 +28,7 @@ interface ClassOption {
   default_fee: number | null;
 }
 
-interface EnrollStudentSheetProps {
+interface EnrollStudentDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   classes: ClassOption[];
@@ -43,13 +36,13 @@ interface EnrollStudentSheetProps {
   onSuccess: () => void;
 }
 
-export function EnrollStudentSheet({
+export function EnrollStudentDialog({
   open,
   onOpenChange,
   classes,
   defaultClassId,
   onSuccess,
-}: EnrollStudentSheetProps) {
+}: EnrollStudentDialogProps) {
   const [submitting, setSubmitting] = useState(false);
   const [leadSearch, setLeadSearch] = useState("");
   const [leadOptions, setLeadOptions] = useState<LeadOption[]>([]);
@@ -106,7 +99,7 @@ export function EnrollStudentSheet({
     return () => clearTimeout(timer);
   }, [open, leadSearch]);
 
-  async function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent | React.KeyboardEvent) {
     e.preventDefault();
     if (!selectedLead) { toast.error("Select a student first"); return; }
     if (!classId) { toast.error("Select a class"); return; }
@@ -144,19 +137,24 @@ export function EnrollStudentSheet({
   }
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" className="w-full sm:max-w-lg flex flex-col">
-        <SheetHeader className="shrink-0 border-b pb-4">
-          <SheetTitle>Enroll Student</SheetTitle>
-          <SheetDescription>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent size="md">
+        <DialogHeader>
+          <DialogTitle>Enroll student</DialogTitle>
+          <DialogDescription>
             Add a student to a class. Student will be auto-moved to Qualified if they are Pre-qualified.
-          </SheetDescription>
-        </SheetHeader>
+          </DialogDescription>
+        </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto px-4 py-6 space-y-4">
+        <form
+          id="enroll-student-form"
+          onSubmit={handleSubmit}
+          onKeyDown={(e) => { if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && !submitting && selectedLead && classId) { e.preventDefault(); void handleSubmit(e); } }}
+          className="space-y-3"
+        >
           {/* Student search */}
           <div className="space-y-1.5">
-            <Label className="text-xs text-gray-600">
+            <Label>
               Student <span className="text-destructive">*</span>
             </Label>
             {selectedLead ? (
@@ -215,7 +213,7 @@ export function EnrollStudentSheet({
 
           {/* Class selection */}
           <div className="space-y-1.5">
-            <Label className="text-xs text-gray-600">Class <span className="text-destructive">*</span></Label>
+            <Label>Class <span className="text-destructive">*</span></Label>
             <Select value={classId} onValueChange={setClassId}>
               <SelectTrigger>
                 <SelectValue placeholder="Select class" />
@@ -230,7 +228,7 @@ export function EnrollStudentSheet({
 
           {/* Demo vs actual */}
           <div className="space-y-1.5">
-            <Label className="text-xs text-gray-600">Enrollment type</Label>
+            <Label>Enrollment type</Label>
             <Select value={enrollmentType} onValueChange={(v) => setEnrollmentType(v as "demo" | "actual")}>
               <SelectTrigger>
                 <SelectValue />
@@ -244,7 +242,7 @@ export function EnrollStudentSheet({
 
           {/* Fee */}
           <div className="space-y-1.5">
-            <Label className="text-xs text-gray-600">Fee Paid?</Label>
+            <Label>Fee Paid?</Label>
             <Select
               value={feePaid ? "paid" : "unpaid"}
               onValueChange={(v) => setFeePaid(v === "paid")}
@@ -261,7 +259,7 @@ export function EnrollStudentSheet({
 
           {feePaid && (
             <div className="space-y-1.5">
-              <Label className="text-xs text-gray-600">Amount</Label>
+              <Label>Amount</Label>
               <Input
                 type="number"
                 min="0"
@@ -274,7 +272,7 @@ export function EnrollStudentSheet({
           )}
 
           <div className="space-y-1.5">
-            <Label className="text-xs text-gray-600">Notes</Label>
+            <Label>Notes</Label>
             <Input
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
@@ -283,22 +281,16 @@ export function EnrollStudentSheet({
           </div>
         </form>
 
-        <SheetFooter className="shrink-0 border-t pt-4">
-          <div className="flex w-full gap-4">
-            <Button className="flex-1" variant="outline" onClick={() => onOpenChange(false)} disabled={submitting}>
-              Cancel
-            </Button>
-            <Button
-              className="flex-1"
-              onClick={handleSubmit}
-              disabled={submitting || !selectedLead || !classId}
-            >
-              {submitting && <CircleNotchIcon className="h-4 w-4 mr-2 animate-spin" />}
-              Enroll Student
-            </Button>
-          </div>
-        </SheetFooter>
-      </SheetContent>
-    </Sheet>
+        <DialogFooter>
+          <Button variant="outline" type="button" onClick={() => onOpenChange(false)} disabled={submitting}>
+            Cancel
+          </Button>
+          <Button type="submit" form="enroll-student-form" disabled={submitting || !selectedLead || !classId}>
+            {submitting && <CircleNotchIcon className="h-4 w-4 animate-spin" />}
+            Enroll student <DialogKeyHint>⌘↵</DialogKeyHint>
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

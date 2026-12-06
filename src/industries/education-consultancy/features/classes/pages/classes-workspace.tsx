@@ -36,7 +36,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { EnrollStudentSheet } from "../components/enroll-student-sheet";
+import { EnrollStudentDialog } from "../components/enroll-student-dialog";
 import { AttendanceSheet } from "../components/attendance-sheet";
 import { AttendanceHistory } from "../components/attendance-history";
 import { AttendanceSessions } from "../components/attendance-sessions";
@@ -712,7 +712,7 @@ export function ClassesWorkspace({ classes, enrollments: initialEnrollments, can
         </div>
       </div>
 
-      <EnrollStudentSheet
+      <EnrollStudentDialog
         open={enrollOpen}
         onOpenChange={setEnrollOpen}
         classes={classes}
