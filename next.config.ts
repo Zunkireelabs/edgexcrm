@@ -5,6 +5,10 @@ const nextConfig: NextConfig = {
   output: "standalone",
   experimental: {
     optimizePackageImports: ["@phosphor-icons/react"],
+    // Every request passes through src/middleware.ts, and Next buffers its body for it: 10 MB by default, and anything past that is
+    // silently CUT OFF (the route would then fail to parse a half-uploaded multipart body). An email can carry 15 MB of attached files
+    // from the computer (EDGEX-202; src/lib/email/attachment-limits.ts) plus the form fields, so allow 20 MB.
+    proxyClientMaxBodySize: "20mb",
   },
   images: {
     remotePatterns: [

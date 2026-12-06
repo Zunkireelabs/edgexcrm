@@ -29,6 +29,9 @@ import { loadSuppressedEmails, normalizeEmail } from "./outbound/suppression";
 import { acquireResendRateLimitSlot } from "./outbound/rate-limit";
 import { getEmailTransportMode, sendStubEmail } from "./outbound/transport";
 import { isReplyCaptureEnabled } from "./outbound/reply-capture";
+import { resolveEmailAttachments } from "./send-attachments";
+import { attachmentRecords } from "./device-attachments";
+import type { ResolvedAttachment } from "./document-attachments";
 
 // POST /api/v1/email/send with from_account_id === "company" (or "no-reply") lands here.
 //
@@ -97,7 +100,8 @@ interface ReplyThread {
   contact_id: string | null;
 }
 
-export async function handleCompanySend(auth: AuthContext, body: Body): Promise<Response> {
+/** `deviceFiles`: files picked from the computer (multipart request). They are read into memory for this send only and never stored. */
+export async function handleCompanySend(auth: AuthContext, body: Body, deviceFiles: File[] = []): Promise<Response> {
   // ── 1. Recipients ──────────────────────────────────────────────────────────
   if (!isStringArray(body.to) || body.to.length === 0) {
     return apiValidationError({ to: ["to must be a non-empty array of email addresses"] });
@@ -236,6 +240,12 @@ export async function handleCompanySend(auth: AuthContext, body: Body): Promise<
     if (shouldRestrictToSelf(auth.permissions) && contact.assigned_to !== auth.userId) return apiForbidden();
   }
 
+  // ── 4a. Attachments: EdgeX documents (same resolver + access rules as the Gmail path) and computer files ──
+  // Resolved and checked BEFORE any provisional thread or reply token exists, so a bad attachment sends nothing and leaves no trace.
+  const attached = await resolveEmailAttachments({ db, auth, body, deviceFiles, leadId: effectiveLeadId });
+  if (!attached.ok) return attached.response;
+  const outgoingAttachments: ResolvedAttachment[] = [...attached.edgex, ...attached.computer];
+
   // ── 4b. Ready-made email (company or no-reply sender, education): rendered here by the same pure renderer the Preview uses ──
   // Everything else about this send (the verified From, Reply-To + reply-capture token, suppression, env guard, thread storage) is the
   // normal company path below. The brand always comes from the server.
@@ -369,7 +379,10 @@ export async function handleCompanySend(auth: AuthContext, body: Body): Promise<
   let providerMessageId: string;
   try {
     if (transportMode === "stub") {
-      providerMessageId = sendStubEmail({ to: sendTo, from: sender.from, subject: sendSubject, html: htmlToSend }).data.id;
+      providerMessageId = sendStubEmail({
+        to: sendTo, from: sender.from, subject: sendSubject, html: htmlToSend,
+        ...(outgoingAttachments.length > 0 && { attachments: outgoingAttachments }),
+      }).data.id;
     } else {
       await acquireResendRateLimitSlot();
       const headers: Record<string, string> = {};
@@ -386,6 +399,9 @@ export async function handleCompanySend(auth: AuthContext, body: Body): Promise<
         html: htmlToSend,
         ...(templated ? { text: templated.text } : brandedReply ? { text: brandedReply.text } : {}),
         ...(Object.keys(headers).length > 0 ? { headers } : {}),
+        ...(outgoingAttachments.length > 0
+          ? { attachments: outgoingAttachments.map((a) => ({ filename: a.filename, content: a.content, contentType: a.contentType })) }
+          : {}),
       });
       if (sendError || !data?.id) throw new Error(sendError?.message ?? "Resend returned no message id");
       providerMessageId = data.id;
@@ -458,6 +474,8 @@ export async function handleCompanySend(auth: AuthContext, body: Body): Promise<
       rfc_references: replyReferences,
       sent_at: nowIso,
       sender_user_id: auth.userId,
+      // Names, sizes and types only (never the bytes), so the history can show what went with the email.
+      ...(outgoingAttachments.length > 0 && { attachments: attachmentRecords(attached.edgex, attached.computer) }),
     })
     .select("id")
     .single<{ id: string }>();

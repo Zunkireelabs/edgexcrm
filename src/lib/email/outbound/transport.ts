@@ -47,11 +47,19 @@ export interface StubEmailSendResult {
  * exercise materialization/volume at real scale (blast-scale Section 4), not
  * to simulate provider failures.
  */
-export function sendStubEmail(payload: { to: string[]; from: string; subject: string; html: string }): StubEmailSendResult {
+export function sendStubEmail(payload: {
+  to: string[]; from: string; subject: string; html: string;
+  /** Attachments are counted, never recorded (no names, no bytes). */
+  attachments?: { content: Buffer | string }[];
+}): StubEmailSendResult {
   const bodyHash = createHash("sha256").update(payload.html).digest("hex").slice(0, 16);
   const id = `stub_${randomUUID()}`;
+  const attachments = payload.attachments ?? [];
   logger.info(
-    { to: payload.to, from: payload.from, subject: payload.subject, bodyHash, providerMessageId: id },
+    {
+      to: payload.to, from: payload.from, subject: payload.subject, bodyHash, providerMessageId: id,
+      ...(attachments.length > 0 && { attachmentCount: attachments.length, attachmentBytes: attachments.reduce((n, x) => n + Buffer.byteLength(x.content), 0) }),
+    },
     "[EMAIL_TRANSPORT=stub] recorded outbound email without calling Resend"
   );
   return { data: { id }, error: null };

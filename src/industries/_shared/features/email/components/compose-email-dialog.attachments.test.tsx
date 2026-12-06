@@ -60,6 +60,7 @@ function renderDialog(props: Partial<React.ComponentProps<typeof ComposeEmailDia
 async function ready() { await waitFor(() => expect(screen.getByRole("button", { name: "Send" })).toBeInTheDocument()); }
 async function openPicker() {
   fireEvent.click(await screen.findByRole("button", { name: /Attach/ }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "From EdgeX" }));
   await screen.findByRole("group", { name: "Attach documents" });
   await screen.findByLabelText("offer.pdf");
 }
@@ -70,17 +71,19 @@ describe("helpers", () => {
     expect(formatBytes(2048)).toBe("2 KB");
     expect(formatBytes(1.4 * MB)).toBe("1.4 MB");
     const s = attachmentSummary([{ id: "a", name: "a", document_type: "x", file_size: 1 * MB }, { id: "b", name: "b", document_type: "x", file_size: 0.4 * MB }]);
-    expect(s.label).toBe("2 files, 1.4 MB");
+    expect(s.label).toBe("2 files · 1.4 MB of 15 MB");
     expect(s.tooBig).toBe(false);
     expect(attachmentSummary([{ id: "a", name: "a", document_type: "x", file_size: 16 * MB }]).tooBig).toBe(true);
   });
 });
 
 describe("ComposeEmailDialog attachments", () => {
-  it("Attach is hidden without a lead id", async () => {
+  it("without a lead id Attach offers only 'From computer' (no EdgeX documents)", async () => {
     renderDialog({ leadId: undefined });
     await ready();
-    expect(screen.queryByRole("button", { name: /Attach/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Attach/ }));
+    expect(screen.getByRole("menuitem", { name: "From computer" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "From EdgeX" })).toBeNull();
   });
 
   it("picker lists the lead's documents; select -> chip + size line; deselect removes it", async () => {
@@ -91,11 +94,11 @@ describe("ComposeEmailDialog attachments", () => {
     fireEvent.click(screen.getByLabelText("offer.pdf"));
     const chips = screen.getByTestId("attachment-chips");
     expect(within(chips).getByText("offer.pdf")).toBeInTheDocument();
-    expect(screen.getByTestId("attachment-summary")).toHaveTextContent("1 file, 1.4 MB");
+    expect(screen.getByTestId("attachment-summary")).toHaveTextContent("1 file · 1.4 MB of 15 MB");
     fireEvent.click(screen.getByLabelText("passport.jpg"));
-    expect(screen.getByTestId("attachment-summary")).toHaveTextContent("2 files, 9.4 MB");
+    expect(screen.getByTestId("attachment-summary")).toHaveTextContent("2 files · 9.4 MB of 15 MB");
     fireEvent.click(screen.getByLabelText("offer.pdf")); // deselect in the list
-    expect(screen.getByTestId("attachment-summary")).toHaveTextContent("1 file, 8.0 MB");
+    expect(screen.getByTestId("attachment-summary")).toHaveTextContent("1 file · 8.0 MB of 15 MB");
   });
 
   it("the chip's x removes the file", async () => {
@@ -117,14 +120,15 @@ describe("ComposeEmailDialog attachments", () => {
     expect(screen.getByLabelText("offer.pdf")).toBeEnabled();
   });
 
-  it("at 5 files the rest are blocked", async () => {
-    docs = Array.from({ length: 7 }, (_, i) => ({ id: `d${i}`, name: `n${i}`, original_filename: `f${i}.pdf`, document_type: "other", file_size: 1000, current_version_id: "v" }));
+  it("at 10 files the rest are blocked", async () => {
+    docs = Array.from({ length: 12 }, (_, i) => ({ id: `d${i}`, name: `n${i}`, original_filename: `f${i}.pdf`, document_type: "other", file_size: 1000, current_version_id: "v" }));
     renderDialog();
     await ready();
     fireEvent.click(await screen.findByRole("button", { name: /Attach/ }));
-    for (let i = 0; i < 5; i++) fireEvent.click(await screen.findByLabelText(`f${i}.pdf`));
-    expect(screen.getByLabelText("f5.pdf")).toBeDisabled();
-    expect(screen.getByRole("status")).toHaveTextContent("up to 5 files");
+    fireEvent.click(await screen.findByRole("menuitem", { name: "From EdgeX" }));
+    for (let i = 0; i < 10; i++) fireEvent.click(await screen.findByLabelText(`f${i}.pdf`));
+    expect(screen.getByLabelText("f10.pdf")).toBeDisabled();
+    expect(screen.getByRole("status")).toHaveTextContent("up to 10 files");
   });
 
   it("send payload carries attachment_document_ids only (no bytes, no urls); omitted when none", async () => {
@@ -148,7 +152,7 @@ describe("ComposeEmailDialog attachments", () => {
     expect(JSON.stringify(sendBodies[1])).not.toMatch(/content|http/);
   });
 
-  it("with the company sender chosen, Attach is hidden and chosen files block Send with a message", async () => {
+  it("with the company sender chosen, Attach stays and the chosen EdgeX files are kept and sent as ids", async () => {
     company = { email: "hello@mail.x.com", display_name: "Co" };
     renderDialog();
     await ready();
@@ -160,9 +164,14 @@ describe("ComposeEmailDialog attachments", () => {
     trigger.focus();
     fireEvent.keyDown(trigger, { key: "Enter" });
     fireEvent.click(await screen.findByRole("option", { name: "Co <hello@mail.x.com>" }));
-    await waitFor(() => expect(screen.queryByRole("button", { name: /Attach/ })).toBeNull());
-    expect(screen.getByRole("alert")).toHaveTextContent("not supported for the company address");
-    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Attach/ })).toBeInTheDocument();   // not hidden any more
+    expect(screen.queryByText(/not supported for the company address/)).toBeNull();
+    expect(within(screen.getByTestId("attachment-chips")).getByText("offer.pdf")).toBeInTheDocument();   // kept across the switch
+    await waitFor(() => expect(screen.getByRole("button", { name: "Send" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(sendBodies).toHaveLength(1));
+    expect(sendBodies[0].from_account_id).toBe("company");
+    expect(sendBodies[0].attachment_document_ids).toEqual(["d1"]);
   });
 
   it("a reply uses the thread's lead for the picker", async () => {

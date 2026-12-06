@@ -25,7 +25,7 @@ import { useConnectedInboxes } from "../hooks/use-connected-inboxes";
 import { useCompanySender } from "../hooks/use-company-sender";
 import { COMPANY_SENDER_ID, NO_REPLY_SENDER_ID } from "@/lib/email/company-sender-id";
 import { brandedFooterHtml, brandedHeaderHtml, brandedReplyHeaderHtml, brandedReplyTailHtml, renderBrandedMessage, renderBrandedReply } from "@/lib/email/template/branded-message";
-import { AttachDocumentsPicker, AttachmentChips, attachmentSummary, type AttachableDocument } from "./attach-documents-picker";
+import { AttachDocumentsPicker, AttachmentChips, attachmentSummary, deviceFileKey, type AttachableDocument } from "./attach-documents-picker";
 import { ComposeEmailPreviewDialog } from "./compose-email-preview-dialog";
 import { getFeatureAccess } from "@/industries/_loader";
 import { FEATURES } from "@/industries/_registry";
@@ -94,6 +94,14 @@ export function replyFromAccountId(thread: EmailThread): string {
   return startedFromCompany ? COMPANY_SENDER_ID : "";
 }
 
+/** The send request when files were picked from the computer: the usual JSON in a "payload" field, plus each file as "files". */
+function buildSendForm(payload: Record<string, unknown>, files: File[]): FormData {
+  const form = new FormData();
+  form.append("payload", JSON.stringify(payload));
+  for (const f of files) form.append("files", f, f.name);
+  return form;
+}
+
 export function ComposeEmailDialog({
   open,
   onOpenChange,
@@ -139,12 +147,13 @@ export function ComposeEmailDialog({
 
   const isReply = !!replyContext;
 
-  // EDGEX-183: the lead's saved documents can be attached (Gmail sender only). Ids are sent, never bytes.
+  // EDGEX-183 / EDGEX-202: files can be attached from EdgeX (the lead's saved documents: ids are sent, never bytes) and from the
+  // computer (the files themselves go with this send only and are NOT saved in EdgeX). Both work for every sender, company included.
   const [attached, setAttached] = useState<AttachableDocument[]>([]);
+  const [deviceFiles, setDeviceFiles] = useState<File[]>([]);
   const attachLeadId = (isReply ? replyContext.thread.lead_id ?? leadId : leadId) ?? undefined;
-  const isCompanyFrom = fromAccountId === COMPANY_SENDER_ID || fromAccountId === NO_REPLY_SENDER_ID;
-  const attachSummary = attachmentSummary(attached);
-  const attachBlocked = attached.length > 0 && (isCompanyFrom || attachSummary.tooMany || attachSummary.tooBig);
+  const attachSummary = attachmentSummary([...attached.map((d) => ({ file_size: d.file_size })), ...deviceFiles.map((f) => ({ file_size: f.size }))]);
+  const attachBlocked = attachSummary.tooMany || attachSummary.tooBig;
 
   // Sync fields when dialog opens (fresh compose) or replyContext changes
   useEffect(() => {
@@ -155,12 +164,14 @@ export function ComposeEmailDialog({
         setSubject(buildReplySubject(replyContext.lastMessage.subject));
         setBodyHtml("");
         setAttached([]);
+        setDeviceFiles([]);
         setPlainReply(false);
       } else {
         setTo(defaultTo ?? "");
         setSubject(defaultSubject ?? "");
         setBodyHtml("");
         setAttached([]);
+        setDeviceFiles([]);
         setTpl(initialTemplateState());
         // Read the width at the moment the pop-up opens (not a render-time copy), so the initial state is always right.
         setMarketOpen(typeof window !== "undefined" && typeof window.matchMedia === "function" ? window.matchMedia("(min-width: 1400px)").matches : true);
@@ -307,11 +318,15 @@ export function ComposeEmailDialog({
         };
       }
 
-      const res = await fetch("/api/v1/email/send", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
+      // With files from the computer the request is multipart/form-data: the same JSON in a "payload" field plus the files. Without
+      // any it is the plain JSON request it always was.
+      const res = deviceFiles.length > 0
+        ? await fetch("/api/v1/email/send", { method: "POST", body: buildSendForm(payload, deviceFiles) })
+        : await fetch("/api/v1/email/send", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
 
       const json = await res.json();
 
@@ -345,6 +360,12 @@ export function ComposeEmailDialog({
         rfc_references: replyReferences,
         rfc_message_id: null, // server-generated; not available optimistically
         gmail_message_id: "",  // not available optimistically
+        ...(attached.length + deviceFiles.length > 0
+          ? { attachments: [
+              ...attached.map((d) => ({ filename: d.name, size: d.file_size, source: "edgex" as const })),
+              ...deviceFiles.map((f) => ({ filename: f.name, size: f.size, source: "computer" as const })),
+            ] }
+          : {}),
       };
 
       toast.success(`Email sent to ${parseEmails(to).join(", ")}`);
@@ -381,6 +402,7 @@ export function ComposeEmailDialog({
     setBodyHtml("");
     setShowCcBcc(false);
     setAttached([]);
+    setDeviceFiles([]);
     setTpl(initialTemplateState());
     setPlainReply(false);
   };
@@ -647,15 +669,17 @@ export function ComposeEmailDialog({
             </p>
           )}
 
-          {attachLeadId && !isCompanyFrom && !brandedReplyOn && (
-            <AttachDocumentsPicker leadId={attachLeadId} selected={attached} onChange={setAttached} disabled={sending} />
+          {!brandedReplyOn && (
+            <AttachDocumentsPicker
+              leadId={attachLeadId} selected={attached} onChange={setAttached}
+              deviceFiles={deviceFiles} onDeviceFilesChange={setDeviceFiles} disabled={sending}
+            />
           )}
-          <AttachmentChips items={attached} onRemove={(id) => setAttached((cur) => cur.filter((d) => d.id !== id))} />
-          {attached.length > 0 && isCompanyFrom && (
-            <p role="alert" className="text-xs text-destructive">
-              Attachments are not supported for the company address yet. Remove them or send from your Gmail.
-            </p>
-          )}
+          <AttachmentChips
+            items={attached} deviceFiles={deviceFiles}
+            onRemove={(id) => setAttached((cur) => cur.filter((d) => d.id !== id))}
+            onRemoveDevice={(key) => setDeviceFiles((cur) => cur.filter((f) => deviceFileKey(f) !== key))}
+          />
 
           {isNoReply && !galleryOn && (
             <p className="text-xs text-muted-foreground">
@@ -682,9 +706,14 @@ export function ComposeEmailDialog({
               </span>
             </div>
           )}
-          {brandedReplyOn && attachLeadId && !isCompanyFrom && (
+          {brandedReplyOn && (
             // Attach lives in the footer bar so the email area keeps its height.
-            <div className="mr-auto"><AttachDocumentsPicker leadId={attachLeadId} selected={attached} onChange={setAttached} disabled={sending} /></div>
+            <div className="mr-auto">
+              <AttachDocumentsPicker
+                leadId={attachLeadId} selected={attached} onChange={setAttached}
+                deviceFiles={deviceFiles} onDeviceFilesChange={setDeviceFiles} disabled={sending}
+              />
+            </div>
           )}
           {(isNoReply || galleryOn || brandedReplyOn) && (
             <Button variant="outline" onClick={() => setPreviewOpen(true)}>
