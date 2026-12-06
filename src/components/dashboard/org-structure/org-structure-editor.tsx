@@ -244,7 +244,7 @@ export function OrgStructureEditor({ layers, isAdmin, onRefetch, unassignedMembe
                   </div>
                 ) : (
                   <div>
-                    <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">
+                    <p className="text-xs font-semibold text-gray-500">
                       Layer {layerIndex + 1}
                     </p>
                     <h3 className="text-sm font-semibold text-[#0f0f10]">{layer.name}</h3>

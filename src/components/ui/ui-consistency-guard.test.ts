@@ -19,7 +19,6 @@ const ALLOWLIST: string[] = []
 const EXCLUDED_PREFIX = ["src/app/(main)/(auth)/"]
 // EDGEX-201: headings that may keep uppercase. One-line reason each.
 const UPPERCASE_HEADING_ALLOWLIST: Record<string, string> = {
-  "src/components/dashboard/stats-cards.tsx": "KPI tile caption above a big number, part of the tile design",
   "src/industries/_shared/features/outreach/ui/lead-subscriptions-tab.tsx": "old caption kept for non-education tenants (plain variant is sentence case)",
 }
 // EDGEX-200: raw page <h1> is only allowed where it is NOT a page title. One-line reason each.
@@ -180,6 +179,22 @@ describe("UI consistency guard (EDGEX-198)", () => {
       })
     }
     expect(offenders).toEqual([])
+  })
+
+  it("11. the leftover CAPITAL labels stay sentence case (EDGEX-211 step 2e)", () => {
+    // Tile captions (Dashboards, Classes), "Layer N", the form editor's "Required", Pulse captions and the table group-header row.
+    const read = (f: string) => fs.readFileSync(path.join(ROOT, f), "utf8")
+    const checks: Array<[string, RegExp]> = [
+      ["src/components/dashboard/stats-cards.tsx", /uppercase/],
+      ["src/industries/education-consultancy/features/classes/pages/classes-workspace.tsx", /uppercase/],
+      ["src/industries/_shared/features/form-builder/components/field-row.tsx", /uppercase/],
+      ["src/industries/education-consultancy/features/pulse/ui/pulse.css", /text-transform/],
+      ["src/components/ui/table.tsx", /tone === "colgroup" &&\s*"[^"]*(uppercase|tracking)/],
+      ["src/components/dashboard/org-structure/org-structure-editor.tsx", /uppercase[^>]*>\s*Layer \{/],
+      ["src/components/dashboard/orca/structure-content.tsx", /uppercase[^>]*>\s*Layer \{/],
+    ]
+    const hits = checks.filter(([f, re]) => re.test(read(f))).map(([f]) => f)
+    expect(hits, `No uppercase / wide tracking here: ${hits.join(", ")}`).toEqual([])
   })
 
   it("3. the shared UI pieces carry no uppercase, wide tracking or window.confirm (EDGEX-199)", () => {

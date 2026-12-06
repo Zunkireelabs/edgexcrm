@@ -335,13 +335,13 @@ export function ClassesWorkspace({ classes, enrollments: initialEnrollments, can
         )}
       >
         <div className="bg-card px-4 py-3">
-          <div className="text-[11px] uppercase tracking-wide text-muted-foreground font-medium mb-1 flex items-center gap-1.5">
+          <div className="text-[11px] text-muted-foreground font-medium mb-1 flex items-center gap-1.5">
             <UsersIcon className="h-3 w-3" /> Active students
           </div>
           <div className="text-xl font-semibold tabular-nums">{workspaceStats.activeStudents}</div>
         </div>
         <div className="bg-card px-4 py-3">
-          <div className="text-[11px] uppercase tracking-wide text-muted-foreground font-medium mb-1 flex items-center gap-1.5">
+          <div className="text-[11px] text-muted-foreground font-medium mb-1 flex items-center gap-1.5">
             <TrendUpIcon className="h-3 w-3" /> Demo → Actual rate
           </div>
           <div className="text-xl font-semibold tabular-nums">
@@ -350,7 +350,7 @@ export function ClassesWorkspace({ classes, enrollments: initialEnrollments, can
         </div>
         {canSeeFeesTotals && (
           <div className="bg-card px-4 py-3">
-            <div className="text-[11px] uppercase tracking-wide text-muted-foreground font-medium mb-1 flex items-center gap-1.5">
+            <div className="text-[11px] text-muted-foreground font-medium mb-1 flex items-center gap-1.5">
               <WalletIcon className="h-3 w-3" /> Fees collected
             </div>
             <div className="text-xl font-semibold tabular-nums">
@@ -359,7 +359,7 @@ export function ClassesWorkspace({ classes, enrollments: initialEnrollments, can
           </div>
         )}
         <div className="bg-card px-4 py-3">
-          <div className="text-[11px] uppercase tracking-wide text-muted-foreground font-medium mb-1 flex items-center gap-1.5">
+          <div className="text-[11px] text-muted-foreground font-medium mb-1 flex items-center gap-1.5">
             <CurrencyCircleDollarIcon className="h-3 w-3" /> Unpaid (active)
           </div>
           <div className="text-xl font-semibold tabular-nums">{workspaceStats.unpaidActiveCount}</div>

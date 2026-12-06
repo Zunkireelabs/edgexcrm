@@ -129,7 +129,7 @@ export function StatCard({ label, count, thisWeek, lastWeek, Icon, iconDelayMs, 
         onClick={onClick}
       >
         <div className="flex items-center justify-between px-4">
-          <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">{label}</span>
+          <span className="text-xs font-medium text-muted-foreground">{label}</span>
           <Icon ref={iconRef} className="h-4 w-4 text-foreground/70" />
         </div>
         <div className="flex flex-1 items-end justify-between px-4">
@@ -149,7 +149,7 @@ export function StatCard({ label, count, thisWeek, lastWeek, Icon, iconDelayMs, 
       onClick={onClick}
     >
       <CardHeader className="flex flex-row items-center justify-between pb-2">
-        <CardTitle className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+        <CardTitle className="text-xs font-medium text-muted-foreground">
           {label}
         </CardTitle>
         <Icon ref={iconRef} className="h-4 w-4 text-foreground/70" />

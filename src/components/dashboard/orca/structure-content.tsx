@@ -261,7 +261,7 @@ function EditorView({
                 <div className="flex items-center gap-3">
                   <DotsSixVerticalIcon className="w-4 h-4 text-gray-400 cursor-grab" />
                   <div>
-                    <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">
+                    <p className="text-xs font-semibold text-gray-500">
                       Layer {layerIndex + 1}
                     </p>
                     <h3 className="text-sm font-semibold text-gray-900">{layer.name}</h3>
