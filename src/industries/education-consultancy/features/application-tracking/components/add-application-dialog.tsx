@@ -372,7 +372,7 @@ export function AddApplicationDialog({
                     value={leadSearch}
                     onChange={(e) => setLeadSearch(e.target.value)}
                     placeholder="Search by name or email..."
-                    className="pl-8"
+                    className="pl-8!"
                   />
                   {leadSearch.length >= 2 && (
                     <div className="absolute z-10 mt-1 max-h-48 w-full overflow-y-auto rounded-md border bg-card shadow-lg">

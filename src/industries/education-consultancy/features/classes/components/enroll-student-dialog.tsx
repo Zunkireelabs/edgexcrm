@@ -180,7 +180,7 @@ export function EnrollStudentDialog({
                   value={leadSearch}
                   onChange={(e) => setLeadSearch(e.target.value)}
                   placeholder="Search by name or email..."
-                  className="pl-8"
+                  className="pl-8!"
                 />
                 {leadSearch.length >= 2 && (
                   <div className="absolute z-10 w-full mt-1 bg-card border rounded-md shadow-lg max-h-48 overflow-y-auto">
@@ -242,7 +242,7 @@ export function EnrollStudentDialog({
 
           {/* Fee */}
           <div className="space-y-1.5">
-            <Label>Fee Paid?</Label>
+            <Label>Fee paid?</Label>
             <Select
               value={feePaid ? "paid" : "unpaid"}
               onValueChange={(v) => setFeePaid(v === "paid")}
