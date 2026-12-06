@@ -14,6 +14,7 @@ import { BlastContentPreviewDialog } from "./blast-content-preview-dialog";
 import { emailBlastGet, emailBlastSend, EmailBlastApiError } from "../lib/api-client";
 import type { EmailBlastRecipientRow, EmailBlastRow, EmailBlastStatus } from "../lib/types";
 import { PageTitle } from "@/components/ui/page-title";
+import { StatusDot, type StatusDotTone } from "@/components/ui/status-dot";
 
 interface BlastDetailProps {
   blast: EmailBlastRow;
@@ -21,16 +22,16 @@ interface BlastDetailProps {
   onRefresh: () => void;
 }
 
-const STATUS_BADGE: Record<EmailBlastStatus, "default" | "secondary" | "outline" | "destructive"> = {
-  draft: "outline",
-  scheduled: "secondary",
-  queued: "secondary",
-  sending: "default",
-  throttled: "secondary",
-  sent: "default",
-  partially_failed: "destructive",
-  failed: "destructive",
-  cancelled: "outline",
+const STATUS_TONE: Record<EmailBlastStatus, StatusDotTone> = {
+  draft: "neutral",
+  scheduled: "info",
+  queued: "info",
+  sending: "warning",
+  throttled: "warning",
+  sent: "success",
+  partially_failed: "danger",
+  failed: "danger",
+  cancelled: "danger",
 };
 
 const POLLING_STATUSES = new Set<EmailBlastStatus>(["queued", "sending", "scheduled", "throttled"]);
@@ -117,7 +118,7 @@ export function BlastDetail({ blast, canSendEmail, onRefresh }: BlastDetailProps
         <div>
           <div className="flex items-center gap-2">
             <PageTitle>{blast.name}</PageTitle>
-            <Badge variant={STATUS_BADGE[blast.status]}>{blast.status.replace(/_/g, " ")}</Badge>
+            <StatusDot tone={STATUS_TONE[blast.status]}>{blast.status.replace(/_/g, " ")}</StatusDot>
           </div>
           <div className="mt-1 flex items-center gap-2">
             <p className="max-w-xl truncate text-sm text-muted-foreground">{blast.subject_template}</p>

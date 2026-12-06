@@ -11,7 +11,6 @@ import Link from "next/link";
 import { toast } from "sonner";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { ChatTextIcon, PlusIcon, WarningIcon } from "@/components/icons";
 import { smsGet, smsSend, SmsApiError } from "../lib/api-client";
@@ -20,21 +19,22 @@ import { SuppressionList } from "./suppression-list";
 import { SmsSettingsForm } from "./sms-settings-form";
 import type { SmsBlastRow, SmsBlastStatus, SmsCreditAccount, SmsSettings } from "../lib/types";
 import { PageTitle } from "@/components/ui/page-title";
+import { StatusDot, type StatusDotTone } from "@/components/ui/status-dot";
 
 interface SmsDashboardProps {
   canSendSms: boolean;
   isAdmin: boolean;
 }
 
-const STATUS_BADGE: Record<SmsBlastStatus, "default" | "secondary" | "outline" | "destructive"> = {
-  draft: "outline",
-  scheduled: "secondary",
-  queued: "secondary",
-  sending: "default",
-  sent: "default",
-  partially_failed: "destructive",
-  failed: "destructive",
-  cancelled: "outline",
+const STATUS_TONE: Record<SmsBlastStatus, StatusDotTone> = {
+  draft: "neutral",
+  scheduled: "info",
+  queued: "info",
+  sending: "warning",
+  sent: "success",
+  partially_failed: "danger",
+  failed: "danger",
+  cancelled: "danger",
 };
 
 export function SmsDashboard({ canSendSms, isAdmin }: SmsDashboardProps) {
@@ -152,9 +152,9 @@ export function SmsDashboard({ canSendSms, isAdmin }: SmsDashboardProps) {
                       {new Date(b.updated_at).toLocaleDateString()}
                     </p>
                   </div>
-                  <Badge variant={STATUS_BADGE[b.status]} className="shrink-0 ml-3">
+                  <StatusDot tone={STATUS_TONE[b.status]} className="ml-3">
                     {b.status.replace(/_/g, " ")}
-                  </Badge>
+                  </StatusDot>
                 </Link>
               ))}
             </div>

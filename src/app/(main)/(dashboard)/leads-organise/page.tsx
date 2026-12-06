@@ -7,6 +7,7 @@ import { createServiceClient } from "@/lib/supabase/server";
 import type { LeadList } from "@/types/database";
 import Link from "next/link";
 import { PageTitle } from "@/components/ui/page-title";
+import { StatusDot } from "@/components/ui/status-dot";
 
 export default async function LeadsOrganisePage() {
   const tenantData = await getCurrentUserTenant();
@@ -69,9 +70,7 @@ export default async function LeadsOrganisePage() {
                   Staging list · {countMap[list.id] ?? 0} leads
                 </p>
               </div>
-              <span className="text-xs bg-amber-50 text-amber-700 border border-amber-200 rounded-full px-2.5 py-0.5 font-medium">
-                Staging
-              </span>
+              <StatusDot tone="warning">Staging</StatusDot>
             </div>
           </Link>
         ))}

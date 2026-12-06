@@ -9,8 +9,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Table, TableHeader, TableRow, TableHead, TableBody, TableCell,
 } from "@/components/ui/table";
-import { STATUS_LABEL, STATUS_VARIANT } from "./types";
+import { STATUS_LABEL, STATUS_TONE } from "./types";
 import type { AttendanceDay, MemberAttendance } from "./types";
+import { StatusDot } from "@/components/ui/status-dot";
 
 function monthRange(): { from: string; to: string } {
   const now = new Date();
@@ -151,7 +152,7 @@ export function MyAttendancePanel() {
               <TableRow key={d.date} className={d.date === today ? "bg-muted/40" : undefined}>
                 <TableCell className="text-sm">{d.date}</TableCell>
                 <TableCell>
-                  <Badge variant={STATUS_VARIANT[d.status] ?? "outline"}>{STATUS_LABEL[d.status] ?? d.status}</Badge>
+                  <StatusDot tone={STATUS_TONE[d.status] ?? "neutral"}>{STATUS_LABEL[d.status] ?? d.status}</StatusDot>
                 </TableCell>
                 <TableCell className="text-sm">{formatTime(d.clock_in_at)}</TableCell>
                 <TableCell className="text-sm">{formatTime(d.clock_out_at)}</TableCell>

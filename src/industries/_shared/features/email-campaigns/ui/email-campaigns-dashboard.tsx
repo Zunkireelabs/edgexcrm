@@ -38,21 +38,22 @@ import {
 import { emailBlastGet, emailBlastSend, EmailBlastApiError } from "../lib/api-client";
 import type { EmailBlastRow, EmailBlastStatus } from "../lib/types";
 import { PageTitle } from "@/components/ui/page-title";
+import { StatusDot, type StatusDotTone } from "@/components/ui/status-dot";
 
 interface EmailCampaignsDashboardProps {
   canSendEmail: boolean;
 }
 
-const STATUS_DOT: Record<EmailBlastStatus, { dot: string; pill: string }> = {
-  draft: { dot: "bg-gray-400", pill: "bg-gray-100 text-gray-500" },
-  scheduled: { dot: "bg-blue-500", pill: "bg-blue-50 text-blue-700" },
-  queued: { dot: "bg-blue-500", pill: "bg-blue-50 text-blue-700" },
-  sending: { dot: "bg-amber-500", pill: "bg-amber-50 text-amber-700" },
-  throttled: { dot: "bg-amber-500", pill: "bg-amber-50 text-amber-700" },
-  sent: { dot: "bg-green-500", pill: "bg-green-50 text-green-700" },
-  partially_failed: { dot: "bg-red-500", pill: "bg-red-50 text-red-700" },
-  failed: { dot: "bg-red-500", pill: "bg-red-50 text-red-700" },
-  cancelled: { dot: "bg-gray-400", pill: "bg-gray-100 text-gray-500" },
+const STATUS_TONE: Record<EmailBlastStatus, StatusDotTone> = {
+  draft: "neutral",
+  scheduled: "info",
+  queued: "info",
+  sending: "warning",
+  throttled: "warning",
+  sent: "success",
+  partially_failed: "danger",
+  failed: "danger",
+  cancelled: "danger",
 };
 
 export function EmailCampaignsDashboard({ canSendEmail }: EmailCampaignsDashboardProps) {
@@ -150,7 +151,7 @@ export function EmailCampaignsDashboard({ canSendEmail }: EmailCampaignsDashboar
       ) : (
         <div className="border rounded-xl divide-y bg-card overflow-hidden">
           {blasts.map((b) => {
-            const status = STATUS_DOT[b.status];
+            const tone = STATUS_TONE[b.status];
             return (
               <div
                 key={b.id}
@@ -163,12 +164,7 @@ export function EmailCampaignsDashboard({ canSendEmail }: EmailCampaignsDashboar
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
                     <h3 className="font-medium text-sm truncate">{b.name}</h3>
-                    <span
-                      className={`shrink-0 flex items-center gap-1 text-[11px] font-medium px-1.5 py-0.5 rounded-full ${status.pill}`}
-                    >
-                      <span className={`w-1.5 h-1.5 rounded-full ${status.dot}`} />
-                      {b.status.replace(/_/g, " ")}
-                    </span>
+                    <StatusDot tone={tone}>{b.status.replace(/_/g, " ")}</StatusDot>
                   </div>
                   <p className="text-xs text-muted-foreground truncate">
                     {b.recipients_total > 0 ? `${b.recipients_total} recipients` : "No recipients yet"} · Updated{" "}

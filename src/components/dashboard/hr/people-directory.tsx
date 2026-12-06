@@ -28,6 +28,7 @@ import {
 import { createClient } from "@/lib/supabase/client";
 import { isValidPhoneForCountry } from "@/lib/phone-utils";
 import { PageTitle } from "@/components/ui/page-title";
+import { StatusDot } from "@/components/ui/status-dot";
 
 const PHOTO_MAX_BYTES = 5 * 1024 * 1024;
 const PHOTO_ACCEPTED_TYPES = ["image/jpeg", "image/png", "image/webp"];
@@ -209,9 +210,9 @@ export function PeopleDirectory({
                       : "—"}
                   </TableCell>
                   <TableCell>
-                    <Badge variant={row.profile?.employment_status === "active" ? "default" : "secondary"}>
+                    <StatusDot tone={(row.profile?.employment_status ?? "active") === "active" ? "success" : "neutral"}>
                       {EMPLOYMENT_STATUSES.find((s) => s.value === (row.profile?.employment_status ?? "active"))?.label ?? "Active"}
-                    </Badge>
+                    </StatusDot>
                   </TableCell>
                   <TableCell>
                     <Button size="icon" variant="ghost" onClick={() => setEditTarget(row)}>

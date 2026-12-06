@@ -30,6 +30,7 @@ import { BranchRoutingEditor } from "./branch-routing-editor";
 import { SubmissionsTab } from "./submissions-tab";
 import { slugify } from "../lib/validation";
 import { DEFAULT_DIAL_CODE } from "@/lib/country-codes";
+import { StatusDot } from "@/components/ui/status-dot";
 
 interface FormBuilderPageProps {
   formConfig: FormConfig;
@@ -272,12 +273,12 @@ export function FormBuilderPage({ formConfig, tenantSlug, industryId, smsEnabled
             {state.isActive ? (
               <>
                 <ToggleRightIcon className="h-5 w-5 text-green-500" />
-                <Badge variant="default" className="text-xs">Active</Badge>
+                <StatusDot tone="success">Active</StatusDot>
               </>
             ) : (
               <>
                 <ToggleLeftIcon className="h-5 w-5 text-muted-foreground" />
-                <Badge variant="secondary" className="text-xs">Inactive</Badge>
+                <StatusDot tone="neutral">Inactive</StatusDot>
               </>
             )}
           </button>

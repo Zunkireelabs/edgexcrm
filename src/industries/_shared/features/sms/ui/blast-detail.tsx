@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { smsGet, smsSend, SmsApiError } from "../lib/api-client";
 import type { SmsBlastRecipientRow, SmsBlastRow, SmsBlastStatus } from "../lib/types";
 import { PageTitle } from "@/components/ui/page-title";
+import { StatusDot, type StatusDotTone } from "@/components/ui/status-dot";
 
 interface BlastDetailProps {
   blast: SmsBlastRow;
@@ -18,15 +19,15 @@ interface BlastDetailProps {
   onRefresh: () => void;
 }
 
-const STATUS_BADGE: Record<SmsBlastStatus, "default" | "secondary" | "outline" | "destructive"> = {
-  draft: "outline",
-  scheduled: "secondary",
-  queued: "secondary",
-  sending: "default",
-  sent: "default",
-  partially_failed: "destructive",
-  failed: "destructive",
-  cancelled: "outline",
+const STATUS_TONE: Record<SmsBlastStatus, StatusDotTone> = {
+  draft: "neutral",
+  scheduled: "info",
+  queued: "info",
+  sending: "warning",
+  sent: "success",
+  partially_failed: "danger",
+  failed: "danger",
+  cancelled: "danger",
 };
 
 const POLLING_STATUSES = new Set<SmsBlastStatus>(["queued", "sending", "scheduled"]);
@@ -112,7 +113,7 @@ export function BlastDetail({ blast, canSendSms, onRefresh }: BlastDetailProps) 
         <div>
           <div className="flex items-center gap-2">
             <PageTitle>{blast.name}</PageTitle>
-            <Badge variant={STATUS_BADGE[blast.status]}>{blast.status.replace(/_/g, " ")}</Badge>
+            <StatusDot tone={STATUS_TONE[blast.status]}>{blast.status.replace(/_/g, " ")}</StatusDot>
           </div>
           <p className="text-sm text-muted-foreground mt-1 whitespace-pre-wrap max-w-xl">{blast.body}</p>
         </div>

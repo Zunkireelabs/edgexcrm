@@ -2,9 +2,9 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { MegaphoneIcon, TrophyIcon } from "@/components/icons";
+import { StatusDot, type StatusDotTone } from "@/components/ui/status-dot";
 
 interface Campaign {
   id: string;
@@ -16,10 +16,10 @@ interface Campaign {
   updated_at: string;
 }
 
-const STATUS_BADGE: Record<string, { label: string; variant: "default" | "secondary" | "outline" }> = {
-  active: { label: "Active", variant: "default" },
-  final: { label: "Final", variant: "secondary" },
-  draft: { label: "Draft", variant: "outline" },
+const STATUS_BADGE: Record<string, { label: string; tone: StatusDotTone }> = {
+  active: { label: "Active", tone: "success" },
+  final: { label: "Final", tone: "info" },
+  draft: { label: "Draft", tone: "neutral" },
 };
 
 export function CampaignsList() {
@@ -76,9 +76,7 @@ export function CampaignsList() {
                     <TrophyIcon className="h-4 w-4 shrink-0 text-muted-foreground" />
                     <span className="font-medium text-sm leading-tight truncate">{c.name}</span>
                   </div>
-                  <Badge variant={badge.variant} className="shrink-0 text-xs">
-                    {badge.label}
-                  </Badge>
+                  <StatusDot tone={badge.tone}>{badge.label}</StatusDot>
                 </div>
                 <p className="text-xs text-muted-foreground capitalize">
                   {c.type.replace(/_/g, " ")}

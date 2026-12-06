@@ -31,6 +31,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import type { FormConfig } from "@/types/database";
+import { StatusDot } from "@/components/ui/status-dot";
 
 interface FormListProps {
   forms: FormConfig[];
@@ -147,16 +148,9 @@ export function FormList({ forms: initialForms, tenantSlug, submissionCounts = {
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
                     <h3 className="font-medium text-sm truncate">{form.name}</h3>
-                    <span
-                      className={`shrink-0 flex items-center gap-1 text-[11px] font-medium px-1.5 py-0.5 rounded-full ${
-                        form.is_active
-                          ? "bg-green-50 text-green-700"
-                          : "bg-gray-100 text-gray-500"
-                      }`}
-                    >
-                      <span className={`w-1.5 h-1.5 rounded-full ${form.is_active ? "bg-green-500" : "bg-gray-400"}`} />
+                    <StatusDot tone={form.is_active ? "success" : "neutral"}>
                       {form.is_active ? "Active" : "Inactive"}
-                    </span>
+                    </StatusDot>
                   </div>
                   <p className="text-xs text-muted-foreground truncate">
                     /{tenantSlug}/{form.slug} · {fieldCount} {fieldCount === 1 ? "field" : "fields"}

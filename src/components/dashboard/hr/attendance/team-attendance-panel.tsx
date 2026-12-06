@@ -4,7 +4,6 @@ import { useState, useEffect, useCallback } from "react";
 import { toast } from "sonner";
 import { CircleNotchIcon, PencilSimpleIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import {
   Table, TableHeader, TableRow, TableHead, TableBody, TableCell,
 } from "@/components/ui/table";
@@ -12,8 +11,9 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import { RegularizeDialog } from "./regularize-dialog";
-import { STATUS_LABEL, STATUS_VARIANT } from "./types";
+import { STATUS_LABEL, STATUS_TONE } from "./types";
 import type { MemberAttendance, TodayBoardMember } from "./types";
+import { StatusDot } from "@/components/ui/status-dot";
 
 interface TeamAttendancePanelProps {
   canManageHR: boolean;
@@ -134,7 +134,7 @@ export function TeamAttendancePanel({ canManageHR }: TeamAttendancePanelProps) {
                 <TableRow key={m.tenant_user_id}>
                   <TableCell className="text-sm">{m.name ?? m.email}</TableCell>
                   <TableCell>
-                    <Badge variant={STATUS_VARIANT[m.status] ?? "outline"}>{STATUS_LABEL[m.status] ?? m.status}</Badge>
+                    <StatusDot tone={STATUS_TONE[m.status] ?? "neutral"}>{STATUS_LABEL[m.status] ?? m.status}</StatusDot>
                   </TableCell>
                   <TableCell className="text-sm">{formatTime(m.clock_in_at)}</TableCell>
                   <TableCell className="text-sm">{formatTime(m.clock_out_at)}</TableCell>
@@ -185,7 +185,7 @@ export function TeamAttendancePanel({ canManageHR }: TeamAttendancePanelProps) {
                 <TableRow key={d.date} className={d.date === monthToday ? "bg-muted/40" : undefined}>
                   <TableCell className="text-sm">{d.date}</TableCell>
                   <TableCell>
-                    <Badge variant={STATUS_VARIANT[d.status] ?? "outline"}>{STATUS_LABEL[d.status] ?? d.status}</Badge>
+                    <StatusDot tone={STATUS_TONE[d.status] ?? "neutral"}>{STATUS_LABEL[d.status] ?? d.status}</StatusDot>
                   </TableCell>
                   <TableCell className="text-sm">{formatTime(d.clock_in_at)}</TableCell>
                   <TableCell className="text-sm">{formatTime(d.clock_out_at)}</TableCell>
