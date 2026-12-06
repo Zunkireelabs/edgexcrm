@@ -2,6 +2,14 @@
 
 import { useState, useEffect, useCallback } from "react";
 
+/** What the history shows about a file that went with an email: its name, never its content. */
+export interface EmailAttachmentInfo {
+  filename: string;
+  size?: number;
+  /** Outbound only: "edgex" (a saved document of the student) or "computer" (picked from the sender's computer, not stored in EdgeX). */
+  source?: "edgex" | "computer";
+}
+
 export interface Email {
   id: string;
   direction: "outbound" | "inbound";
@@ -21,6 +29,8 @@ export interface Email {
   rfc_references: string[];
   rfc_message_id: string | null;
   gmail_message_id: string;
+  /** Files that went with this email (names only). Absent/empty for emails without any. */
+  attachments?: EmailAttachmentInfo[] | null;
 }
 
 export interface EmailThread {

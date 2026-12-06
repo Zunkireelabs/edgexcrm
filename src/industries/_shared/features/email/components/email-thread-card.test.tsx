@@ -116,3 +116,24 @@ describe("EmailThreadCard — Create task (Round 2 slice E §3.6)", () => {
     expect(screen.getByText("Create task")).toBeInTheDocument();
   });
 });
+
+describe("sent attachments in the history (EDGEX-202)", () => {
+  afterEach(() => cleanup());
+
+  it("an email we sent shows the attached file NAMES (never content)", () => {
+    const sent = {
+      ...THREAD.emails[0], id: "email-2", direction: "outbound" as const, from_name: null, from_email: "hello@mail.admizz.com",
+      attachments: [{ filename: "offer.pdf", size: 10, source: "edgex" as const }, { filename: "scan.png", size: 20, source: "computer" as const }],
+    };
+    render(<EmailThreadCard thread={{ ...THREAD, emails: [sent] }} currentUserId="user-1" teamMemberEmails={{}} ownConnectedInboxes={[]} onReply={() => {}} onThreadRead={() => {}} leadId="lead-1" />);
+    expandThread();
+    expect(screen.getByTestId("email-attachment-names")).toHaveTextContent("Attached: offer.pdf, scan.png");
+  });
+
+  it("an email without attachments shows no line", () => {
+    renderCard();
+    expandThread();
+    expect(screen.getByText("Hi there,")).toBeInTheDocument();   // expanded
+    expect(screen.queryByTestId("email-attachment-names")).toBeNull();
+  });
+});
