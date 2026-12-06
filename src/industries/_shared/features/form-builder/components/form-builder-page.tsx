@@ -324,7 +324,7 @@ export function FormBuilderPage({ formConfig, tenantSlug, industryId, smsEnabled
         {/* Editor panel */}
         <div className={`${showPreview ? "flex-1 min-w-0" : "w-full"} overflow-y-auto`}>
           <Tabs value={activeTab} onValueChange={setActiveTab}>
-            <TabsList className="mb-4">
+            <TabsList variant="section" className="mb-4">
               <TabsTrigger value="steps">
                 Steps & Fields
                 <Badge variant="secondary" className="ml-1.5 rounded-full text-xs">{state.steps.length}</Badge>

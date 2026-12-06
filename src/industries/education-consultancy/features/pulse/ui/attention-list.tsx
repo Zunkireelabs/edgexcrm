@@ -8,6 +8,7 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { countByCategory } from "../lib/attention";
 import type { AttentionCategory, AttentionItem, AttentionLink, EventsQuery } from "../lib/types";
 import { Chevron, ItemIcon, Spark } from "./icons";
+import { FilterChips } from "@/components/ui/filter-chips";
 
 type Filter = "all" | AttentionCategory;
 const SECTIONS: Array<{ key: AttentionCategory; label: string }> = [
@@ -60,8 +61,7 @@ export function AttentionList({
     <div className="att">
       <div className="att-h">
         <div className="row"><span className="h2">Needs your attention</span>{counts.needs_action > 0 && <Badge look="v2" variant="count" className="ml-2">{counts.needs_action}</Badge>}</div>
-        <SegmentedControl
-          variant="pills"
+        <FilterChips
           aria-label="Filter attention"
           value={filter}
           onValueChange={(v) => setFilter(v as Filter)}

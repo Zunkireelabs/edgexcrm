@@ -17,6 +17,7 @@ import { StepBar } from "./step-bar";
 import { useProcessesFetch } from "./use-processes";
 import { PageTitle } from "@/components/ui/page-title";
 import { formatDate } from "@/lib/date";
+import { FilterChips } from "@/components/ui/filter-chips";
 
 interface ListResponse {
   windowDays: number;
@@ -152,9 +153,8 @@ export function ProcessesPage({ tenantName = "" }: { tenantName?: string }) {
               <h2 className="flex items-center gap-2 text-[16px] font-semibold text-ds-ink">
                 Your processes <span className="rounded-ds-full bg-ds-sunken px-2 py-0.5 text-[12px] font-medium text-ds-muted">{counts.all}</span>
               </h2>
-              <SegmentedControl
+              <FilterChips
                 aria-label="Filter processes"
-                variant="pills"
                 value={filter}
                 onValueChange={(v) => setFilter(v as Filter)}
                 items={[

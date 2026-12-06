@@ -127,7 +127,7 @@ export function SmsDashboard({ canSendSms, isAdmin }: SmsDashboardProps) {
       </Card>
 
       <Tabs defaultValue="blasts">
-        <TabsList>
+        <TabsList variant="section" className="mb-4">
           <TabsTrigger value="blasts">Blasts</TabsTrigger>
           <TabsTrigger value="credits">Credits</TabsTrigger>
           <TabsTrigger value="suppressions">Suppressions</TabsTrigger>

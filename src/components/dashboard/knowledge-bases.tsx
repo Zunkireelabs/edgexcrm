@@ -17,6 +17,7 @@ import { useRouter } from "next/navigation";
 import { PageTitle } from "@/components/ui/page-title";
 import { formatDate } from "@/lib/date";
 import { EmptyState } from "@/components/ui/empty-state";
+import { ViewSwitch } from "@/components/ui/view-switch";
 
 interface KnowledgeBase {
   id: string;
@@ -108,22 +109,15 @@ export function KnowledgeBases({ role }: KnowledgeBasesProps) {
                 />
               </div>
               {/* View toggle */}
-              <div className="flex items-center border rounded-md overflow-hidden">
-                <button
-                  className={`p-2 transition-colors ${view === "grid" ? "bg-gray-100 text-gray-900" : "text-muted-foreground hover:bg-gray-50"}`}
-                  onClick={() => setView("grid")}
-                  title="Grid view"
-                >
-                  <SquaresFourIcon className="w-4 h-4" />
-                </button>
-                <button
-                  className={`p-2 transition-colors ${view === "list" ? "bg-gray-100 text-gray-900" : "text-muted-foreground hover:bg-gray-50"}`}
-                  onClick={() => setView("list")}
-                  title="List view"
-                >
-                  <ListIcon className="w-4 h-4" />
-                </button>
-              </div>
+              <ViewSwitch
+                aria-label="View"
+                value={view}
+                onValueChange={(v) => setView(v as "grid" | "list")}
+                items={[
+                  { value: "grid", icon: <SquaresFourIcon className="size-4" />, label: <span className="sr-only">Grid view</span> },
+                  { value: "list", icon: <ListIcon className="size-4" />, label: <span className="sr-only">List view</span> },
+                ]}
+              />
               {isAdmin && (
                 <Button variant="create" size="create" onClick={() => setCreateOpen(true)}>
                   <PlusIcon />

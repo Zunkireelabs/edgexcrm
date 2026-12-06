@@ -38,7 +38,7 @@ export function LeaveWorkspace({ canManageHR, isManager }: LeaveWorkspaceProps) 
     <div>
       <PageTitle className="mb-4" actions={tab === "mine" ? requestButton : undefined}>Leave</PageTitle>
       <Tabs value={tab} onValueChange={setTab}>
-        <TabsList className="mb-4">
+        <TabsList variant="section" className="mb-4">
           <TabsTrigger value="mine">My leave</TabsTrigger>
           <TabsTrigger value="team">Team leave</TabsTrigger>
         </TabsList>

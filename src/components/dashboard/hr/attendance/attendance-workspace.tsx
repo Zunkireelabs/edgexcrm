@@ -26,7 +26,7 @@ export function AttendanceWorkspace({ canManageHR, isManager }: AttendanceWorksp
     <div>
       <PageTitle className="mb-4">Attendance</PageTitle>
       <Tabs defaultValue="mine">
-        <TabsList className="mb-4">
+        <TabsList variant="section" className="mb-4">
           <TabsTrigger value="mine">My attendance</TabsTrigger>
           <TabsTrigger value="team">Team attendance</TabsTrigger>
         </TabsList>

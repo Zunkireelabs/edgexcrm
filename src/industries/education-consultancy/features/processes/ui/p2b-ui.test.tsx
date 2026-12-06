@@ -102,7 +102,7 @@ describe("list: draft chip + Review draft", () => {
     const btn = await screen.findByRole("link", { name: "Review draft" });
     expect(btn.className).not.toContain("bg-ds-ink");
     expect(screen.getByText("Draft v2 · 1 change")).toBeTruthy();
-    expect(screen.getByRole("radio", { name: /Needs you/ }).textContent).toContain("1");
+    expect(screen.getByRole("button", { name: /Needs you/ }).textContent).toContain("1");
   });
   it("no draft -> plain 'Open'; the card shows the latest events with an All → link", async () => {
     mockFetch({ "GET /api/v1/processes": () => json({ ...list(null), improvements: [{ at: new Date().toISOString(), kind: "baseline", text: "4 processes written from your data", meta: "v1 as-is baseline of each", versionId: "v", processKey: KEY, processKeys: [KEY], processName: "n", version: 1, actor: null, reason: null, beforeAfter: false, measures: null }] }) });

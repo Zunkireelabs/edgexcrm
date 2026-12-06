@@ -16,6 +16,7 @@ import {
 } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { PageTitle } from "@/components/ui/page-title";
+import { ViewSwitch } from "@/components/ui/view-switch";
 
 // Types
 interface Role {
@@ -115,32 +116,15 @@ export function StructureContent() {
         actions={
             <div className="flex items-center gap-3">
               {/* View Toggle */}
-              <div className="flex items-center p-1 bg-gray-100 rounded-lg">
-                <button
-                  onClick={() => setViewMode("editor")}
-                  className={cn(
-                    "flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-all",
-                    viewMode === "editor"
-                      ? "bg-white text-gray-900 shadow-sm"
-                      : "text-gray-500 hover:text-gray-700"
-                  )}
-                >
-                  <ListIcon className="w-4 h-4" />
-                  <span className="hidden sm:inline">Editor</span>
-                </button>
-                <button
-                  onClick={() => setViewMode("hierarchy")}
-                  className={cn(
-                    "flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-all",
-                    viewMode === "hierarchy"
-                      ? "bg-white text-gray-900 shadow-sm"
-                      : "text-gray-500 hover:text-gray-700"
-                  )}
-                >
-                  <GitBranchIcon className="w-4 h-4" />
-                  <span className="hidden sm:inline">Hierarchy</span>
-                </button>
-              </div>
+              <ViewSwitch
+                aria-label="View"
+                value={viewMode}
+                onValueChange={(v) => setViewMode(v as "editor" | "hierarchy")}
+                items={[
+                  { value: "editor", icon: <ListIcon className="size-4" />, label: <span className="hidden sm:inline">Editor</span> },
+                  { value: "hierarchy", icon: <GitBranchIcon className="size-4" />, label: <span className="hidden sm:inline">Hierarchy</span> },
+                ]}
+              />
 
               {/* Add layer Button */}
               <button

@@ -114,7 +114,7 @@ export const LeadTabs = forwardRef<LeadTabsRef, LeadTabsProps>(
     return (
       <>
       <Tabs value={activeTab} onValueChange={onTabChange}>
-        <TabsList className="mb-4">
+        <TabsList variant="section" className="mb-4">
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="activity" className="gap-2">
             Activity

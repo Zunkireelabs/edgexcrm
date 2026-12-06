@@ -8,6 +8,7 @@ import { OrgStructureHierarchy } from "./org-structure-hierarchy";
 import { TeamManagement } from "@/components/dashboard/team-management";
 import type { OrgLayerWithPositions, OrgMember } from "./types";
 import { PageTitle } from "@/components/ui/page-title";
+import { ViewSwitch } from "@/components/ui/view-switch";
 type ViewMode = "editor" | "hierarchy" | "manage";
 
 interface OrgStructureContentProps {
@@ -65,35 +66,16 @@ export function OrgStructureContent({ role, tenantId, userId, industryId, maxBra
       <PageTitle
         description="Define layers and positions in your hierarchy"
         actions={
-            <div className="flex items-center p-1 bg-gray-100 rounded-lg">
-              {(["editor", "hierarchy", "manage"] as ViewMode[]).map((mode) => {
-                const icons: Record<ViewMode, React.ReactNode> = {
-                  editor: <ListIcon className="w-4 h-4" />,
-                  hierarchy: <GitBranchIcon className="w-4 h-4" />,
-                  manage: <UsersIcon className="w-4 h-4" />,
-                };
-                const labels: Record<ViewMode, string> = {
-                  editor: "Editor",
-                  hierarchy: "Hierarchy",
-                  manage: "Manage",
-                };
-                return (
-                  <button
-                    key={mode}
-                    onClick={() => handleSetViewMode(mode)}
-                    className={cn(
-                      "flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-all",
-                      viewMode === mode
-                        ? "bg-white text-gray-900 shadow-sm"
-                        : "text-gray-500 hover:text-gray-700"
-                    )}
-                  >
-                    {icons[mode]}
-                    <span className="hidden sm:inline">{labels[mode]}</span>
-                  </button>
-                );
-              })}
-            </div>
+            <ViewSwitch
+              aria-label="View"
+              value={viewMode}
+              onValueChange={(v) => handleSetViewMode(v as ViewMode)}
+              items={[
+                { value: "editor", icon: <ListIcon className="size-4" />, label: <span className="hidden sm:inline">Editor</span> },
+                { value: "hierarchy", icon: <GitBranchIcon className="size-4" />, label: <span className="hidden sm:inline">Hierarchy</span> },
+                { value: "manage", icon: <UsersIcon className="size-4" />, label: <span className="hidden sm:inline">Manage</span> },
+              ]}
+            />
         }
       >
         Org structure
