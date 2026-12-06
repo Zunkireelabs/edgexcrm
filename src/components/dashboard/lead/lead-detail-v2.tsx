@@ -53,6 +53,7 @@ import { FEATURES } from "@/industries/_registry";
 import { getLeadCity, getLeadNationality } from "@/lib/leads/lead-location";
 import { consentProfileKey } from "@/lib/consent/readiness";
 import { isOwnerOrAdmin } from "@/lib/roles";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 
 interface TeamMember {
   id: string;
@@ -194,6 +195,7 @@ export function LeadDetailV2({
   consentSigned = false,
   projectBoardEnabled,
 }: LeadDetailV2Props) {
+  const { confirm, confirmDialog } = useConfirm();
   const router = useRouter();
   const searchParams = useSearchParams();
   const backDestination = useLeadBackDestination();
@@ -501,7 +503,7 @@ export function LeadDetailV2({
   };
 
   const handleDeleteLead = async () => {
-    if (!confirm("Are you sure you want to delete this lead? This cannot be undone.")) return;
+    if (!(await confirm({ title: "Delete this lead?", description: "This cannot be undone.", confirmLabel: "Delete" }))) return;
     setDeleting(true);
 
     try {
@@ -1005,6 +1007,7 @@ export function LeadDetailV2({
         onCancel={() => setPendingAssignGate(null)}
       />
     </div>
+      {confirmDialog}
     </EditSessionProvider>
   );
 }

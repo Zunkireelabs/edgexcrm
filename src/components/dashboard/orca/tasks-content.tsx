@@ -14,6 +14,7 @@ import {
 import { cn } from "@/lib/utils";
 import type { AutomationMatrixRow } from "@/lib/ai/agents/queries";
 import type { AutomationLevel } from "@/lib/ai/agents/policy";
+import { PageTitle } from "@/components/ui/page-title";
 
 interface Task {
   id: string;
@@ -103,12 +104,7 @@ export function TasksContent({ tasks: matrixRows }: TasksContentProps) {
           <div className="p-2 bg-[#eb1600] rounded-lg">
             <ListChecksIcon className="w-6 h-6 text-white" />
           </div>
-          <div>
-            <h1 className="text-lg font-bold">Tasks</h1>
-            <p className="text-sm text-muted-foreground">
-              Define tasks and set automation levels
-            </p>
-          </div>
+          <PageTitle description="Define tasks and set automation levels">Tasks</PageTitle>
         </div>
         <button className="inline-flex items-center gap-2 px-4 py-2 bg-[#eb1600] hover:bg-[#cc1300] rounded-lg text-sm font-medium text-white transition-colors">
           <PlusIcon className="w-4 h-4" />

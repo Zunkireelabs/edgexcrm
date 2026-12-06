@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowRightIcon } from "@/components/icons";
+import { SectionHeading } from "@/components/ui/section-heading";
 import type { Handoff, ViewMode } from "./types";
 
 interface HandoffsFlowProps {
@@ -12,9 +13,9 @@ export function HandoffsFlow({ handoffs, mode }: HandoffsFlowProps) {
   if (mode === "people") {
     return (
       <div className="space-y-4">
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-gray-500">
-          Handoffs Between Roles
-        </h3>
+        <SectionHeading>
+          Handoffs between roles
+        </SectionHeading>
         <div className="bg-white rounded-xl border border-gray-200 p-6 text-center">
           <p className="text-sm text-gray-500">
             Manual handoffs between team members via email, chat, or meetings
@@ -26,9 +27,9 @@ export function HandoffsFlow({ handoffs, mode }: HandoffsFlowProps) {
 
   return (
     <div className="space-y-4">
-      <h3 className="text-xs font-semibold uppercase tracking-wider text-gray-500">
-        Handoffs Between Roles
-      </h3>
+      <SectionHeading>
+        Handoffs between roles
+      </SectionHeading>
 
       <div className="bg-white rounded-xl border border-gray-200 p-6 overflow-x-auto">
         <div className="flex items-center justify-center gap-2 min-w-max">

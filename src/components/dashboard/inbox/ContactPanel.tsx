@@ -236,8 +236,8 @@ export function ContactPanel({ conversation, tenantId, userRole, onConversationU
 
       {/* Lead linkage */}
       <div className="p-4 border-b">
-        <p className="text-xs font-medium text-muted-foreground mb-2 uppercase tracking-wide">
-          Linked Lead
+        <p className="mb-2 text-[14px] font-medium leading-5 text-black/[.63]">
+          Linked lead
         </p>
 
         {loadingLead ? (
@@ -295,7 +295,7 @@ export function ContactPanel({ conversation, tenantId, userRole, onConversationU
 
       {/* Conversation metadata */}
       <div className="p-4">
-        <p className="text-xs font-medium text-muted-foreground mb-2 uppercase tracking-wide">
+        <p className="mb-2 text-[14px] font-medium leading-5 text-black/[.63]">
           Conversation
         </p>
 

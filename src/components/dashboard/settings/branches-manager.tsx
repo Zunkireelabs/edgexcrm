@@ -27,6 +27,7 @@ import {
 } from "@/components/icons";
 import { toast } from "sonner";
 import type { Branch } from "@/types/database";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 
 interface TeamMemberLite {
   user_id: string;
@@ -39,6 +40,7 @@ interface BranchesManagerProps {
 }
 
 export function BranchesManager({ maxBranches }: BranchesManagerProps) {
+  const { confirm, confirmDialog } = useConfirm();
   const [branches, setBranches] = useState<Branch[]>([]);
   const [members, setMembers] = useState<TeamMemberLite[]>([]);
   const [loading, setLoading] = useState(true);
@@ -148,7 +150,7 @@ export function BranchesManager({ maxBranches }: BranchesManagerProps) {
   }
 
   async function deleteBranch(id: string, name: string) {
-    if (!confirm(`Delete branch "${name}"? Leads and users will become unrouted.`)) return;
+    if (!(await confirm({ title: `Delete branch "${name}"?`, description: "Leads and users will become unrouted.", confirmLabel: "Delete" }))) return;
     setDeletingId(id);
     try {
       const res = await fetch(`/api/v1/branches/${id}`, { method: "DELETE" });
@@ -300,6 +302,7 @@ export function BranchesManager({ maxBranches }: BranchesManagerProps) {
           </Button>
         </div>
       </CardContent>
+      {confirmDialog}
     </Card>
   );
 }

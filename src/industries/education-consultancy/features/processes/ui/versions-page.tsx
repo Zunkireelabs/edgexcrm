@@ -10,6 +10,7 @@ import type { CompareChange, VersionListItem, VersionsPage as VersionsPayload } 
 import { OrcaReadCard } from "./orca";
 import { Crumb, PAGE } from "./parts";
 import { useProcessesFetch } from "./use-processes";
+import { PageTitle } from "@/components/ui/page-title";
 
 /** S3: Before -> after. The same measures over two periods, a "young" notice while the new version is under 7 days, and what changed. */
 
@@ -89,7 +90,7 @@ function Body({ d, processKey, tenantName }: { d: Payload; processKey: string; t
   return (
     <>
       <Crumb items={[{ label: "Processes", href: "/processes" }, { label: proc.name, href: `/processes/${processKey}` }, { label: "Versions" }]} />
-      <h1 className="text-[26px] font-semibold leading-tight tracking-[-0.02em] text-ds-ink">Before → after</h1>
+      <PageTitle>Before → after</PageTitle>
       <p className="mt-1 text-[13.5px] text-ds-muted">What changed, who changed it, and whether it worked. The same measures, before and after.</p>
 
       <div className="mt-3.5 flex flex-col gap-0 sm:flex-row sm:items-center sm:overflow-x-auto sm:pb-1">

@@ -57,6 +57,7 @@ import {
 import { toast } from "sonner";
 import { isOffFunnelLeadList } from "@/lib/leads/list-funnel";
 import { useSettingsModal } from "@/contexts/settings-modal-context";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 
 type FunnelSectionKey = "lead_processing" | "sales_leads" | "unassigned";
 
@@ -288,7 +289,7 @@ function FunnelSection({
     <div>
       {title && (
         <div className="flex items-center justify-between pt-3 pb-1">
-          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
+          <p className="text-[14px] font-medium leading-5 text-black/[.63]">
             {title}
           </p>
           {onAddStage && (
@@ -320,6 +321,7 @@ function FunnelSection({
 }
 
 export function LeadListsManager() {
+  const { confirm, confirmDialog } = useConfirm();
   const router = useRouter();
   const { industryId } = useSettingsModal();
   const isItAgency = industryId === "it_agency";
@@ -440,7 +442,7 @@ export function LeadListsManager() {
   }
 
   async function handleDelete(list: LeadListRow) {
-    if (!confirm(`Delete list "${list.name}"? Any leads in this list must be moved first.`)) return;
+    if (!(await confirm({ title: `Delete list "${list.name}"?`, description: "Any leads in this list must be moved first.", confirmLabel: "Delete" }))) return;
     try {
       const res = await fetch(`/api/v1/lead-lists/${list.id}`, { method: "DELETE" });
       if (!res.ok) {
@@ -780,6 +782,7 @@ export function LeadListsManager() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {confirmDialog}
     </>
   );
 }

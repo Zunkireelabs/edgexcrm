@@ -8,6 +8,7 @@ import { EnrollmentsTable } from "./enrollments-table";
 import { Button } from "@/components/ui/button";
 import { OUTREACH_CHANNELS, CHANNEL_LABEL, type OutreachChannel } from "../lib/channel";
 import type { UserRole } from "@/types/database";
+import { PageTitle } from "@/components/ui/page-title";
 
 interface OutreachCockpitProps {
   role: UserRole;
@@ -22,12 +23,7 @@ export function OutreachCockpit({ role, currentUserId, industryId }: OutreachCoc
 
   return (
     <div className="flex flex-col h-[calc(100vh-90px)] gap-4">
-      <div>
-        <h1 className="text-xl font-bold">Outreach</h1>
-        <p className="text-sm text-muted-foreground">
-          Sequenced follow-ups — reviewed and sent by your team, or sent automatically via EdgeX.
-        </p>
-      </div>
+      <PageTitle description="Sequenced follow-ups — reviewed and sent by your team, or sent automatically via EdgeX.">Outreach</PageTitle>
 
       <div className="flex gap-1 rounded-lg bg-muted p-1 w-fit" role="group" aria-label="Channel">
         {OUTREACH_CHANNELS.map((c) => (

@@ -6,6 +6,7 @@ import { canSeeNav, leadQueryScope } from "@/lib/api/permissions";
 import { getFeatureAccess } from "@/industries/_loader";
 import { FEATURES } from "@/industries/_registry";
 import { ApplicantDocumentsCard } from "@/industries/education-consultancy/features/applicant-documents/documents-card";
+import { PageTitle } from "@/components/ui/page-title";
 
 // Thin route shell: auth + feature gate + the same lead-visibility scope as the lead page, then
 // hands off to the documents UI in the education-consultancy feature folder.
@@ -39,7 +40,7 @@ export default async function LeadDocumentsPage({
         <ArrowLeftIcon className="h-4 w-4 mr-1.5" />
         Back to {name}
       </Link>
-      <h1 className="text-lg font-semibold">Documents · {name}</h1>
+      <PageTitle>Documents · {name}</PageTitle>
       <ApplicantDocumentsCard
         leadId={lead.id}
         canManage={isAdmin || tenantData.permissions.canEditLeads}

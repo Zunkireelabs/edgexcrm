@@ -418,7 +418,7 @@ export function FormBuilderPage({ formConfig, tenantSlug, industryId, smsEnabled
         {showPreview && (
           <div className="w-[320px] shrink-0 overflow-y-auto sticky top-0">
             <div className="flex items-center justify-between mb-3">
-              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Live Preview</p>
+              <p className="text-[14px] font-medium leading-5 text-black/[.63]">Live preview</p>
               {state.steps.length > 1 && (
                 <div className="flex items-center gap-1">
                   {state.steps.map((_, i) => (

@@ -37,6 +37,7 @@ import {
 } from "@/components/icons";
 import { emailBlastGet, emailBlastSend, EmailBlastApiError } from "../lib/api-client";
 import type { EmailBlastRow, EmailBlastStatus } from "../lib/types";
+import { PageTitle } from "@/components/ui/page-title";
 
 interface EmailCampaignsDashboardProps {
   canSendEmail: boolean;
@@ -128,10 +129,7 @@ export function EmailCampaignsDashboard({ canSendEmail }: EmailCampaignsDashboar
   return (
     <div className="flex flex-col gap-6">
       <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold">Email Campaigns</h1>
-          <p className="text-sm text-muted-foreground mt-1">One-shot email blasts to your leads.</p>
-        </div>
+        <PageTitle description="One-shot email blasts to your leads.">Email Campaigns</PageTitle>
         {canSendEmail && (
           <Button onClick={handleNewBlast} disabled={creatingDraft}>
             <PlusIcon className="h-4 w-4" />

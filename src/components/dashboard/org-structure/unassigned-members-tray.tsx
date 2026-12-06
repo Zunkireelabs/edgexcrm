@@ -21,8 +21,8 @@ export function UnassignedMembersTray({
   return (
     <div className="bg-white rounded-xl border border-dashed border-gray-300 overflow-hidden">
       <div className="px-5 py-3 bg-gray-50 border-b border-gray-200">
-        <p className="text-xs font-semibold uppercase tracking-wider text-gray-400">
-          Unassigned Members
+        <p className="text-[14px] font-medium leading-5 text-black/[.63]">
+          Unassigned members
         </p>
       </div>
       <div className="p-5">

@@ -49,6 +49,7 @@ import {
   GlobeIcon,
 } from "@/components/icons";
 import { Textarea } from "@/components/ui/textarea";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 
 type ApiKeyScope = "read" | "write" | "admin";
 
@@ -81,6 +82,7 @@ interface ApiKeysManagerProps {
 }
 
 export function ApiKeysManager({ initialKeys, category, forms }: ApiKeysManagerProps) {
+  const { confirm, confirmDialog } = useConfirm();
   const [keys, setKeys] = useState<ApiKeyRow[]>(initialKeys);
   const [createOpen, setCreateOpen] = useState(false);
   const [keyName, setKeyName] = useState("");
@@ -163,7 +165,7 @@ export function ApiKeysManager({ initialKeys, category, forms }: ApiKeysManagerP
   }
 
   async function handleRevoke(id: string, name: string) {
-    if (!confirm(`Revoke API key "${name}"? This cannot be undone.`)) return;
+    if (!(await confirm({ title: `Revoke API key "${name}"?`, description: "This cannot be undone.", confirmLabel: "Revoke" }))) return;
 
     setRevokingId(id);
     try {
@@ -600,6 +602,7 @@ export function ApiKeysManager({ initialKeys, category, forms }: ApiKeysManagerP
           </div>
         )}
       </CardContent>
+      {confirmDialog}
     </Card>
   );
 }

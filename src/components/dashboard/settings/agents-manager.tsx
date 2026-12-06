@@ -35,6 +35,7 @@ import {
   ToggleRightIcon,
 } from "@/components/icons";
 import { toast } from "sonner";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 
 interface AgentRow {
   id: string;
@@ -58,6 +59,7 @@ function formFromAgent(agent: AgentRow): AgentFormState {
 }
 
 export function AgentsManager() {
+  const { confirm, confirmDialog } = useConfirm();
   const [agents, setAgents] = useState<AgentRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -123,7 +125,7 @@ export function AgentsManager() {
   }
 
   async function handleDelete(agent: AgentRow) {
-    if (!confirm(`Delete agent "${agent.name}"? This will unlink them from any applications.`)) return;
+    if (!(await confirm({ title: `Delete agent "${agent.name}"?`, description: "This will unlink them from any applications.", confirmLabel: "Delete" }))) return;
     try {
       const res = await fetch(`/api/v1/agents/${agent.id}`, { method: "DELETE" });
       if (!res.ok) {
@@ -293,6 +295,7 @@ export function AgentsManager() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {confirmDialog}
     </>
   );
 }

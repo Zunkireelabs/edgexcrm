@@ -41,6 +41,7 @@ import { AttendanceSheet } from "../components/attendance-sheet";
 import { AttendanceHistory } from "../components/attendance-history";
 import { AttendanceSessions } from "../components/attendance-sessions";
 import { cn } from "@/lib/utils";
+import { PageTitle } from "@/components/ui/page-title";
 
 interface ClassRow {
   id: string;
@@ -313,7 +314,7 @@ export function ClassesWorkspace({ classes, enrollments: initialEnrollments, can
       {/* Header */}
       <div className="flex items-center justify-between shrink-0">
         <div>
-          <h1 className="text-base font-bold">Classes</h1>
+          <PageTitle>Classes</PageTitle>
           <p className="text-sm text-muted-foreground">
             {classes.length} class{classes.length !== 1 ? "es" : ""}
           </p>
@@ -370,7 +371,7 @@ export function ClassesWorkspace({ classes, enrollments: initialEnrollments, can
         {/* Left: class list */}
         <div className="w-72 shrink-0 border rounded-lg overflow-y-auto p-2 space-y-2">
           <div className="px-1 py-1 flex items-center justify-between">
-            <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">All Classes</span>
+            <span className="text-[14px] font-medium leading-5 text-black/[.63]">All classes</span>
             {canManage && (
               <button type="button" onClick={() => openSettings("academic-operations")} className="text-xs text-muted-foreground hover:text-foreground transition-colors">
                 Manage →

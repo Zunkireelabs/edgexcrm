@@ -15,6 +15,33 @@ const SCOPE = [
 ]
 // Files allowed to keep an old pattern. Add one only with a reason.
 const ALLOWLIST: string[] = []
+// Login/register keep their big title (EDGEX-200): not part of the dashboard clean-up.
+const EXCLUDED_PREFIX = ["src/app/(main)/(auth)/"]
+// EDGEX-201: headings that may keep uppercase. One-line reason each.
+const UPPERCASE_HEADING_ALLOWLIST: Record<string, string> = {
+  "src/components/dashboard/stats-cards.tsx": "KPI tile caption above a big number, part of the tile design",
+  "src/industries/_shared/features/outreach/ui/lead-subscriptions-tab.tsx": "old caption kept for non-education tenants (plain variant is sentence case)",
+}
+// EDGEX-200: raw page <h1> is only allowed where it is NOT a page title. One-line reason each.
+const H1_ALLOWLIST: Record<string, string> = {
+  "src/components/ui/page-title.tsx": "the PageTitle component itself",
+  "src/components/ui/loading-percent.tsx": "full-screen loading label, not a page title",
+  "src/components/design-system/showcase.tsx": "design-system demo page",
+  "src/components/dashboard/home/greeting-header.tsx": "Home greeting hero, not a page title",
+  "src/industries/education-consultancy/features/home/ui/home-page.tsx": "Home greeting hero (.eh-h1)",
+  "src/industries/education-consultancy/features/home/ui/manager-home.tsx": "Home greeting hero (.eh-h1)",
+  "src/components/dashboard/orca/ask-orca-content.tsx": "Ask Orca hero prompt, not a page title",
+  "src/components/dashboard/lead-detail.tsx": "record name (old lead page)",
+  "src/industries/_shared/features/check-in/detail-ui.tsx": "record name (check-in detail)",
+  "src/industries/education-consultancy/features/application-tracking/pages/application-detail.tsx": "record name (already 18px)",
+  "src/industries/education-consultancy/features/lead-detail/student-contact-header.tsx": "record name (already 18px)",
+  "src/components/dashboard/knowledge-base-detail.tsx": "record name, editable title",
+  "src/components/dashboard/tasks/task-detail.tsx": "task title inside a sheet",
+  "src/industries/education-consultancy/features/processes/ui/draft-review.tsx": "title holds an inline Orca chip; layout kept",
+  "src/app/(main)/(dashboard)/layout.tsx": "full-page 'No Organization Found' error, not a page title",
+  "src/app/(main)/privacy/page.tsx": "public privacy page, outside the dashboard",
+  "src/industries/education-consultancy/features/email-templates/lib/render.ts": "email HTML, not UI",
+}
 
 function walk(dir: string, out: string[] = []): string[] {
   if (!fs.existsSync(dir)) return out
@@ -27,7 +54,7 @@ function walk(dir: string, out: string[] = []): string[] {
 }
 const files = SCOPE.flatMap((d) => walk(path.join(ROOT, d)))
   .map((f) => path.relative(ROOT, f).split(path.sep).join("/"))
-  .filter((f) => !ALLOWLIST.includes(f))
+  .filter((f) => !ALLOWLIST.includes(f) && !EXCLUDED_PREFIX.some((p) => f.startsWith(p)))
 
 // Text of every toast.error( ... ) call, parentheses balanced, strings respected.
 function toastErrorCalls(src: string): string[] {
@@ -71,6 +98,25 @@ describe("UI consistency guard (EDGEX-198)", () => {
       [...new Set(hits)],
       `Write error toasts as "Couldn't <action>. Try again.": ${[...new Set(hits)].join(", ")}`,
     ).toEqual([])
+  })
+
+  it("4. no browser confirm() — use useConfirm()/ConfirmDialog (EDGEX-200)", () => {
+    // `await confirm(` is the useConfirm() hook; a bare `confirm(` or `window.confirm(` is the browser box.
+    const hits = files.filter((f) => /window\.confirm\(|(^|[^.\w])(?<!await )confirm\(/m.test(
+      fs.readFileSync(path.join(ROOT, f), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/.*$/gm, ""),
+    ))
+    expect(hits, `Use useConfirm() instead of confirm(): ${hits.join(", ")}`).toEqual([])
+  })
+
+  it("5. page titles use <PageTitle>, not a raw <h1> (EDGEX-200)", () => {
+    const hits = files.filter((f) => !(f in H1_ALLOWLIST) && /<h1[\s>]/.test(fs.readFileSync(path.join(ROOT, f), "utf8")))
+    expect(hits, `Use <PageTitle> from @/components/ui/page-title (or add to H1_ALLOWLIST with a reason): ${hits.join(", ")}`).toEqual([])
+  })
+
+  it("6. section headings are sentence case, not UPPERCASE (EDGEX-201)", () => {
+    // Only real headings (h2/h3/h4, CardTitle). Table headers, badges, kbd, menu/filter group labels and KPI captions are not headings.
+    const hits = files.filter((f) => !(f in UPPERCASE_HEADING_ALLOWLIST) && /<(h[234]|CardTitle)\b[^>]*\buppercase\b/.test(fs.readFileSync(path.join(ROOT, f), "utf8")))
+    expect(hits, `Use <SectionHeading> / the sentence-case heading classes, not uppercase: ${hits.join(", ")}`).toEqual([])
   })
 
   it("3. the shared UI pieces carry no uppercase, wide tracking or window.confirm (EDGEX-199)", () => {

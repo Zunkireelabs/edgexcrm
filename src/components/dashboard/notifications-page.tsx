@@ -12,6 +12,7 @@ import {
   NotificationSkeleton,
   type Notification,
 } from "./notification-card";
+import { PageTitle } from "@/components/ui/page-title";
 
 const PAGE_SIZE = 25;
 
@@ -108,7 +109,7 @@ export function NotificationsPage() {
       {/* Title, a one-line summary, and the bulk action */}
       <div className="mb-3 flex items-start justify-between gap-3 px-3 sm:px-4">
         <div className="min-w-0">
-          <h1 className="text-lg font-semibold text-gray-900">Notifications</h1>
+          <PageTitle>Notifications</PageTitle>
           <p className="text-sm text-gray-500">
             {unreadCount > 0 ? `${unreadCount.toLocaleString()} unread` : "You're all caught up"}
           </p>

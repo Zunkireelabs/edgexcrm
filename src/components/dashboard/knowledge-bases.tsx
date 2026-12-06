@@ -14,6 +14,7 @@ import { toast } from "sonner";
 import { KnowledgeBaseCard } from "./knowledge-base-card";
 import { CreateKnowledgeBaseModal } from "./create-knowledge-base-modal";
 import { useRouter } from "next/navigation";
+import { PageTitle } from "@/components/ui/page-title";
 
 interface KnowledgeBase {
   id: string;
@@ -93,7 +94,7 @@ export function KnowledgeBases({ role }: KnowledgeBasesProps) {
     <div className="space-y-4">
       {/* Header */}
       <div className="flex items-center justify-between gap-3">
-        <h1 className="text-lg font-bold">Knowledge Bases</h1>
+        <PageTitle>Knowledge Bases</PageTitle>
         <div className="flex items-center gap-2">
           {/* Search */}
           <div className="relative">

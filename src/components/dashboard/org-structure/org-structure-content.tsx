@@ -7,6 +7,7 @@ import { OrgStructureEditor } from "./org-structure-editor";
 import { OrgStructureHierarchy } from "./org-structure-hierarchy";
 import { TeamManagement } from "@/components/dashboard/team-management";
 import type { OrgLayerWithPositions, OrgMember } from "./types";
+import { PageTitle } from "@/components/ui/page-title";
 type ViewMode = "editor" | "hierarchy" | "manage";
 
 interface OrgStructureContentProps {
@@ -66,12 +67,7 @@ export function OrgStructureContent({ role, tenantId, userId, industryId, maxBra
           <div className="p-2 bg-[#0f0f10] rounded-lg">
             <NetworkIcon className="w-6 h-6 text-white" />
           </div>
-          <div>
-            <h1 className="text-lg font-bold">Organisation Structure</h1>
-            <p className="text-sm text-muted-foreground">
-              Define layers and positions in your hierarchy
-            </p>
-          </div>
+          <PageTitle description="Define layers and positions in your hierarchy">Organisation Structure</PageTitle>
         </div>
 
         {/* View toggle */}

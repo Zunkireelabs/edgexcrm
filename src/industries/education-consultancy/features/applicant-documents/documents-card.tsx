@@ -42,6 +42,7 @@ import { useLeadDocuments, type ApplicantDocument, type DocumentsApi } from "./u
 import { QUALIFICATION_LEVEL_LABELS } from "./document-upload-dialog";
 import type { QualificationLevel } from "@/lib/documents/constants";
 import { ACCEPTED_LABEL, ACCEPT_ATTR, describeSkipped, isSupportedFile, pickFiles } from "./multi-upload";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 
 type ViewMode = "grid" | "list";
 
@@ -72,6 +73,7 @@ export function ApplicantDocumentsCard({
   /** Lead page: the shared documents state (also read by the right rail). Omit and the card owns its own. */
   store?: DocumentsApi;
 }) {
+  const { confirm, confirmDialog } = useConfirm();
   const isSummary = variant === "summary";
   const own = useLeadDocuments(leadId, { enabled: !store });
   const { docs, setDocs, applications, loading, maxFileBytes } = store ?? own;
@@ -89,7 +91,7 @@ export function ApplicantDocumentsCard({
   const [replacingId, setReplacingId] = useState<string | null>(null);
 
   async function handleDelete(doc: ApplicantDocument) {
-    if (!confirm(`Delete "${doc.name}"? This cannot be undone.`)) return;
+    if (!(await confirm({ title: `Delete "${doc.name}"?`, description: "This cannot be undone.", confirmLabel: "Delete" }))) return;
     try {
       const res = await fetch(`/api/v1/documents/${doc.id}`, { method: "DELETE" });
       if (!res.ok) {
@@ -400,6 +402,7 @@ export function ApplicantDocumentsCard({
           )}
         </DialogContent>
       </Dialog>
+      {confirmDialog}
     </>
   );
 }

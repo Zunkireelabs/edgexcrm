@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useMemo, useCallback, useRef, useImperativeHandle, forwardRef } from "react";
+import { SectionHeading } from "@/components/ui/section-heading";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import {
@@ -56,6 +57,7 @@ import { FEATURES } from "@/industries/_registry";
 import { LeadCadenceStrip } from "@/industries/_shared/features/outreach/ui/lead-cadence-strip";
 import { LeadSubscriptionsTab } from "@/industries/_shared/features/outreach/ui/lead-subscriptions-tab";
 import { ApplicantDocumentsCard } from "@/industries/education-consultancy/features/applicant-documents/documents-card";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 
 // Lazy-load compose dialog so TipTap only loads when the modal is opened
 const ComposeEmailDialog = dynamic(
@@ -165,6 +167,7 @@ export const ActivitiesPanel = forwardRef<ActivitiesPanelRef, ActivitiesPanelPro
   onActivityDeleted,
   emailsEmpty,
 }: ActivitiesPanelProps, ref) {
+  const { confirm, confirmDialog } = useConfirm();
   const [activeTab, setActiveTab] = useState<SubTab>(forcedTab ?? "all");
   const notesTabRef = useRef<NotesTabRef>(null);
   const taskListRef = useRef<TaskListRef>(null);
@@ -326,7 +329,7 @@ export const ActivitiesPanel = forwardRef<ActivitiesPanelRef, ActivitiesPanelPro
   };
 
   const handleDeleteActivity = async (activityId: string) => {
-    if (!confirm("Delete this activity?")) return;
+    if (!(await confirm({ title: "Delete this activity?", confirmLabel: "Delete" }))) return;
 
     try {
       const res = await fetch(`/api/v1/leads/${leadId}/activities/${activityId}`, {
@@ -631,8 +634,8 @@ export const ActivitiesPanel = forwardRef<ActivitiesPanelRef, ActivitiesPanelPro
         <div className="space-y-4">
           <Card className="shadow-none rounded-lg">
             <CardContent className="p-4">
-              <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-2">
-                Assigned Tasks
+              <p className="mb-2 text-[14px] font-medium leading-5 text-black/[.63]">
+                Assigned tasks
               </p>
               <TaskList
                 ref={taskListRef}
@@ -708,9 +711,9 @@ export const ActivitiesPanel = forwardRef<ActivitiesPanelRef, ActivitiesPanelPro
               {/* Logged emails — "Past activity" subheader */}
               {loggedEmailActivities.length > 0 && (
                 <div className="mt-2">
-                  <h3 className="text-xs font-medium text-muted-foreground mb-2 uppercase tracking-wide">
+                  <SectionHeading className="mb-2">
                     Past activity
-                  </h3>
+                  </SectionHeading>
                   <div className="space-y-2">
                     {loggedEmailActivities.map((activity) => (
                       <div key={`logged-${activity.id}`} className="relative">
@@ -1066,6 +1069,7 @@ export const ActivitiesPanel = forwardRef<ActivitiesPanelRef, ActivitiesPanelPro
           onSent={handleSent}
         />
       )}
+      {confirmDialog}
     </div>
   );
 });

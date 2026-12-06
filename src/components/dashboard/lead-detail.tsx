@@ -39,6 +39,7 @@ import {
   MegaphoneIcon,
 } from "@/components/icons";
 import { toast } from "sonner";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 
 
 interface TeamMember {
@@ -70,6 +71,7 @@ export function LeadDetail({
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   userId: _userId,
 }: LeadDetailProps) {
+  const { confirm, confirmDialog } = useConfirm();
   const router = useRouter();
   const [status, setStatus] = useState(lead.status);
   const [assignedTo, setAssignedTo] = useState(lead.assigned_to || "");
@@ -236,7 +238,7 @@ export function LeadDetail({
   }
 
   async function deleteLead() {
-    if (!confirm("Are you sure you want to delete this lead? This cannot be undone.")) return;
+    if (!(await confirm({ title: "Delete this lead?", description: "This cannot be undone.", confirmLabel: "Delete" }))) return;
     setDeleting(true);
     try {
       const res = await fetch(`/api/v1/leads/${lead.id}`, { method: "DELETE" });
@@ -597,6 +599,7 @@ export function LeadDetail({
           )}
         </CardContent>
       </Card>
+      {confirmDialog}
     </div>
   );
 }

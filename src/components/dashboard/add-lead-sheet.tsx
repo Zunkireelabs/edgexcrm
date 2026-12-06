@@ -1,5 +1,6 @@
 "use client";
 
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -201,6 +202,7 @@ export function AddLeadSheet({
   const [errors, setErrors] = useState<FormErrors>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
+  const { confirm, confirmDialog } = useConfirm();
   const [sourceOpen, setSourceOpen] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
   const [academicsOpen, setAcademicsOpen] = useState(false);
@@ -402,9 +404,10 @@ export function AddLeadSheet({
     }
   };
 
-  const handleClose = () => {
+  // The sheet stays open (it is controlled by `open`) until the pop-up is answered; only "Discard" closes it.
+  const handleClose = async () => {
     if (isDirty && !isSubmitting) {
-      if (confirm("You have unsaved changes. Discard them?")) {
+      if (await confirm({ title: "Discard your changes?", description: "You have unsaved changes.", confirmLabel: "Discard" })) {
         onOpenChange(false);
       }
     } else {
@@ -780,8 +783,8 @@ export function AddLeadSheet({
           </CollapsibleTrigger>
           <CollapsibleContent className="space-y-3 pt-2">
             <div className="rounded-md border bg-muted/30 p-3 space-y-3">
-              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-                Academic Qualification
+              <p className="text-[14px] font-medium leading-5 text-black/[.63]">
+                Academic qualification
               </p>
               {ACADEMIC_LEVELS.map((level) => (
                 <div key={level.key} className="space-y-1">
@@ -816,8 +819,8 @@ export function AddLeadSheet({
               ))}
             </div>
             <div className="rounded-md border bg-muted/30 p-3 space-y-3">
-              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-                Test Report &amp; Score
+              <p className="text-[14px] font-medium leading-5 text-black/[.63]">
+                Test report &amp; score
               </p>
               <div className="grid grid-cols-2 gap-3">
                 {TEST_TYPES.map((t) => (
@@ -1136,7 +1139,8 @@ export function AddLeadSheet({
   );
 
   return (
-    <Dialog open={open} onOpenChange={(o) => { if (!o) handleClose(); }}>
+    <>
+    <Dialog open={open} onOpenChange={(o) => { if (!o) void handleClose(); }}>
       <DialogContent
         size="form"
         showCloseButton={!isSubmitting}
@@ -1201,5 +1205,7 @@ export function AddLeadSheet({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+    {confirmDialog}
+    </>
   );
 }

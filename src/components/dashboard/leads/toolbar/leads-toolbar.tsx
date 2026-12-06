@@ -24,6 +24,7 @@ import { FilterMenu } from "@/components/filters/toolbar/filter-menu";
 import { SearchField } from "@/components/filters/toolbar/search-field";
 import { UnsavedBar } from "./unsaved-bar";
 import { DEFAULT_SORT, baselineFromState, discardToBaseline, isViewDirty, type SortState, type ViewBaseline } from "./view-state";
+import { PageTitle } from "@/components/ui/page-title";
 
 /** Registry keys offered first in the Filter menu. */
 export const MOST_USED_FILTER_KEYS = ["stage", "assignees", "last_activity_at"];
@@ -209,7 +210,7 @@ export function LeadsToolbar({
         <span className="flex size-5 items-center justify-center rounded-ds-xs bg-ds-accent-soft text-ds-accent">
           <UsersIcon className="size-3.5" />
         </span>
-        <h1 className="text-base font-semibold tracking-[-0.01em] text-ds-ink">{title}</h1>
+        <PageTitle>{title}</PageTitle>
         <span className="rounded-full bg-ds-hover px-2 text-xs font-medium leading-5 tabular-nums text-ds-muted" data-testid="leads-count">
           {total.toLocaleString()}
         </span>

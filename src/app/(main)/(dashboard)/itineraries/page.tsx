@@ -7,6 +7,7 @@ import { FEATURES } from "@/industries/_registry";
 import { formatMoney } from "@/lib/travel/currency";
 import { tripTypeLabel } from "@/industries/travel-agency/leads/trip-types";
 import { Button } from "@/components/ui/button";
+import { PageTitle } from "@/components/ui/page-title";
 
 type Cf = Record<string, unknown>;
 
@@ -92,7 +93,7 @@ export default async function ItinerariesPage() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold">Itineraries</h1>
+          <PageTitle>Itineraries</PageTitle>
           <p className="text-sm text-muted-foreground mt-0.5">
             {rows.length === 0
               ? "Quotes you build on a lead appear here."

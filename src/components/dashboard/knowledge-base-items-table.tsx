@@ -32,6 +32,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import { formatBytes } from "@/lib/format";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 
 interface KBItem {
   id: string;
@@ -100,6 +101,7 @@ export function KnowledgeBaseItemsTable({
   onDeleted,
   onUpdated,
 }: KnowledgeBaseItemsTableProps) {
+  const { confirm, confirmDialog } = useConfirm();
   const [editItem, setEditItem] = useState<KBItem | null>(null);
   const [editTitle, setEditTitle] = useState("");
   const [editContent, setEditContent] = useState("");
@@ -139,7 +141,7 @@ export function KnowledgeBaseItemsTable({
   };
 
   const handleDelete = async (item: KBItem) => {
-    if (!confirm(`Delete "${item.title}"?`)) return;
+    if (!(await confirm({ title: `Delete "${item.title}"?`, confirmLabel: "Delete" }))) return;
     try {
       const res = await fetch(`/api/v1/knowledge-bases/${kbId}/items/${item.id}`, {
         method: "DELETE",
@@ -308,6 +310,7 @@ export function KnowledgeBaseItemsTable({
           )}
         </DialogContent>
       </Dialog>
+      {confirmDialog}
     </>
   );
 }

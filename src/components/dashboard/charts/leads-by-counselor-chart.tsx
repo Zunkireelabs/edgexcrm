@@ -79,8 +79,8 @@ export function LeadsByCounselorChart({ assignedToCounts, memberMap, memberNames
     return (
       <Card className="border border-sidebar-border shadow-sm">
         <CardHeader>
-          <CardTitle className="text-sm font-medium uppercase tracking-wide text-muted-foreground">
-            Leads by Team Member
+          <CardTitle className="text-[14px] font-medium leading-5 text-black/[.63]">
+            Leads by team member
           </CardTitle>
         </CardHeader>
         <CardContent className="flex items-center justify-center h-[250px]">
@@ -98,8 +98,8 @@ export function LeadsByCounselorChart({ assignedToCounts, memberMap, memberNames
   return (
     <Card className="border border-sidebar-border shadow-sm bg-white">
       <CardHeader className="pb-2">
-        <CardTitle className="text-sm font-medium uppercase tracking-wide text-muted-foreground">
-          Leads by Team Member
+        <CardTitle className="text-[14px] font-medium leading-5 text-black/[.63]">
+          Leads by team member
         </CardTitle>
       </CardHeader>
       <CardContent className="pt-0">
@@ -124,8 +124,8 @@ export function LeadsByCounselorChart({ assignedToCounts, memberMap, memberNames
           {/* Assigned leads */}
           {assignedData.length > 0 && (
             <>
-              <p className="mb-2.5 mt-4 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                Assigned Leads
+              <p className="mb-2.5 mt-4 text-[14px] font-medium leading-5 text-black/[.63]">
+                Assigned leads
               </p>
               <div className="flex flex-col gap-2.5">
                 {assignedData.map((entry, index) => {

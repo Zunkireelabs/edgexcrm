@@ -36,6 +36,7 @@ import {
   UsersIcon,
 } from "@/components/icons";
 import { toast } from "sonner";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 
 interface NavItem {
   key: string;
@@ -172,6 +173,7 @@ function formFromPosition(position: Position, navCatalog: NavItem[], widgetCatal
 }
 
 export function PositionsManager({ navCatalog, widgetCatalog }: PositionsManagerProps) {
+  const { confirm, confirmDialog } = useConfirm();
   const [positions, setPositions] = useState<Position[]>([]);
   const [pipelines, setPipelines] = useState<Pipeline[]>([]);
   const [leadLists, setLeadLists] = useState<LeadList[]>([]);
@@ -266,7 +268,7 @@ export function PositionsManager({ navCatalog, widgetCatalog }: PositionsManager
   }
 
   async function handleDelete(pos: Position) {
-    if (!confirm(`Delete position "${pos.name}"?`)) return;
+    if (!(await confirm({ title: `Delete position "${pos.name}"?`, confirmLabel: "Delete" }))) return;
     try {
       const res = await fetch(`/api/v1/positions/${pos.id}`, { method: "DELETE" });
       if (!res.ok) {
@@ -735,6 +737,7 @@ export function PositionsManager({ navCatalog, widgetCatalog }: PositionsManager
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {confirmDialog}
     </>
   );
 }

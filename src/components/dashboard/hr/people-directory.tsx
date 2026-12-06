@@ -26,6 +26,7 @@ import {
 } from "@/components/ui/select";
 import { createClient } from "@/lib/supabase/client";
 import { isValidPhoneForCountry } from "@/lib/phone-utils";
+import { PageTitle } from "@/components/ui/page-title";
 
 const PHOTO_MAX_BYTES = 5 * 1024 * 1024;
 const PHOTO_ACCEPTED_TYPES = ["image/jpeg", "image/png", "image/webp"];
@@ -161,7 +162,7 @@ export function PeopleDirectory({
   return (
     <div className="flex flex-col flex-1 min-h-0 gap-2 overflow-hidden pr-6">
       <div className="flex items-center justify-between shrink-0 mb-4">
-        <h1 className="text-lg font-bold">People</h1>
+        <PageTitle>People</PageTitle>
         {canManageHR && (
           <Button size="sm" variant="outline" onClick={() => setDeptDialogOpen(true)}>
             <PlusIcon className="h-4 w-4 mr-1.5" /> New department

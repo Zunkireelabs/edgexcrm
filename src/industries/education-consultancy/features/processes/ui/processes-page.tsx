@@ -15,6 +15,7 @@ import { DraftsWaitingRow, OrcaChip, OrcaFollowsCard, OrcaLogIcon } from "./orca
 import { LogIcon, PAGE, VChip } from "./parts";
 import { StepBar } from "./step-bar";
 import { useProcessesFetch } from "./use-processes";
+import { PageTitle } from "@/components/ui/page-title";
 
 interface ListResponse {
   windowDays: number;
@@ -133,7 +134,7 @@ export function ProcessesPage({ tenantName = "" }: { tenantName?: string }) {
     <div className={PAGE}>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-[26px] font-semibold leading-tight tracking-[-0.02em] text-ds-ink">Processes</h1>
+          <PageTitle>Processes</PageTitle>
           <p className="mt-1 text-[13.5px] text-ds-muted">
             How {team} works, written down, measured from your data, and improved with you. <strong className="font-semibold text-ds-ink">Only owners and admins see this page.</strong>
           </p>

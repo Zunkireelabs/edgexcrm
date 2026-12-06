@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { BlastContentPreviewDialog } from "./blast-content-preview-dialog";
 import { emailBlastGet, emailBlastSend, EmailBlastApiError } from "../lib/api-client";
 import type { EmailBlastRecipientRow, EmailBlastRow, EmailBlastStatus } from "../lib/types";
+import { PageTitle } from "@/components/ui/page-title";
 
 interface BlastDetailProps {
   blast: EmailBlastRow;
@@ -115,7 +116,7 @@ export function BlastDetail({ blast, canSendEmail, onRefresh }: BlastDetailProps
       <div className="flex items-start justify-between">
         <div>
           <div className="flex items-center gap-2">
-            <h1 className="text-xl font-semibold">{blast.name}</h1>
+            <PageTitle>{blast.name}</PageTitle>
             <Badge variant={STATUS_BADGE[blast.status]}>{blast.status.replace(/_/g, " ")}</Badge>
           </div>
           <div className="mt-1 flex items-center gap-2">

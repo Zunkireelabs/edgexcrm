@@ -12,6 +12,7 @@ import { StatsCards } from "./stats-cards";
 import { HandoffsFlow } from "./handoffs-flow";
 import { OrgHierarchy } from "./org-hierarchy";
 import type { ViewMode, TaskRole, OrcaStats, Handoff, OrgLayer } from "./types";
+import { PageTitle } from "@/components/ui/page-title";
 
 // ============================================
 // STATIC MOCK DATA FOR COMPARISON VIEW
@@ -150,12 +151,7 @@ export function CompareContent() {
           <div className="p-2 bg-[#eb1600] rounded-lg">
             <GitDiffIcon className="w-6 h-6 text-white" />
           </div>
-          <div>
-            <h1 className="text-lg font-bold">Compare: Transformation View</h1>
-            <p className="text-sm text-muted-foreground">
-              See how AI transforms your organization
-            </p>
-          </div>
+          <PageTitle description="See how AI transforms your organization">Compare: Transformation View</PageTitle>
         </div>
 
         {/* Mode Toggle */}

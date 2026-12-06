@@ -1,5 +1,6 @@
 "use client";
 
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -38,6 +39,7 @@ function buildDefault(): Omit<ConsentTemplate, "id" | "version"> {
 }
 
 export function ConsentManager() {
+  const { confirm, confirmDialog } = useConfirm();
   const [template, setTemplate] = useState<ConsentTemplate | null>(null);
   const [form, setForm] = useState(buildDefault());
   const unknownPlaceholders = useMemo(() => findUnknownPlaceholders(form.body), [form.body]);
@@ -184,10 +186,15 @@ export function ConsentManager() {
             <button
               type="button"
               className="text-xs font-medium text-primary hover:underline"
-              onClick={() => {
+              onClick={async () => {
                 if (
                   form.body.trim() &&
-                  !window.confirm("Replace the current consent text with the default template?")
+                  !(await confirm({
+                    title: "Replace the consent text?",
+                    description: "Replace the current consent text with the default template?",
+                    confirmLabel: "Replace",
+                    tone: "default",
+                  }))
                 ) {
                   return;
                 }
@@ -271,6 +278,7 @@ export function ConsentManager() {
           </Button>
         </div>
       </CardContent>
+      {confirmDialog}
     </Card>
   );
 }

@@ -179,7 +179,7 @@ export function BranchesBlock({ leadId, isAdmin, userId, userBranchId, leadScope
     <>
       <div>
         <div className="flex items-center justify-between mb-1.5">
-          <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">
+          <p className="text-[14px] font-medium leading-5 text-black/[.63]">
             {label}
           </p>
           {canSend && availableBranches.length > 0 && (

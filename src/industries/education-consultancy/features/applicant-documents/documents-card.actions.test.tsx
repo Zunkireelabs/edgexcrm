@@ -3,6 +3,7 @@
 // Client request (WhatsApp, Oct 2026): every document gets three icons — View (eye), Replace, Delete (trash). Replace uploads a
 // NEW VERSION of the same document. Pins: who sees which icon, that View still opens the viewer, the whole Replace flow (picker
 // -> upload -> toast -> the card reloads), and that a bad / cancelled / failed replace never touches the document.
+import { answerConfirm } from "@/components/ui/confirm-test-utils";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor, fireEvent, cleanup, within } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
@@ -23,7 +24,6 @@ let documents: ReturnType<typeof doc>[];
 let listCalls: number;
 let viewerCalls: string[];
 const originalFetch = global.fetch;
-const originalConfirm = window.confirm;
 
 beforeEach(() => {
   documents = [doc("grade12"), doc("passport", { document_type: "passport", uploaded_by: "someone-else" })];
@@ -32,7 +32,6 @@ beforeEach(() => {
   toastSuccess.mockReset();
   toastError.mockReset();
   replaceMock.mockReset().mockResolvedValue({ ok: true });
-  window.confirm = vi.fn(() => true);
   global.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     const method = init?.method ?? "GET";
@@ -55,7 +54,6 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   global.fetch = originalFetch;
-  window.confirm = originalConfirm;
 });
 
 const renderCard = (over: Partial<React.ComponentProps<typeof ApplicantDocumentsCard>> = {}) =>
@@ -122,8 +120,8 @@ describe("the three icons", () => {
     renderCard();
     await screen.findByText("grade12.pdf");
     fireEvent.click(within(row("grade12.pdf")).getByRole("button", { name: "Delete grade12.pdf" }));
+    await answerConfirm("confirm");
     await waitFor(() => expect(screen.queryByText("grade12.pdf")).toBeNull());
-    expect(window.confirm).toHaveBeenCalled();
   });
 
   it("the grid view has the same three icons", async () => {

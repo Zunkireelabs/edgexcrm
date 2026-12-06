@@ -40,6 +40,7 @@ import {
   CircleNotchIcon,
 } from "@/components/icons";
 import type { TenantEntity, Industry } from "@/types/database";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 
 interface IndustryEntitiesManagerProps {
   industry: Industry;
@@ -50,6 +51,7 @@ export function IndustryEntitiesManager({
   industry,
   initialEntities,
 }: IndustryEntitiesManagerProps) {
+  const { confirm, confirmDialog } = useConfirm();
   const [entities, setEntities] = useState<TenantEntity[]>(initialEntities);
   const [createOpen, setCreateOpen] = useState(false);
   const [editEntity, setEditEntity] = useState<TenantEntity | null>(null);
@@ -141,13 +143,7 @@ export function IndustryEntitiesManager({
   }
 
   async function handleDelete(entity: TenantEntity) {
-    if (
-      !confirm(
-        `Delete "${entity.name}"? This cannot be undone. Leads associated with this ${industry.entity_type_singular.toLowerCase()} will have their association removed.`
-      )
-    ) {
-      return;
-    }
+    if (!(await confirm({ title: `Delete "${entity.name}"?`, description: `This cannot be undone. Leads associated with this ${industry.entity_type_singular.toLowerCase()} will have their association removed.`, confirmLabel: "Delete" }))) return;
 
     setDeletingId(entity.id);
     try {
@@ -365,6 +361,7 @@ export function IndustryEntitiesManager({
           </div>
         )}
       </CardContent>
+      {confirmDialog}
     </Card>
   );
 }

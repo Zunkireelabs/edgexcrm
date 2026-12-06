@@ -2,6 +2,7 @@
 //
 // The lead page shows the Documents card twice for the same student (the Documents tab and the summary card on the right).
 // An upload or a delete in one must refresh the other — before, the right card kept the old count until a page reload.
+import { answerConfirm } from "@/components/ui/confirm-test-utils";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor, fireEvent, cleanup } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
@@ -23,11 +24,9 @@ const doc = (id: string) => ({
 
 let documents: ReturnType<typeof doc>[];
 const originalFetch = global.fetch;
-const originalConfirm = window.confirm;
 
 beforeEach(() => {
   documents = [doc("grade12")];
-  window.confirm = vi.fn(() => true);
   global.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     const method = init?.method ?? "GET";
@@ -44,7 +43,6 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   global.fetch = originalFetch;
-  window.confirm = originalConfirm;
 });
 
 const renderTwoCards = () =>
@@ -60,6 +58,7 @@ describe("two Documents cards for the same lead stay in step", () => {
     renderTwoCards();
     await waitFor(() => expect(screen.getAllByText("grade12.pdf")).toHaveLength(2));
     fireEvent.click(screen.getAllByRole("button", { name: "Delete grade12.pdf" })[0]);
+    await answerConfirm("confirm");
     await waitFor(() => expect(screen.queryAllByText("grade12.pdf")).toHaveLength(0));
   });
 

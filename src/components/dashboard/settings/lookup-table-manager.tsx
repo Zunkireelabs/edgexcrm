@@ -29,6 +29,7 @@ import {
   ToggleRightIcon,
 } from "@/components/icons";
 import { toast } from "sonner";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 
 interface LookupRow {
   id: string;
@@ -78,6 +79,7 @@ export function LookupTableManager({
   descriptionPlaceholder,
   emptyMessage,
 }: LookupTableManagerProps) {
+  const { confirm, confirmDialog } = useConfirm();
   const [items, setItems] = useState<LookupRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -146,7 +148,7 @@ export function LookupTableManager({
   }
 
   async function handleDelete(item: LookupRow) {
-    if (!confirm(`Delete "${item.name}"?`)) return;
+    if (!(await confirm({ title: `Delete "${item.name}"?`, confirmLabel: "Delete" }))) return;
     try {
       const res = await fetch(`${apiPath}/${item.id}`, { method: "DELETE" });
       if (!res.ok) {
@@ -308,6 +310,7 @@ export function LookupTableManager({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {confirmDialog}
     </>
   );
 }

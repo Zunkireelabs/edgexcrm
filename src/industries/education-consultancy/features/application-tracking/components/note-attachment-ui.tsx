@@ -17,6 +17,7 @@ import { documentTypeLabel } from "../../applicant-documents/labels";
 import { NOTE_ATTACHMENT_TYPES, defaultAttachmentType, formatFileSize, type PendingAttachment } from "./note-attachments";
 import { uploadApplicantDocument } from "../../applicant-documents/upload-document";
 import type { DocumentType } from "@/lib/documents/constants";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 
 const ACCEPT = "application/pdf,image/jpeg,image/png,image/webp,.docx";
 
@@ -133,6 +134,7 @@ export function DocumentChip({
   canDelete: boolean;
   onChanged: () => void;
 }) {
+  const { confirm, confirmDialog } = useConfirm();
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState(doc.name);
   const [busy, setBusy] = useState(false);
@@ -187,7 +189,7 @@ export function DocumentChip({
   }
 
   async function remove() {
-    if (!confirm(`Delete "${doc.name}"? This cannot be undone.`)) return;
+    if (!(await confirm({ title: `Delete "${doc.name}"?`, description: "This cannot be undone.", confirmLabel: "Delete" }))) return;
     setBusy(true);
     try {
       const res = await fetch(`/api/v1/documents/${doc.id}`, { method: "DELETE" });
@@ -251,6 +253,7 @@ export function DocumentChip({
           <TrashIcon className="h-3 w-3" />
         </button>
       )}
+      {confirmDialog}
     </div>
   );
 }
