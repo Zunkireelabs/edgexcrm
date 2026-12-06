@@ -569,7 +569,7 @@ export function LeadListsManager() {
           </div>
           <Button size="sm" onClick={() => openCreate(isItAgency ? "lead_processing" : null)}>
             <PlusIcon className="h-4 w-4 mr-1" />
-            Add List
+            Add list
           </Button>
         </CardHeader>
         <CardContent>

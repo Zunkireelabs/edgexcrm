@@ -126,7 +126,7 @@ export function RolesContent() {
         </div>
         <button className="inline-flex items-center gap-2 px-4 py-2 bg-[#eb1600] hover:bg-[#cc1300] rounded-lg text-sm font-medium text-white transition-colors">
           <PlusIcon className="w-4 h-4" />
-          New Role
+          New role
         </button>
       </div>
 
@@ -310,7 +310,7 @@ export function RolesContent() {
           {!searchQuery && filterType === "all" && (
             <button className="inline-flex items-center gap-2 px-4 py-2 bg-[#eb1600] hover:bg-[#cc1300] rounded-lg text-sm font-medium text-white transition-colors">
               <PlusIcon className="w-4 h-4" />
-              Create Role
+              Create role
             </button>
           )}
         </div>

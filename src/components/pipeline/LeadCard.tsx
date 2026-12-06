@@ -178,7 +178,7 @@ export function LeadCard({ lead, disabled, pipelineId, onMovedToPipeline, assign
             <DropdownMenuItem asChild>
               <Link href={`/leads/${lead.id}`} prefetch={false}>
                 <ArrowSquareOutIcon className="mr-2 h-4 w-4" />
-                View Details
+                View details
               </Link>
             </DropdownMenuItem>
             {pipelineId && onMovedToPipeline && (
@@ -204,13 +204,13 @@ export function LeadCard({ lead, disabled, pipelineId, onMovedToPipeline, assign
             {lead.email && (
               <DropdownMenuItem onClick={() => copyToClipboard(lead.email!, "Email")}>
                 <EnvelopeSimpleIcon className="mr-2 h-4 w-4" />
-                Copy Email
+                Copy email
               </DropdownMenuItem>
             )}
             {lead.phone && (
               <DropdownMenuItem onClick={() => copyToClipboard(lead.phone!, "Phone")}>
                 <PhoneIcon className="mr-2 h-4 w-4" />
-                Copy Phone
+                Copy phone
               </DropdownMenuItem>
             )}
           </DropdownMenuContent>

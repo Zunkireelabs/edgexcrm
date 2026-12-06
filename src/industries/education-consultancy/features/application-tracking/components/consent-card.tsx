@@ -104,7 +104,7 @@ function BlockedHintTooltip({ groups, className, children }: { groups: MissingGr
             {children}
           </div>
         </TooltipTrigger>
-        {/* To the LEFT of the buttons: above them it covered the warning box and its "Open Student Details" button. Radix flips it if there is no room. */}
+        {/* To the LEFT of the buttons: above them it covered the warning box and its "Open student details" button. Radix flips it if there is no room. */}
         <TooltipContent side="left" align="center" sideOffset={12} className="max-w-xs">
           <p className="font-medium">Complete the student profile first</p>
           <p className="mt-1">Fill in all of these before consent can go out:</p>
@@ -174,7 +174,7 @@ interface ConsentCardProps {
   showCollapsedStatus?: boolean;
   /** Changes whenever the student's profile fields change, so the card re-checks whether consent is allowed. */
   profileKey?: string;
-  /** Lead page only: opens the Student Details pop-up in edit mode (the warning shows an "Open Student Details" button when given). */
+  /** Lead page only: opens the Student Details pop-up in edit mode (the warning shows an "Open student details" button when given). */
   onOpenStudentDetails?: () => void;
   /** Lead page: the page-level fee state (shared with the rail and the stage card). Omit and the card owns its own. */
   feeApi?: FeeApi;
@@ -550,7 +550,7 @@ export function ConsentCard({
                       className="h-7 border-amber-300 bg-white px-2 text-xs text-amber-900 hover:bg-amber-100"
                     >
                       <FileTextIcon className="h-3 w-3 mr-1" />
-                      Open Student Details
+                      Open student details
                     </Button>
                   )}
                   {canOverride && !overrideProfile && (

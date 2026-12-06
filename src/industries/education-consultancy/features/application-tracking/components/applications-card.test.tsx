@@ -46,7 +46,7 @@ describe("ApplicationsCard — profile check before the form opens", () => {
     completeness = { ok: true, data: { complete: false, missing: ["Email", "a document"] } };
     await renderCard();
 
-    fireEvent.click(screen.getByRole("button", { name: "Add Application" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add application" }));
 
     expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
     expect(screen.getByText("Complete the student profile first")).toBeInTheDocument();
@@ -58,7 +58,7 @@ describe("ApplicationsCard — profile check before the form opens", () => {
   it("opens the form when the profile is complete", async () => {
     await renderCard();
 
-    fireEvent.click(screen.getByRole("button", { name: "Add Application" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add application" }));
 
     expect(await screen.findByText("ADD APPLICATION FORM IS OPEN")).toBeInTheDocument();
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
@@ -67,21 +67,21 @@ describe("ApplicationsCard — profile check before the form opens", () => {
   it("still opens the form when the check cannot run (the create API enforces the rule anyway)", async () => {
     completeness = "network-error";
     await renderCard();
-    fireEvent.click(screen.getByRole("button", { name: "Add Application" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add application" }));
     expect(await screen.findByText("ADD APPLICATION FORM IS OPEN")).toBeInTheDocument();
   });
 
   it("also opens the form when the check answers with an error status", async () => {
     completeness = { ok: false };
     await renderCard();
-    fireEvent.click(screen.getByRole("button", { name: "Add Application" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add application" }));
     expect(await screen.findByText("ADD APPLICATION FORM IS OPEN")).toBeInTheDocument();
   });
 
   it("explains why when clicked while consent is unsigned — pop-up, no profile check, no form", async () => {
     await renderCard(true);
 
-    const button = screen.getByRole("button", { name: "Add Application (sign consent first)" });
+    const button = screen.getByRole("button", { name: "Add application (sign consent first)" });
     expect(button).toHaveAttribute("aria-disabled", "true"); // dimmed, but clickable so it can explain
     fireEvent.click(button);
 
@@ -94,7 +94,7 @@ describe("ApplicationsCard — profile check before the form opens", () => {
 
   it("checks once per click", async () => {
     await renderCard();
-    fireEvent.click(screen.getByRole("button", { name: "Add Application" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add application" }));
     await screen.findByText("ADD APPLICATION FORM IS OPEN");
     expect(profileChecks()).toHaveLength(1);
   });
@@ -105,7 +105,7 @@ describe("ApplicationsCard — owner (EDGEX-183)", () => {
     completeness = { ok: true, data: { complete: false, missing: ["Email"] } };
     await renderCard(false, true);
 
-    const button = screen.getByRole("button", { name: "Add Application" });
+    const button = screen.getByRole("button", { name: "Add application" });
     expect(button).not.toHaveAttribute("aria-disabled");
     fireEvent.click(button);
 
@@ -116,7 +116,7 @@ describe("ApplicationsCard — owner (EDGEX-183)", () => {
 
   it("owner is not stopped by the consent pop-up either, if a parent still passes disabled", async () => {
     await renderCard(true, true);
-    fireEvent.click(screen.getByRole("button", { name: "Add Application (sign consent first)" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add application (sign consent first)" }));
     expect(await screen.findByText("ADD APPLICATION FORM IS OPEN")).toBeInTheDocument();
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
   });
@@ -124,7 +124,7 @@ describe("ApplicationsCard — owner (EDGEX-183)", () => {
   it("non-owner (flag omitted or false) keeps the pre-check pop-up", async () => {
     completeness = { ok: true, data: { complete: false, missing: ["Email"] } };
     await renderCard(false, false);
-    fireEvent.click(screen.getByRole("button", { name: "Add Application" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add application" }));
     expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
     expect(screen.queryByText("ADD APPLICATION FORM IS OPEN")).not.toBeInTheDocument();
   });

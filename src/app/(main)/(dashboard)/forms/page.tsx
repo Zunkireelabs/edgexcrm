@@ -76,7 +76,7 @@ export default async function FormsPage() {
           <Link href="/forms/utm-builder">
             <Button variant="outline" size="sm">
               <LinkSimpleIcon className="h-4 w-4 mr-2" />
-              UTM Link Builder
+              UTM link builder
             </Button>
           </Link>
           <Link href="/forms/new">

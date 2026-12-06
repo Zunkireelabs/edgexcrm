@@ -174,11 +174,11 @@ describe("ConsentCard — incomplete student profile gate", () => {
     for (const name of ACTIONS) expect(screen.getByRole("button", { name })).toBeDisabled();
   });
 
-  it("offers 'Open Student Details' for profile gaps, but not when the only gap is the assigned counselor", async () => {
+  it("offers 'Open student details' for profile gaps, but not when the only gap is the assigned counselor", async () => {
     statusIs(INCOMPLETE);
     renderCard(true, false, () => {});
     await openCard();
-    expect(screen.getByRole("button", { name: /Open Student Details/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Open student details/ })).toBeInTheDocument();
     cleanup();
 
     // The counselor isn't set in Student Details, so that button would lead nowhere.
@@ -195,7 +195,7 @@ describe("ConsentCard — incomplete student profile gate", () => {
     renderCard(true, false, () => {});
     await openCard();
     expect(screen.getByText("Assign someone to this lead.")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Open Student Details/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Open student details/ })).not.toBeInTheDocument();
   });
 
   it("leaves the actions enabled when the profile is ready (or the server sends no gate)", async () => {
@@ -291,7 +291,7 @@ describe("ConsentCard — incomplete student profile gate", () => {
     expect(screen.getAllByText("Add them in Student Details (Edit).").length).toBeGreaterThan(0);
   });
 
-  it("shows an Open Student Details button only when the page can open that pop-up", async () => {
+  it("shows an Open student details button only when the page can open that pop-up", async () => {
     statusIs(INCOMPLETE);
     const onOpen = vi.fn();
     render(
@@ -309,16 +309,16 @@ describe("ConsentCard — incomplete student profile gate", () => {
     );
     await openCard();
 
-    fireEvent.click(screen.getByRole("button", { name: "Open Student Details" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open student details" }));
     expect(onOpen).toHaveBeenCalledTimes(1);
   });
 
-  it("has no Open Student Details button when the page cannot open the pop-up", async () => {
+  it("has no Open student details button when the page cannot open the pop-up", async () => {
     statusIs(INCOMPLETE);
     renderCard(true);
     await openCard();
 
-    expect(screen.queryByRole("button", { name: "Open Student Details" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Open student details" })).not.toBeInTheDocument();
   });
 
   it("adds no tooltip wrapper once the profile is ready", async () => {

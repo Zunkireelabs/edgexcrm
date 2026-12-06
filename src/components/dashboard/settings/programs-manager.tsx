@@ -211,13 +211,13 @@ export function ProgramsManager() {
               Programs
             </CardTitle>
             <CardDescription>
-              Manage programs tied to a partner college, used in Add Application.{" "}
+              Manage programs tied to a partner college, used in Add application.{" "}
               {activeCount} active, {programs.length} total
             </CardDescription>
           </div>
           <Button size="sm" onClick={openCreate} disabled={universities.length === 0}>
             <PlusIcon className="h-4 w-4 mr-1" />
-            Add Program
+            Add program
           </Button>
         </CardHeader>
         <CardContent>
@@ -278,7 +278,7 @@ export function ProgramsManager() {
             ))}
             {programs.length === 0 && (
               <p className="text-sm text-muted-foreground text-center py-4">
-                No programs yet. Programs are also created inline from Add Application.
+                No programs yet. Programs are also created inline from Add application.
               </p>
             )}
           </div>
@@ -289,7 +289,7 @@ export function ProgramsManager() {
         <DialogContent className="max-w-sm">
           <DialogHeader>
             <DialogTitle>
-              {editingProgram ? `Edit "${editingProgram.name}"` : "Add Program"}
+              {editingProgram ? `Edit "${editingProgram.name}"` : "Add program"}
             </DialogTitle>
           </DialogHeader>
 
@@ -327,7 +327,7 @@ export function ProgramsManager() {
           <DialogFooter className="pt-2">
             <Button variant="outline" onClick={() => setDialogOpen(false)}>Cancel</Button>
             <Button onClick={handleSave} disabled={saving}>
-              {saving ? "Saving…" : editingProgram ? "Save changes" : "Add Program"}
+              {saving ? "Saving…" : editingProgram ? "Save changes" : "Add program"}
             </Button>
           </DialogFooter>
         </DialogContent>

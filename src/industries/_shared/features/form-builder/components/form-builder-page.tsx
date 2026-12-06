@@ -289,7 +289,7 @@ export function FormBuilderPage({ formConfig, tenantSlug, industryId, smsEnabled
             onClick={() => setShowPreview(!showPreview)}
           >
             {showPreview ? <EyeSlashIcon className="h-4 w-4 mr-1" /> : <EyeIcon className="h-4 w-4 mr-1" />}
-            {showPreview ? "Hide Preview" : "Preview"}
+            {showPreview ? "Hide preview" : "Preview"}
           </Button>
 
           {/* View live */}
@@ -299,7 +299,7 @@ export function FormBuilderPage({ formConfig, tenantSlug, industryId, smsEnabled
             onClick={() => window.open(publicFormUrl, "_blank")}
           >
             <ArrowSquareOutIcon className="h-4 w-4 mr-1" />
-            Open Live
+            Open live
           </Button>
 
           {/* Save */}

@@ -198,7 +198,7 @@ interface LeadsTableProps {
   viewMode?: "trash" | "archived" | "normal";
   intakeListId?: string | null;
   canExport?: boolean;
-  /** Current user's position-derived edit capability; gates the Add Lead button. */
+  /** Current user's position-derived edit capability; gates the Add lead button. */
   canEditLeads?: boolean;
   /** Pre-filtered assignable members for the Assigned-To dropdowns. Full teamMembers used for display. */
   assignableMembers?: TeamMember[];
@@ -208,7 +208,7 @@ interface LeadsTableProps {
   /** Id of the currently active list, when it's a visible stage (not staging/archive) —
    *  pre-selects Add-Lead's Stage dropdown so the new lead lands where the creator is looking. */
   defaultListId?: string;
-  /** When set, Add Lead locks the Stage to this list (the active page). */
+  /** When set, Add lead locks the Stage to this list (the active page). */
   lockedList?: { id: string; name: string; is_archive: boolean };
   /** it_agency funnel key when viewing a whole funnel (no single list active). */
   activeFunnelKey?: string | null;
@@ -222,7 +222,7 @@ interface LeadsTableProps {
   currentUserPositionSlug?: string | null;
   /** it_agency Sales Leads "no next task" flag — lead IDs with at least one open task. */
   openTaskLeadIds?: Set<string>;
-  /** When true, hides Add Lead regardless of role/isTeamScoped — e.g. Contacts, where AddLeadSheet
+  /** When true, hides Add lead regardless of role/isTeamScoped — e.g. Contacts, where AddLeadSheet
    * always creates a "student" lead, which would mistag a walk-in and make it vanish from this
    * "other"-tagged view. */
   disableAddLead?: boolean;
@@ -3018,7 +3018,7 @@ export function LeadsTable({
       // Intake: same fixed-dropdown reasoning as field_of_study/degree_level
       // above, but composed from the two Settings catalogs (Intake Months x
       // Intake Years) Applications already uses — same "Month Year" join
-      // (e.g. "November 2026") the Add Lead sheet writes to intake_term.
+      // (e.g. "November 2026") the Add lead sheet writes to intake_term.
       // Year-major so the list reads in time order (Jan 2026 … Dec 2026, Jan 2027 …)
       // rather than every year of January before the first February.
       intake_term: buildIntakeTermOptions(eduIntakeMonths, eduIntakeYears),
@@ -3328,7 +3328,7 @@ export function LeadsTable({
             </button>
           )}
 
-          {/* Add Lead Button */}
+          {/* Add lead Button */}
           {canCreateLead && tenantId && (
             <button
               type="button"
@@ -3336,7 +3336,7 @@ export function LeadsTable({
               className="inline-flex items-center gap-1.5 h-7 px-2.5 text-xs font-medium rounded-[8px] transition-colors bg-[#0f0f10] text-white hover:bg-[#0f0f10]/90"
             >
               <PlusIcon className="h-3 w-3 shrink-0" />
-              Add Lead
+              Add lead
             </button>
           )}
         </div>
@@ -4563,7 +4563,7 @@ export function LeadsTable({
         );
       })()}
 
-      {/* Add Lead Sheet */}
+      {/* Add lead Sheet */}
       {canCreateLead && tenantId && (
         <AddLeadSheet
           open={addLeadOpen}

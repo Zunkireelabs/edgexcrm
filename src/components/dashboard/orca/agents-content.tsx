@@ -180,7 +180,7 @@ export function AgentsContent({ agents, catalog, positions, agentsActive }: Agen
           className="inline-flex items-center gap-2 px-4 py-2 bg-[#eb1600] hover:bg-[#cc1300] disabled:opacity-50 disabled:hover:bg-[#eb1600] rounded-lg text-sm font-medium text-white transition-colors"
         >
           <PlusIcon className="w-4 h-4" />
-          Add Agent
+          Add agent
         </button>
       </div>
 
@@ -387,7 +387,7 @@ export function AgentsContent({ agents, catalog, positions, agentsActive }: Agen
       <Dialog open={hireOpen} onOpenChange={setHireOpen}>
         <DialogContent className="max-w-sm">
           <DialogHeader>
-            <DialogTitle>Add Agent</DialogTitle>
+            <DialogTitle>Add agent</DialogTitle>
           </DialogHeader>
 
           {catalog.length === 0 ? (

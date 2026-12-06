@@ -27,7 +27,7 @@ export function PipelineViewToggle({ activeView }: PipelineViewToggleProps) {
             : "text-muted-foreground hover:text-foreground"
         }`}
       >
-        Funnel Board
+        Funnel board
       </button>
       <button
         type="button"
@@ -38,7 +38,7 @@ export function PipelineViewToggle({ activeView }: PipelineViewToggleProps) {
             : "text-muted-foreground hover:text-foreground"
         }`}
       >
-        Pipeline Board
+        Pipeline board
       </button>
     </div>
   );

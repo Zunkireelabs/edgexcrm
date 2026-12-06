@@ -118,7 +118,7 @@ export function StructureContent() {
           <PageTitle description="Define layers and roles in your hierarchy">Organisation Structure</PageTitle>
         </div>
 
-        {/* View Toggle + Add Layer */}
+        {/* View Toggle + Add layer */}
         <div className="flex items-center gap-3">
           {/* View Toggle */}
           <div className="flex items-center p-1 bg-gray-100 rounded-lg">
@@ -148,13 +148,13 @@ export function StructureContent() {
             </button>
           </div>
 
-          {/* Add Layer Button */}
+          {/* Add layer Button */}
           <button
             onClick={addLayer}
             className="inline-flex items-center gap-2 px-4 py-2 bg-[#eb1600] hover:bg-[#cc1300] rounded-lg text-sm font-medium text-white transition-colors"
           >
             <PlusIcon className="w-4 h-4" />
-            Add Layer
+            Add layer
           </button>
         </div>
       </div>
@@ -197,7 +197,7 @@ export function StructureContent() {
             className="inline-flex items-center gap-2 px-4 py-2 bg-[#eb1600] hover:bg-[#cc1300] rounded-lg text-sm font-medium text-white transition-colors"
           >
             <PlusIcon className="w-4 h-4" />
-            Add First Layer
+            Add first layer
           </button>
         </div>
       )}
@@ -309,14 +309,14 @@ function EditorView({
                     />
                   ))}
 
-                  {/* Add Role Button */}
+                  {/* Add role Button */}
                   <button
                     onClick={() => onAddRole(layer.id)}
                     className="flex flex-col items-center justify-center p-4 rounded-lg border-2 border-dashed border-gray-300 min-w-[140px] min-h-[100px] hover:border-[#eb1600] hover:bg-[#eb1600]/5 transition-colors group"
                   >
                     <PlusIcon className="w-5 h-5 text-gray-400 group-hover:text-[#eb1600]" />
                     <span className="mt-1 text-xs text-gray-500 group-hover:text-[#eb1600]">
-                      Add Role
+                      Add role
                     </span>
                   </button>
                 </div>
@@ -333,14 +333,14 @@ function EditorView({
         ))}
       </div>
 
-      {/* Add Layer at Bottom */}
+      {/* Add layer at Bottom */}
       {layers.length > 0 && (
         <button
           onClick={onAddLayer}
           className="w-full flex items-center justify-center gap-2 py-3 rounded-lg border-2 border-dashed border-gray-300 text-sm text-gray-500 hover:border-[#eb1600] hover:text-[#eb1600] hover:bg-[#eb1600]/5 transition-colors"
         >
           <PlusIcon className="w-4 h-4" />
-          Add Layer Below
+          Add layer below
         </button>
       )}
     </>
@@ -403,14 +403,14 @@ function HierarchyView({
                 />
               ))}
 
-              {/* Add Role Button */}
+              {/* Add role Button */}
               <button
                 onClick={() => onAddRole(layer.id)}
                 className="flex flex-col items-center justify-center px-6 py-4 rounded-lg border-2 border-dashed border-gray-300 min-w-[120px] hover:border-[#eb1600] hover:bg-[#eb1600]/5 transition-colors group"
               >
                 <PlusIcon className="w-5 h-5 text-gray-400 group-hover:text-[#eb1600]" />
                 <span className="mt-1 text-xs text-gray-500 group-hover:text-[#eb1600]">
-                  Add Role
+                  Add role
                 </span>
               </button>
             </div>
@@ -422,7 +422,7 @@ function HierarchyView({
           </div>
         ))}
 
-        {/* Add Layer Below */}
+        {/* Add layer below */}
         {layers.length > 0 && (
           <>
             <div className="w-px h-4 bg-gray-300" />
@@ -431,7 +431,7 @@ function HierarchyView({
               className="flex items-center justify-center gap-2 px-6 py-3 mt-4 rounded-lg border-2 border-dashed border-gray-300 text-sm text-gray-500 hover:border-[#eb1600] hover:text-[#eb1600] hover:bg-[#eb1600]/5 transition-colors"
             >
               <PlusIcon className="w-4 h-4" />
-              Add Layer Below
+              Add layer below
             </button>
           </>
         )}

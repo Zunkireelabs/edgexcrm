@@ -1230,7 +1230,7 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
                         ) : (
                           <>
                             <UserPlusIcon className="h-4 w-4 mr-2" />
-                            Add Lead & Check In
+                            Add lead & check in
                           </>
                         )}
                       </Button>
@@ -1243,13 +1243,13 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
         )}
       </div>
 
-      {/* Check-In History — fills remaining height */}
+      {/* Check-in history — fills remaining height */}
       <div className="flex-1 flex flex-col min-h-0">
         {/* Header row: title left, filter right */}
         <div className="flex items-center justify-between gap-3 flex-wrap mb-3">
           <h2 className="text-lg font-semibold flex items-center gap-2">
             <ClockIcon className="h-4 w-4" />
-            Check-In History
+            Check-in history
             <Badge variant="secondary" className="text-xs ml-1 rounded-full">
               {visibleCheckIns.length}
             </Badge>
@@ -1265,7 +1265,7 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
                   className="text-xs h-7 px-2.5"
                   onClick={() => setDateFilter(f)}
                 >
-                  {f === "today" ? "Today" : f === "yesterday" ? "Yesterday" : f === "last7" ? "Last 7 Days" : f === "last30" ? "Last 30 Days" : "Custom"}
+                  {f === "today" ? "Today" : f === "yesterday" ? "Yesterday" : f === "last7" ? "Last 7 days" : f === "last30" ? "Last 30 days" : "Custom"}
                 </Button>
               ))}
             </div>
@@ -1690,7 +1690,7 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
               ) : (
                 <>
                   <UserCheckIcon className="h-4 w-4 mr-2" />
-                  Check In
+                  Check in
                 </>
               )}
             </Button>

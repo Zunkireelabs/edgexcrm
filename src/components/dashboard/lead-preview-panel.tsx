@@ -350,7 +350,7 @@ export function LeadPreviewPanel({
         <Button variant="outline" size="sm" className="w-full h-9" asChild>
           <Link href={`/leads/${lead.id}`}>
             <ArrowSquareOutIcon className="h-4 w-4 mr-2" />
-            Open Full View
+            Open full view
           </Link>
         </Button>
       </div>

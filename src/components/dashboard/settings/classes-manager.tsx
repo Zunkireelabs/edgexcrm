@@ -204,7 +204,7 @@ export function ClassesManager() {
           </div>
           <Button size="sm" onClick={openCreate}>
             <PlusIcon className="h-4 w-4 mr-1" />
-            Add Class
+            Add class
           </Button>
         </CardHeader>
         <CardContent>

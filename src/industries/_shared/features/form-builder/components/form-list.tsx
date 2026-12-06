@@ -115,7 +115,7 @@ export function FormList({ forms: initialForms, tenantSlug, submissionCounts = {
           <Button asChild size="lg">
             <Link href="/forms/new">
               <PlusIcon className="h-4 w-4 mr-2" />
-              Create Your First Form
+              Create your first form
             </Link>
           </Button>
         </div>
@@ -179,7 +179,7 @@ export function FormList({ forms: initialForms, tenantSlug, submissionCounts = {
                   <Button size="sm" variant="ghost" asChild>
                     <Link href={`/forms/${form.id}`} prefetch={false}>
                       <PencilSimpleIcon className="h-3.5 w-3.5 mr-1.5" />
-                      Edit Form
+                      Edit form
                     </Link>
                   </Button>
                   <Button

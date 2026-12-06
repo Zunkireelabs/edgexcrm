@@ -122,12 +122,12 @@ export function MyAttendancePanel() {
           {!clockedIn ? (
             <Button size="sm" onClick={handleClockIn} disabled={clocking}>
               {clocking ? <CircleNotchIcon className="h-4 w-4 mr-1.5 animate-spin" /> : <SignInIcon className="h-4 w-4 mr-1.5" />}
-              Clock In
+              Clock in
             </Button>
           ) : !clockedOut ? (
             <Button size="sm" variant="outline" onClick={handleClockOut} disabled={clocking}>
               {clocking ? <CircleNotchIcon className="h-4 w-4 mr-1.5 animate-spin" /> : <SignOutIcon className="h-4 w-4 mr-1.5" />}
-              Clock Out
+              Clock out
             </Button>
           ) : (
             <Badge variant="outline">Day complete</Badge>

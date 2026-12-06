@@ -149,6 +149,27 @@ describe("UI consistency guard (EDGEX-198)", () => {
     expect(line, "fixed height would clip").not.toMatch(/(?<![\w-])h-\d/)
   })
 
+  it("9. buttons, tabs and menu items are sentence case (EDGEX-211 step 2b)", () => {
+    // Visible text that was Title Case and was fixed. Add a phrase here when you fix another one.
+    const BANNED = [
+      "New Form", "UTM Link Builder", "Enroll Student", "New Knowledge Base", "Save Settings", "Edit Form", "Last 7 Days", "Last 30 Days",
+      "Check-In History", "Hide Preview", "Open Live", "Add Lead", "Add Application", "New Task", "Add Agent", "Add Role", "Add Layer", "Add Program", "Add College",
+      "Create New Pipeline", "Create New Dashboard", "New Dashboard", "Create New Form", "Open Student Details", "Send Consent Link", "Log Call", "Log Meeting", "Compose Email",
+    ].map((b) => new RegExp(`(?<![A-Za-z])${b.replace(/[-]/g, "\\$&")}(?![A-Za-z])`))
+    // Data, not button text: the starter template's own name.
+    const DATA = ["src/industries/_shared/features/form-builder/templates/index.ts"]
+    const offenders: string[] = []
+    for (const f of files) {
+      if (DATA.includes(f)) continue
+      fs.readFileSync(path.join(ROOT, f), "utf8").split("\n").forEach((line, i) => {
+        if (/^\s*(\/\/|\*|\{\/\*|\/\*)/.test(line)) return
+        const hit = BANNED.find((re) => re.test(line))
+        if (hit) offenders.push(`${f}:${i + 1} ${hit.source}`)
+      })
+    }
+    expect(offenders).toEqual([])
+  })
+
   it("3. the shared UI pieces carry no uppercase, wide tracking or window.confirm (EDGEX-199)", () => {
     const pieces = ["confirm-dialog.tsx", "page-title.tsx", "section-heading.tsx", "empty-state.tsx"]
     for (const f of pieces) {

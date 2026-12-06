@@ -127,7 +127,7 @@ export function OrgStructureContent({ role, tenantId, userId, industryId, maxBra
               className="inline-flex items-center gap-2 px-4 py-2 bg-[#0f0f10] hover:bg-[#0f0f10]/90 rounded-lg text-sm font-medium text-white transition-colors"
             >
               <PlusIcon className="w-4 h-4" />
-              Add First Layer
+              Add first layer
             </button>
           )}
         </div>

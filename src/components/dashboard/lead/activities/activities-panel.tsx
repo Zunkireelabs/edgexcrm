@@ -476,7 +476,7 @@ export const ActivitiesPanel = forwardRef<ActivitiesPanelRef, ActivitiesPanelPro
         return (
           <div className="flex gap-2">
             <Button variant="outline" size="sm" onClick={() => handleLogActivity("call")}>
-              Log Call
+              Log call
             </Button>
             <Button variant="outline" size="sm" asChild>
               <a href={`tel:`}>Make a phone call</a>
@@ -488,13 +488,13 @@ export const ActivitiesPanel = forwardRef<ActivitiesPanelRef, ActivitiesPanelPro
         return mergedIntoNotes ? (
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" size="sm" onClick={() => handleLogActivity("call")}>
-              Log Call
+              Log call
             </Button>
             <Button variant="outline" size="sm" asChild>
               <a href={`tel:`}>Make a phone call</a>
             </Button>
             <Button variant="outline" size="sm" onClick={() => handleLogActivity("meeting")}>
-              Log Meeting
+              Log meeting
             </Button>
           </div>
         ) : null;
@@ -503,7 +503,7 @@ export const ActivitiesPanel = forwardRef<ActivitiesPanelRef, ActivitiesPanelPro
           <div className="flex gap-2">
             {hasEmail && (
               <Button size="sm" onClick={() => { setReplyContext(null); setComposeOpen(true); }}>
-                Compose Email
+                Compose email
               </Button>
             )}
             <Button variant="outline" size="sm" onClick={() => handleLogActivity("email")}>
@@ -515,7 +515,7 @@ export const ActivitiesPanel = forwardRef<ActivitiesPanelRef, ActivitiesPanelPro
         return (
           <div className="flex gap-2">
             <Button variant="outline" size="sm" onClick={() => handleLogActivity("meeting")}>
-              Log Meeting
+              Log meeting
             </Button>
           </div>
         );
@@ -1054,7 +1054,7 @@ export const ActivitiesPanel = forwardRef<ActivitiesPanelRef, ActivitiesPanelPro
         onActivityLogged={handleActivityLogged}
       />
 
-      {/* Compose Email Dialog — tenants with the email feature (education + travel) */}
+      {/* Compose email Dialog — tenants with the email feature (education + travel) */}
       {hasEmail && (
         <ComposeEmailDialog
           open={composeOpen}

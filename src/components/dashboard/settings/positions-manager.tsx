@@ -349,7 +349,7 @@ export function PositionsManager({ navCatalog, widgetCatalog }: PositionsManager
           </div>
           <Button size="sm" onClick={openCreate}>
             <PlusIcon className="h-4 w-4 mr-1" />
-            New Role
+            New role
           </Button>
         </CardHeader>
         <CardContent>
@@ -411,7 +411,7 @@ export function PositionsManager({ navCatalog, widgetCatalog }: PositionsManager
         <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>
-              {editingPosition ? `Edit "${editingPosition.name}"` : "New Role"}
+              {editingPosition ? `Edit "${editingPosition.name}"` : "New role"}
             </DialogTitle>
           </DialogHeader>
 

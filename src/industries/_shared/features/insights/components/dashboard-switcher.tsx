@@ -167,7 +167,7 @@ export function DashboardSwitcher({
                       className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-gray-700 rounded-md hover:bg-gray-50 transition-colors"
                     >
                       <PlusIcon className="h-3.5 w-3.5" />
-                      Create New Dashboard
+                      Create new dashboard
                     </button>
                   </div>
                 </>

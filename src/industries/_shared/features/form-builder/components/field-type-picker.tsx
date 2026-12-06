@@ -117,7 +117,7 @@ export function FieldTypePicker({ onSelect, industryId }: FieldTypePickerProps) 
       <PopoverTrigger asChild>
         <Button variant="outline" size="sm" className="w-full mt-2">
           <PlusIcon className="h-4 w-4 mr-2" />
-          Add Field
+          Add field
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-72 p-2" align="start" side="top">

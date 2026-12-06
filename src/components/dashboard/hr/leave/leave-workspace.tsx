@@ -25,8 +25,8 @@ export function LeaveWorkspace({ canManageHR, isManager }: LeaveWorkspaceProps) 
     <div className="max-w-4xl mx-auto p-4 sm:p-6">
       <Tabs defaultValue="mine">
         <TabsList className="mb-4">
-          <TabsTrigger value="mine">My Leave</TabsTrigger>
-          <TabsTrigger value="team">Team Leave</TabsTrigger>
+          <TabsTrigger value="mine">My leave</TabsTrigger>
+          <TabsTrigger value="team">Team leave</TabsTrigger>
         </TabsList>
         <TabsContent value="mine">
           <MyLeavePanel />

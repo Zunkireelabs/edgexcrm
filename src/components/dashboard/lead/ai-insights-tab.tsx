@@ -417,7 +417,7 @@ function AIInsightsEmpty({ onGenerate, isLoading }: { onGenerate: () => void; is
         ) : (
           <>
             <AISparkleIcon className="size-4" />
-            Generate Insights
+            Generate insights
           </>
         )}
       </Button>
@@ -438,7 +438,7 @@ function AIInsightsError({ error, onRetry }: { error: string; onRetry: () => voi
       </p>
       <Button onClick={onRetry} variant="outline" className="mt-6 gap-2">
         <ArrowsClockwiseIcon className="size-4" />
-        Try Again
+        Try again
       </Button>
     </div>
   );
