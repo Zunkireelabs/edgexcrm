@@ -78,7 +78,7 @@ export function ConversationList({
           <ChatTextIcon className="w-4 h-4 text-muted-foreground" />
           <h2 className="font-semibold text-sm">Inbox</h2>
           {filtered.length > 0 && (
-            <Badge variant="secondary" className="ml-auto text-xs h-5 px-1.5">
+            <Badge variant="secondary" className="ml-auto text-xs h-5 rounded-full px-1.5">
               {filtered.length}
             </Badge>
           )}
@@ -204,7 +204,7 @@ export function ConversationList({
                       {preview ?? "No messages yet"}
                     </span>
                     {unread > 0 && (
-                      <Badge className="text-xs h-4 px-1 shrink-0 bg-primary text-primary-foreground">
+                      <Badge className="text-xs h-4 rounded-full px-1 shrink-0 bg-primary text-primary-foreground">
                         {unread}
                       </Badge>
                     )}

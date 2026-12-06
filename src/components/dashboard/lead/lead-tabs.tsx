@@ -118,11 +118,11 @@ export const LeadTabs = forwardRef<LeadTabsRef, LeadTabsProps>(
           <TabsTrigger value="activity" className="gap-2">
             Activity
             {activityUnreadCount > 0 ? (
-              <Badge variant="destructive" className="h-5 min-w-5 px-1.5 text-xs">
+              <Badge variant="destructive" className="h-5 min-w-5 rounded-full px-1.5 text-xs">
                 {activityUnreadCount > 9 ? "9+" : activityUnreadCount}
               </Badge>
             ) : activities.length > 0 ? (
-              <Badge variant="secondary" className="h-5 px-1.5 text-xs">{activities.length}</Badge>
+              <Badge variant="secondary" className="h-5 rounded-full px-1.5 text-xs">{activities.length}</Badge>
             ) : null}
           </TabsTrigger>
           <TabsTrigger value="ai-insights" className="gap-1.5">
@@ -456,7 +456,7 @@ export function PossibleDuplicatesCard({ lead, onMerged }: { lead: Lead; onMerge
           <CardTitle className="text-base flex items-center gap-2">
             <GitMergeIcon className="h-4 w-4 text-amber-600" />
             Possible duplicates
-            <Badge variant="secondary" className="h-5 px-1.5 text-xs bg-amber-100 text-amber-700">
+            <Badge variant="secondary" className="h-5 rounded-full px-1.5 text-xs bg-amber-100 text-amber-700">
               {suggestions.length}
             </Badge>
           </CardTitle>

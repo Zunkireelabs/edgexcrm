@@ -134,6 +134,19 @@ describe("UI consistency guard (EDGEX-198)", () => {
     expect(hits, `DropdownMenu parts must not set their own rounded-* (shared default is 12px panel / 8px item): ${hits.join(", ")}`).toEqual([])
   })
 
+  it("8. tags share one shape: legacy Badge and StatusBadge are not rounded-full (EDGEX-209)", () => {
+    const badge = fs.readFileSync(path.join(ROOT, "src/components/ui/badge.tsx"), "utf8")
+    const base = badge.match(/const badgeVariants = cva\(\s*"([^"]*)"/)?.[1] ?? ""
+    expect(base, "badgeVariants base not found").not.toBe("")
+    expect(base).not.toMatch(/rounded-full/)
+    expect(base).toMatch(/h-5 rounded-\[6px\].*px-\[7px\].*text-\[11\.5px\]/)
+    const status = fs.readFileSync(path.join(ROOT, "src/industries/education-consultancy/features/application-tracking/components/status-badge.tsx"), "utf8")
+    const line = status.match(/let className = "([^"]*)"/)?.[1] ?? ""
+    expect(line, "StatusBadge class not found").not.toBe("")
+    expect(line).not.toMatch(/rounded-full/)
+    expect(line).toMatch(/rounded-\[6px\]/)
+  })
+
   it("3. the shared UI pieces carry no uppercase, wide tracking or window.confirm (EDGEX-199)", () => {
     const pieces = ["confirm-dialog.tsx", "page-title.tsx", "section-heading.tsx", "empty-state.tsx"]
     for (const f of pieces) {

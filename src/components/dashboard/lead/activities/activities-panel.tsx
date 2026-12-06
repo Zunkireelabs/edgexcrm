@@ -568,12 +568,12 @@ export const ActivitiesPanel = forwardRef<ActivitiesPanelRef, ActivitiesPanelPro
             >
               {tab.label}
               {tab.id === "notes" && notes.length + callAndMeetingEntries.length > 0 && (
-                <Badge variant="secondary" className="h-4 min-w-4 px-1 text-[10px] leading-none">
+                <Badge variant="secondary" className="h-4 min-w-4 rounded-full px-1 text-[10px] leading-none">
                   {notes.length + callAndMeetingEntries.length}
                 </Badge>
               )}
               {tab.id === "emails" && unreadEmailCount > 0 && (
-                <Badge variant="destructive" className="h-4 min-w-4 px-1 text-[10px] leading-none">
+                <Badge variant="destructive" className="h-4 min-w-4 rounded-full px-1 text-[10px] leading-none">
                   {unreadEmailCount > 9 ? "9+" : unreadEmailCount}
                 </Badge>
               )}

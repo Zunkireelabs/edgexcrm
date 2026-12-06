@@ -8,7 +8,7 @@ interface StatusBadgeProps {
 }
 
 export function StatusBadge({ name, color, terminalType }: StatusBadgeProps) {
-  let className = "inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-full";
+  let className = "inline-flex h-5 items-center gap-1 whitespace-nowrap rounded-[6px] px-[7px] text-[11.5px] font-medium";
   if (terminalType === "won") {
     className += " bg-green-100 text-green-700";
   } else if (terminalType === "lost") {
