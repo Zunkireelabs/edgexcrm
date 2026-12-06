@@ -11,12 +11,13 @@ import { OrcaReadCard } from "./orca";
 import { Crumb, PAGE } from "./parts";
 import { useProcessesFetch } from "./use-processes";
 import { PageTitle } from "@/components/ui/page-title";
+import { formatDate } from "@/lib/date";
 
 /** S3: Before -> after. The same measures over two periods, a "young" notice while the new version is under 7 days, and what changed. */
 
 type Payload = VersionsPayload & { tz: string };
 
-const day = (iso: string, tz: string, withYear = false) => new Date(iso).toLocaleDateString("en-GB", { timeZone: tz, day: "numeric", month: "short", ...(withYear ? { year: "numeric" } : {}) });
+const day = (iso: string, tz: string, _withYear = false) => formatDate(iso, tz);
 const range = (from: string, to: string, tz: string) => (day(from, tz) === day(to, tz) ? day(from, tz) : `${day(from, tz)} – ${day(to, tz)}`);
 
 const MINUS = "−";

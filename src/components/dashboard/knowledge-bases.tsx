@@ -15,6 +15,7 @@ import { KnowledgeBaseCard } from "./knowledge-base-card";
 import { CreateKnowledgeBaseModal } from "./create-knowledge-base-modal";
 import { useRouter } from "next/navigation";
 import { PageTitle } from "@/components/ui/page-title";
+import { formatDate } from "@/lib/date";
 
 interface KnowledgeBase {
   id: string;
@@ -209,7 +210,7 @@ export function KnowledgeBases({ role }: KnowledgeBasesProps) {
                       : "—"}
                   </td>
                   <td className="px-4 py-3 text-muted-foreground">
-                    {new Date(kb.created_at).toLocaleDateString()}
+                    {formatDate(kb.created_at)}
                   </td>
                 </tr>
               ))}

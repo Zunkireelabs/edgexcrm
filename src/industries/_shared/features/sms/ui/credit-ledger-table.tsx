@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { smsGet, SmsApiError } from "../lib/api-client";
 import type { SmsCreditAccount, SmsCreditLedgerRow } from "../lib/types";
+import { formatDateTime } from "@/lib/date";
 
 const REASON_LABEL: Record<SmsCreditLedgerRow["reason"], string> = {
   grant: "Grant",
@@ -73,7 +74,7 @@ export function CreditLedgerTable() {
           <TableBody>
             {ledger.map((row) => (
               <TableRow key={row.id}>
-                <TableCell className="text-xs text-muted-foreground">{new Date(row.created_at).toLocaleString()}</TableCell>
+                <TableCell className="text-xs text-muted-foreground">{formatDateTime(row.created_at)}</TableCell>
                 <TableCell>{REASON_LABEL[row.reason]}</TableCell>
                 <TableCell className={`text-right tabular-nums font-medium ${row.delta < 0 ? "text-destructive" : "text-emerald-600"}`}>
                   {row.delta > 0 ? "+" : ""}

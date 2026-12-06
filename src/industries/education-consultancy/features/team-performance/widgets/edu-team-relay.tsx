@@ -15,6 +15,7 @@ import { useWidgetData } from "@/industries/_shared/features/insights/lib/use-wi
 import { useRelayAggregates } from "../lib/use-relay-aggregates";
 import { WidgetCard, WidgetLoading, WidgetEmpty, WidgetError } from "./widget-shell";
 import { groupRelayRows, type RelayAggregateRow } from "../lib/types";
+import { formatDate } from "@/lib/date";
 
 type Level = "stages" | "positions" | "people" | "leads";
 
@@ -610,7 +611,7 @@ function LeadLevel({
                   <TableCell className="text-right">{Math.floor(lead.days_in_stage)}</TableCell>
                   <TableCell className="text-sm text-muted-foreground">
                     <div className="flex items-center gap-1.5">
-                      {lead.last_touch_at ? new Date(lead.last_touch_at).toLocaleDateString() : "Never"}
+                      {lead.last_touch_at ? formatDate(lead.last_touch_at) : "Never"}
                       {flag && (
                         <Badge variant="warning" className="text-[10px] px-1.5 py-0">
                           {flag}

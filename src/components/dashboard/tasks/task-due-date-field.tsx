@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
-import { toLocalDateString } from "@/lib/date";
+import { toLocalDateString, formatDate } from "@/lib/date";
 import { cn } from "@/lib/utils";
 
 export interface TaskDueDateFieldProps {
@@ -23,11 +23,7 @@ function addDays(base: Date, days: number): Date {
 function formatDueDate(dateStr: string, today: string): string {
   if (dateStr === today) return "Today";
   const [y, m, d] = dateStr.split("-").map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
+  return formatDate(dateStr);
 }
 
 /**

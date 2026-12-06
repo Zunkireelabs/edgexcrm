@@ -308,14 +308,14 @@ describe("S3 before → after", () => {
     expect(screen.getByText(/The change column fills in after 7 days/)).toBeTruthy();
     expect(screen.getByText("after 7 days")).toBeTruthy();
     expect(screen.getByText("needs 14 days (the step's own target)")).toBeTruthy();
-    expect(screen.getByText(/v2 so far \(9 Nov – 12 Nov\)/)).toBeTruthy();
-    expect(screen.getByText("v1 (10 Oct – 9 Nov)")).toBeTruthy();
+    expect(screen.getByText(/v2 so far \(Nov 9 – Nov 12\)/)).toBeTruthy();
+    expect(screen.getByText("v1 (Oct 10 – Nov 9)")).toBeTruthy();
     expect(screen.getByText("Called within 1 working hour")).toBeTruthy();
     expect(screen.getByText("What changed in v2")).toBeTruthy();
-    expect(screen.getByText(/Suggested by Manish · approved by Manish · 9 Nov/)).toBeTruthy();
+    expect(screen.getByText(/Suggested by Manish · approved by Manish · Nov 9/)).toBeTruthy();
     expect(screen.getByText(/Not taken · suggested by Manish/)).toBeTruthy();
     expect(screen.getByText("How this is measured")).toBeTruthy();
-    expect(screen.getByText(/v2 · live since 9 Nov 2026/)).toBeTruthy();
+    expect(screen.getByText(/v2 · live since Nov 9/)).toBeTruthy();
   });
 
   it("under a full day: never says 'today'; first numbers after its first full day", async () => {
@@ -367,16 +367,16 @@ describe("S4 improvements", () => {
   it("groups by day, shows the buttons and the coloured '30 days on' chips, and filters by process", async () => {
     mockFetch({ "GET /api/v1/processes/improvements": () => json({ events, tz: "UTC" }) });
     render(<ImprovementsPage />);
-    expect(await screen.findByText("9 December 2026")).toBeTruthy();
-    expect(screen.getByText("10 November 2026")).toBeTruthy();
-    expect(screen.getByText("9 November 2026")).toBeTruthy();
+    expect(await screen.findByText("Dec 9")).toBeTruthy();
+    expect(screen.getByText("Nov 10")).toBeTruthy();
+    expect(screen.getByText("Nov 9")).toBeTruthy();
     const good = screen.getByText(/Called within 1 working hour 16% → 58%/);
     expect(good.className).toContain("text-ds-good");
     expect(screen.getByText(/Call-backs 8% → 9%/).className).toContain("text-ds-good"); // up is better, even by 1 point
     expect(screen.getAllByRole("link", { name: "Before → after" })[0].getAttribute("href")).toBe("/processes/new_lead_first_call/versions?version=v2");
     expect(screen.getByRole("link", { name: "Open" }).getAttribute("href")).toBe("/processes/visa_to_enrolled");
     fireEvent.click(screen.getByRole("radio", { name: "Visa" }));
-    await waitFor(() => expect(screen.queryByText("9 December 2026")).toBeNull());
+    await waitFor(() => expect(screen.queryByText("Dec 9")).toBeNull());
     expect(screen.getByText("Visa → Enrolled: draft v2 rejected")).toBeTruthy();
   });
 });

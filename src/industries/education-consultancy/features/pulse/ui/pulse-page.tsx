@@ -21,6 +21,7 @@ import { csvEscape, fmtRange } from "./format";
 import { usePulse, type WindowSelection } from "./use-pulse";
 import "./pulse.css";
 import { PageTitle } from "@/components/ui/page-title";
+import { formatTime } from "@/lib/date";
 
 const SEG: Array<{ key: WindowSelection["key"]; label: string }> = [
   { key: "today", label: "Today" }, { key: "7d", label: "7 days" }, { key: "30d", label: "30 days" }, { key: "custom", label: "Custom" },
@@ -64,7 +65,7 @@ export function PulsePage() {
   const title = data ? windowTitle(win.key, data.header.tenantShortName, range) : "Pulse";
   const periodLabel = win.key === "today" ? "Today" : win.key === "7d" ? "This week" : win.key === "30d" ? "This period" : "This period";
   const prevLabel = win.key === "7d" ? "last week" : win.key === "today" ? "by this time yesterday" : "before";
-  const time = useMemo(() => (data ? new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone: data.window.tz }).format(new Date(data.generatedAt)) : ""), [data]);
+  const time = useMemo(() => (data ? formatTime(data.generatedAt, data.window.tz) : ""), [data]);
   const briefingTitle = win.key === "today" ? "Today's briefing" : win.key === "7d" ? "This week's briefing" : win.key === "30d" ? "Last 30 days' briefing" : "Briefing for this period";
 
   return (

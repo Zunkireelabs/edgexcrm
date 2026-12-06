@@ -77,7 +77,7 @@ describe("impactRows", () => {
 
 describe("measuringSince", () => {
   it("formats in the tenant zone", () => {
-    expect(measuringSince("2026-11-25T20:00:00.000Z", "Asia/Kathmandu")).toBe("26 Nov");
+    expect(measuringSince("2026-11-25T20:00:00.000Z", "Asia/Kathmandu")).toBe("Nov 26");
   });
 });
 

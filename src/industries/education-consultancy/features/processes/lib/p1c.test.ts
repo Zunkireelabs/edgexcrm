@@ -167,18 +167,18 @@ describe("addendum: SOP + About text", () => {
     expect(splitBold("<b>x</b> no bold")).toEqual([{ text: "<b>x</b> no bold", bold: false }]);
   });
   it("writtenFrom gives the 30 days ending at creation", () => {
-    expect(writtenFrom("Admizz", "2026-11-07T12:00:00Z")).toBe("How Admizz worked, 8 Oct–7 Nov");
+    expect(writtenFrom("Admizz", "2026-11-07T12:00:00Z")).toBe("How Admizz worked, Oct 8–Nov 7");
   });
   it("reviewedText: list meta wording", () => {
     const now = new Date("2026-11-07T12:00:00Z");
     expect(reviewedText(null, now)).toBe("not approved yet");
     expect(reviewedText("2026-11-07T08:00:00Z", now)).toBe("reviewed today");
-    expect(reviewedText("2026-11-01T08:00:00Z", now)).toBe("reviewed 1 Nov");
+    expect(reviewedText("2026-11-01T08:00:00Z", now)).toBe("reviewed Nov 1");
   });
   it("lastReviewed: draft is 'Not yet'; same day says Today with the next review", () => {
     expect(lastReviewed(null, "2026-12-07T12:00:00Z")).toBe("Not yet");
-    expect(lastReviewed("2026-11-07T10:00:00Z", "2026-12-07T12:00:00Z", new Date("2026-11-07T12:00:00Z"))).toBe("Today · next by 7 Dec");
-    expect(lastReviewed("2026-11-01T10:00:00Z", null, new Date("2026-11-07T12:00:00Z"))).toBe("1 Nov");
+    expect(lastReviewed("2026-11-07T10:00:00Z", "2026-12-07T12:00:00Z", new Date("2026-11-07T12:00:00Z"))).toBe("Today · next by Dec 7");
+    expect(lastReviewed("2026-11-01T10:00:00Z", null, new Date("2026-11-07T12:00:00Z"))).toBe("Nov 1");
   });
 });
 

@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { formatRelativeTime } from "@/lib/format-relative-time";
 import { useConnectedInboxes } from "../hooks/use-connected-inboxes";
+import { formatDate } from "@/lib/date";
 
 export function InboxConnector() {
   const { inboxes, loading, refresh: fetchInboxes } = useConnectedInboxes();
@@ -138,7 +139,7 @@ export function InboxConnector() {
                     <p className="text-xs text-muted-foreground">
                       {broken
                         ? "Connection broken — reconnect this Gmail account to resume sending and receiving replies."
-                        : `${inbox.provider} · Connected ${new Date(inbox.created_at).toLocaleDateString()}`}
+                        : `${inbox.provider} · Connected ${formatDate(inbox.created_at)}`}
                     </p>
                     {broken && inbox.last_error && (
                       <p className="text-xs text-amber-700/80 font-mono truncate mt-0.5" title={inbox.last_error}>

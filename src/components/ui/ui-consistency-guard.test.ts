@@ -224,6 +224,41 @@ describe("UI consistency guard (EDGEX-198)", () => {
     expect(hits).toEqual([])
   })
 
+  it("14. dates are shown through @/lib/date, not ad-hoc toLocale*String calls (EDGEX-211 step 3)", () => {
+    // Number formatting (count.toLocaleString()) is not a date and is not flagged. Allow-list = reason the raw call must stay.
+    const ALLOW: Record<string, string> = {
+      "src/components/pipeline/KanbanBoard.tsx": "CSV export value",
+      "src/components/dashboard/leads-table.tsx": "CSV export cell values",
+      "src/components/dashboard/home/schedule-tab-content.tsx": "weekday on purpose (day header)",
+      "src/components/dashboard/home/greeting-header.tsx": "long weekday + date greeting on purpose",
+      "src/components/dashboard/lead/activities/activities-panel.tsx": "month + year group heading",
+      "src/industries/education-consultancy/features/home/ui/do-next-row.tsx": "datetime-local input value",
+      "src/industries/education-consultancy/features/home/lib/greeting.ts": "weekday greeting text on purpose",
+      "src/industries/education-consultancy/features/home/lib/week-stats.ts": "leave sentence with weekday names",
+      "src/industries/education-consultancy/features/home/lib/time.ts": "tenant-zone day keys / 24h hour maths",
+      "src/industries/education-consultancy/features/classes/components/attendance-sessions.tsx": "weekday + full date column header on purpose",
+      "src/industries/education-consultancy/features/pulse/ui/person-drawer.tsx": "weekday labels",
+      "src/industries/education-consultancy/features/pulse/lib/quiet.ts": "weekday labels",
+      "src/industries/education-consultancy/features/pulse/lib/window.ts": "tenant-zone day key",
+      "src/industries/education-consultancy/features/application-tracking/components/stage-stepper-horizontal.tsx": "tooltip with the full date incl. year",
+      "src/industries/education-consultancy/features/lead-detail/log-call-dialog.tsx": "24h time next to the time picker",
+      "src/industries/_shared/features/insights/lib/date-window.ts": "tenant-zone day key (query value)",
+      "src/industries/_shared/features/insights/lib/date-range-presets.ts": "tenant-zone day keys (query values)",
+      "src/industries/_shared/features/check-in/detail-ui.tsx": "weekday + date on purpose",
+      "src/industries/_shared/features/email/components/email-thread-card.tsx": "text written into a task description (stored)",
+    }
+    const DATE_CALL = /toLocale(Date|Time)String\(|toLocaleString\([^)]*\b(month|day|hour|weekday|year|timeZone)\b|toLocaleString\("(sv-SE|en-GB|en-CA)"/
+    const hits: string[] = []
+    for (const f of files) {
+      if (f in ALLOW || f === "src/lib/date.ts" || f.startsWith("src/app/(main)/api/")) continue // API routes build stored / sent text: never changed here
+      fs.readFileSync(path.join(ROOT, f), "utf8").split("\n").forEach((line, i) => {
+        if (/^\s*(\/\/|\*|\{\/\*|\/\*)/.test(line)) return
+        if (DATE_CALL.test(line)) hits.push(`${f}:${i + 1}`)
+      })
+    }
+    expect(hits, `Use formatDate / formatDateTime / formatTime from @/lib/date: ${hits.join(", ")}`).toEqual([])
+  })
+
   it("3. the shared UI pieces carry no uppercase, wide tracking or window.confirm (EDGEX-199)", () => {
     const pieces = ["confirm-dialog.tsx", "page-title.tsx", "section-heading.tsx", "empty-state.tsx"]
     for (const f of pieces) {

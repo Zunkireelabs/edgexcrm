@@ -1,3 +1,4 @@
+import { formatDate } from "@/lib/date";
 export function fmtNum(n: number): string {
   return Number.isInteger(n) ? String(n) : (Math.round(n * 10) / 10).toString();
 }
@@ -15,11 +16,8 @@ export function avatarColor(seed: string): string {
 }
 
 export function fmtRange(fromIso: string, toIso: string, tz: string): string {
-  const f = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: tz });
-  const from = new Date(fromIso);
-  const to = new Date(new Date(toIso).getTime() - 1);
-  const a = f.format(from);
-  const b = f.format(to);
+  const a = formatDate(fromIso, tz);
+  const b = formatDate(new Date(new Date(toIso).getTime() - 1), tz);
   return a === b ? a : `${a} – ${b}`;
 }
 

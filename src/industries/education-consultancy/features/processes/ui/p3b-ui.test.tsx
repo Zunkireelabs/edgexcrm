@@ -35,12 +35,12 @@ describe("officeHoursStatus", () => {
   it("learned with enough events, learned with too few, saved", () => {
     expect(officeHoursStatus(view())).toEqual({ label: "Set from your data · last 90 days", notEnough: false });
     expect(officeHoursStatus(view({ events: 120 }))).toEqual({ label: "Not enough activity yet to learn your hours; showing every day 9–6.", notEnough: true });
-    expect(officeHoursStatus(view({ source: "saved", updatedByName: "Sadin", updatedAt: "2026-11-08T06:00:00Z", events: null }))).toEqual({ label: "Saved by Sadin on 8 Nov", notEnough: false });
+    expect(officeHoursStatus(view({ source: "saved", updatedByName: "Sadin", updatedAt: "2026-11-08T06:00:00Z", events: null }))).toEqual({ label: "Saved by Sadin on Nov 8", notEnough: false });
   });
   it("the saved date is cut in the tenant zone", () => {
     const v = view({ source: "saved", updatedByName: "S", updatedAt: "2026-11-07T20:00:00Z" });
-    expect(officeHoursStatus(v).label).toBe("Saved by S on 8 Nov");
-    expect(officeHoursStatus({ ...v, tz: "America/New_York" }).label).toBe("Saved by S on 7 Nov");
+    expect(officeHoursStatus(v).label).toBe("Saved by S on Nov 8");
+    expect(officeHoursStatus({ ...v, tz: "America/New_York" }).label).toBe("Saved by S on Nov 7");
   });
 });
 
@@ -75,7 +75,7 @@ describe("T3 Office hours card", () => {
     const saved = view({ source: "saved", updatedByName: "Sadin", updatedAt: "2026-11-08T06:00:00Z", events: null });
     mockFetch({ [`GET ${URL}`]: () => json(saved), [`PUT ${URL}`]: () => json({ ...saved, days: [0, 1, 2, 3, 4, 5, 6], updatedByName: "Sadin" }) });
     render(<OfficeHoursCard />);
-    expect(await screen.findByText("Saved by Sadin on 8 Nov")).toBeTruthy();
+    expect(await screen.findByText("Saved by Sadin on Nov 8")).toBeTruthy();
     const save = screen.getByRole("button", { name: "Save" }) as HTMLButtonElement;
     expect(save.disabled).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Sat" }));

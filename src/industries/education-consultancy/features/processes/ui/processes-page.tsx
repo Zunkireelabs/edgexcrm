@@ -16,6 +16,7 @@ import { LogIcon, PAGE, VChip } from "./parts";
 import { StepBar } from "./step-bar";
 import { useProcessesFetch } from "./use-processes";
 import { PageTitle } from "@/components/ui/page-title";
+import { formatDate } from "@/lib/date";
 
 interface ListResponse {
   windowDays: number;
@@ -24,7 +25,7 @@ interface ListResponse {
   improvements: LogEvent[];
 }
 
-export const when = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+export const when = (iso: string) => formatDate(iso);
 const dayWord = (iso: string) => (new Date(iso).toDateString() === new Date().toDateString() ? "Today" : when(iso));
 
 const ICONS: Record<ProcessKey, Icon> = {

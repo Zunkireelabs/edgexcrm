@@ -8,14 +8,15 @@ import { Button } from "@/components/ui/button";
 import { describeEvidence, TIME_OPTIONS, timeLabel } from "../lib/office-hours-evidence";
 import { LEARN_DAY_SHARE, LEARN_MIN_EVENTS } from "../lib/working-hours";
 import type { OfficeHoursView } from "../server/office-hours";
+import { formatDate } from "@/lib/date";
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 const n = (x: number) => x.toLocaleString("en-US");
 
-/** The "Saved by Sadin on 8 Nov" / "Set from your data" / "Not enough activity yet…" line above the evidence. Pure, so it is testable. */
+/** The "Saved by Sadin on Nov 8" / "Set from your data" / "Not enough activity yet…" line above the evidence. Pure, so it is testable. */
 export function officeHoursStatus(v: Pick<OfficeHoursView, "source" | "events" | "updatedByName" | "updatedAt" | "tz">): { label: string; notEnough: boolean } {
   if (v.source === "saved") {
-    const when = v.updatedAt ? new Date(v.updatedAt).toLocaleDateString("en-GB", { timeZone: v.tz, day: "numeric", month: "short" }) : null;
+    const when = v.updatedAt ? formatDate(v.updatedAt, v.tz) : null;
     return { label: `Saved by ${v.updatedByName ?? "someone"}${when ? ` on ${when}` : ""}`, notEnough: false };
   }
   if ((v.events ?? 0) < LEARN_MIN_EVENTS) return { label: "Not enough activity yet to learn your hours; showing every day 9–6.", notEnough: true };

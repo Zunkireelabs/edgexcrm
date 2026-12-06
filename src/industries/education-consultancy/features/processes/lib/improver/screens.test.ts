@@ -2,8 +2,8 @@ import { describe, it, expect } from "vitest";
 import { bannerText, draftsWaiting, needsText, readOrcaMeta, shortLabel, skippedLines, turnsOnInfo, whySegments, windowLabel } from "./screens";
 
 describe("banner and list text", () => {
-  it("'Orca suggests N changes for vN' + 'from X new leads, 9 Oct – 7 Nov' (Orca's own dates; left out when the run didn't count)", () => {
-    expect(bannerText({ version: 3, changeCount: 2, arrived: 130, windowLabel: "9 Oct – 7 Nov" })).toEqual({ title: "Orca suggests 2 changes for v3", from: "from 130 new leads, 9 Oct – 7 Nov" });
+  it("'Orca suggests N changes for vN' + 'from X new leads, Oct 9 – Nov 7' (Orca's own dates; left out when the run didn't count)", () => {
+    expect(bannerText({ version: 3, changeCount: 2, arrived: 130, windowLabel: "Oct 9 – Nov 7" })).toEqual({ title: "Orca suggests 2 changes for v3", from: "from 130 new leads, Oct 9 – Nov 7" });
     expect(bannerText({ version: 2, changeCount: 1, arrived: 1 })).toEqual({ title: "Orca suggests 1 change for v2", from: "from 1 new lead" });
     expect(bannerText({ version: 2, changeCount: 1, arrived: null }).from).toBeNull();
   });
@@ -18,10 +18,10 @@ describe("banner and list text", () => {
     expect(readOrcaMeta({ arrived: "x", skipped: "y" })).toEqual({ arrived: null, skipped: [], windowLabel: null });
   });
   it("the window is named in the tenant's days; `to` is exclusive", () => {
-    // Asia/Kathmandu is UTC+5:45: 9 Oct 00:00 local .. 8 Nov 00:00 local
+    // Asia/Kathmandu is UTC+5:45: Oct 9 00:00 local .. Nov 8 00:00 local
     const w = { from: "2026-10-08T18:15:00.000Z", to: "2026-11-07T18:15:00.000Z" };
-    expect(windowLabel(w, "Asia/Kathmandu")).toBe("9 Oct – 7 Nov");
-    expect(readOrcaMeta({ arrived: 130, window: w }, "Asia/Kathmandu").windowLabel).toBe("9 Oct – 7 Nov");
+    expect(windowLabel(w, "Asia/Kathmandu")).toBe("Oct 9 – Nov 7");
+    expect(readOrcaMeta({ arrived: 130, window: w }, "Asia/Kathmandu").windowLabel).toBe("Oct 9 – Nov 7");
     expect(windowLabel({ from: "x", to: "y" }, "UTC")).toBeNull();
     expect(windowLabel(undefined, "UTC")).toBeNull();
   });

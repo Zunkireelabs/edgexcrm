@@ -8,7 +8,7 @@ const d = (m: number, day: number) => new Date(2026, m - 1, day, 12).toISOString
 describe("one date format on the lead page: month first ('Nov 5')", () => {
   it("shortDate", () => {
     expect(shortDate(d(11, 5), "md")).toBe("Nov 5");
-    expect(shortDate(d(11, 5))).toBe("5 Nov"); // the record preview keeps day first
+    expect(shortDate(d(11, 5))).toBe("Nov 5"); // the record preview now reads month first too (EDGEX-211 step 3)
   });
   it("Highlights: Last touch 'Added Nov 5', Ready 'Consent signed Nov 3'", () => {
     const card = lastTouchCard({ lastTouchedAt: null, createdAt: d(11, 5), kind: null, who: null, onHold: false, followUpLabel: null, staleDays: 3, now: NOW, dateFormat: "md" });

@@ -19,6 +19,7 @@ import { TaskContextChip } from "@/components/dashboard/tasks/task-context-chip"
 import { TaskTimerButton } from "@/components/dashboard/tasks/task-timer-button";
 import { PRIORITY_CONFIG } from "@/industries/it-agency/features/project-board/components/priority-pill";
 import type { PersonalTask } from "@/lib/supabase/queries";
+import { formatDate } from "@/lib/date";
 
 interface TasksTabContentProps {
   initialOpen: PersonalTask[];
@@ -50,7 +51,7 @@ const FILTERS: { key: FilterKey; label: string }[] = [
 function dueLabel(dueDate: string, today: string, tomorrow: string) {
   if (dueDate === today) return "Today";
   if (dueDate === tomorrow) return "Tomorrow";
-  return new Date(`${dueDate}T00:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  return formatDate(dueDate);
 }
 
 function TaskRow({

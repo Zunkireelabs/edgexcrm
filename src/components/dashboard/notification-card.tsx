@@ -20,6 +20,7 @@ import {
   PaperPlaneTiltIcon,
 } from "@/components/icons";
 import type { Icon } from "@/components/icons";
+import { formatDate } from "@/lib/date";
 
 // Shared by the bell panel (notifications-dropdown.tsx) and the full /notifications page, so the
 // two always look the same.
@@ -61,7 +62,7 @@ export function formatRelativeTime(date: Date): string {
   if (diffMin < 60) return `${diffMin}m ago`;
   if (diffHour < 24) return `${diffHour}h ago`;
   if (diffDay < 7) return `${diffDay}d ago`;
-  return date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+  return formatDate(date);
 }
 
 // Icon, tint and the label of the "open it" button for each notification type.
