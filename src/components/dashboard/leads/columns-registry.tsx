@@ -16,6 +16,7 @@ import type { Lead, LeadList, PipelineStage } from "@/types/database";
 import { normalizeDestinations, normalizeFieldOfStudy } from "@/lib/leads/destination-normalize";
 import { getLeadFullName } from "@/components/dashboard/lead/lead-name";
 import { getLeadCity } from "@/lib/leads/lead-location";
+import type { SortField } from "@/lib/leads/sort-fields";
 import { sourceDisplayLabel, type SourceLabelMaps } from "@/lib/leads/source-options";
 
 // Fixed cap for the mobile card-style sub-block (not part of desktop column resize).
@@ -58,7 +59,7 @@ export interface LeadColumnCtx {
 }
 
 /** Sort keys the table's sort state understands (leads-table.tsx SortField). */
-export type V2SortField = "activity" | "created" | "updated" | "name" | "email" | "follow_up_needed";
+export type V2SortField = SortField;
 
 /** Leads table v2 (EDGEX-117) presentation for a column. Populated by table/v2-columns.tsx. */
 export interface LeadColumnV2 {

@@ -42,6 +42,7 @@ import { splitCollaboratorAnyOf, splitCollaboratorNoneOf } from "@/lib/filters/c
 import { getSourceFacet, getDestinationFacet, getCollaboratorFacet, getListFacet } from "@/lib/leads/aggregates";
 import { countFacetOptions, type FacetOption } from "@/lib/leads/facet-counts";
 import { DEFAULT_SOURCE_OPTIONS } from "@/lib/leads/source-options";
+import { normalizeLegacySource } from "@/lib/leads/source-mapping";
 
 // EDGEX-204: most candidate values counted per Source facet (one head:true count each, 6 at a time).
 const MAX_SOURCE_FACET_CANDIDATES = 60;
@@ -1314,6 +1315,23 @@ async function handlePost(request: NextRequest) {
     intake_source: body.intake_source || null,
     intake_medium: body.intake_medium || null,
     intake_campaign: body.intake_campaign || null,
+    // EDGEX-204: education never stores a free-text legacy category; map it to the clean option (account / campaign / channel
+    // are only filled when empty). Other industries are untouched.
+    ...(tenant.industry_id === "education_consultancy" && typeof body.intake_source === "string" && body.intake_source.trim()
+      ? (({ intake_source, intake_medium, intake_campaign, intake_account }) => ({
+          intake_source,
+          intake_medium,
+          intake_campaign,
+          ...(intake_account ? { intake_account } : {}),
+        }))(
+          normalizeLegacySource({
+            intakeSource: body.intake_source,
+            intakeMedium: body.intake_medium,
+            intakeAccount: body.intake_account,
+            intakeCampaign: body.intake_campaign,
+          }),
+        )
+      : {}),
     ref_code: (body.ref_code as string | null | undefined) || null,
     form_source: (body.form_source as string | null | undefined) || null,
     preferred_contact_method: body.preferred_contact_method || null,
