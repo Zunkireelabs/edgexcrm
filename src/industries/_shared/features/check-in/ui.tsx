@@ -1250,7 +1250,7 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
           <h2 className="text-lg font-semibold flex items-center gap-2">
             <ClockIcon className="h-4 w-4" />
             Check-In History
-            <Badge variant="secondary" className="text-xs ml-1">
+            <Badge variant="secondary" className="text-xs ml-1 rounded-full">
               {visibleCheckIns.length}
             </Badge>
           </h2>

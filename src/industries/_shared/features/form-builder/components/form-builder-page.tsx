@@ -326,7 +326,7 @@ export function FormBuilderPage({ formConfig, tenantSlug, industryId, smsEnabled
             <TabsList className="mb-4">
               <TabsTrigger value="steps">
                 Steps & Fields
-                <Badge variant="secondary" className="ml-1.5 text-xs">{state.steps.length}</Badge>
+                <Badge variant="secondary" className="ml-1.5 rounded-full text-xs">{state.steps.length}</Badge>
               </TabsTrigger>
               <TabsTrigger value="branding">Branding</TabsTrigger>
               <TabsTrigger value="attribution">Attribution</TabsTrigger>
@@ -336,7 +336,7 @@ export function FormBuilderPage({ formConfig, tenantSlug, industryId, smsEnabled
               <TabsTrigger value="submissions">
                 Submissions
                 {submissionCount !== null && (
-                  <Badge variant="secondary" className="ml-1.5 text-xs">{submissionCount}</Badge>
+                  <Badge variant="secondary" className="ml-1.5 rounded-full text-xs">{submissionCount}</Badge>
                 )}
               </TabsTrigger>
             </TabsList>
