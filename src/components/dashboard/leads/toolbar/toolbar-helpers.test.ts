@@ -187,7 +187,7 @@ import { DEFAULT_SORT } from "./view-state";
 
 describe("one-level sort rules", () => {
   it("offers the same fields as the old popover", () => {
-    expect(SORT_OPTIONS.map((o) => o.key)).toEqual(["activity", "created", "updated", "name", "email", "follow_up_needed"]);
+    expect(SORT_OPTIONS.map((o) => o.key)).toEqual(["activity", "created", "updated", "name", "email", "follow_up_needed", "source", "medium", "account", "campaign"]);
   });
 
   it("words directions by field kind", () => {

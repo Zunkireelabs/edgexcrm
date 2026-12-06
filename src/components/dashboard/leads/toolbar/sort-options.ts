@@ -20,6 +20,12 @@ export const SORT_OPTIONS: SortOption[] = [
   { key: "name", label: "Name", kind: "text" },
   { key: "email", label: "Email", kind: "text" },
   { key: "follow_up_needed", label: "Follow-up needed", kind: "stale" },
+  // EDGEX-204: the four profile Source fields, so a Source column header sort shows up here too (otherwise the chip would
+  // fall back to "Last activity"). Keys are the SortField ids in lib/leads/sort-fields.ts.
+  { key: "source", label: "Source category", kind: "text" },
+  { key: "medium", label: "Source channel", kind: "text" },
+  { key: "account", label: "Source page / account", kind: "text" },
+  { key: "campaign", label: "Campaign", kind: "text" },
 ];
 
 export function sortOption(key: string): SortOption {
