@@ -36,12 +36,11 @@ const STATUS_VARIANT: Record<string, "default" | "secondary" | "destructive" | "
   cancelled: "outline",
 };
 
-export function MyLeavePanel() {
+export function MyLeavePanel({ sheetOpen, setSheetOpen }: { sheetOpen: boolean; setSheetOpen: (open: boolean) => void }) {
   const { confirm, confirmDialog } = useConfirm();
   const [balances, setBalances] = useState<LeaveTypeOption[]>([]);
   const [requests, setRequests] = useState<LeaveRequestRow[]>([]);
   const [loading, setLoading] = useState(true);
-  const [sheetOpen, setSheetOpen] = useState(false);
 
   const [leaveTypeId, setLeaveTypeId] = useState<string>("");
   const [startDate, setStartDate] = useState("");
@@ -149,13 +148,6 @@ export function MyLeavePanel() {
 
   return (
     <div className="space-y-5">
-      <div className="flex items-center justify-end">
-        <Button variant="create" size="create" onClick={() => setSheetOpen(true)}>
-          <PlusIcon />
-          Request leave
-        </Button>
-      </div>
-
       {/* Balance cards */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {balances.map((b) => (
