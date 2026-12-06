@@ -107,7 +107,7 @@ import { AddLeadSheet } from "@/components/dashboard/add-lead-sheet";
 import { LeadPreviewSlot } from "@/components/dashboard/leads/preview-slot";
 import { RecordPreview } from "@/industries/education-consultancy/features/record-preview/record-preview";
 import { ARCHIVE_REASONS } from "@/lib/leads/archive-reasons";
-import { writeLeadNav } from "@/industries/education-consultancy/features/lead-detail/lib/lead-nav";
+import { contactsNavContext, writeLeadNav } from "@/industries/education-consultancy/features/lead-detail/lib/lead-nav";
 import type { StageChoice } from "@/industries/education-consultancy/features/record-preview/stage-picker";
 import { navState } from "@/industries/education-consultancy/features/record-preview/lib/nav";
 import { MergeDialog } from "@/components/dashboard/lead/merge-dialog";
@@ -2272,6 +2272,14 @@ export function LeadsTable({
       total: effectiveTotal,
     });
   }, [eduPreview, serverPaginated, tableLoading, displayLeads, buildFetchParams, currentPage, itemsPerPage, activeViewLabel, effectiveTotal]);
+  // EDGEX-211: the Contacts list (client-side, no server pages) gives the lead page the same prev/next + back link: its whole
+  // filtered list is the context.
+  const contactsIdsKey = pageHeading === "Contacts" && eduPreview && !serverPaginated ? filtered.map((l) => l.id).join(",") : null;
+  useEffect(() => {
+    if (!contactsIdsKey) return;
+    const ctx = contactsNavContext(contactsIdsKey.split(","), `${window.location.pathname}${window.location.search}`);
+    if (ctx) writeLeadNav(ctx);
+  }, [contactsIdsKey]);
   // Keep showing the last record while J/K waits for the neighbouring page to arrive (no unmount flicker).
   const shownPreviewLead = previewLead ?? (pendingPreviewEdge.current ? stickyPreviewLead : null);
   useEffect(() => {

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-// EDGEX-183: the Application Stage bar is now a chevron bar + dated trail. Behaviour is unchanged.
+// EDGEX-183: the Application Stage bar is now a chevron bar with the reached dates inside it (EDGEX-211). Behaviour is unchanged.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, cleanup, waitFor, within } from "@testing-library/react";
@@ -135,24 +135,27 @@ describe("clicking (behaviour unchanged)", () => {
   });
 });
 
-describe("dated trail", () => {
-  it("one item per completed stage; a date only where one is known", () => {
+describe("dates inside the bar (EDGEX-211)", () => {
+  it("each completed step shows the date it was reached under its name; no date = nothing; no second row of chips", () => {
     renderBar({ current: "s3", stageDates: { s1: "2026-07-03T12:00:00Z", s2: "2026-07-13T12:00:00Z", sX: "2026-01-01T12:00:00Z" } });
-    const items = within(screen.getByTestId("stage-trail")).getAllByRole("listitem");
-    expect(items).toHaveLength(3); // s0, s1, s2
-    expect(items[0]).toHaveTextContent("Stage 0");
-    expect(items[0].textContent).not.toMatch(/20\d\d/); // no date: tick + name only
-    expect(items[1]).toHaveTextContent("Stage 1");
-    expect(items[1]).toHaveTextContent("Jul 3, 2026");
-    expect(items[2]).toHaveTextContent("Jul 13, 2026");
-  });
-  it("no trail on the first stage", () => {
-    renderBar({ current: "s0" });
     expect(screen.queryByTestId("stage-trail")).toBeNull();
+    const [s0, s1, s2, s3, s4] = bar();
+    expect(within(s0).queryByTestId("stage-reached")).toBeNull(); // no date known: name only
+    expect(within(s1).getByTestId("stage-reached")).toHaveTextContent(/^Jul 3(, 2026)?$/);
+    expect(within(s1).getByTestId("stage-reached")).toHaveAttribute("title", "Reached Jul 3, 2026");
+    expect(within(s2).getByTestId("stage-reached")).toHaveTextContent(/^Jul 13(, 2026)?$/);
+    // the current and the coming steps never show a date; the current one keeps "You are here"
+    expect(within(s3).queryByTestId("stage-reached")).toBeNull();
+    expect(within(s3).getByText("You are here")).toBeInTheDocument();
+    expect(within(s4).queryByTestId("stage-reached")).toBeNull();
+  });
+  it("a date for a stage that is not behind the current one is never shown", () => {
+    renderBar({ current: "s1", stageDates: { s3: "2026-07-03T12:00:00Z" } });
+    expect(screen.queryAllByTestId("stage-reached")).toHaveLength(0);
   });
   it("works without stageDates at all", () => {
     renderBar({ current: "s2" });
-    expect(within(screen.getByTestId("stage-trail")).getAllByRole("listitem")).toHaveLength(2);
+    expect(screen.queryAllByTestId("stage-reached")).toHaveLength(0);
   });
 });
 

@@ -61,7 +61,7 @@ export interface LeftColumnProps {
   mainRef: React.MutableRefObject<{ enabled: boolean; run: () => void } | null>;
 }
 
-function addedLabel(iso: string): string {
+export function addedLabel(iso: string): string {
   const d = new Date(iso);
   const sameYear = d.getFullYear() === new Date().getFullYear();
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric", ...(sameYear ? {} : { year: "numeric" }) });

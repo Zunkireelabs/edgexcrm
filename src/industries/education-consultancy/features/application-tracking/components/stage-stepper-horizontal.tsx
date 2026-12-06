@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { CheckIcon, TrophyIcon, XCircleIcon, CircleNotchIcon } from "@/components/icons";
+import { TrophyIcon, XCircleIcon, CircleNotchIcon } from "@/components/icons";
 import { toast } from "sonner";
 import type { ApplicationStage } from "@/types/database";
 
@@ -17,6 +17,13 @@ interface StageStepperHorizontalProps {
 
 function formatReached(iso: string): string {
   return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+}
+
+/** The short line under a completed step ("Nov 5"); the year only when it is not this year. The full date is the line's tooltip. */
+function formatReachedShort(iso: string): string {
+  const d = new Date(iso);
+  const sameYear = d.getFullYear() === new Date().getFullYear();
+  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", ...(sameYear ? {} : { year: "numeric" }) });
 }
 
 // Chevron clip paths (12px points): first has a flat left edge, last a flat right edge, a lone one is a plain box.
@@ -68,7 +75,6 @@ export function StageStepperHorizontal({
   }
 
   const currentIndex = stages.findIndex((s) => s.id === currentStageId);
-  const doneStages = stages.filter((s) => s.position < currentPosition);
 
   return (
     <div>
@@ -120,6 +126,11 @@ export function StageStepperHorizontal({
                   </small>
                 )}
                 {!isCurrent && isLoading && <CircleNotchIcon className="mt-0.5 h-3 w-3 animate-spin" aria-hidden />}
+                {isPast && !isCurrent && stageDates?.[stage.id] && (
+                  <small data-testid="stage-reached" title={`Reached ${formatReached(stageDates[stage.id])}`} className="text-[9px] font-medium leading-tight opacity-80 max-[899px]:hidden">
+                    {formatReachedShort(stageDates[stage.id])}
+                  </small>
+                )}
                 {isTerminalWon && (
                   <em className={`text-[9px] font-semibold leading-tight not-italic max-[899px]:hidden ${isCurrent ? "text-white" : "text-[#1e7b34]"}`}>Enrolled</em>
                 )}
@@ -137,27 +148,6 @@ export function StageStepperHorizontal({
         <p className="mt-2 hidden text-xs text-[#6b6f76] max-[899px]:block" data-testid="stage-position">
           <b className="font-semibold text-[#101112]">{currentStage.name}</b> · stage {currentIndex + 1} of {stages.length}
         </p>
-      )}
-
-      {/* Completed stages as one compact row of chips (wraps), with the date each was reached (no date = none shown, never guessed). */}
-      {doneStages.length > 0 && (
-        <ol
-          data-testid="stage-trail"
-          className="mt-2 flex list-none flex-wrap gap-1.5 p-0"
-        >
-          {doneStages.map((stage) => {
-            const reached = stageDates?.[stage.id];
-            return (
-              <li key={stage.id} className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-full bg-[#f3f4f6] py-0.5 pl-1 pr-2.5 text-[11px] leading-4">
-                <span aria-hidden className="grid size-4 flex-none place-items-center rounded-full bg-[#141414] text-white">
-                  <CheckIcon className="h-2.5 w-2.5" />
-                </span>
-                <b className="truncate font-semibold">{stage.name}</b>
-                {reached && <span className="flex-none text-[#6b6f76]">· {formatReached(reached)}</span>}
-              </li>
-            );
-          })}
-        </ol>
       )}
     </div>
   );

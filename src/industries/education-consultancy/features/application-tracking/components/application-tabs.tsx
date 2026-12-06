@@ -187,11 +187,12 @@ export function ApplicationTabs({
   const memberNames = useMemo(() => ({ ...teamMemberEmails, ...teamMemberNames }), [teamMemberEmails, teamMemberNames]);
   const openTasks = merged ? merged.filter((t) => !t.done).length : null;
 
+  // Same rule as the lead page: a loaded zero shows as 0, only "still loading" (null) shows no count.
   const defs: TabDef<Tab>[] = useMemo(() => {
     const count: Partial<Record<Tab, number | null>> = {
       activity: feed.length, tasks: openTasks, notes: loadingNotes ? null : notes.length, documents: loadingDocs ? null : docs.length,
     };
-    return TAB_ORDER.map((id) => ({ id, label: TAB_LABELS[id], icon: TAB_ICONS[id], count: (count[id] ?? 0) > 0 ? count[id] : null }));
+    return TAB_ORDER.map((id) => ({ id, label: TAB_LABELS[id], icon: TAB_ICONS[id], count: count[id] ?? null }));
   }, [feed.length, openTasks, notes.length, docs.length, loadingNotes, loadingDocs]);
 
   function addFiles(files: File[]) {
