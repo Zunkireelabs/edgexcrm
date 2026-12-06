@@ -32,7 +32,8 @@
     counselorName: "Admizz counselor",
     // ONE line when the chat opens. "" = none.
     welcome: "Hi! I'm Admizz AI. Ask me anything about studying abroad.",
-    startCard: { title: "Start a conversation", sub: "Ask us anything" },
+    // The "Ask us anything" box at the bottom of Home. (Older sites may still pass startCard / topicsTitle: they are ignored on Home.)
+    askCard: { title: "Ask us anything", sub: "Pick a popular topic or type your own question", placeholder: "Type your question…" },
     team: [{ initials: "A", color: "#31429C" }],
     agent: { name: "Admizz AI", initials: "AI" },
     online: true,
@@ -40,9 +41,8 @@
     onlineSub: "",
     offlineTitle: "Away",
     offlineSub: "Leave a message and we'll reply as soon as we can",
-    topicsTitle: "Popular topics",
     topics: [],
-    link: null, // { label, sub, url }: one highlighted action under the topics, for example "Book a consultation"
+    link: null, // { label, sub, url }: one highlighted action at the top of Home, for example "Book a consultation"
     composerPlaceholder: "Write a message…",
     // A short soft sound when a team member's reply arrives (real connections only), with a mute button in the chat header that the
     // visitor's browser remembers. It plays only while the page is open and visible, and only after the visitor has clicked something,
@@ -158,6 +158,7 @@
     chat: ["M12 3C6.5 3 2 6.8 2 11.5c0 2.5 1.3 4.7 3.4 6.3L4.6 22l4.4-2.2c1 .3 2 .4 3 .4 5.5 0 10-3.8 10-8.7S17.5 3 12 3z"],
     close: ["M6 6l12 12M18 6L6 18"],
     arrow: ["M5 12h14M13 6l6 6-6 6"],
+    chevron: ["M9 6l6 6-6 6"],
     back: ["M15 5l-7 7 7 7"],
     home: ["M4 11l8-7 8 7v9H4z"],
     msgs: ["M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"],
@@ -168,24 +169,8 @@
     collapse: ["M4 14h6v6", "M20 10h-6V4", "M14 10l7-7", "M3 21l7-7"],
   };
 
-  /** The chat background: a soft wash plus a faint repeating pattern of study-abroad icons (built once). */
-  var CHAT_BG = (function () {
-    function icon(x, y, r, sc, d) {
-      return '<g transform="translate(' + x + "," + y + ") rotate(" + r + ") scale(" + sc + ')">' + d.map(function (p) { return '<path d="' + p + '"/>'; }).join("") + "</g>";
-    }
-    var PLANE = ["M22 2L11 13", "M22 2l-7 20-4-9-9-4z"];
-    var GLOBE = ["M2 12a10 10 0 1 0 20 0a10 10 0 1 0-20 0", "M2 12h20", "M12 2a15 15 0 0 1 0 20", "M12 2a15 15 0 0 0 0 20"];
-    var CAP = ["M22 10L12 5 2 10l10 5 10-5z", "M6 12v5c3 3 9 3 12 0v-5"];
-    var BOOK = ["M4 19.5A2.5 2.5 0 0 1 6.5 17H20V2H6.5A2.5 2.5 0 0 0 4 4.5v15z", "M20 17v5H6.5A2.5 2.5 0 0 1 4 19.5"];
-    var PASS = ["M6 2h12a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z", "M9 16h6", "M9 10a3 3 0 1 0 6 0a3 3 0 1 0-6 0"];
-    var PLUS = ["M12 4v6M9 7h6"];
-    var tile =
-      '<svg xmlns="http://www.w3.org/2000/svg" width="260" height="260" fill="none" stroke="#001353" stroke-opacity=".08" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">' +
-      icon(18, 20, -12, 1.2, PLANE) + icon(150, 14, 0, 1.1, GLOBE) + icon(86, 92, 8, 1.2, CAP) + icon(200, 110, -8, 1.1, BOOK) +
-      icon(24, 160, 6, 1.1, PASS) + icon(130, 190, 14, 1.15, PLANE) + icon(214, 214, 0, 1, PLUS) + icon(70, 236, 0, 1, PLUS) + "</svg>";
-    var wash = "radial-gradient(circle at 100% 0,rgba(253,237,34,.18),rgba(253,237,34,0) 260px),linear-gradient(180deg,#E9EEFC 0%,#F6F7FD 55%,#FFFDF0 100%)";
-    return 'url("data:image/svg+xml,' + encodeURIComponent(tile) + '") 0 0/260px 260px repeat,' + wash;
-  })();
+  /** The plain background behind the Home body, the wide window and the chat messages. */
+  var CHAT_BG = "#F7F8FA";
 
   function clock(ts) {
     try {
@@ -784,10 +769,9 @@
       // the round bubble would sit on top of the send button in the wide window, so it is hidden while expanded and open (the header has its own close button)
       ".zk.expanded.open .launcher{display:none}",
       ".tbtns{display:flex;align-items:center;gap:8px}",
-      // in the wide window the empty space on the home screen and the Messages list gets the same study-icon background as the chat (small window and phones keep their look)
-      "@media (min-width:668px){.zk.expanded .panel{background:" + CHAT_BG + "}.zk.expanded .list{background:transparent}.zk.expanded .linkrow{background:#fff;box-shadow:0 0 0 1px #E6E9F5}.zk.expanded .linkrow:hover{background:#F6F7FD}",
-      // wide window, home screen: the hero keeps its normal size; the extra height is shared evenly between the space above "Popular topics", between the chips and the link row, and under the link row (auto margins), the start card stays on the hero edge
-      ".zk.expanded .home{display:flex;flex-direction:column;padding-bottom:0}.zk.expanded .home>*{flex:none}.zk.expanded .home .sec{margin-top:auto}.zk.expanded .home .linkrow{margin-top:auto;margin-bottom:auto}}",
+      // wide window (desktop): plain background; the Home content (booking card, ask box) and the hero text sit in a centred 720px column, the hero color stays full width
+      "@media (min-width:668px){.zk.expanded .panel{background:" + CHAT_BG + "}.zk.expanded .list{background:transparent}",
+      ".zk.expanded .hero{padding-left:max(22px,calc((100% - 720px) / 2 + 6px));padding-right:max(22px,calc((100% - 720px) / 2 + 6px))}.zk.expanded .home{padding-left:max(16px,calc((100% - 720px) / 2));padding-right:max(16px,calc((100% - 720px) / 2))}}",
       // phones: the panel is already full screen, so there is no expand button and the expanded class changes nothing (these rules come last and win)
       "@media (max-width:667px){.panel,.zk.expanded .panel,.zk.expanded.open .panel{right:0;left:0;top:0;bottom:0;width:100%;height:100%;border-radius:0;transform:none}.zk.open .launcher{display:none}.xpand,.backdrop{display:none!important}}",
       "@media (prefers-reduced-motion:reduce){.panel,.zk.open .panel,.launcher,.backdrop,.zk.expanded.open .backdrop{transition:none}.typing i{animation:none}}",
@@ -803,17 +787,19 @@
       ".stack{display:flex}.stack span{width:30px;height:30px;border-radius:50%;border:2px solid var(--primary);margin-left:-8px;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;color:#fff}.stack span:first-child{margin-left:0}",
       ".team small{font-size:12px;line-height:1.3;color:rgba(255,255,255,.9)}.team small b{display:block;font-weight:600}",
       ".dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--green);margin-right:6px;vertical-align:middle}.dot.off{background:#9AA3B5}",
-      ".home{flex:1;overflow-y:auto;padding:0 16px 8px;margin-top:-40px;position:relative;z-index:2}",
-      ".start{width:100%;background:#fff;border-radius:18px;padding:16px 18px;display:flex;align-items:center;justify-content:space-between;gap:12px;box-shadow:0 10px 28px rgba(0,19,83,.14),0 0 0 1px rgba(0,19,83,.05);transition:transform .15s ease,box-shadow .15s ease}",
-      ".start:hover{transform:translateY(-2px);box-shadow:0 14px 32px rgba(0,19,83,.18),0 0 0 1px rgba(0,19,83,.06)}",
-      ".start b{display:block;font-size:15.5px}.start .sub{display:block;font-size:12.5px;color:var(--mute)}",
+      // the body color starts below the 40px that the booking card overlaps on the hero; the ask box is pushed to the bottom (above the tabs)
+      ".home{flex:1;overflow-y:auto;padding:0 16px 12px;margin-top:-40px;position:relative;z-index:2;display:flex;flex-direction:column;background:linear-gradient(to bottom,transparent 40px," + CHAT_BG + " 40px)}.home>*{flex:none}",
       ".arrow{width:38px;height:38px;border-radius:50%;background:var(--primary);color:var(--accent);display:flex;align-items:center;justify-content:center;flex:none}",
-      ".sec{font-size:11.5px;font-weight:700;letter-spacing:.7px;text-transform:uppercase;color:var(--mute);margin:18px 4px 9px}",
       ".chips{display:flex;flex-wrap:wrap;gap:8px}",
-      ".chip{font-size:12.5px;font-weight:600;color:var(--primary);background:#fff;border:1.5px solid #DADFF3;border-radius:99px;padding:7px 13px;transition:background .15s,border-color .15s}.chip:hover{background:var(--soft);border-color:#B9C2EE}",
-      ".linkrow{margin-top:14px;display:flex;align-items:center;gap:12px;background:var(--soft);border-radius:14px;padding:11px 13px;text-decoration:none;color:inherit;transition:background .15s}.linkrow:hover{background:#EEF0FB}",
+      ".chip{font-size:12.5px;font-weight:600;color:var(--primary);background:#EEF1FB;border:0;border-radius:99px;padding:7px 13px;transition:background .15s}.chip:hover{background:#DDE3F7}",
+      ".linkrow{display:flex;align-items:center;gap:12px;background:#fff;border-radius:18px;padding:14px 16px;text-decoration:none;color:inherit;box-shadow:0 10px 28px rgba(0,19,83,.14),0 0 0 1px rgba(0,19,83,.05);transition:transform .15s ease,box-shadow .15s ease}.linkrow:hover{transform:translateY(-2px);box-shadow:0 14px 32px rgba(0,19,83,.18),0 0 0 1px rgba(0,19,83,.06)}",
       ".linkrow i{width:34px;height:34px;border-radius:10px;background:var(--accent);color:var(--primary);display:flex;align-items:center;justify-content:center;flex:none}",
-      ".linkrow b{display:block;font-size:13.5px}.linkrow small{font-size:11.5px;color:var(--mute)}",
+      ".linkrow .lt{flex:1;min-width:0}.linkrow b{display:block;font-size:14px}.linkrow small{font-size:12px;color:var(--mute)}.linkrow .chev{color:#9AA3B5;display:flex;flex:none}",
+      ".ask{margin-top:auto;padding-top:16px}.ask>div.box{background:#fff;border:1px solid var(--line);border-radius:16px;padding:16px;box-shadow:0 4px 16px rgba(0,19,83,.07)}",
+      ".ask b{display:block;font-size:15.5px}.ask .sub{display:block;font-size:12.5px;color:var(--mute);margin-top:2px}.ask .chips{margin-top:12px}",
+      ".askin{display:flex;align-items:center;gap:8px;margin-top:12px;background:#F2F4FB;border-radius:99px;padding:4px 4px 4px 14px}",
+      ".askin input{flex:1;min-width:0;border:0;background:transparent;font:inherit;font-size:13.5px;color:var(--ink);padding:7px 0;outline:0}.askin input::placeholder{color:#8B94A8}",
+      ".askin .arrow{width:34px;height:34px;transition:opacity .15s}.askin .arrow[disabled]{opacity:.45;cursor:default}",
       // bottom nav + footer
       ".nav{display:flex;border-top:1px solid var(--line);background:#fff;flex:none}",
       ".nav button{flex:1;padding:9px 0 6px;text-align:center;font-size:11px;font-weight:600;color:#8B94A8;display:flex;flex-direction:column;align-items:center;gap:2px}.nav button.on{color:var(--primary)}",
@@ -1345,28 +1331,48 @@
         ])
       );
       var home = el("div", { class: "home" });
-      home.appendChild(
-        el("button", { type: "button", class: "start", onclick: function () { setView("chat"); focusChat(); } }, [
-          el("div", null, [el("b", { text: cfg.startCard.title }), el("span", { class: "sub", text: cfg.startCard.sub })]),
-          el("span", { class: "arrow" }, [svg(ICON.arrow, 16)]),
-        ])
-      );
-      if (cfg.topics.length) {
-        home.appendChild(el("div", { class: "sec", text: cfg.topicsTitle }));
-        home.appendChild(
-          el("div", { class: "chips" }, cfg.topics.map(function (t) {
-            return el("button", { type: "button", class: "chip", text: t, onclick: function () { setView("chat"); sendVisitor(t); } });
-          }))
-        );
-      }
       if (cfg.link && cfg.link.url) {
         home.appendChild(
           el("a", { class: "linkrow", href: cfg.link.url, target: "_blank", rel: "noopener" }, [
             el("i", null, [svg(ICON.link, 17)]),
-            el("div", null, [el("b", { text: cfg.link.label }), el("small", { text: cfg.link.sub || "" })]),
+            el("div", { class: "lt" }, [el("b", { text: cfg.link.label }), el("small", { text: cfg.link.sub || "" })]),
+            el("span", { class: "chev", "aria-hidden": "true" }, [svg(ICON.chevron, 18)]),
           ])
         );
       }
+      var ac = cfg.askCard;
+      var askInput = el("input", { type: "text", "aria-label": ac.title, placeholder: ac.placeholder, maxlength: "2000", autocomplete: "off" });
+      var askBtn = el("button", { type: "button", class: "arrow", "aria-label": "Send message", disabled: true }, [svg(ICON.arrow, 16)]);
+      // Same path as the chat composer's send: open the chat, then sendVisitor (details-card gate, retry, token refresh all live there).
+      function askSubmit() {
+        var v = askInput.value;
+        if (!v.trim()) return;
+        setView("chat");
+        sendVisitor(v);
+        focusChat(); // the details form's first field when it is needed, else the message box
+      }
+      askInput.addEventListener("input", function () { askBtn.disabled = !askInput.value.trim(); });
+      askInput.addEventListener("keydown", function (e) {
+        if (e.key === "Enter" && !e.isComposing) {
+          e.preventDefault();
+          askSubmit();
+        }
+      });
+      askBtn.addEventListener("click", askSubmit);
+      home.appendChild(
+        el("div", { class: "ask" }, [
+          el("div", { class: "box" }, [
+            el("b", { text: ac.title }),
+            el("span", { class: "sub", text: ac.sub }),
+            cfg.topics.length
+              ? el("div", { class: "chips" }, cfg.topics.map(function (t) {
+                  return el("button", { type: "button", class: "chip", text: t, onclick: function () { setView("chat"); sendVisitor(t); } });
+                }))
+              : null,
+            el("div", { class: "askin" }, [askInput, askBtn]),
+          ]),
+        ])
+      );
       panel.appendChild(home);
       footer("home").forEach(function (n) { panel.appendChild(n); });
     }

@@ -17,6 +17,11 @@ const root = () => document.getElementById("zk-chat-host")!.shadowRoot!;
 const q = <T extends Element>(sel: string) => root().querySelector(sel) as T | null;
 const qa = <T extends Element>(sel: string) => Array.from(root().querySelectorAll(sel)) as T[];
 const click = (el: Element | null) => (el as HTMLElement).click();
+// The Home screen has no "Start a conversation" card any more: open the chat from the Messages tab (its button, or the existing conversation).
+const openChat = () => {
+  click(root().querySelectorAll(".nav button")[1] ?? null);
+  click(q(".convo") ?? q(".btn"));
+};
 const text = () => root().textContent ?? "";
 
 const INBOX = "AbCdEfGhIjKlMnOpQrStUvWx";
@@ -83,11 +88,6 @@ function reload() {
   calls.length = 0;
   load().init(CONFIG);
 }
-/** After a reload the widget starts on the home view: open the bubble and go to the conversation. */
-function openChat() {
-  click(q(".launcher"));
-  click(q(".convo") ?? q(".start"));
-}
 const reply = (id: number, content: string | null, extra: Partial<Msg> = {}) => thread.push({ id, message_type: 1, content, ...extra });
 
 
@@ -106,7 +106,7 @@ describe("the welcome and the header", () => {
   it("opens with ONE line from Admizz AI and nothing else", async () => {
     load().init({ ...CONFIG, contact: { when: "after" } });
     click(q(".launcher"));
-    click(q(".start"));
+    openChat();
     expect(qa(".m.a").map((m) => m.textContent)).toEqual(["Hi! I'm Admizz AI. Ask me anything about studying abroad."]);
     expect(text()).not.toContain("Thanks for reaching out");
     expect(text()).not.toContain("What would you like to know");
@@ -114,7 +114,7 @@ describe("the welcome and the header", () => {
   it("the header says Admizz AI with a short Online / Away, never 'typically replies'", async () => {
     load().init({ ...CONFIG, contact: { when: "after" } });
     click(q(".launcher"));
-    click(q(".start"));
+    openChat();
     expect(q(".bar b")!.textContent).toBe("Admizz AI");
     expect(q(".bar small")!.textContent).toBe("Online");
     expect(text()).not.toMatch(/typically repl/i);
@@ -125,7 +125,7 @@ describe("the welcome and the header", () => {
     load().init({ ...CONFIG, contact: { when: "after" } });
     click(q(".launcher"));
     await flush();
-    click(q(".start"));
+    openChat();
     expect(q(".bar small")!.textContent).toBe("Away");
   });
 });
@@ -134,7 +134,7 @@ describe("who a message is from", () => {
   const chatAfter = async () => {
     load().init({ ...CONFIG, contact: { when: "after" } });
     click(q(".launcher"));
-    click(q(".start"));
+    openChat();
     typeAndSend("Hello");
     await flush();
   };
@@ -201,7 +201,7 @@ describe("details, asked in the chat one at a time", () => {
   const start = async () => {
     load().init({ ...CONFIG, contact: { when: "after", defaultCountryCode: "+977" } });
     click(q(".launcher"));
-    click(q(".start"));
+    openChat();
     typeAndSend("Hello");
     await flush();
     aiReply(101, "Here is an answer");
@@ -263,7 +263,7 @@ describe("details, asked in the chat one at a time", () => {
     window.localStorage.clear();
     load().init({ ...CONFIG, contact: { when: "after", defaultCountryCode: "+977" } });
     click(q(".launcher"));
-    click(q(".start"));
+    openChat();
     typeAndSend("Can someone help me?");
     await flush();
     aiReply(101, "A counselor will follow up.", { zk_blocks: [{ type: "lead_form" }] });
@@ -277,7 +277,7 @@ describe("the WhatsApp question under 'we'll call you back'", () => {
   const setup = async () => {
     load().init({ ...CONFIG, contact: { when: "after", defaultCountryCode: "+977" } });
     click(q(".launcher"));
-    click(q(".start"));
+    openChat();
     typeAndSend("Hello");
     await flush();
   };
@@ -314,7 +314,7 @@ describe("the country-code phone field", () => {
   const setup = async (defaultCountryCode = "") => {
     load().init({ ...CONFIG, contact: { when: "after", defaultCountryCode } });
     click(q(".launcher"));
-    click(q(".start"));
+    openChat();
     typeAndSend("Hello");
     await flush();
     aiReply(101, "Answer", { zk_ask: "whatsapp" });
