@@ -121,7 +121,7 @@ export function resolveSubmitAttribution(input: SubmitAttributionInput): SubmitA
   }
   return {
     intake_source: resolveSourceCategory({
-      intakeSource: str(body.intake_source) ?? str(attribution?.default_source),
+      intakeSource: normalizeLegacyCategory(str(body.intake_source) ?? str(attribution?.default_source)),
       refCode: cf.ref_code,
       hearAbout: cf.hear_about,
       fallback: WEBSITE_CATEGORY,
@@ -130,4 +130,79 @@ export function resolveSubmitAttribution(input: SubmitAttributionInput): SubmitA
     intake_campaign: str(body.intake_campaign) ?? str(attribution?.default_campaign),
     intake_account: account,
   };
+}
+
+// ── Legacy category values -> the clean options (EDGEX-204 part 2) ──────────────────────────────────────────────────
+// Old imports and integrations wrote free-text categories ("Walk-In", "Form", "Api", "Instagram" …) that show up in the Source
+// category filter next to the real options. ONE table maps them; the cleanup migration (301_lead_source_legacy_values.sql) holds
+// the same table as a VALUES list and a test compares the two. The same function runs when a lead is WRITTEN, so they do not come
+// back. Education only (callers gate on the industry). Matching is case-insensitive on the trimmed stored text.
+//
+// Left alone on purpose: "Agentics Leads" (a lead supplier, its own value), "Sms-Smoke" (test data), and anything not listed.
+
+export interface LegacySourceRule {
+  /** Lower-case, trimmed spellings this rule matches. */
+  match: readonly string[];
+  /** The category to store; null = the source was never known, so leave it empty. */
+  category: string | null;
+  /** Also set the page / account to this, ONLY when it is empty. */
+  account?: string;
+  /** Also keep the original text as the campaign, ONLY when the campaign is empty. */
+  campaignFromOriginal?: true;
+  /** Also set the channel to this, ONLY when it is empty. */
+  mediumIfEmpty?: string;
+}
+
+export const LEGACY_SOURCE_RULES: readonly LegacySourceRule[] = [
+  { match: ["walk-in", "walk in"], category: "walk_in" },
+  { match: ["manual"], category: "manual_entry" },
+  { match: ["form", "website"], category: WEBSITE_CATEGORY },
+  { match: ["instagram"], category: "social_media", account: "Instagram" },
+  { match: ["facebook"], category: "social_media", account: "Facebook" },
+  { match: ["api"], category: "other", mediumIfEmpty: "integration" },
+  { match: ["admizz crm export (no source)"], category: null },
+  { match: ["worldcup-predict-win"], category: "social_media", campaignFromOriginal: true },
+  { match: ["rku alumni"], category: "referral" },
+];
+
+export interface SourceFields {
+  intake_source: string | null;
+  intake_medium: string | null;
+  intake_account: string | null;
+  intake_campaign: string | null;
+}
+
+const orNull = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v : null);
+
+/**
+ * The four Source fields after mapping a legacy category. A value already in account / campaign / channel is never replaced; a
+ * category that matches no rule (or is already clean) comes back exactly as given.
+ */
+export function normalizeLegacySource(input: {
+  intakeSource?: unknown;
+  intakeMedium?: unknown;
+  intakeAccount?: unknown;
+  intakeCampaign?: unknown;
+}): SourceFields {
+  const original = orNull(input.intakeSource);
+  const out: SourceFields = {
+    intake_source: original,
+    intake_medium: orNull(input.intakeMedium),
+    intake_account: orNull(input.intakeAccount),
+    intake_campaign: orNull(input.intakeCampaign),
+  };
+  if (!original) return out;
+  const key = original.trim().toLowerCase();
+  const rule = LEGACY_SOURCE_RULES.find((r) => r.match.includes(key));
+  if (!rule) return out;
+  out.intake_source = rule.category;
+  if (rule.account && !out.intake_account) out.intake_account = rule.account;
+  if (rule.campaignFromOriginal && !out.intake_campaign) out.intake_campaign = original.trim();
+  if (rule.mediumIfEmpty && !out.intake_medium) out.intake_medium = rule.mediumIfEmpty;
+  return out;
+}
+
+/** Just the category: the legacy value mapped, anything else returned untouched (null stays null). */
+export function normalizeLegacyCategory(intakeSource: unknown): string | null {
+  return normalizeLegacySource({ intakeSource }).intake_source;
 }

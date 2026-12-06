@@ -34,7 +34,7 @@ import {
 } from "@/lib/leads/dedup";
 import { reviveArchivedLead } from "@/lib/leads/revive-archived";
 import { canonicalizeDestinationsForTenant } from "@/lib/leads/destination-catalog";
-import { resolveSubmitAttribution } from "@/lib/leads/source-mapping";
+import { normalizeLegacyCategory, resolveSubmitAttribution } from "@/lib/leads/source-mapping";
 import { resolveLeadPipelineAndStage } from "@/lib/leads/pipeline-resolution";
 import { syncOriginMembership } from "@/lib/leads/branch-membership";
 import { processEmailForwardRules } from "@/lib/email/email-forward";
@@ -329,7 +329,9 @@ export async function POST(
         normalizedPhone,
         customFields: resolvedCustomFields,
         fileUrls: (body.file_urls as Record<string, unknown>) ?? {},
-        intakeSource: (body.intake_source as string) || (formConfig.attribution?.default_source ?? null),
+        intakeSource: tenant.industry_id === "education_consultancy"
+          ? normalizeLegacyCategory((body.intake_source as string) || (formConfig.attribution?.default_source ?? null))
+          : (body.intake_source as string) || (formConfig.attribution?.default_source ?? null),
         intakeMedium: (body.intake_medium as string) || (formConfig.attribution?.default_medium ?? null),
         intakeCampaign: (body.intake_campaign as string) || (formConfig.attribution?.default_campaign ?? null),
         entityId: (body.entity_id as string) || null,
