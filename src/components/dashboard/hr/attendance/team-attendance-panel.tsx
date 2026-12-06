@@ -14,6 +14,7 @@ import { RegularizeDialog } from "./regularize-dialog";
 import { STATUS_LABEL, STATUS_TONE } from "./types";
 import type { MemberAttendance, TodayBoardMember } from "./types";
 import { StatusDot } from "@/components/ui/status-dot";
+import { formatTime, formatDate } from "@/lib/date";
 
 interface TeamAttendancePanelProps {
   canManageHR: boolean;
@@ -25,11 +26,6 @@ function monthRange(): { from: string; to: string } {
   const to = new Date(now.getFullYear(), now.getMonth() + 1, 0);
   const fmt = (d: Date) => d.toISOString().slice(0, 10);
   return { from: fmt(from), to: fmt(to) };
-}
-
-function formatTime(iso: string | null): string {
-  if (!iso) return "—";
-  return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
 
 export function TeamAttendancePanel({ canManageHR }: TeamAttendancePanelProps) {
@@ -183,7 +179,7 @@ export function TeamAttendancePanel({ canManageHR }: TeamAttendancePanelProps) {
             <TableBody>
               {selectedMember.days.map((d) => (
                 <TableRow key={d.date} className={d.date === monthToday ? "bg-muted/40" : undefined}>
-                  <TableCell className="text-sm">{d.date}</TableCell>
+                  <TableCell className="text-sm">{formatDate(d.date)}</TableCell>
                   <TableCell>
                     <StatusDot tone={STATUS_TONE[d.status] ?? "neutral"}>{STATUS_LABEL[d.status] ?? d.status}</StatusDot>
                   </TableCell>

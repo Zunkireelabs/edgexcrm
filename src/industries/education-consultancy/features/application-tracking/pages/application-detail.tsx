@@ -49,6 +49,7 @@ import { RailSection } from "../../lead-detail/right-rail";
 import type { Application, ApplicationStage, Lead } from "@/types/database";
 import type { LeadActivity } from "@/lib/supabase/queries";
 import { normalizeDestinations, normalizeFieldOfStudy, normalizeDegreeLevel } from "@/lib/leads/destination-normalize";
+import { formatDate } from "@/lib/date";
 
 // EDGEX-191 one spacing scale for the three columns: columns p-3, cards p-4 (Card's own py-6 removed), space-y-3 between cards.
 // Same type scale as the lead page (right rail section titles, Details grid keys / values), EDGEX-193.
@@ -64,15 +65,6 @@ const CARD_CLASS = "rounded-lg border py-0 shadow-none";
 
 // Stages at or beyond conditional_offer where offer_type becomes prominent
 const OFFER_STAGE_POSITIONS = new Set([3, 4, 5, 6, 7, 8]);
-
-function formatDate(dateString: string | null): string {
-  if (!dateString) return "—";
-  return new Date(dateString).toLocaleDateString("en-US", {
-    month: "long",
-    day: "numeric",
-    year: "numeric",
-  });
-}
 
 function computeProgress(stages: ApplicationStage[], currentStageId: string): number {
   const current = stages.find((s) => s.id === currentStageId);

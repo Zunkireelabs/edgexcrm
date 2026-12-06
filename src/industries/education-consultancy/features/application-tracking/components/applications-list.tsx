@@ -58,6 +58,7 @@ import {
 import { colorFor } from "./application-card";
 import { matchesBelowMd } from "../hooks/use-below-md";
 import { ListPicker, type PickerGroup } from "./list-picker";
+import { formatDate } from "@/lib/date";
 
 export const LIST_COLUMN_ICONS: Record<ListColumnKey, Icon> = {
   university: GraduationCapIcon,
@@ -148,10 +149,7 @@ function studentName(app: Application): string {
 }
 
 function formatDay(date: string | null): string {
-  if (!date) return "—";
-  const t = Date.parse(`${date.slice(0, 10)}T00:00:00Z`);
-  if (Number.isNaN(t)) return "—";
-  return new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+  return date ? formatDate(date.slice(0, 10)) : "—";
 }
 
 function Avatar({ initials, bg, fg }: { initials: string; bg: string; fg: string }) {

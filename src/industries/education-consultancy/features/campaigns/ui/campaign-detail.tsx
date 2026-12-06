@@ -55,6 +55,7 @@ import { buildAgentPrompt } from "../lib/agent-prompt";
 import { CAMPAIGN_PUBLIC_BASE_URL } from "../lib/constants";
 import { PageTitle } from "@/components/ui/page-title";
 import { StatusDot } from "@/components/ui/status-dot";
+import { formatDateTime } from "@/lib/date";
 
 interface EspnResult {
   match_id: string;
@@ -603,7 +604,7 @@ export function CampaignDetail({ campaignId }: { campaignId: string }) {
           <div>
             <PageTitle>{campaign.name}</PageTitle>
             <p className="text-xs text-muted-foreground">
-              Last updated {new Date(campaign.updated_at).toLocaleString()}
+              Last updated {formatDateTime(campaign.updated_at)}
             </p>
           </div>
           <StatusDot tone={campaign.status === "active" ? "success" : "neutral"} className="capitalize">

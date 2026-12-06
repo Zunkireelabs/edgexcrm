@@ -58,6 +58,7 @@ import { LeadCadenceStrip } from "@/industries/_shared/features/outreach/ui/lead
 import { LeadSubscriptionsTab } from "@/industries/_shared/features/outreach/ui/lead-subscriptions-tab";
 import { ApplicantDocumentsCard } from "@/industries/education-consultancy/features/applicant-documents/documents-card";
 import { useConfirm } from "@/components/ui/confirm-dialog";
+import { formatDate, formatTime } from "@/lib/date";
 
 // Lazy-load compose dialog so TipTap only loads when the modal is opened
 const ComposeEmailDialog = dynamic(
@@ -1356,10 +1357,7 @@ function resolveActorLabel(
 }
 
 function formatTimeOnly(dateString: string): string {
-  return new Date(dateString).toLocaleString("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
-  });
+  return formatTime(dateString);
 }
 
 function formatDayLabel(date: Date): string {
@@ -1372,11 +1370,7 @@ function formatDayLabel(date: Date): string {
   if (dateStart.getTime() === todayStart.getTime()) return "Today";
   if (dateStart.getTime() === yesterdayStart.getTime()) return "Yesterday";
 
-  return date.toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    ...(date.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }),
-  });
+  return formatDate(date);
 }
 
 function groupByDay(

@@ -20,6 +20,7 @@ import { SmsSettingsForm } from "./sms-settings-form";
 import type { SmsBlastRow, SmsBlastStatus, SmsCreditAccount, SmsSettings } from "../lib/types";
 import { PageTitle } from "@/components/ui/page-title";
 import { StatusDot, type StatusDotTone } from "@/components/ui/status-dot";
+import { formatDate } from "@/lib/date";
 
 interface SmsDashboardProps {
   canSendSms: boolean;
@@ -149,7 +150,7 @@ export function SmsDashboard({ canSendSms, isAdmin }: SmsDashboardProps) {
                     <p className="text-sm font-medium truncate">{b.name}</p>
                     <p className="text-xs text-muted-foreground">
                       {b.recipients_total > 0 ? `${b.recipients_total} recipients` : "No recipients yet"} · Updated{" "}
-                      {new Date(b.updated_at).toLocaleDateString()}
+                      {formatDate(b.updated_at)}
                     </p>
                   </div>
                   <StatusDot tone={STATUS_TONE[b.status]} className="ml-3">

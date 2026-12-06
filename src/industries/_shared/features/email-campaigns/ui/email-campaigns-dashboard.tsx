@@ -39,6 +39,7 @@ import { emailBlastGet, emailBlastSend, EmailBlastApiError } from "../lib/api-cl
 import type { EmailBlastRow, EmailBlastStatus } from "../lib/types";
 import { PageTitle } from "@/components/ui/page-title";
 import { StatusDot, type StatusDotTone } from "@/components/ui/status-dot";
+import { formatDate } from "@/lib/date";
 
 interface EmailCampaignsDashboardProps {
   canSendEmail: boolean;
@@ -168,7 +169,7 @@ export function EmailCampaignsDashboard({ canSendEmail }: EmailCampaignsDashboar
                   </div>
                   <p className="text-xs text-muted-foreground truncate">
                     {b.recipients_total > 0 ? `${b.recipients_total} recipients` : "No recipients yet"} · Updated{" "}
-                    {new Date(b.updated_at).toLocaleDateString()}
+                    {formatDate(b.updated_at)}
                   </p>
                 </div>
 

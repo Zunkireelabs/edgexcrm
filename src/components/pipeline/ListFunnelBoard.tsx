@@ -9,6 +9,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import type { Lead, LeadList } from "@/types/database";
+import { formatDate } from "@/lib/date";
 
 interface ListFunnelBoardProps {
   lists: LeadList[];
@@ -51,7 +52,7 @@ function LeadMiniCard({ lead, assigneeName }: { lead: Lead; assigneeName: string
         </span>
         <span className="text-xs text-muted-foreground flex items-center gap-1 shrink-0">
           <ClockIcon className="h-3 w-3" />
-          {new Date(lead.created_at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+          {formatDate(lead.created_at)}
         </span>
       </div>
     </Link>

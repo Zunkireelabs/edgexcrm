@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Card, CardContent } from "@/components/ui/card";
 import { MegaphoneIcon, TrophyIcon } from "@/components/icons";
 import { StatusDot, type StatusDotTone } from "@/components/ui/status-dot";
+import { formatDate } from "@/lib/date";
 
 interface Campaign {
   id: string;
@@ -82,7 +83,7 @@ export function CampaignsList() {
                   {c.type.replace(/_/g, " ")}
                 </p>
                 <p className="text-xs text-muted-foreground mt-auto">
-                  Last updated {new Date(c.updated_at).toLocaleDateString()}
+                  Last updated {formatDate(c.updated_at)}
                 </p>
               </CardContent>
             </Card>

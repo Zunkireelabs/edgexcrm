@@ -31,6 +31,7 @@ import {
 import { useFee, type FeeApi, type FeeStatus } from "../hooks/use-fee";
 import { useConsent, type ConsentApi, type MissingGroupView } from "../hooks/use-consent";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { formatDate } from "@/lib/date";
 
 /** "Basic Details: Date of Birth, Father's Name" — the section in bold, then the fields. */
 function MissingGroupText({ group }: { group: MissingGroupView }) {
@@ -652,7 +653,7 @@ export function ConsentCard({
                     <p className="text-xs text-muted-foreground mt-0.5">
                       {current.record.signer_name}
                       {current.record.signed_at && (
-                        <> · {new Date(current.record.signed_at).toLocaleDateString()}</>
+                        <> · {formatDate(current.record.signed_at)}</>
                       )}
                     </p>
                   )}

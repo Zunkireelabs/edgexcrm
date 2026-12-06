@@ -27,6 +27,7 @@ import { StatusBadge } from "./status-badge";
 import { useLeadApplications, type ApplicationsApi } from "../hooks/use-lead-applications";
 import type { Application, ApplicationStage } from "@/types/database";
 import { normalizeDestinations } from "@/lib/leads/destination-normalize";
+import { formatDate } from "@/lib/date";
 
 interface ApplicationsCardProps {
   leadId: string;
@@ -79,11 +80,7 @@ function ApplicationBody({
           )}
           {app.application_deadline && (
             <span className="text-xs text-muted-foreground">
-              {new Date(app.application_deadline).toLocaleDateString(undefined, {
-                month: "short",
-                day: "numeric",
-                year: "numeric",
-              })}
+              {formatDate(app.application_deadline)}
             </span>
           )}
         </div>

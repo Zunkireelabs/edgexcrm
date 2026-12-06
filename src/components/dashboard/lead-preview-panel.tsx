@@ -22,6 +22,7 @@ import {
 import { toast } from "sonner";
 import { formatPhoneForTel } from "@/lib/phone-utils";
 import type { Lead, LeadNote, LeadChecklist, PipelineStage } from "@/types/database";
+import { formatDate } from "@/lib/date";
 
 interface LeadPreviewPanelProps {
   lead: Lead | null;
@@ -258,7 +259,7 @@ export function LeadPreviewPanel({
               <p className="text-xs text-gray-500 mb-1">Created</p>
               <div className="flex items-center gap-1.5 text-sm text-gray-700">
                 <CalendarIcon className="h-3.5 w-3.5 text-gray-400" />
-                <span>{new Date(lead.created_at).toLocaleDateString()}</span>
+                <span>{formatDate(lead.created_at)}</span>
               </div>
             </div>
 

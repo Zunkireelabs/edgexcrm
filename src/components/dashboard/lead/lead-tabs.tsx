@@ -23,6 +23,7 @@ import type { Itinerary } from "@/industries/travel-agency/features/itinerary/ty
 import { PersonalDetailsDialog } from "@/industries/education-consultancy/features/student-record/components/personal-details-dialog";
 import { StudentDetailsSummaryCard } from "@/industries/education-consultancy/features/student-record/components/student-details-summary-card";
 import type { LeadSubmissionSnapshot } from "@/lib/leads/submission-history";
+import { formatDate } from "@/lib/date";
 interface LeadTabsProps {
   lead: Lead;
   notes: LeadNote[];
@@ -535,8 +536,5 @@ function formatRelativeTime(dateString: string): string {
   if (diffDays === 1) return "Yesterday";
   if (diffDays < 7) return `${diffDays}d ago`;
 
-  return date.toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-  });
+  return formatDate(date);
 }

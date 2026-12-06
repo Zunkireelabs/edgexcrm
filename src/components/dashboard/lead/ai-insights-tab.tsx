@@ -20,6 +20,7 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AISparkleIcon, AISparkleIconLarge } from "@/components/ui/ai-sparkle";
 import type { Lead, LeadNote, LeadInsightsResponse } from "@/types/database";
+import { formatDate } from "@/lib/date";
 
 interface AIInsightsTabProps {
   lead: Lead;
@@ -472,8 +473,5 @@ function formatRelativeTime(dateString: string): string {
   if (diffDays === 1) return "yesterday";
   if (diffDays < 7) return `${diffDays} days ago`;
 
-  return date.toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-  });
+  return formatDate(date);
 }

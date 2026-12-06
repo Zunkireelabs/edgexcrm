@@ -29,6 +29,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { toast } from "sonner";
+import { formatDateTime } from "@/lib/date";
 
 interface LeadCardProps {
   lead: PipelineLead;
@@ -284,7 +285,7 @@ export function LeadCard({ lead, disabled, pipelineId, onMovedToPipeline, assign
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
-          <span title={`Last changed ${new Date(lead.updated_at).toLocaleString()}`}>
+          <span title={`Last changed ${formatDateTime(lead.updated_at)}`}>
             {formatRelativeTime(lead.updated_at)}
           </span>
           <span

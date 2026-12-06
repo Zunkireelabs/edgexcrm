@@ -42,6 +42,7 @@ import { AttendanceHistory } from "../components/attendance-history";
 import { AttendanceSessions } from "../components/attendance-sessions";
 import { cn } from "@/lib/utils";
 import { PageTitle } from "@/components/ui/page-title";
+import { formatDate } from "@/lib/date";
 
 interface ClassRow {
   id: string;
@@ -595,7 +596,7 @@ export function ClassesWorkspace({ classes, enrollments: initialEnrollments, can
                                   {demo ? (
                                     <span className="flex items-center gap-1 text-muted-foreground">
                                       <span className="h-1.5 w-1.5 rounded-full bg-green-600" />
-                                      {new Date(demo.created_at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+                                      {formatDate(demo.created_at)}
                                     </span>
                                   ) : (
                                     <span className="text-muted-foreground italic">No demo</span>
@@ -604,7 +605,7 @@ export function ClassesWorkspace({ classes, enrollments: initialEnrollments, can
                                   {actual ? (
                                     <span className="flex items-center gap-1 text-muted-foreground">
                                       <span className="h-1.5 w-1.5 rounded-full bg-green-600" />
-                                      {new Date(actual.created_at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+                                      {formatDate(actual.created_at)}
                                     </span>
                                   ) : demo && canEnroll ? (
                                     <Button
@@ -687,11 +688,7 @@ export function ClassesWorkspace({ classes, enrollments: initialEnrollments, can
                                 </div>
                               </td>
                               <td className="px-4 py-2.5 text-xs text-muted-foreground">
-                                {new Date(primary.created_at).toLocaleDateString(undefined, {
-                                  month: "short",
-                                  day: "numeric",
-                                  year: "numeric",
-                                })}
+                                {formatDate(primary.created_at)}
                               </td>
                             </tr>
                           );

@@ -11,6 +11,7 @@ import { smsGet, smsSend, SmsApiError } from "../lib/api-client";
 import type { SmsBlastRecipientRow, SmsBlastRow, SmsBlastStatus } from "../lib/types";
 import { PageTitle } from "@/components/ui/page-title";
 import { StatusDot, type StatusDotTone } from "@/components/ui/status-dot";
+import { formatDateTime } from "@/lib/date";
 
 interface BlastDetailProps {
   blast: SmsBlastRow;
@@ -211,7 +212,7 @@ export function BlastDetail({ blast, canSendSms, onRefresh }: BlastDetailProps) 
                     <td className="px-3 py-2 text-muted-foreground">{r.provider_network ?? "—"}</td>
                     <td className="px-3 py-2 text-muted-foreground">{r.error_message ?? r.error_code ?? "—"}</td>
                     <td className="px-3 py-2 text-muted-foreground">
-                      {r.delivered_at ? new Date(r.delivered_at).toLocaleString() : "—"}
+                      {r.delivered_at ? formatDateTime(r.delivered_at) : "—"}
                     </td>
                   </tr>
                 ))}

@@ -29,6 +29,7 @@ import { toast } from "sonner";
 import { failureMessage } from "@/lib/permission-denied";
 import { useLeadEnrollments, type Enrollment, type EnrollmentsApi } from "../hooks/use-lead-enrollments";
 import { useConfirm } from "@/components/ui/confirm-dialog";
+import { formatDate } from "@/lib/date";
 
 const STATUS_STYLES: Record<Enrollment["status"], string> = {
   active: "bg-green-50 text-green-700 border-green-200",
@@ -255,7 +256,7 @@ export function ClassesCard({ leadId, canManage, store }: ClassesCardProps) {
                       )}
                     </div>
                     <p className="text-xs text-muted-foreground mt-1">
-                      Started {new Date(enrollment.created_at).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}
+                      Started {formatDate(enrollment.created_at)}
                     </p>
                   </div>
                 );

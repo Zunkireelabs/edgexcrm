@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { providerLabel } from "@/lib/inbox/provider-label";
 import { ownerOf, requiresClaim } from "@/lib/inbox/claim-rules";
 import { readNeedsHuman } from "@/lib/inbox/ai-reply/config";
+import { formatDate } from "@/lib/date";
 
 type ConversationRow = Record<string, unknown>;
 
@@ -46,7 +47,7 @@ function formatRelative(ts: string | null | undefined): string {
   if (mins < 60) return `${mins}m`;
   if (hours < 24) return `${hours}h`;
   if (days < 7) return `${days}d`;
-  return date.toLocaleDateString();
+  return formatDate(date);
 }
 
 export function ConversationList({

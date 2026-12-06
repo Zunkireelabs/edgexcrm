@@ -14,6 +14,7 @@ import { emailBlastGet, emailBlastSend, EmailBlastApiError } from "../lib/api-cl
 import type { EmailBlastRecipientRow, EmailBlastRow, EmailBlastStatus } from "../lib/types";
 import { PageTitle } from "@/components/ui/page-title";
 import { StatusDot, type StatusDotTone } from "@/components/ui/status-dot";
+import { formatDateTime } from "@/lib/date";
 
 interface BlastDetailProps {
   blast: EmailBlastRow;
@@ -216,7 +217,7 @@ export function BlastDetail({ blast, canSendEmail, onRefresh }: BlastDetailProps
                       <StatusDot tone={RECIPIENT_STATUS_TONE[r.status] ?? "neutral"}>{r.status.replace(/_/g, " ")}</StatusDot>
                     </td>
                     <td className="px-3 py-2 text-muted-foreground">{r.error_message ?? r.error_code ?? "—"}</td>
-                    <td className="px-3 py-2 text-muted-foreground">{r.sent_at ? new Date(r.sent_at).toLocaleString() : "—"}</td>
+                    <td className="px-3 py-2 text-muted-foreground">{r.sent_at ? formatDateTime(r.sent_at) : "—"}</td>
                   </tr>
                 ))}
               </tbody>

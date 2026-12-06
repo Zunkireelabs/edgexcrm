@@ -18,6 +18,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { providerLabel } from "@/lib/inbox/provider-label";
 import { ownerOf, requiresClaim } from "@/lib/inbox/claim-rules";
+import { formatTime } from "@/lib/date";
 
 type ConversationRow = Record<string, unknown>;
 type MessageRow = Record<string, unknown>;
@@ -147,9 +148,6 @@ function statusIcon(status: string) {
   return null;
 }
 
-function formatTime(ts: string): string {
-  return new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-}
 
 export function MessageThread({
   conversation,

@@ -40,6 +40,7 @@ import {
 } from "@/components/icons";
 import { toast } from "sonner";
 import { useConfirm } from "@/components/ui/confirm-dialog";
+import { formatDate, formatDateTime, formatTime } from "@/lib/date";
 
 
 interface TeamMember {
@@ -271,8 +272,8 @@ export function LeadDetail({
               {lead.first_name} {lead.last_name}
             </h1>
             <p className="text-sm text-muted-foreground">
-              Submitted {new Date(lead.created_at).toLocaleDateString()} at{" "}
-              {new Date(lead.created_at).toLocaleTimeString()}
+              Submitted {formatDate(lead.created_at)} at{" "}
+              {formatTime(lead.created_at)}
             </p>
           </div>
         </div>
@@ -589,7 +590,7 @@ export function LeadDetail({
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-medium">{note.user_email}</span>
                     <span className="text-xs text-muted-foreground">
-                      {new Date(note.created_at).toLocaleString()}
+                      {formatDateTime(note.created_at)}
                     </span>
                   </div>
                   <p className="text-sm">{note.content}</p>

@@ -56,6 +56,7 @@ import {
 } from "@/lib/leads/prospect-qualification";
 import { ProspectQualificationDialog } from "@/components/dashboard/leads/prospect-qualification-dialog";
 import { PageTitle } from "@/components/ui/page-title";
+import { formatDate as sharedFormatDate, formatTime as sharedFormatTime } from "@/lib/date";
 
 interface LeadResult {
   id: string;
@@ -782,10 +783,7 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
     URL.revokeObjectURL(url);
   };
 
-  const formatTime = (dateStr: string) => {
-    const date = new Date(dateStr);
-    return date.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
-  };
+  const formatTime = (dateStr: string) => sharedFormatTime(dateStr);
 
   const formatDate = (dateStr: string) => {
     const date = new Date(dateStr);
@@ -795,7 +793,7 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
     const yesterday = new Date(today);
     yesterday.setDate(yesterday.getDate() - 1);
     if (date.toDateString() === yesterday.toDateString()) return "Yesterday";
-    return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+    return sharedFormatDate(dateStr);
   };
 
   return (
@@ -1564,9 +1562,7 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
               <div className="flex items-center gap-3 text-sm">
                 <CalendarIcon className="h-4 w-4 text-muted-foreground shrink-0" />
                 <span className="text-muted-foreground">
-                  Created {new Date(selectedLead.created_at).toLocaleDateString("en-US", {
-                    month: "short", day: "numeric", year: "numeric"
-                  })}
+                  Created {sharedFormatDate(selectedLead.created_at)}
                 </span>
               </div>
             </div>
