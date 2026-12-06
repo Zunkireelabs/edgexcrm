@@ -72,10 +72,12 @@ function getUrgencyStyles(days: number): string {
   return "text-[rgba(0,0,0,.63)]";
 }
 
-function getInitials(firstName: string | null, lastName: string | null): string {
-  const first = firstName?.[0]?.toUpperCase() || "";
-  const last = lastName?.[0]?.toUpperCase() || "";
-  return first + last || "?";
+/** First letter of the first and last word ("Priya Sharma" → "PS"; one word → one letter). */
+function getInitials(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return "";
+  const first = words[0][0].toUpperCase();
+  return words.length > 1 ? first + words[words.length - 1][0].toUpperCase() : first;
 }
 
 /** Relative "1m / 30m / 2h / 5d" — last-changed (any field), distinct from the stage-age badge. */
@@ -113,7 +115,8 @@ export function LeadCard({ lead, disabled, pipelineId, onMovedToPipeline, assign
   const subtitleParts = [lead.country, lead.phone].filter(Boolean);
   const days = getDaysInStage(lead.stage_changed_at);
   const urgencyStyles = getUrgencyStyles(days);
-  const avatarColors = colorFor(fullName);
+  // The avatar belongs to the assignee (not the lead): initials and colour come from the assignee name.
+  const avatarColors = colorFor(assigneeName ?? "");
   const priority = lead.ai_priority ? PRIORITY_STYLES[lead.ai_priority] : null;
   const attachmentCount = Object.keys(lead.file_urls || {}).length;
   const hasChecklist = (lead.checklist_total ?? 0) > 0;
@@ -132,9 +135,9 @@ export function LeadCard({ lead, disabled, pipelineId, onMovedToPipeline, assign
     if (lead.phone) window.location.href = `tel:${lead.phone}`;
   };
 
-  const avatarLook = lead.assigned_to ? undefined : "bg-[#f6f7f9] text-[#9a9ea5]";
-  const avatarStyle = lead.assigned_to ? { background: avatarColors.bg, color: avatarColors.fg } : undefined;
-  const avatarInner = lead.assigned_to ? getInitials(lead.first_name, lead.last_name) : <UserIcon className="h-[11px] w-[11px]" />;
+  const avatarLook = lead.assigned_to && assigneeName ? undefined : "bg-[#f6f7f9] text-[#9a9ea5]";
+  const avatarStyle = lead.assigned_to && assigneeName ? { background: avatarColors.bg, color: avatarColors.fg } : undefined;
+  const avatarInner = lead.assigned_to && assigneeName ? getInitials(assigneeName) : <UserIcon className="h-[11px] w-[11px]" />;
 
   return (
     <div
