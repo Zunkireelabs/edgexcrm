@@ -58,6 +58,7 @@ import { ProspectQualificationDialog } from "@/components/dashboard/leads/prospe
 import { PageTitle } from "@/components/ui/page-title";
 import { formatDate as sharedFormatDate, formatTime as sharedFormatTime } from "@/lib/date";
 import { EmptyState } from "@/components/ui/empty-state";
+import { DateRangePresets } from "@/components/ui/date-range-presets";
 
 interface LeadResult {
   id: string;
@@ -1247,19 +1248,7 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
           </SectionHeading>
 
           <div className="flex items-center gap-2 flex-wrap">
-            <div className="flex gap-1">
-              {(["today", "yesterday", "last7", "last30", "custom"] as DateFilter[]).map((f) => (
-                <Button
-                  key={f}
-                  variant={dateFilter === f ? "default" : "outline"}
-                  size="sm"
-                  className="text-xs h-7 px-2.5"
-                  onClick={() => setDateFilter(f)}
-                >
-                  {f === "today" ? "Today" : f === "yesterday" ? "Yesterday" : f === "last7" ? "Last 7 days" : f === "last30" ? "Last 30 days" : "Custom"}
-                </Button>
-              ))}
-            </div>
+            <DateRangePresets value={dateFilter} onValueChange={(f) => setDateFilter(f as DateFilter)} options={[{ value: "today" }, { value: "yesterday" }, { value: "last7" }, { value: "last30" }, { value: "custom" }]} />
           </div>
         </div>
 

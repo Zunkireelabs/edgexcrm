@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { DownloadIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
-import { SegmentedControl } from "@/components/ui/segmented-control";
 import type { EventsQuery, PersonRow } from "../lib/types";
 import { activityOf } from "../lib/types";
 import { windowTitle } from "../lib/notes";
@@ -21,10 +20,11 @@ import { csvEscape, fmtRange } from "./format";
 import { usePulse, type WindowSelection } from "./use-pulse";
 import "./pulse.css";
 import { PageTitle } from "@/components/ui/page-title";
+import { DateRangePresets } from "@/components/ui/date-range-presets";
 import { formatTime } from "@/lib/date";
 
 const SEG: Array<{ key: WindowSelection["key"]; label: string }> = [
-  { key: "today", label: "Today" }, { key: "7d", label: "7 days" }, { key: "30d", label: "30 days" }, { key: "custom", label: "Custom" },
+  { key: "today", label: "Today" }, { key: "7d", label: "Last 7 days" }, { key: "30d", label: "Last 30 days" }, { key: "custom", label: "Custom" },
 ];
 
 export function PulsePage() {
@@ -77,10 +77,10 @@ export function PulsePage() {
           }
           actions={
           <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-            <SegmentedControl
+            <DateRangePresets
               aria-label="Time window"
               value={win.key}
-              items={SEG.map((s) => ({ value: s.key, label: s.label }))}
+              options={SEG.map((s) => ({ value: s.key, label: s.label }))}
               onValueChange={(k) => setWin(k === "custom" ? { key: "custom", from: win.from, to: win.to } : { key: k as WindowSelection["key"] })}
             />
             {win.key === "custom" && (

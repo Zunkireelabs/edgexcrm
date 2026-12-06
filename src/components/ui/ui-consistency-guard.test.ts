@@ -271,6 +271,21 @@ describe("UI consistency guard (EDGEX-198)", () => {
     expect(hits, `Use <PageContainer> and no own padding / mx-auto: ${hits.join(", ")}`).toEqual([])
   })
 
+  it("16. chips and view switches use FilterChips / ViewSwitch, not hand-made black pill groups (EDGEX-211 step 5)", () => {
+    const ALLOW: Record<string, string> = {
+      "src/components/ui/filter-chips.tsx": "the shared piece",
+      "src/components/ui/segmented-control.tsx": "legacy ds control (pills variant) wearing the same look",
+    }
+    const hits: string[] = []
+    for (const f of files) {
+      if (f in ALLOW) continue
+      fs.readFileSync(path.join(ROOT, f), "utf8").split("\n").forEach((line, i) => {
+        if (/rounded-full[^"`]*bg-primary text-primary-foreground|bg-primary text-primary-foreground[^"`]*rounded-full/.test(line) && /\bborder\b/.test(line)) hits.push(`${f}:${i + 1}`)
+      })
+    }
+    expect(hits, `Use <FilterChips> (or add to the allow-list with a reason): ${hits.join(", ")}`).toEqual([])
+  })
+
   it("3. the shared UI pieces carry no uppercase, wide tracking or window.confirm (EDGEX-199)", () => {
     const pieces = ["confirm-dialog.tsx", "page-title.tsx", "section-heading.tsx", "empty-state.tsx"]
     for (const f of pieces) {
