@@ -26,6 +26,8 @@ import {
 } from "@/components/ui/select";
 import type { LeaveTypeOption, LeaveRequestRow } from "./types";
 import { useConfirm } from "@/components/ui/confirm-dialog";
+import { EmptyState } from "@/components/ui/empty-state";
+import { CalendarBlankIcon } from "@/components/icons";
 
 const STATUS_VARIANT: Record<string, "default" | "secondary" | "destructive" | "outline"> = {
   pending: "secondary",
@@ -180,7 +182,7 @@ export function MyLeavePanel() {
       <div>
         <h3 className="text-sm font-medium text-muted-foreground mb-2">My requests</h3>
         {requests.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No leave requests yet.</p>
+          <EmptyState icon={<CalendarBlankIcon />} title="No leave requests yet." />
         ) : (
           <Table>
             <TableHeader>

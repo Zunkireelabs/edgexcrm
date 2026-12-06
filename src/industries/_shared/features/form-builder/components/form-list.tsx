@@ -32,6 +32,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import type { FormConfig } from "@/types/database";
 import { StatusDot } from "@/components/ui/status-dot";
+import { EmptyState } from "@/components/ui/empty-state";
 
 interface FormListProps {
   forms: FormConfig[];
@@ -107,19 +108,19 @@ export function FormList({ forms: initialForms, tenantSlug, submissionCounts = {
   return (
     <>
       {forms.length === 0 ? (
-        <div className="border rounded-xl p-12 text-center bg-card">
-          <FileTextIcon className="h-10 w-10 text-muted-foreground mx-auto mb-4" />
-          <h3 className="font-semibold text-lg mb-1">No forms yet</h3>
-          <p className="text-muted-foreground text-sm mb-6">
-            Create your first form to start collecting leads.
-          </p>
-          <Button asChild size="lg">
-            <Link href="/forms/new">
-              <PlusIcon className="h-4 w-4 mr-2" />
-              Create your first form
-            </Link>
-          </Button>
-        </div>
+        <EmptyState
+          icon={<FileTextIcon />}
+          title="No forms yet"
+          line="Create your first form to start collecting leads."
+          action={
+            <Button asChild size="lg">
+              <Link href="/forms/new">
+                <PlusIcon className="h-4 w-4 mr-2" />
+                Create your first form
+              </Link>
+            </Button>
+          }
+        />
       ) : (
         <div className="border rounded-xl divide-y bg-card overflow-hidden">
           {forms.map((form) => {

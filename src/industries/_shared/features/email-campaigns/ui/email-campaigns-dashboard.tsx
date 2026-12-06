@@ -40,6 +40,7 @@ import type { EmailBlastRow, EmailBlastStatus } from "../lib/types";
 import { PageTitle } from "@/components/ui/page-title";
 import { StatusDot, type StatusDotTone } from "@/components/ui/status-dot";
 import { formatDate } from "@/lib/date";
+import { EmptyState } from "@/components/ui/empty-state";
 
 interface EmailCampaignsDashboardProps {
   canSendEmail: boolean;
@@ -148,10 +149,7 @@ export function EmailCampaignsDashboard({ canSendEmail }: EmailCampaignsDashboar
       {loading ? (
         <div className="py-8 text-center text-sm text-muted-foreground">Loading blasts…</div>
       ) : blasts.length === 0 ? (
-        <div className="flex flex-col items-center justify-center h-48 gap-2 text-muted-foreground">
-          <EnvelopeSimpleIcon className="h-8 w-8 opacity-40" />
-          <p className="text-sm">No blasts yet.</p>
-        </div>
+        <EmptyState icon={<EnvelopeSimpleIcon />} title="No blasts yet." />
       ) : (
         <div className="border rounded-xl divide-y bg-card overflow-hidden">
           {blasts.map((b) => {

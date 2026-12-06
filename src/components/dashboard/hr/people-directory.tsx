@@ -29,6 +29,8 @@ import { createClient } from "@/lib/supabase/client";
 import { isValidPhoneForCountry } from "@/lib/phone-utils";
 import { PageTitle } from "@/components/ui/page-title";
 import { StatusDot } from "@/components/ui/status-dot";
+import { EmptyState } from "@/components/ui/empty-state";
+import { EmptyRow } from "@/components/ui/empty-row";
 
 const PHOTO_MAX_BYTES = 5 * 1024 * 1024;
 const PHOTO_ACCEPTED_TYPES = ["image/jpeg", "image/png", "image/webp"];
@@ -176,13 +178,11 @@ export function PeopleDirectory({
       </PageTitle>
 
       {rows.length === 0 ? (
-        <div className="border rounded-xl p-12 text-center bg-card">
-          <UsersIcon className="h-10 w-10 text-muted-foreground mx-auto mb-4" />
-          <h3 className="font-semibold text-lg mb-1">No one visible yet</h3>
-          <p className="text-muted-foreground text-sm">
-            {canManageHR ? "Team members will appear here once added." : "You'll see your own profile and any direct reports here."}
-          </p>
-        </div>
+        <EmptyState
+          icon={<UsersIcon />}
+          title="No one visible yet"
+          line={canManageHR ? "Team members will appear here once added." : "You'll see your own profile and any direct reports here."}
+        />
       ) : (
         <div className="border rounded-lg overflow-hidden bg-card">
           <Table>
@@ -542,7 +542,7 @@ function EmployeeEditSheet({
           <div className="space-y-1.5">
             <Label>Skills</Label>
             <div className="flex flex-wrap gap-1.5">
-              {skills.length === 0 && <p className="text-xs text-muted-foreground">No skills added yet.</p>}
+              {skills.length === 0 && <EmptyRow text="No skills added yet." />}
               {skills.map((s) => (
                 <Badge key={s.id} variant="secondary" className="gap-1">
                   {s.skills?.name ?? "Unknown"}

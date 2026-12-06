@@ -24,6 +24,7 @@ import {
 import { useLeaveApproveReject } from "./use-leave-approve-reject";
 import type { LeaveRequestRow } from "./types";
 import { SectionHeading } from "@/components/ui/section-heading";
+import { EmptyState } from "@/components/ui/empty-state";
 
 interface TeamLeavePanelProps {
   canManageHR: boolean;
@@ -96,10 +97,7 @@ export function TeamLeavePanel({ canManageHR }: TeamLeavePanelProps) {
           <CircleNotchIcon className="h-6 w-6 animate-spin text-muted-foreground" />
         </div>
       ) : requests.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-12 text-center text-muted-foreground">
-          <CheckSquareIcon className="h-10 w-10 mb-3 opacity-40" />
-          <p className="font-medium">No pending leave requests</p>
-        </div>
+        <EmptyState icon={<CheckSquareIcon />} title="No pending leave requests" />
       ) : (
         <Table>
           <TableHeader>

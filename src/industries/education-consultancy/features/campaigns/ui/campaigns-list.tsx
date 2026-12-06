@@ -6,6 +6,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { MegaphoneIcon, TrophyIcon } from "@/components/icons";
 import { StatusDot, type StatusDotTone } from "@/components/ui/status-dot";
 import { formatDate } from "@/lib/date";
+import { EmptyState } from "@/components/ui/empty-state";
 
 interface Campaign {
   id: string;
@@ -57,10 +58,7 @@ export function CampaignsList() {
 
   if (campaigns.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center h-48 gap-2 text-muted-foreground">
-        <MegaphoneIcon className="h-8 w-8 opacity-40" />
-        <p className="text-sm">No campaigns yet.</p>
-      </div>
+      <EmptyState icon={<MegaphoneIcon />} title="No campaigns yet." />
     );
   }
 

@@ -16,6 +16,7 @@ import { CreateKnowledgeBaseModal } from "./create-knowledge-base-modal";
 import { useRouter } from "next/navigation";
 import { PageTitle } from "@/components/ui/page-title";
 import { formatDate } from "@/lib/date";
+import { EmptyState } from "@/components/ui/empty-state";
 
 interface KnowledgeBase {
   id: string;
@@ -136,27 +137,25 @@ export function KnowledgeBases({ role }: KnowledgeBasesProps) {
 
       {/* Empty state */}
       {filtered.length === 0 && (
-        <div className="flex flex-col items-center justify-center py-20 gap-4 text-center">
-          <BooksIcon className="w-12 h-12 text-muted-foreground/30" />
-          <div>
-            <p className="font-medium text-gray-700">
-              {search ? "No knowledge bases match your search" : "No knowledge bases yet"}
-            </p>
-            <p className="text-sm text-muted-foreground mt-1">
-              {search
-                ? "Try a different search term."
-                : isAdmin
-                ? "Create your first knowledge base to store documents, links, and notes."
-                : "No knowledge bases have been created yet."}
-            </p>
-          </div>
-          {!search && isAdmin && (
-            <Button variant="create" size="create" onClick={() => setCreateOpen(true)}>
-              <PlusIcon />
-              New knowledge base
-            </Button>
-          )}
-        </div>
+        <EmptyState
+          icon={<BooksIcon />}
+          title={search ? "No knowledge bases match your search" : "No knowledge bases yet"}
+          line={
+            search
+              ? "Try a different search term."
+              : isAdmin
+              ? "Create your first knowledge base to store documents, links, and notes."
+              : "No knowledge bases have been created yet."
+          }
+          action={
+            !search && isAdmin ? (
+              <Button variant="create" size="create" onClick={() => setCreateOpen(true)}>
+                <PlusIcon />
+                New knowledge base
+              </Button>
+            ) : undefined
+          }
+        />
       )}
 
       {/* Grid view */}

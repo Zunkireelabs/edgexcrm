@@ -57,6 +57,7 @@ import {
 import { ProspectQualificationDialog } from "@/components/dashboard/leads/prospect-qualification-dialog";
 import { PageTitle } from "@/components/ui/page-title";
 import { formatDate as sharedFormatDate, formatTime as sharedFormatTime } from "@/lib/date";
+import { EmptyState } from "@/components/ui/empty-state";
 
 interface LeadResult {
   id: string;
@@ -1308,9 +1309,7 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
                 <CircleNotchIcon className="h-5 w-5 animate-spin text-muted-foreground" />
               </div>
             ) : visibleCheckIns.length === 0 ? (
-              <div className="flex-1 flex items-center justify-center text-sm text-muted-foreground">
-                No check-ins found for this period
-              </div>
+              <EmptyState icon={<ClockIcon />} title="No check-ins found for this period" />
             ) : (
               <div className="flex-1 overflow-y-auto p-3 pt-2 space-y-1">
                 {visibleCheckIns.map((record) => {

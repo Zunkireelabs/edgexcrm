@@ -9,6 +9,7 @@ import { CountChip } from "../record-preview/parts";
 import { ConsentBox } from "./consent-box";
 import type { LeadFile } from "./lead-file";
 import type { TabId } from "./lib/tabs";
+import { EmptyRow as SharedEmptyRow } from "@/components/ui/empty-row";
 
 const ROW = "flex h-8 items-center gap-2 rounded-[8px] px-2 text-[13px]";
 export const BOX = "rounded-[12px] p-1 shadow-[inset_0_0_0_1px_#eeeff1]";
@@ -50,7 +51,7 @@ export function RailSection({ icon, title, testId, children }: { icon?: ReactNod
 
 /** Empty section: one 32px row with a ring and muted text. Information only, no call to action. */
 export function EmptyRow({ text }: { text: string }) {
-  return <div className={cn(ROW, "text-black/50 shadow-[inset_0_0_0_1px_#eeeff1]")}><span className="min-w-0 flex-1 truncate">{text}</span></div>;
+  return <SharedEmptyRow text={text} />;
 }
 
 /** "+N more" under a truncated list. Plain text: the section title opens the full tab. */

@@ -15,6 +15,7 @@ import { STATUS_LABEL, STATUS_TONE } from "./types";
 import type { MemberAttendance, TodayBoardMember } from "./types";
 import { StatusDot } from "@/components/ui/status-dot";
 import { formatTime, formatDate } from "@/lib/date";
+import { EmptyRow } from "@/components/ui/empty-row";
 
 interface TeamAttendancePanelProps {
   canManageHR: boolean;
@@ -113,7 +114,7 @@ export function TeamAttendancePanel({ canManageHR }: TeamAttendancePanelProps) {
             <CircleNotchIcon className="h-5 w-5 animate-spin text-muted-foreground" />
           </div>
         ) : todayMembers.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No team members found.</p>
+          <EmptyRow text="No team members found." />
         ) : (
           <Table>
             <TableHeader>
@@ -163,7 +164,7 @@ export function TeamAttendancePanel({ canManageHR }: TeamAttendancePanelProps) {
             <CircleNotchIcon className="h-5 w-5 animate-spin text-muted-foreground" />
           </div>
         ) : !selectedMember ? (
-          <p className="text-sm text-muted-foreground">No team members found.</p>
+          <EmptyRow text="No team members found." />
         ) : (
           <Table>
             <TableHeader>
