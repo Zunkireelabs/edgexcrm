@@ -274,15 +274,15 @@ export function MoreMenu({ isAdmin, onCopyLink, onCopyId, onDelete, onMerge, onE
       <DropdownMenuTrigger ref={triggerRef} aria-label="More actions" title="More actions" className={`inline-flex size-7 shrink-0 items-center justify-center rounded-[8px] text-[#6b6f76] outline-none hover:bg-[#f6f7f9] hover:text-[#101112] focus-visible:ring-2 focus-visible:ring-[#266df0]/50 data-[state=open]:bg-[#f6f7f9] ${bordered ? "bg-white text-[#2b2d2f] shadow-[inset_0_0_0_1px_#e8e9eb]" : ""}`}>
         <DotsThreeIcon className="size-[14px]" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-[220px] rounded-[12px]">
-        {onEditProfile && <DropdownMenuItem className="rounded-[8px] min-[431px]:hidden" onSelect={onEditProfile}>Edit profile</DropdownMenuItem>}
-        <DropdownMenuItem className="rounded-[8px]" onSelect={onCopyLink}>Copy link to this lead</DropdownMenuItem>
-        <DropdownMenuItem className="rounded-[8px]" onSelect={onCopyId}>Copy lead ID</DropdownMenuItem>
-        {isAdmin && <DropdownMenuItem className="rounded-[8px]" onSelect={viaMenu(onMerge)}>Merge duplicates…</DropdownMenuItem>}
+      <DropdownMenuContent align="end" className="min-w-[220px]">
+        {onEditProfile && <DropdownMenuItem className="min-[431px]:hidden" onSelect={onEditProfile}>Edit profile</DropdownMenuItem>}
+        <DropdownMenuItem onSelect={onCopyLink}>Copy link to this lead</DropdownMenuItem>
+        <DropdownMenuItem onSelect={onCopyId}>Copy lead ID</DropdownMenuItem>
+        {isAdmin && <DropdownMenuItem onSelect={viaMenu(onMerge)}>Merge duplicates…</DropdownMenuItem>}
         {isAdmin && (
           <>
             <DropdownMenuSeparator />
-            <DropdownMenuItem className="rounded-[8px] text-[#c4321f] focus:text-[#c4321f]" onSelect={viaMenu(onDelete)}>Delete lead</DropdownMenuItem>
+            <DropdownMenuItem className="text-[#c4321f] focus:text-[#c4321f]" onSelect={viaMenu(onDelete)}>Delete lead</DropdownMenuItem>
           </>
         )}
       </DropdownMenuContent>

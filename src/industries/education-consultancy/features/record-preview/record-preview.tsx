@@ -269,10 +269,10 @@ export function RecordPreview(props: RecordPreviewProps) {
           <DropdownMenuTrigger title="More" aria-label="More" className={cn(TAB, TAB_IDLE, "w-7 justify-center px-0 outline-none data-[state=open]:bg-[#fbfbfb] data-[state=open]:text-[#101112] data-[state=open]:shadow-[inset_0_0_0_1px_#eeeff1]")}>
             <DotsThreeIcon />
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="rounded-[12px]">
-            <DropdownMenuItem className="rounded-[8px]" onClick={openFull}>Applications{data ? ` (${data.applications.count})` : ""}</DropdownMenuItem>
-            <DropdownMenuItem className="rounded-[8px]" onClick={openFull}>Documents</DropdownMenuItem>
-            <DropdownMenuItem className="rounded-[8px]" onClick={openFull}>Check-ins</DropdownMenuItem>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onClick={openFull}>Applications{data ? ` (${data.applications.count})` : ""}</DropdownMenuItem>
+            <DropdownMenuItem onClick={openFull}>Documents</DropdownMenuItem>
+            <DropdownMenuItem onClick={openFull}>Check-ins</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </nav>
