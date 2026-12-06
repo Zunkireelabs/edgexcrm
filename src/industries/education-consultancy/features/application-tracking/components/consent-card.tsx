@@ -158,6 +158,8 @@ interface ConsentCardProps {
   /** Owner/admin only (pass isOwnerOrAdmin(role) from src/lib/roles.ts — the same rule the API's
    *  requireAdmin uses): may "Send anyway" when the student profile is incomplete. */
   canOverrideProfileCheck?: boolean;
+  /** EDGEX-211: the page draws the section title itself (outside the box); the header row keeps only the status chip + toggle. Default false = today's header. */
+  hideTitle?: boolean;
   onSignedChange?: (signed: boolean) => void;
   // Pre-Application fee (migration 084) — current lead-level values
   feeStatus?: FeeStatus | null;
@@ -186,6 +188,7 @@ export function ConsentCard({
   canManage,
   canManageFee,
   canOverrideProfileCheck = false,
+  hideTitle = false,
   onSignedChange,
   feeStatus: initialFeeStatus = null,
   feeAmount: initialFeeAmount = null,
@@ -267,7 +270,7 @@ export function ConsentCard({
           >
             {/* Title + status badge sit side by side; if a very narrow column can't fit both, the badge wraps below the title instead of squeezing it. */}
             <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-              <span className={`${SECTION_TITLE_CLASS} whitespace-nowrap`}>
+              <span className={hideTitle ? "sr-only" : `${SECTION_TITLE_CLASS} whitespace-nowrap`}>
                 {L.sectionTitle}
               </span>
               {showCollapsedStatus && !open && consentStatus === "none" && (

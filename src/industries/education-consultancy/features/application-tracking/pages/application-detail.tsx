@@ -16,6 +16,7 @@ import {
   NotePencilIcon,
   FileTextIcon,
   CalendarBlankIcon,
+  ShieldCheckIcon,
 } from "@/components/icons";
 import { toast } from "sonner";
 import { Card, CardContent } from "@/components/ui/card";
@@ -51,7 +52,6 @@ import { normalizeDestinations, normalizeFieldOfStudy, normalizeDegreeLevel } fr
 
 // EDGEX-191 one spacing scale for the three columns: columns p-3, cards p-4 (Card's own py-6 removed), space-y-3 between cards.
 // Same type scale as the lead page (right rail section titles, Details grid keys / values), EDGEX-193.
-const CONSENT_HEADING = "[&_button[aria-expanded]>span:first-child>span:first-child]:!text-[14px] [&_button[aria-expanded]>span:first-child>span:first-child]:!font-medium [&_button[aria-expanded]>span:first-child>span:first-child]:!normal-case [&_button[aria-expanded]>span:first-child>span:first-child]:!leading-5 [&_button[aria-expanded]>span:first-child>span:first-child]:!tracking-normal [&_button[aria-expanded]>span:first-child>span:first-child]:!text-black/[.63]";
 const LABEL = "block text-[12px] font-medium leading-4 text-black/[.63]";
 const VALUE = "text-[14px] font-medium leading-5 text-[#101112]";
 /** A Details value; the empty dash is dimmed like the lead page's empty rows. */
@@ -539,9 +539,8 @@ export function ApplicationDetailPage({
           </RailSection>
 
           {fullLead && (
-            // The fold-out keeps its own header (title + status chips + toggle share one button), restyled to the same 14/500 heading.
-            <section className="mt-2" aria-label="Pre-application" data-testid="app-consent">
-              <div className={CONSENT_HEADING}>
+            // Same pattern as the other sections: title outside, the card below; its header row keeps only the status chip + toggle.
+            <RailSection icon={<ShieldCheckIcon />} title="Pre-application" testId="app-consent">
               <ConsentCard
                 leadId={leadId}
                 tenantId={fullLead.tenant_id}
@@ -551,13 +550,13 @@ export function ApplicationDetailPage({
                 canManageFee={canManageFee}
                 canOverrideProfileCheck={canOverrideProfileCheck}
                 showCollapsedStatus
+                hideTitle
                 profileKey={consentProfileKey(fullLead)}
                 feeStatus={fullLead.pre_app_fee_status}
                 feeAmount={fullLead.pre_app_fee_amount}
                 feeNotes={fullLead.pre_app_fee_notes}
               />
-              </div>
-            </section>
+            </RailSection>
           )}
         </aside>
       </div>

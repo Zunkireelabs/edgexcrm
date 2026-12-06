@@ -21,7 +21,7 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 vi.mock("next/link", () => ({ default: ({ href, children, ...r }: { href: string; children: React.ReactNode }) => <a href={href} {...r}>{children}</a> }));
-vi.mock("../components/consent-card", () => ({ ConsentCard: () => <div>CONSENT CARD</div> }));
+vi.mock("../components/consent-card", () => ({ ConsentCard: (p: { hideTitle?: boolean }) => <div data-testid="consent-mock" data-hide-title={String(!!p.hideTitle)}>CONSENT CARD</div> }));
 vi.mock("../components/application-tabs", () => ({ ApplicationTabs: () => <div>TABS CONTENT</div> }));
 vi.mock("../components/stage-stepper-horizontal", () => ({
   StageStepperHorizontal: ({ stages }: { stages: { name: string }[] }) => <div data-testid="stepper">{stages.map((x) => x.name).join("|")}</div>,
@@ -222,6 +222,14 @@ describe("ApplicationDetailPage layout", () => {
       expect(box).not.toBeNull();
       expect(box!.textContent).not.toContain(id === "app-details" ? "Details" : "Agent & dates");
     }
+  });
+
+  it("1b: Pre-application is a section like the others: title outside, the card below (its own title hidden)", () => {
+    renderPage();
+    const sec = screen.getByTestId("app-consent");
+    expect(within(sec).getByText("Pre-application")).toBeInTheDocument();
+    expect(within(sec).getByTestId("consent-mock")).toHaveAttribute("data-hide-title", "true");
+    expect(sec.querySelector("[data-testid=consent-mock]")!.textContent).not.toContain("Pre-application");
   });
 
   it("A7: Created by and a short note are property rows; a long note gets a Notes heading and open text", () => {
