@@ -6,6 +6,9 @@ import { buildBaselineSpec } from "./baseline";
 import { liveRules, needsYou, onTrack, resolvePositionName, stepOwners, pluralizeRole, splitBold, writtenFrom, lastReviewed, reviewedText } from "./view";
 import { parseProcessSpec, processSpecSchema } from "./spec";
 import { buildStepViews, buildTrigger, headlineLabel, pickHeadline } from "../server/load-processes";
+import { pinClock } from "@/lib/test-support/pin-clock";
+
+pinClock();
 
 describe("headline + trigger metrics", () => {
   it("every headline and trigger metric exists in its registry", () => {

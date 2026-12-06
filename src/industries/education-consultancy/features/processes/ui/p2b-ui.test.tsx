@@ -20,6 +20,9 @@ import { ImprovementsPage } from "./improvements-page";
 import { ProcessesPage } from "./processes-page";
 import { SuggestSheet } from "./suggest-sheet";
 import { VersionsPage, changeText, changeTone } from "./versions-page";
+import { pinClock } from "@/lib/test-support/pin-clock";
+
+pinClock();
 
 const KEY = "new_lead_first_call" as const;
 const spec = buildBaselineSpec(KEY, ADMIZZ_SETUP);

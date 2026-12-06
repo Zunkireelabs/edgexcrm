@@ -1,5 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { bannerText, draftsWaiting, needsText, readOrcaMeta, shortLabel, skippedLines, turnsOnInfo, whySegments, windowLabel } from "./screens";
+import { pinClock } from "@/lib/test-support/pin-clock";
+
+pinClock();
 
 describe("banner and list text", () => {
   it("'Orca suggests N changes for vN' + 'from X new leads, Oct 9 – Nov 7' (Orca's own dates; left out when the run didn't count)", () => {

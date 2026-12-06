@@ -1,5 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { consentRowModel, feeRowModel } from "./rail-model";
+import { pinClock } from "@/lib/test-support/pin-clock";
+
+pinClock();
 
 const feeIn = (status: Parameters<typeof feeRowModel>[0]["status"], o: Partial<Parameters<typeof feeRowModel>[0]> = {}) =>
   feeRowModel({ status, amount: null, canManageFee: false, canReportFee: false, ...o });

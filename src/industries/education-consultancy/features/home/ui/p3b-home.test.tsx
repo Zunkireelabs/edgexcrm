@@ -18,6 +18,9 @@ import type { HomeData } from "../server/load-page";
 import type { ManagerData } from "../server/load-manager";
 import { EducationHome } from "./home-page";
 import { ManagerHome } from "./manager-home";
+import { pinClock } from "@/lib/test-support/pin-clock";
+
+pinClock();
 
 afterEach(cleanup);
 

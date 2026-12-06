@@ -8,6 +8,9 @@ import { liveRules, measuredRules, rulesFooter } from "../../processes/lib/view"
 import { buildRulesCard } from "./rules-card";
 import { shortWait, unassignedRow } from "./needs-you";
 import { resolveFirstTouchPositions, type TenantDb } from "../server/assignment/settings";
+import { pinClock } from "@/lib/test-support/pin-clock";
+
+pinClock();
 
 const OH = { days: [0, 1, 2, 3, 4, 5], startMin: 540, endMin: 1080, source: "saved" as const };
 const v2Spec = () => {

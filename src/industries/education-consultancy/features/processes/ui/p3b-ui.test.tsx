@@ -9,6 +9,9 @@ vi.mock("sonner", () => ({ toast }));
 import { SmartAssignmentCard, processSuggestHref } from "../../home/ui/smart-assignment-card";
 import { OfficeHoursCard, officeHoursStatus } from "./office-hours-card";
 import type { OfficeHoursView } from "../server/office-hours";
+import { pinClock } from "@/lib/test-support/pin-clock";
+
+pinClock();
 
 const json = (data: unknown, ok = true, status = 200) => Promise.resolve({ ok, status, json: async () => (ok ? { data } : { error: { message: String(data) } }) } as Response);
 let calls: Array<{ url: string; method: string; body: unknown }> = [];

@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { impactRows, impactStatus, measuringSince, orcaDraftsRow } from "./impact";
+import { pinClock } from "@/lib/test-support/pin-clock";
+
+pinClock();
 
 const now = new Date("2026-12-10T00:00:00.000Z");
 const raw = (fh: [number, number], cb: [number, number], dl: [number, number]) => ({

@@ -3,6 +3,9 @@ import { flattenReadiness, readyCard, missingSub } from "./readiness";
 import { pickIntake, formatIntake, pickTestScore, studyPlanCard } from "./study-plan";
 import { dueLabel, pickNextTask, daysInStage, lastTouchCard, activityTime } from "./labels";
 import { navState } from "./nav";
+import { pinClock } from "@/lib/test-support/pin-clock";
+
+pinClock();
 
 const NOW = new Date(2026, 10, 11, 12, 0, 0); // Nov 11 2026 local
 

@@ -1,6 +1,9 @@
 import { describe, it, expect } from "vitest";
 import { dueLabel, lastTouchCard, activityTime } from "../../record-preview/lib/labels";
 import { readyCard, shortDate } from "../../record-preview/lib/readiness";
+import { pinClock } from "@/lib/test-support/pin-clock";
+
+pinClock();
 
 const NOW = new Date(2026, 10, 11, 12, 0, 0);
 const d = (m: number, day: number) => new Date(2026, m - 1, day, 12).toISOString();
