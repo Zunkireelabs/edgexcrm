@@ -23,6 +23,7 @@ import { rememberOrigin } from "./focus-origin";
 import { buildStageCardModel, stageColor, type ApplicationsReadiness, type RequirementAction } from "./lib/stage-card-model";
 import type { PickerOption } from "./picker";
 import type { Assignee, Person, useLeadActions } from "./use-lead-actions";
+import { formatDate } from "@/lib/date";
 
 type Actions = ReturnType<typeof useLeadActions>;
 
@@ -61,10 +62,9 @@ export interface LeftColumnProps {
   mainRef: React.MutableRefObject<{ enabled: boolean; run: () => void } | null>;
 }
 
+/** Kept as an alias: the one shared date format lives in @/lib/date (EDGEX-211 step 3). */
 export function addedLabel(iso: string): string {
-  const d = new Date(iso);
-  const sameYear = d.getFullYear() === new Date().getFullYear();
-  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", ...(sameYear ? {} : { year: "numeric" }) });
+  return formatDate(iso);
 }
 
 export function LeftColumn(p: LeftColumnProps) {

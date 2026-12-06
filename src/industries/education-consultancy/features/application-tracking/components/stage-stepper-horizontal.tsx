@@ -4,6 +4,7 @@ import { useState } from "react";
 import { TrophyIcon, XCircleIcon, CircleNotchIcon } from "@/components/icons";
 import { toast } from "sonner";
 import type { ApplicationStage } from "@/types/database";
+import { formatDate } from "@/lib/date";
 
 interface StageStepperHorizontalProps {
   stages: ApplicationStage[];
@@ -21,9 +22,7 @@ function formatReached(iso: string): string {
 
 /** The short line under a completed step ("Nov 5"); the year only when it is not this year. The full date is the line's tooltip. */
 function formatReachedShort(iso: string): string {
-  const d = new Date(iso);
-  const sameYear = d.getFullYear() === new Date().getFullYear();
-  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", ...(sameYear ? {} : { year: "numeric" }) });
+  return formatDate(iso);
 }
 
 // Chevron clip paths (12px points): first has a flat left edge, last a flat right edge, a lone one is a plain box.
