@@ -1,3 +1,5 @@
+import { applyColumnKeyAliases } from "./column-key-aliases";
+
 const PREFS_VERSION = 1;
 
 function prefsKey(tenantId: string, userId: string, scope?: string): string {
@@ -20,6 +22,8 @@ export function loadColumnPrefs(
   validKeys: string[],
   defaults: string[],
   scope?: string,
+  /** Renamed column keys (old -> new), applied before the unknown-key filter. See column-key-aliases.ts. */
+  aliases?: Readonly<Record<string, string>>,
 ): string[] {
   try {
     const raw = localStorage.getItem(prefsKey(tenantId, userId, scope));
@@ -27,7 +31,7 @@ export function loadColumnPrefs(
     const parsed = JSON.parse(raw) as Partial<StoredPrefs>;
     if (parsed.v !== PREFS_VERSION || !Array.isArray(parsed.columns)) return defaults;
     const valid = new Set(validKeys);
-    const filtered = parsed.columns.filter((k) => valid.has(k));
+    const filtered = applyColumnKeyAliases(parsed.columns, aliases).filter((k) => valid.has(k));
     return filtered.length > 0 ? filtered : defaults;
   } catch {
     return defaults;

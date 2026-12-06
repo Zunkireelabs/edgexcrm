@@ -41,6 +41,10 @@ import { visibleLeadsBase } from "@/lib/leads/visibility-query";
 import { splitCollaboratorAnyOf, splitCollaboratorNoneOf } from "@/lib/filters/collaborator-split";
 import { getSourceFacet, getDestinationFacet, getCollaboratorFacet, getListFacet } from "@/lib/leads/aggregates";
 import { countFacetOptions, type FacetOption } from "@/lib/leads/facet-counts";
+import { DEFAULT_SOURCE_OPTIONS } from "@/lib/leads/source-options";
+
+// EDGEX-204: most candidate values counted per Source facet (one head:true count each, 6 at a time).
+const MAX_SOURCE_FACET_CANDIDATES = 60;
 import { treeForFacetOption, treeWithCondition } from "@/lib/filters/facet-tree";
 import { compileFilter, planFilter } from "@/lib/filters/compile";
 import { decodeFilterTree, FILTER_PARAM } from "@/lib/filters/serialize";
@@ -633,7 +637,7 @@ export async function GET(request: NextRequest) {
   // fetch source + assignee counts in one round-trip.
   const facetsParam = searchParams.get("facets");
   const requestedFacets = facetsParam
-    ? (facetsParam.split(",").map((s) => s.trim()).filter(Boolean) as Array<"source" | "assignee" | "collaborator" | "destination" | "summary">)
+    ? (facetsParam.split(",").map((s) => s.trim()).filter(Boolean) as Array<"source" | "assignee" | "collaborator" | "destination" | "channel" | "account" | "campaign" | "summary">)
     : [];
   const legacySingleSourceFacet = requestedFacets.length === 1 && requestedFacets[0] === "source";
 
@@ -765,6 +769,10 @@ export async function GET(request: NextRequest) {
     let assigneeOptions: FacetOption[] | null | undefined;
     let collaboratorOptions: FacetOption[] | null | undefined;
     let destinationOptions: Awaited<ReturnType<typeof getDestinationFacet>> | null | undefined;
+    // EDGEX-204: Source channel / page-account / campaign (education). Counted with the list's own query, like assignee.
+    let channelOptions: FacetOption[] | null | undefined;
+    let accountOptions: FacetOption[] | null | undefined;
+    let campaignOptions: FacetOption[] | null | undefined;
     // EDGEX-126 footer summary: numbers over the WHOLE filtered set (never the page). Each is null = "no number".
     let summary: { stages: number | null; needFollowUp: number | null } | undefined;
     try {
@@ -829,6 +837,78 @@ export async function GET(request: NextRequest) {
         // filter param on the RPC (this axis has no way to filter the base query yet,
         // matching source's own precedent), so nothing needs to be omitted here.
         destinationOptions = aggregateFacetsAvailable && rpcSearchFaithful ? await getDestinationFacet(baseFacetParams) : null;
+      }
+
+      // ── EDGEX-204: the four profile Source fields ───────────────────────────────────────────────────────────────
+      // Channel / page-account / campaign (and Source category when lead_aggregates() cannot take the tree, e.g. a Channel
+      // filter is active) are counted exactly like assignee below: ONE head:true count per candidate value, from the list's
+      // own buildScopedQuery with the field's own axis swapped for that value. The candidate NAMES only come from
+      // discovery (the tenant's option lists + the values on its most recent leads); a name never carries a number
+      // itself, and a value with no leads in this user's scope is dropped (so a counselor never sees a value they can't
+      // reach). Values older than the 1000 most recent leads that are not an option are not offered (documented limit).
+      const wantsValueAxes = (["channel", "account", "campaign"] as const).filter((f) => requestedFacets.includes(f));
+      const sourceFourAxes = {
+        source: { field: "source", column: "intake_source", kind: "category" },
+        channel: { field: "source_channel", column: "intake_medium", kind: "channel" },
+        account: { field: "source_account", column: "intake_account", kind: "account" },
+        campaign: { field: "source_campaign", column: "intake_campaign", kind: null },
+      } as const;
+      // Same rule compileFilter applies: an industry-gated field is only usable by the industries it lists.
+      const fieldOffered = (key: string) => {
+        const f = filterRegistry[key];
+        return !!f && (!f.industries || (!!auth.industryId && f.industries.includes(auth.industryId)));
+      };
+      const countValueAxis = async (axis: keyof typeof sourceFourAxes): Promise<FacetOption[] | null> => {
+        const def = sourceFourAxes[axis];
+        if (!fieldOffered(def.field)) return null; // not offered to this industry
+        if (!treeForFacetOption(filterTree, def.field, "probe")) return null; // top-level OR: no faithful number
+        const candidates = await discoverSourceValues(def.column, def.kind);
+        const started = Date.now();
+        const options = await countFacetOptions(candidates, (candidate) =>
+          // COUNT-SPLIT rule: always a head-only count, never count:"exact" + data.
+          buildScopedQuery({ head: true, count: "exact" }, { tree: treeForFacetOption(filterTree, def.field, candidate)! }),
+        );
+        log.info({ tenantId: auth.tenantId, axis: def.field, queries: candidates.length, ms: Date.now() - started }, "Facet counted from list query");
+        return options;
+      };
+      const discoverSourceValues = async (column: string, kind: "category" | "channel" | "account" | null): Promise<string[]> => {
+        const found = new Map<string, number>();
+        const bump = (v: unknown, n = 1) => {
+          if (typeof v !== "string") return;
+          const t = v.trim();
+          if (t) found.set(t, (found.get(t) ?? 0) + n);
+        };
+        // The values on the tenant's most recent leads (one page; PostgREST returns at most 1000 rows).
+        const { data: recent, error: recentErr } = await supabase
+          .from("leads")
+          .select(column)
+          .eq("tenant_id", auth.tenantId)
+          .is("deleted_at", null)
+          .not(column, "is", null)
+          .order("created_at", { ascending: false })
+          .limit(1000);
+        if (recentErr) throw new Error(`source facet discovery failed: ${recentErr.message}`);
+        for (const row of (recent ?? []) as unknown as Array<Record<string, unknown>>) bump(row[column]);
+        if (kind) {
+          for (const o of DEFAULT_SOURCE_OPTIONS[kind]) bump(o.value, 0);
+          const { data: opts } = await supabase.from("lead_source_options").select("value").eq("tenant_id", auth.tenantId).eq("kind", kind);
+          for (const o of (opts ?? []) as Array<{ value?: string }>) bump(o.value, 0);
+        }
+        return [...found.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, MAX_SOURCE_FACET_CANDIDATES).map(([v]) => v);
+      };
+      if (wantsValueAxes.length > 0) {
+        // The three axes are independent: run them side by side (each is already capped at 6 concurrent counts).
+        const counted = await Promise.all(wantsValueAxes.map(async (axis) => [axis, await countValueAxis(axis)] as const));
+        for (const [axis, options] of counted) {
+          if (axis === "channel") channelOptions = options;
+          else if (axis === "account") accountOptions = options;
+          else campaignOptions = options;
+        }
+        // Source category normally rides lead_aggregates(); when a Channel / account / campaign filter is on the tree it cannot
+        // express it, so count the category with the list's own query instead (never a number that ignores a filter).
+        if (requestedFacets.includes("source") && sourceOptions === null && fieldOffered("source_channel")) {
+          sourceOptions = await countValueAxis("source");
+        }
       }
 
       // Assignee + collaborator: counted with the list's OWN query (buildScopedQuery),
@@ -928,6 +1008,9 @@ export async function GET(request: NextRequest) {
         ...(assigneeOptions !== undefined ? { assignee: facetEntry(assigneeOptions) } : {}),
         ...(collaboratorOptions !== undefined ? { collaborator: facetEntry(collaboratorOptions) } : {}),
         ...(destinationOptions !== undefined ? { destination: facetEntry(destinationOptions) } : {}),
+        ...(channelOptions !== undefined ? { channel: facetEntry(channelOptions) } : {}),
+        ...(accountOptions !== undefined ? { account: facetEntry(accountOptions) } : {}),
+        ...(campaignOptions !== undefined ? { campaign: facetEntry(campaignOptions) } : {}),
         ...(summary !== undefined ? { summary } : {}),
       },
     });

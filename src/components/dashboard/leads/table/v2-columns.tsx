@@ -316,10 +316,14 @@ const V2: Record<string, LeadColumnV2> = {
   updated_at: { width: 170, icon: ClockIcon, sort: "updated", filterFieldKey: "updated_at" },
   tags: { width: 110, icon: TagIcon, filterFieldKey: "tags" },
   status: { width: 150, icon: CheckCircleIcon, filterFieldKey: "status" },
-  source: { width: 150, icon: SignInIcon, filterFieldKey: "source" },
+  source: { width: 190, icon: SignInIcon, filterFieldKey: "source" },
   destinations: { width: 190, icon: GlobeIcon, filterFieldKey: "destinations" },
   ref_code: { width: 140, icon: HashIcon },
-  form_source: { width: 160, icon: LinkIcon },
+  // EDGEX-204: the four profile Source fields (education). `source` above is the category.
+  source_channel: { width: 190, icon: SignInIcon, filterFieldKey: "source_channel" },
+  source_account: { width: 240, icon: LinkIcon, filterFieldKey: "source_account" },
+  campaign: { width: 150, icon: TagIcon, filterFieldKey: "source_campaign" },
+  form: { width: 170, icon: LinkIcon, filterFieldKey: "form" },
   branch: { width: 150, icon: BuildingsIcon },
 };
 

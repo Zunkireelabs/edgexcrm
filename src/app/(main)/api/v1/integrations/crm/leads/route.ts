@@ -259,7 +259,8 @@ export const POST = withIntegrationErrorBoundary(async function POST(request: Ne
     custom_fields: (body.custom_fields as Record<string, unknown>) || {},
     file_urls: (body.file_urls as Record<string, string>) || {},
     intake_source: (body.intake_source as string) || "integration",
-    intake_medium: (body.intake_medium as string) || null,
+    // EDGEX-204: an integration lead's channel is "integration" (education only; other industries unchanged).
+    intake_medium: (body.intake_medium as string) || (tenantIndustryId === "education_consultancy" ? "integration" : null),
     intake_campaign: (body.intake_campaign as string) || null,
     intake_account: (body.intake_account as string) || null,
     preferred_contact_method: (body.preferred_contact_method as string) || null,

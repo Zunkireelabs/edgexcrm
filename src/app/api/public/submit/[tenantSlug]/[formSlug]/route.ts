@@ -34,6 +34,7 @@ import {
 } from "@/lib/leads/dedup";
 import { reviveArchivedLead } from "@/lib/leads/revive-archived";
 import { canonicalizeDestinationsForTenant } from "@/lib/leads/destination-catalog";
+import { resolveSubmitAttribution } from "@/lib/leads/source-mapping";
 import { resolveLeadPipelineAndStage } from "@/lib/leads/pipeline-resolution";
 import { syncOriginMembership } from "@/lib/leads/branch-membership";
 import { processEmailForwardRules } from "@/lib/email/email-forward";
@@ -480,6 +481,13 @@ export async function POST(
     .maybeSingle();
   const publicFormBranchId: string | null = defaultBranch?.id ?? null;
 
+  const submitAttribution = resolveSubmitAttribution({
+    body,
+    customFields: resolvedCustomFields as Record<string, unknown>,
+    attribution: formConfig.attribution,
+    isEducation: tenant.industry_id === "education_consultancy",
+  });
+
   const leadPayload = {
     tenant_id: tenant.id,
     pipeline_id: resolved.pipelineId,
@@ -500,16 +508,8 @@ export async function POST(
     custom_fields: resolvedCustomFields,
     file_urls: body.file_urls || {},
     entity_id: body.entity_id || null,
-    intake_source: body.intake_source
-      || (tenant.industry_id === "education_consultancy" ? formConfig.attribution?.default_source : null)
-      || "Website",
-    intake_medium: body.intake_medium
-      || (tenant.industry_id === "education_consultancy" ? formConfig.attribution?.default_medium : null)
-      || null,
-    intake_campaign: body.intake_campaign
-      || (tenant.industry_id === "education_consultancy" ? formConfig.attribution?.default_campaign : null)
-      || null,
-    intake_account: body.intake_account || null,
+    // EDGEX-204: the four profile Source fields (category / channel / page-account / campaign), one pure resolver.
+    ...submitAttribution,
     preferred_contact_method: body.preferred_contact_method || null,
     tags: Array.isArray(body.tags) ? body.tags : ["student"],
     branch_id: publicFormBranchId,

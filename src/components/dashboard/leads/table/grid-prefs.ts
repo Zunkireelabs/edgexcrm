@@ -2,6 +2,7 @@
 // Personal preferences only — they never touch the saved-view / unsaved-bar state.
 
 import { loadColumnPrefs } from "@/lib/leads/column-prefs";
+import { applyAliasesToKeyedRecord, applyColumnKeyAliases } from "@/lib/leads/column-key-aliases";
 import { MAX_PINS, normalizeLayout } from "./grid-layout";
 
 export const GRID_PREFS_VERSION = 1;
@@ -31,6 +32,8 @@ export interface LoadArgs {
   validKeys: string[];
   /** v2 defaults for this view, already honouring excludeDefaultVisibleKeys / extraDefaultVisibleKeys. */
   defaultKeys: string[];
+  /** Renamed column keys (old -> new) so a layout saved before a rename still loads. See lib/leads/column-key-aliases.ts. */
+  aliases?: Readonly<Record<string, string>>;
 }
 
 export function defaultPrefs(defaultKeys: string[]): GridPrefs {
@@ -59,7 +62,7 @@ function cleanWidths(raw: unknown, valid: Set<string>): Record<string, number> {
 }
 
 export function loadGridPrefs(args: LoadArgs): GridPrefs {
-  const { tenantId, userId, scope, validKeys, defaultKeys } = args;
+  const { tenantId, userId, scope, validKeys, defaultKeys, aliases } = args;
   const valid = new Set(validKeys);
   const withName = new Set([...validKeys, "name"]);
   try {
@@ -67,14 +70,14 @@ export function loadGridPrefs(args: LoadArgs): GridPrefs {
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<Stored> | null;
       if (parsed && parsed.v === GRID_PREFS_VERSION && Array.isArray(parsed.keys)) {
-        const keys = parsed.keys.filter((k): k is string => typeof k === "string" && valid.has(k));
+        const keys = applyColumnKeyAliases(parsed.keys.filter((k): k is string => typeof k === "string"), aliases).filter((k) => valid.has(k));
         if (keys.length > 0) {
-          const pins = Array.isArray(parsed.pins) ? parsed.pins.filter((p): p is string => typeof p === "string") : [];
+          const pins = Array.isArray(parsed.pins) ? applyColumnKeyAliases(parsed.pins.filter((p): p is string => typeof p === "string"), aliases) : [];
           const layout = normalizeLayout(keys, pins.slice(0, MAX_PINS));
           return {
             ...layout,
-            labels: cleanLabels(parsed.labels, withName),
-            widths: cleanWidths(parsed.widths, withName),
+            labels: cleanLabels(applyAliasesToKeyedRecord((parsed.labels ?? {}) as Record<string, unknown>, aliases), withName),
+            widths: cleanWidths(applyAliasesToKeyedRecord((parsed.widths ?? {}) as Record<string, unknown>, aliases), withName),
           };
         }
       }
@@ -84,7 +87,7 @@ export function loadGridPrefs(args: LoadArgs): GridPrefs {
   }
   // No usable v2 record: adopt the user's legacy Edit-columns choice (minus Tag), else defaults.
   try {
-    const legacy = loadColumnPrefs(tenantId, userId, validKeys, [], scope).filter((k) => k !== "tags");
+    const legacy = loadColumnPrefs(tenantId, userId, validKeys, [], scope, aliases).filter((k) => k !== "tags");
     if (legacy.length > 0) return defaultPrefs(legacy);
   } catch {
     // ignore
