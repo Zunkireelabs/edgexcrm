@@ -495,8 +495,8 @@ export function DashboardShell({
           return navAllowed("/pipeline") ? renderNavItem({ href: "/pipeline", label: "Pipeline", icon: shellIcon("Kanban") }) : null;
         case "slot:leads-organise":
           return stagingLists.length > 0 && navAllowed("/leads-organise") ? (
-            <Suspense key="leads-organise-nav" fallback={<NavFallback label="Organise" />}>
-              <LeadsOrganiseNavGroup lists={stagingLists} onNavigate={closeMobile} collapsed={rail} label="Organise" />
+            <Suspense key="leads-organise-nav" fallback={<NavFallback label="Organize" />}>
+              <LeadsOrganiseNavGroup lists={stagingLists} onNavigate={closeMobile} collapsed={rail} label="Organize" />
             </Suspense>
           ) : null;
         case "universal:/contacts":
@@ -528,7 +528,7 @@ export function DashboardShell({
     function renderLeadsOrganiseSlot(): React.ReactNode {
       if (!(stagingLists.length > 0 && navAllowed("/leads-organise"))) return null;
       return (
-        <Suspense fallback={<NavFallback label="Leads Organise" />}>
+        <Suspense fallback={<NavFallback label="Leads Organize" />}>
           <LeadsOrganiseNavGroup lists={stagingLists} onNavigate={closeMobile} collapsed={rail} />
         </Suspense>
       );
@@ -691,7 +691,7 @@ export function DashboardShell({
     return (
       <>
         {stagingLists.length > 0 && navAllowed("/leads-organise") && (
-          <Suspense key="leads-organise-nav" fallback={<NavFallback label="Leads Organise" />}>
+          <Suspense key="leads-organise-nav" fallback={<NavFallback label="Leads Organize" />}>
             <LeadsOrganiseNavGroup lists={stagingLists} onNavigate={closeMobile} collapsed={rail} />
           </Suspense>
         )}

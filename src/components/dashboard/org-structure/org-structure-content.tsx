@@ -67,7 +67,7 @@ export function OrgStructureContent({ role, tenantId, userId, industryId, maxBra
           <div className="p-2 bg-[#0f0f10] rounded-lg">
             <NetworkIcon className="w-6 h-6 text-white" />
           </div>
-          <PageTitle description="Define layers and positions in your hierarchy">Organisation Structure</PageTitle>
+          <PageTitle description="Define layers and positions in your hierarchy">Organization Structure</PageTitle>
         </div>
 
         {/* View toggle */}

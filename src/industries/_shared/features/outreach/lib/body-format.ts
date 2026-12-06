@@ -29,7 +29,7 @@ export const SAMPLE_VALUES: Record<string, string> = {
   phone: "+1 555 010 0199",
   city: "Sydney",
   country: "Australia",
-  tenant_name: "Your Organisation",
+  tenant_name: "Your Organization",
 };
 
 /**

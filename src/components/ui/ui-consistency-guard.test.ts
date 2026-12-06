@@ -170,6 +170,18 @@ describe("UI consistency guard (EDGEX-198)", () => {
     expect(offenders).toEqual([])
   })
 
+  it("10. visible text is American: Organize / Organization, not Organise / Organisation (EDGEX-211 step 2d)", () => {
+    // Text only: route paths, ids and code identifiers (leads-organise, LeadsOrganiseNavGroup) are lowercase / joined, so they never match.
+    const offenders: string[] = []
+    for (const f of files) {
+      fs.readFileSync(path.join(ROOT, f), "utf8").split("\n").forEach((line, i) => {
+        if (/^\s*(\/\/|\*|\{\/\*|\/\*)/.test(line)) return
+        if (/\bOrganis(e|ed|ation|ations)\b/.test(line)) offenders.push(`${f}:${i + 1}`)
+      })
+    }
+    expect(offenders).toEqual([])
+  })
+
   it("3. the shared UI pieces carry no uppercase, wide tracking or window.confirm (EDGEX-199)", () => {
     const pieces = ["confirm-dialog.tsx", "page-title.tsx", "section-heading.tsx", "empty-state.tsx"]
     for (const f of pieces) {

@@ -115,7 +115,7 @@ export function StructureContent() {
           <div className="p-2 bg-[#eb1600] rounded-lg">
             <NetworkIcon className="w-6 h-6 text-white" />
           </div>
-          <PageTitle description="Define layers and roles in your hierarchy">Organisation Structure</PageTitle>
+          <PageTitle description="Define layers and roles in your hierarchy">Organization Structure</PageTitle>
         </div>
 
         {/* View Toggle + Add layer */}

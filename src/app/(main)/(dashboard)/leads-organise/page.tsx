@@ -53,7 +53,7 @@ export default async function LeadsOrganisePage() {
 
   return (
     <div className="space-y-6">
-      <PageTitle description="Staging lists where imported leads land. Route chunks into the live pipeline.">Leads Organise</PageTitle>
+      <PageTitle description="Staging lists where imported leads land. Route chunks into the live pipeline.">Leads Organize</PageTitle>
 
       <div className="grid gap-3">
         {stagingLists.map((list) => (
