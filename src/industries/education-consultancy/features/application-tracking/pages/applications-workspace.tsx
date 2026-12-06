@@ -19,7 +19,7 @@ import {
 import { ApplicationsList, LIST_POPOVER_COLUMNS, type ListPage } from "../components/applications-list";
 import { ColumnsPopover } from "@/components/dashboard/leads/table/columns-popover";
 import type { ColumnLayout } from "@/components/dashboard/leads/table/grid-layout";
-import { AddApplicationSheet } from "../components/add-application-sheet";
+import { AddApplicationDialog } from "../components/add-application-dialog";
 import { ApplicationPipelineSelector } from "../components/pipeline/application-pipeline-selector";
 import { ApplicationPipelineSettingsModal } from "../components/pipeline/application-pipeline-settings-modal";
 import { CreateApplicationPipelineModal } from "../components/pipeline/create-application-pipeline-modal";
@@ -623,12 +623,12 @@ export function ApplicationsWorkspace({
         </div>
       )}
 
-      <AddApplicationSheet
+      <AddApplicationDialog
         open={addOpen}
         onOpenChange={setAddOpen}
         stages={stages}
         canManageApplications={canManageApplications}
-        onSuccess={handleCreated}
+        onSaved={handleCreated}
         initialStageId={addStageId}
         isOwner={role === "owner"}
       />
