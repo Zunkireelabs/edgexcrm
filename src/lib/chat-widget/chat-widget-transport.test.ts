@@ -17,6 +17,11 @@ const load = (): Chat => {
 const root = () => document.getElementById("zk-chat-host")!.shadowRoot!;
 const q = <T extends Element>(sel: string) => root().querySelector(sel) as T | null;
 const click = (el: Element | null) => (el as HTMLElement).click();
+// The Home screen has no "Start a conversation" card any more: open the chat from the Messages tab (its button, or the existing conversation).
+const openChat = () => {
+  click(root().querySelectorAll(".nav button")[1] ?? null);
+  click(q(".convo") ?? q(".btn"));
+};
 
 const INBOX = "AbCdEfGhIjKlMnOpQrStUvWx";
 const CONFIG = {
@@ -102,7 +107,7 @@ function typeAndSend(text: string) {
 async function chat(details: { name?: string; phone?: string; email?: string; trap?: string } = { name: "Sneha", phone: "9800000000", email: "s@example.com" }, text = "Hello there") {
   load().init(CONFIG);
   click(q(".launcher"));
-  click(q(".start"));
+  openChat();
   fillForm(details);
   typeAndSend(text);
   await flush();
@@ -112,7 +117,7 @@ describe("the real transport", () => {
   it("talks to nobody until the visitor actually sends something", async () => {
     load().init(CONFIG);
     click(q(".launcher"));
-    click(q(".start"));
+    openChat();
     await flush();
     expect(calls).toHaveLength(0);
   });
@@ -155,7 +160,7 @@ describe("the real transport", () => {
     // The country-code select always supplies a code, so what is left to refuse is a national part that is too short or too long.
     load().init({ ...CONFIG, contact: { when: "before", defaultCountryCode: "+977" } });
     click(q(".launcher"));
-    click(q(".start"));
+    openChat();
     fillForm({ name: "A", phone: "12345" });
     await flush();
     expect(root().textContent).toContain("valid WhatsApp number");
@@ -300,7 +305,7 @@ describe("spam trap and details", () => {
   it("sends late details (ask-after mode) as a signed update of the same contact", async () => {
     load().init({ ...CONFIG, contact: { when: "after", defaultCountryCode: "+977" } });
     click(q(".launcher"));
-    click(q(".start"));
+    openChat();
     typeAndSend("Hi");
     await flush();
     // The first answer arrives and the questions start in the chat, one at a time; each answer is its own signed update of the same contact.
@@ -331,7 +336,7 @@ describe("without a connection", () => {
   it("still uses the built-in scripted replies and sends nothing anywhere", async () => {
     load().init({ ...CONFIG, connection: null, contact: { when: "after" } });
     click(q(".launcher"));
-    click(q(".start"));
+    openChat();
     typeAndSend("Tell me about the UK");
     await vi.advanceTimersByTimeAsync(3000);
     expect(calls).toHaveLength(0);
@@ -353,7 +358,7 @@ describe("guidance for the visitor", () => {
   function openAndShareDetails(config: unknown, details = { name: "Sneha", phone: "9800000000" }) {
     load().init(config);
     click(q(".launcher"));
-    click(q(".start"));
+    openChat();
     fillForm(details);
   }
 
@@ -369,7 +374,7 @@ describe("guidance for the visitor", () => {
   it("works without a name, with no stray comma", async () => {
     load().init({ ...WITH_TOPICS, contact: { when: "before", defaultCountryCode: "+977", name: { show: false } } });
     click(q(".launcher"));
-    click(q(".start"));
+    openChat();
     fillForm({ phone: "9800000000" });
     await flush();
     expect(text()).toContain("Thanks! What would you like to know?");
@@ -446,7 +451,7 @@ describe("guidance for the visitor", () => {
   it("stays quiet when the form comes after the first answer (the visitor already asked)", async () => {
     load().init({ ...WITH_TOPICS, contact: { when: "after", defaultCountryCode: "+977" } });
     click(q(".launcher"));
-    click(q(".start"));
+    openChat();
     typeAndSend("Hi");
     await flush();
     outgoing = [{ id: 101, message_type: 1, content: "Hello!" }];
@@ -473,7 +478,7 @@ describe("guidance for the visitor", () => {
     delete (window as unknown as { ZunkireeChat?: unknown }).ZunkireeChat;
     load().init(WITH_TOPICS);
     click(q(".launcher"));
-    click(q(".start"));
+    openChat();
     await flush();
     expect(count("What would you like to know?")).toBe(1);
   });
@@ -576,7 +581,7 @@ describe("notification sound", () => {
     delete (window as unknown as { ZunkireeChat?: unknown }).ZunkireeChat;
     load().init(CONFIG);
     click(q(".launcher"));
-    click(q(".start"));
+    openChat();
     expect(unmuteButton()).not.toBeNull();
 
     click(unmuteButton());
@@ -589,7 +594,7 @@ describe("notification sound", () => {
   it("can be turned off completely: no button, and the audio engine is never even created", async () => {
     load().init({ ...CONFIG, sound: { enabled: false } });
     click(q(".launcher"));
-    click(q(".start"));
+    openChat();
     fillForm({ name: "Sneha", phone: "9800000000" });
     typeAndSend("Hi");
     await flush();
@@ -624,7 +629,7 @@ describe("notification sound", () => {
   it("stays quiet with the built-in demo (no real conversation)", async () => {
     load().init({ ...CONFIG, connection: null, contact: { when: "after" } });
     click(q(".launcher"));
-    click(q(".start"));
+    openChat();
     typeAndSend("Tell me about the UK");
     await vi.advanceTimersByTimeAsync(3000);
     expect(text()).toContain("Good choice");

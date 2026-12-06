@@ -17,6 +17,11 @@ const root = () => document.getElementById("zk-chat-host")!.shadowRoot!;
 const q = <T extends Element>(sel: string) => root().querySelector(sel) as T | null;
 const qa = <T extends Element>(sel: string) => Array.from(root().querySelectorAll(sel)) as T[];
 const click = (el: Element | null) => (el as HTMLElement).click();
+// The Home screen has no "Start a conversation" card any more: open the chat from the Messages tab (its button, or the existing conversation).
+const openChat = () => {
+  click(root().querySelectorAll(".nav button")[1] ?? null);
+  click(q(".convo") ?? q(".btn"));
+};
 
 const INBOX = "AbCdEfGhIjKlMnOpQrStUvWx";
 const CONFIG = {
@@ -70,7 +75,7 @@ function typeAndSend(text: string) {
 async function chat(text = "Which UK universities offer MBA?") {
   load().init(CONFIG);
   click(q(".launcher"));
-  click(q(".start"));
+  openChat();
   for (const [sel, v] of [['input[aria-label="Your name"]', "Sneha"], ['input[aria-label="WhatsApp number"]', "9800000000"], ['input[aria-label="Email"]', "s@example.com"]] as const) {
     const el = q<HTMLInputElement>(sel);
     if (el) el.value = v;
@@ -196,7 +201,7 @@ describe("typing dots in the real chat", () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 500 })));
     load().init(CONFIG);
     click(q(".launcher"));
-    click(q(".start"));
+    openChat();
     const n = q<HTMLInputElement>('input[aria-label="Your name"]');
     if (n) n.value = "S";
     const p = q<HTMLInputElement>('input[aria-label="WhatsApp number"]');

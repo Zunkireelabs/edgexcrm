@@ -20,6 +20,11 @@ const root = () => document.getElementById("zk-chat-host")!.shadowRoot!;
 const q = <T extends Element>(sel: string) => root().querySelector(sel) as T | null;
 const qa = (sel: string) => Array.from(root().querySelectorAll(sel));
 const click = (el: Element | null) => (el as HTMLElement).click();
+// The Home screen has no "Start a conversation" card any more: open the chat from the Messages tab (its button, or the existing conversation).
+const openChat = () => {
+  click(root().querySelectorAll(".nav button")[1] ?? null);
+  click(q(".convo") ?? q(".btn"));
+};
 const byText = (sel: string, text: string) => qa(sel).find((e) => e.textContent?.includes(text)) as HTMLElement | undefined;
 
 const CONFIG = {
@@ -103,7 +108,7 @@ describe("conversation", () => {
   it("opens from 'Start a conversation' with a welcome message and a disabled send button", () => {
     load().init(CONFIG);
     click(q(".launcher"));
-    click(q(".start"));
+    openChat();
     expect(q(".bar b")!.textContent).toBe("Admizz AI");
     expect(q(".bar small")!.textContent).toBe("Online");
     // ONE welcome line, no "thanks for reaching out" and no second line
@@ -117,7 +122,7 @@ describe("conversation", () => {
   it("sends a message, shows typing, then the scripted reply with quick replies", () => {
     load().init(CONFIG);
     click(q(".launcher"));
-    click(q(".start"));
+    openChat();
     type("I want to study in the UK");
     click(q(".send"));
 
@@ -141,7 +146,7 @@ describe("conversation", () => {
   it("a quick reply sends its text", () => {
     load().init(CONFIG);
     click(q(".launcher"));
-    click(q(".start"));
+    openChat();
     type("uk");
     click(q(".send"));
     vi.advanceTimersByTime(2000);
@@ -152,7 +157,7 @@ describe("conversation", () => {
   it("sends with Enter but not Shift+Enter", () => {
     load().init(CONFIG);
     click(q(".launcher"));
-    click(q(".start"));
+    openChat();
     type("first");
     q("textarea")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", shiftKey: true, bubbles: true }));
     expect(qa(".m.v")).toHaveLength(0);
@@ -163,7 +168,7 @@ describe("conversation", () => {
   it("ignores an empty or blank message", () => {
     load().init(CONFIG);
     click(q(".launcher"));
-    click(q(".start"));
+    openChat();
     type("   ");
     q("textarea")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     expect(qa(".m.v")).toHaveLength(0);
@@ -172,7 +177,7 @@ describe("conversation", () => {
   it("shows what a visitor types as plain text, never as HTML", () => {
     load().init(CONFIG);
     click(q(".launcher"));
-    click(q(".start"));
+    openChat();
     type('<img src=x onerror="window.__pwned=1"><b>bold</b>');
     click(q(".send"));
     const bubble = qa(".m.v").pop()!;
@@ -186,7 +191,7 @@ describe("contact details, asked in the chat one at a time", () => {
   function reachFirstQuestion() {
     load().init(CONFIG);
     click(q(".launcher"));
-    click(q(".start"));
+    openChat();
     type("uk");
     click(q(".send"));
     vi.advanceTimersByTime(2000 + 800);
@@ -253,7 +258,7 @@ describe("contact details, asked in the chat one at a time", () => {
     delete (window as unknown as { ZunkireeChat?: unknown }).ZunkireeChat;
     load().init(CONFIG);
     click(q(".launcher"));
-    click(q(".convo") ?? q(".start"));
+    openChat();
     type("second");
     click(q(".send"));
     vi.advanceTimersByTime(2000 + 800);
@@ -287,7 +292,7 @@ describe("messages tab, closing and memory", () => {
   it("remembers the conversation after a page reload (same tab)", () => {
     load().init(CONFIG);
     click(q(".launcher"));
-    click(q(".start"));
+    openChat();
     type("remember me");
     click(q(".send"));
 
@@ -306,7 +311,7 @@ describe("messages tab, closing and memory", () => {
     });
     load().init(CONFIG);
     click(q(".launcher"));
-    click(q(".start"));
+    openChat();
     type("hi");
     expect(() => click(q(".send"))).not.toThrow();
     expect(qa(".m.v")).toHaveLength(1);
@@ -331,7 +336,7 @@ describe("contact form before chatting (ask-before mode)", () => {
   it("shows name, WhatsApp number and email as soon as 'Start a conversation' is clicked, email marked optional", () => {
     load().init(BEFORE);
     click(q(".launcher"));
-    click(q(".start"));
+    openChat();
     // The hidden spam-trap input (name="website") is not a field the visitor sees.
     expect(qa('.card input:not([name="website"]):not(.cc-other)').map((i) => i.getAttribute("aria-label"))).toEqual(["Your name", "WhatsApp number", "Email"]);
     expect(qa(".card label").map((l) => l.textContent)).toEqual(["Your name", "WhatsApp number", "Email (optional)"]);
@@ -341,7 +346,10 @@ describe("contact form before chatting (ask-before mode)", () => {
   it("puts the cursor in the first field and keeps the message box waiting", () => {
     load().init(BEFORE);
     click(q(".launcher"));
-    click(q(".start"));
+    const a = q<HTMLInputElement>(".ask input")!;
+    a.value = "Hi";
+    a.dispatchEvent(new Event("input", { bubbles: true }));
+    click(q(".ask .arrow"));
     expect(root().activeElement).toBe(q('input[aria-label="Your name"]'));
     expect(q<HTMLTextAreaElement>("textarea")!.disabled).toBe(true);
     expect(q<HTMLTextAreaElement>("textarea")!.placeholder).toBe("Share your details to start");
@@ -369,7 +377,7 @@ describe("contact form before chatting (ask-before mode)", () => {
   it("holds a typed message too, and does not ask again for the next one", () => {
     load().init({ ...BEFORE, contact: { when: "before", name: { show: false }, email: { show: false } } });
     click(q(".launcher"));
-    click(q(".start"));
+    openChat();
     expect(qa('.card input:not([name="website"]):not(.cc-other)')).toHaveLength(1); // only the WhatsApp number is left
     fill({ phone: "9800000000" });
     submit();
@@ -382,7 +390,7 @@ describe("contact form before chatting (ask-before mode)", () => {
   it("names every missing required field, in plain words", () => {
     load().init(BEFORE);
     click(q(".launcher"));
-    click(q(".start"));
+    openChat();
     submit();
     expect(q(".card .err")!.textContent).toBe("Please add your name and a valid WhatsApp number.");
     expect(q(".m.v")).toBeNull();
@@ -391,7 +399,7 @@ describe("contact form before chatting (ask-before mode)", () => {
   it("rejects an email that is not an email, and a phone that is too short", () => {
     load().init(BEFORE);
     click(q(".launcher"));
-    click(q(".start"));
+    openChat();
     fill({ name: "Sneha", phone: "123", email: "not-an-email" });
     submit();
     expect(q(".card .err")!.textContent).toBe("Please add a valid WhatsApp number and a valid email.");
@@ -400,7 +408,7 @@ describe("contact form before chatting (ask-before mode)", () => {
   it("accepts name and phone with no email (email is optional)", () => {
     load().init(BEFORE);
     click(q(".launcher"));
-    click(q(".start"));
+    openChat();
     fill({ name: "Sneha", phone: "9800000000" });
     submit();
     expect(root().textContent).toContain("Details shared");
@@ -410,7 +418,7 @@ describe("contact form before chatting (ask-before mode)", () => {
   it("makes the email required when configured", () => {
     load().init({ ...CONFIG, contact: { when: "before", email: { show: true, required: true } } });
     click(q(".launcher"));
-    click(q(".start"));
+    openChat();
     expect(qa(".card label").map((l) => l.textContent)).toEqual(["Your name", "WhatsApp number", "Email"]);
     fill({ name: "Sneha", phone: "9800000000" });
     submit();
@@ -420,7 +428,7 @@ describe("contact form before chatting (ask-before mode)", () => {
   it("needs a way to reach the visitor when both phone and email are optional", () => {
     load().init({ ...CONFIG, contact: { when: "before", phone: { show: true, required: false } } });
     click(q(".launcher"));
-    click(q(".start"));
+    openChat();
     fill({ name: "Sneha" });
     submit();
     expect(q(".card .err")!.textContent).toBe("Please add a WhatsApp number or an email so we can reach you.");
@@ -432,7 +440,7 @@ describe("contact form before chatting (ask-before mode)", () => {
   it("does not ask again after a page reload in the same tab", () => {
     load().init(BEFORE);
     click(q(".launcher"));
-    click(q(".start"));
+    openChat();
     fill({ name: "Sneha", phone: "9800000000", email: "sneha@example.com" });
     submit();
 
@@ -440,7 +448,7 @@ describe("contact form before chatting (ask-before mode)", () => {
     delete (window as unknown as { ZunkireeChat?: unknown }).ZunkireeChat;
     load().init(BEFORE);
     click(q(".launcher"));
-    click(q(".start"));
+    openChat();
     expect(qa(".card form")).toHaveLength(0);
     expect(q<HTMLTextAreaElement>("textarea")!.disabled).toBe(false);
   });
@@ -448,7 +456,7 @@ describe("contact form before chatting (ask-before mode)", () => {
   it("in the default (ask-after) mode the first message goes straight out and the form comes later", () => {
     load().init(CONFIG);
     click(q(".launcher"));
-    click(q(".start"));
+    openChat();
     expect(qa(".card form")).toHaveLength(0);
     expect(q<HTMLTextAreaElement>("textarea")!.disabled).toBe(false);
     type("hello");
@@ -461,15 +469,88 @@ describe("contact form before chatting (ask-before mode)", () => {
   });
 });
 
-describe("start card", () => {
-  it("keeps the arrow in the accent colour: the subtitle rule must not catch it", () => {
-    load().init(CONFIG);
+describe("Home: booking card + Ask us anything box", () => {
+  const ask = () => q<HTMLInputElement>(".ask input")!;
+  const typeAsk = (v: string) => {
+    ask().value = v;
+    ask().dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  const enter = () => ask().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+  const open = (cfg: object = CONFIG) => {
+    load().init(cfg);
     click(q(".launcher"));
-    const css = q("style")!.textContent!;
-    expect(css).toContain(".start .sub{");
-    expect(css).not.toMatch(/\.start span\{/);
-    expect(q(".start .sub")!.textContent).toBe("Ask us anything");
-    expect(q(".start .arrow")).not.toBeNull();
+  };
+  it("draws hero, booking card (with chevron), ask box (title, sub, chips, input) and nav, in that order", () => {
+    open();
+    const order = qa(".hero, .home > .linkrow, .home > .ask, .nav");
+    expect(order.map((e) => e.className.split(" ")[0])).toEqual(["hero", "linkrow", "ask", "nav"]);
+    expect(q(".linkrow .chev")!.getAttribute("aria-hidden")).toBe("true");
+    expect(q(".linkrow .chev svg")).not.toBeNull();
+    expect(q(".ask b")!.textContent).toBe("Ask us anything");
+    expect(q(".ask .sub")!.textContent).toBe("Pick a popular topic or type your own question");
+    expect(qa(".ask .chip").map((c) => c.textContent)).toEqual(["Study in the UK", "Visa help"]);
+    expect(ask().placeholder).toBe("Type your question…");
+    expect(ask().getAttribute("aria-label")).toBeTruthy();
+    expect(ask().maxLength).toBe(2000);
+    expect(q(".ask .arrow")!.getAttribute("aria-label")).toBe("Send message");
+    expect(q(".start")).toBeNull();
+    expect(byText(".sec", "Popular topics")).toBeUndefined();
+  });
+  it("no booking link: no card, the ask box is still there", () => {
+    open({ ...CONFIG, link: null });
+    expect(q(".linkrow")).toBeNull();
+    expect(q(".ask input")).not.toBeNull();
+  });
+  it("no topics: the ask box has no chips", () => {
+    open({ ...CONFIG, topics: [] });
+    expect(q(".ask .chips")).toBeNull();
+    expect(q(".ask input")).not.toBeNull();
+  });
+  it("typing + Enter opens the chat and sends it through the normal send", () => {
+    open();
+    typeAsk("What are the fees?");
+    enter();
+    expect(q(".msgs")).not.toBeNull();
+    expect(qa(".m.v").map((m) => m.textContent)).toEqual(["What are the fees?"]);
+  });
+  it("typing + the send button does the same", () => {
+    open();
+    typeAsk("Hello there");
+    expect(q<HTMLButtonElement>(".ask .arrow")!.disabled).toBe(false);
+    click(q(".ask .arrow"));
+    expect(qa(".m.v").map((m) => m.textContent)).toEqual(["Hello there"]);
+  });
+  it("empty or spaces-only does nothing and the button looks disabled", () => {
+    open();
+    expect(q<HTMLButtonElement>(".ask .arrow")!.disabled).toBe(true);
+    enter();
+    typeAsk("   ");
+    expect(q<HTMLButtonElement>(".ask .arrow")!.disabled).toBe(true);
+    enter();
+    click(q(".ask .arrow"));
+    expect(q(".msgs")).toBeNull();
+  });
+  it("a chip tap still sends its label", () => {
+    open();
+    click(qa(".ask .chip")[0]);
+    expect(qa(".m.v").map((m) => m.textContent)).toEqual(["Study in the UK"]);
+  });
+  it("the away state shows in the new layout", () => {
+    open({ ...CONFIG, online: false });
+    expect(q(".team .dot.off")).not.toBeNull();
+    expect(q(".team")!.textContent).toContain("Away");
+    expect(q(".ask")).not.toBeNull();
+  });
+  it("an old config that still sets startCard / topicsTitle renders without errors", () => {
+    expect(() => open({ ...CONFIG, startCard: { title: "Old", sub: "Old sub" }, topicsTitle: "Old topics" })).not.toThrow();
+    expect(q(".ask b")!.textContent).toBe("Ask us anything");
+    expect(root().textContent).not.toContain("Old topics");
+  });
+  it("the details gate still applies: with details required first, the text is held and the form appears", () => {
+    open({ ...CONFIG, contact: { when: "before", defaultCountryCode: "+977" } });
+    typeAsk("Question first");
+    enter();
+    expect(q(".card form")).not.toBeNull();
   });
 });
 
@@ -489,7 +570,7 @@ describe("accessibility basics", () => {
   it("labels the launcher, panel, message box and the log", () => {
     load().init(CONFIG);
     click(q(".launcher"));
-    click(q(".start"));
+    openChat();
     expect(q(".launcher")!.getAttribute("aria-label")).toBe("Close chat");
     expect(q(".panel")!.getAttribute("role")).toBe("dialog");
     expect(q(".panel")!.getAttribute("aria-label")).toBe("Chat with Admizz Education");

@@ -17,6 +17,11 @@ const root = () => document.getElementById("zk-chat-host")!.shadowRoot!;
 const q = <T extends Element>(sel: string) => root().querySelector(sel) as T | null;
 const qa = <T extends Element>(sel: string) => Array.from(root().querySelectorAll(sel)) as T[];
 const click = (el: Element | null) => (el as HTMLElement).click();
+// The Home screen has no "Start a conversation" card any more: open the chat from the Messages tab (its button, or the existing conversation).
+const openChat = () => {
+  click(root().querySelectorAll(".nav button")[1] ?? null);
+  click(q(".convo") ?? q(".btn"));
+};
 const text = () => root().textContent ?? "";
 
 const INBOX = "AbCdEfGhIjKlMnOpQrStUvWx";
@@ -79,7 +84,8 @@ function typeAndSend(t: string) {
 async function chat(first = "Hello") {
   load().init(CONFIG);
   click(q(".launcher"));
-  click(q(".start"));
+  click(root().querySelectorAll(".nav button")[1] ?? null);
+  click(q(".convo") ?? q(".btn"));
   for (const [sel, v] of [['input[aria-label="Your name"]', "Sneha"], ['input[aria-label="WhatsApp number"]', "9800000000"], ['input[aria-label="Email"]', "s@example.com"]] as const) {
     const el = q<HTMLInputElement>(sel);
     if (el) el.value = v;
@@ -96,9 +102,10 @@ function reload() {
   load().init(CONFIG);
 }
 /** After a reload the widget starts on the home view: open the bubble and go to the conversation. */
-function openChat() {
+function reopenChat() {
   click(q(".launcher"));
-  click(q(".convo") ?? q(".start"));
+  click(root().querySelectorAll(".nav button")[1] ?? null);
+  click(q(".convo") ?? q(".btn"));
 }
 const reply = (id: number, content: string | null, extra: Partial<Msg> = {}) => thread.push({ id, message_type: 1, content, ...extra });
 
@@ -148,7 +155,7 @@ describe("profile_summary and lead_form", () => {
     // contact "after": the visitor has not shared details when the AI's card arrives
     load().init({ ...CONFIG, contact: { when: "after", defaultCountryCode: "+977" } });
     click(q(".launcher"));
-    click(q(".start"));
+    openChat();
     typeAndSend("hi");
     await flush();
     q<HTMLFormElement>(".card form")?.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
@@ -223,7 +230,7 @@ describe("history on reload", () => {
     ];
     reload();
     await vi.advanceTimersByTimeAsync(100);
-    openChat();
+    reopenChat();
     const t = text();
     expect(t.indexOf("First question")).toBeLessThan(t.indexOf("First answer"));
     expect(t.indexOf("First answer")).toBeLessThan(t.indexOf("Second question"));
@@ -240,7 +247,7 @@ describe("history on reload", () => {
     thread = Array.from({ length: 70 }, (_, i) => ({ id: 200 + i, message_type: i % 2 === 0 ? 0 : 1, content: `msg-${i}`, created_at: i + 1 }));
     reload();
     await vi.advanceTimersByTimeAsync(100);
-    openChat();
+    reopenChat();
     expect(text()).not.toContain("msg-19 ");
     expect(text()).toContain("msg-69");
     expect(text()).toContain("msg-20");
@@ -251,7 +258,7 @@ describe("history on reload", () => {
     reload();
     (fetch as unknown as ReturnType<typeof vi.fn>).mockImplementation(async () => new Response("{}", { status: 500 }));
     await vi.advanceTimersByTimeAsync(5000);
-    openChat();
+    reopenChat();
     expect(text()).toContain("Remember me");
   });
 });
@@ -510,29 +517,18 @@ describe("expand button (wide window, every screen)", () => {
     expect(css.indexOf(".zk.expanded .panel{left:50%")).toBeLessThan(mobileAt);
     expect(css).toContain("@media (prefers-reduced-motion:reduce){.panel,.zk.open .panel,.launcher,.backdrop,.zk.expanded.open .backdrop{transition:none}");
   });
-  it("the home screen keeps its one-column markup and only the wide window (desktop) gets the icon background on the panel and the Messages list", () => {
+  it("expanded (desktop only): plain background, and the Home content + hero text sit in a centred 720px column", () => {
     load().init(CONFIG);
     const css = q("style")!.textContent ?? "";
-    expect(css).toMatch(/@media \(min-width:668px\)\{\.zk\.expanded \.panel\{background:url\("data:image\/svg\+xml,[^}]*\}\.zk\.expanded \.list\{background:transparent\}\.zk\.expanded \.linkrow\{background:#fff;/);
-    expect(css).toContain(".home{flex:1;overflow-y:auto;padding:0 16px 8px;margin-top:-40px;position:relative;z-index:2}"); // unchanged
-    expect(css).not.toMatch(/(^|[;,}"])\.panel\{[^}]*data:image/); // the plain .panel rule has no pattern
-    click(q(".launcher"));
-    expect(qa(".hero, .home, .nav")).toHaveLength(3);
-    expect(q(".start")).toBeTruthy();
-  });
-  it("every expanded view (home, chat, Messages list) is 620px high; on the home the extra height is spread in the lower section, not the hero (desktop media only)", () => {
-    load().init(CONFIG);
-    const css = q("style")!.textContent ?? "";
-    expect(css).toContain(".zk.expanded .panel{left:50%;right:auto;bottom:24px;width:min(900px,calc(100vw - 48px));height:min(620px,calc(100vh - 48px));");
+    expect(css).toContain("@media (min-width:668px){.zk.expanded .panel{background:#F7F8FA}.zk.expanded .list{background:transparent}");
+    expect(css).toContain(".zk.expanded .home{padding-left:max(16px,calc((100% - 720px) / 2));padding-right:max(16px,calc((100% - 720px) / 2))}");
+    expect(css).toContain(".zk.expanded .hero{padding-left:max(22px,calc((100% - 720px) / 2 + 6px))");
+    const at = css.indexOf(".zk.expanded .home{padding-left");
+    expect(css.lastIndexOf("@media (min-width:668px){", at)).toBeGreaterThan(css.lastIndexOf("@media (max-width:667px)", at));
+    expect(css).not.toContain(".zk.expanded .home .linkrow{margin-top:auto");
+    expect(css).not.toContain(".zk.expanded .home .sec");
+    expect(css).toContain("height:min(620px,calc(100vh - 48px));");
     expect(css).not.toContain("500px");
-    expect(css).not.toContain("v-home");
-    expect(css).not.toMatch(/\.zk\.expanded[^{]*\{[^}]*height:auto/);
-    expect(css).not.toContain(".zk.expanded .hero");
-    const rule = ".zk.expanded .home{display:flex;flex-direction:column;padding-bottom:0}.zk.expanded .home>*{flex:none}.zk.expanded .home .sec{margin-top:auto}.zk.expanded .home .linkrow{margin-top:auto;margin-bottom:auto}";
-    expect(css).toContain(rule);
-    const at = css.indexOf(rule);
-    expect(css.lastIndexOf("@media (min-width:668px){", at)).toBeGreaterThan(css.lastIndexOf("@media (max-width:667px)", at)); // inside the desktop block
-    expect(css).toContain("(160deg,var(--primary) 0%,var(--primary2) 100%);color:#fff;padding:20px 22px 66px;position:relative;overflow:hidden;flex:none}"); // the normal hero is unchanged
   });
   it("the backdrop is aria-hidden; clicking it while expanded shrinks the chat, saves '0', and keeps it open (home too)", () => {
     window.localStorage.setItem(KEY, "1");
@@ -547,17 +543,14 @@ describe("expand button (wide window, every screen)", () => {
     click(bd);
     expect(window.localStorage.getItem(KEY)).toBe("0");
   });
-  it("the message area has the wash and the study-icon pattern (a 260px svg tile)", () => {
+  it("the message area, Home body and wide panel use the plain #F7F8FA: no study-icon pattern, no color wash, anywhere", () => {
     load().init(CONFIG);
     const css = q("style")!.textContent ?? "";
-    const m = css.match(/\.msgs\{[^}]*\}/)![0];
-    expect(m).toContain('url("data:image/svg+xml,');
-    expect(m).toContain("0 0/260px 260px repeat");
-    expect(m).toContain("(circle at 100% 0,rgba(253,237,34,.18),rgba(253,237,34,0) 260px),");
-    expect(m).toContain("(180deg,#E9EEFC 0%,#F6F7FD 55%,#FFFDF0 100%)");
-    const uri = m.slice(m.indexOf("data:image/svg+xml,") + 19, m.indexOf('")'));
-    expect(decodeURIComponent(uri)).toContain('stroke="#001353" stroke-opacity=".08"');
-    expect(css).not.toMatch(/\.msgs\{[^}]*var\(--soft\)/);
+    expect(css).toContain(".msgs{flex:1;overflow-y:auto;background:#F7F8FA;");
+    expect(css).not.toContain("data:image/svg");
+    expect(css).not.toContain("260px 260px");
+    expect(css).not.toContain("gradient(circle at 100% 0");
+    expect(css).not.toContain("#E9EEFC");
   });
   it("reports version 0.3.1", () => {
     expect((load() as unknown as { version: string }).version).toBe("0.3.1");
