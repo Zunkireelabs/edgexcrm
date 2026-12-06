@@ -25,6 +25,9 @@ export const DEFAULT_SOURCE_OPTIONS: Record<SourceKind, readonly SourceOption[]>
     { value: "email", label: "Email inquiry" },
     { value: "manual_entry", label: "Manual entry" },
     { value: "other", label: "Other" },
+    // EDGEX-204: the two values the system itself writes for leads that arrive without a person choosing one.
+    { value: "website", label: "Website" },
+    { value: "affiliate", label: "Affiliate" },
   ],
   // How the lead came in.
   channel: [
@@ -76,4 +79,36 @@ export function mergeSourceOptions(kind: SourceKind, extra: readonly SourceOptio
 
 export function isSourceKind(v: unknown): v is SourceKind {
   return typeof v === "string" && (SOURCE_KINDS as readonly string[]).includes(v);
+}
+
+// ── Display (EDGEX-204): the stored slug -> the option's label ─────────────────────────────────────────────────────────
+/** Per list: stored value -> label. Built from the merged option lists (starting options + the tenant's own). */
+export type SourceLabelMaps = Partial<Record<SourceKind, Record<string, string>>>;
+
+export function sourceLabelMaps(lists: Partial<Record<SourceKind, readonly SourceOption[]>>): SourceLabelMaps {
+  const out: SourceLabelMaps = {};
+  for (const kind of SOURCE_KINDS) {
+    const list = lists[kind];
+    if (!list) continue;
+    out[kind] = Object.fromEntries(list.map((o) => [o.value.toLowerCase(), o.label]));
+  }
+  return out;
+}
+
+/** "social_media" -> "Social Media": what a value with no matching option shows (the long-standing list behaviour). */
+function humanizeSlug(v: string): string {
+  return v.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+/**
+ * What the Leads list / filter shows for a stored Source value: the option's label when there is one, else a readable
+ * version of the stored text (category and channel are slugs; page/account is free text and shown as typed).
+ * "" when the lead has no value.
+ */
+export function sourceDisplayLabel(kind: SourceKind, value: string | null | undefined, maps?: SourceLabelMaps): string {
+  const v = (value ?? "").trim();
+  if (!v) return "";
+  const hit = maps?.[kind]?.[v.toLowerCase()];
+  if (hit) return hit;
+  return kind === "account" ? v : humanizeSlug(v);
 }

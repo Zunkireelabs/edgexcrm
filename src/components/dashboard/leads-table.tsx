@@ -137,6 +137,9 @@ import { normaliseLeadTag } from "@/lib/leads/tags";
 import { GridEmptyState, emptyVariant } from "@/components/dashboard/leads/table/grid-empty-state";
 import { GridPagination } from "@/components/dashboard/leads/table/grid-pagination";
 import { attachV2, V2_DEFAULT_KEYS } from "@/components/dashboard/leads/table/v2-columns";
+import { EDUCATION_COLUMN_KEY_ALIASES } from "@/lib/leads/column-key-aliases";
+import { sourceDisplayLabel, sourceLabelMaps } from "@/lib/leads/source-options";
+import { useLeadSourceOptions } from "@/industries/education-consultancy/features/student-record/components/use-lead-source-options";
 import { clearGridPrefs, defaultPrefs, loadGridPrefs, saveGridPrefs, type GridPrefs } from "@/components/dashboard/leads/table/grid-prefs";
 import { POSITION_ROUTE_MAP_WITH_ADMIN } from "@/industries/education-consultancy/features/new-leads-triage/position-routing";
 import { DESTINATION_SYNONYM_KEYS } from "@/lib/leads/destination-normalize";
@@ -1005,6 +1008,11 @@ export function LeadsTable({
   // Destinations only exists as a field for education_consultancy (registry/leads.ts
   // Gap 4) — no point requesting a fourth dimension every other tenant can't pick.
   const wantsDestinationFacet = industryId === "education_consultancy";
+  // EDGEX-204: the four profile Source fields are filterable with counts for education. Category counts ride the existing
+  // `source` facet; channel / page-account / campaign are counted by the server with the list's own query.
+  const wantsSourceFourFacets = industryId === "education_consultancy";
+  const { lists: sourceOptionLists } = useLeadSourceOptions(wantsSourceFourFacets);
+  const sourceLabels = useMemo(() => sourceLabelMaps(sourceOptionLists), [sourceOptionLists]);
   // Field of study / Level of study: unlike Destinations (a live facet over real
   // lead data), these two are FIXED dropdowns sourced from the tenant's own
   // Settings > Courses / Interested Degree Level catalogs (Admizz's explicit ask —
@@ -1024,6 +1032,9 @@ export function LeadsTable({
   const [serverAssigneeFacet, setServerAssigneeFacet] = useState<FacetOptionLike[] | null>(null);
   const [serverCollaboratorFacet, setServerCollaboratorFacet] = useState<FacetOptionLike[] | null>(null);
   const [serverDestinationFacet, setServerDestinationFacet] = useState<FacetOptionLike[] | null>(null);
+  const [serverChannelFacet, setServerChannelFacet] = useState<FacetOptionLike[] | null>(null);
+  const [serverAccountFacet, setServerAccountFacet] = useState<FacetOptionLike[] | null>(null);
+  const [serverCampaignFacet, setServerCampaignFacet] = useState<FacetOptionLike[] | null>(null);
   // EDGEX-126 footer: { stages, needFollowUp } over ALL filtered leads, from the SAME facets request (no extra HTTP call).
   const [serverSummary, setServerSummary] = useState<{ stages: number | null; needFollowUp: number | null } | null>(null);
   const facetFetchParams = useMemo(() => {
@@ -1042,11 +1053,14 @@ export function LeadsTable({
       wantsAssigneeFacet && "assignee",
       wantsCollaboratorFacet && "collaborator",
       wantsDestinationFacet && "destination",
+      wantsSourceFourFacets && "channel",
+      wantsSourceFourFacets && "account",
+      wantsSourceFourFacets && "campaign",
       useToolbarV2 && "summary",
     ].filter(Boolean);
     params.set("facets", dims.join(","));
     return params;
-  }, [serverPaginated, isStagingView, buildFetchParams, itemsPerPage, wantsAssigneeFacet, wantsCollaboratorFacet, wantsDestinationFacet, useToolbarV2]);
+  }, [serverPaginated, isStagingView, buildFetchParams, itemsPerPage, wantsAssigneeFacet, wantsCollaboratorFacet, wantsDestinationFacet, wantsSourceFourFacets, useToolbarV2]);
 
   const serverFacetsActive = !!facetFetchParams;
   // Option NAMES survive a facet the server can't count (null): Source/Destination values
@@ -1054,6 +1068,9 @@ export function LeadsTable({
   // just drop the numbers — an empty picker would be worse than an uncounted one.
   const [lastSourceNames, setLastSourceNames] = useState<string[]>([]);
   const [lastDestinationNames, setLastDestinationNames] = useState<string[]>([]);
+  const [lastChannelNames, setLastChannelNames] = useState<string[]>([]);
+  const [lastAccountNames, setLastAccountNames] = useState<string[]>([]);
+  const [lastCampaignNames, setLastCampaignNames] = useState<string[]>([]);
 
   useEffect(() => {
     if (!facetFetchParams) {
@@ -1061,6 +1078,9 @@ export function LeadsTable({
       setServerAssigneeFacet(null);
       setServerCollaboratorFacet(null);
       setServerDestinationFacet(null);
+      setServerChannelFacet(null);
+      setServerAccountFacet(null);
+      setServerCampaignFacet(null);
       setServerSummary(null);
       return;
     }
@@ -1078,6 +1098,9 @@ export function LeadsTable({
             assignee?: { options: FacetOptionLike[] } | null;
             collaborator?: { options: FacetOptionLike[] } | null;
             destination?: { options: FacetOptionLike[] } | null;
+            channel?: { options: FacetOptionLike[] } | null;
+            account?: { options: FacetOptionLike[] } | null;
+            campaign?: { options: FacetOptionLike[] } | null;
             summary?: { stages: number | null; needFollowUp: number | null } | null;
           } | null;
         };
@@ -1090,6 +1113,9 @@ export function LeadsTable({
           setServerAssigneeFacet(null);
           setServerCollaboratorFacet(null);
           setServerDestinationFacet(null);
+          setServerChannelFacet(null);
+          setServerAccountFacet(null);
+          setServerCampaignFacet(null);
           setServerSummary(null);
         } else if (body.data?.facets === null || body.data?.facets === undefined) {
           // route.ts returns `facets: null` when the active ?f= tree isn't losslessly
@@ -1108,6 +1134,9 @@ export function LeadsTable({
           setServerAssigneeFacet(null);
           setServerCollaboratorFacet(null);
           setServerDestinationFacet(null);
+          setServerChannelFacet(null);
+          setServerAccountFacet(null);
+          setServerCampaignFacet(null);
           setServerSummary(null);
         } else {
           // Per-facet `null` from the server means "no faithful number for this facet
@@ -1120,10 +1149,16 @@ export function LeadsTable({
             !wanted || v === null ? null : (v?.options ?? []);
           if (f.source) setLastSourceNames(f.source.options.map((o) => o.name));
           if (f.destination) setLastDestinationNames(f.destination.options.map((o) => o.name));
+          if (f.channel) setLastChannelNames(f.channel.options.map((o) => o.name));
+          if (f.account) setLastAccountNames(f.account.options.map((o) => o.name));
+          if (f.campaign) setLastCampaignNames(f.campaign.options.map((o) => o.name));
           setServerSourceFacet(pick(f.source, true));
           setServerAssigneeFacet(pick(f.assignee, wantsAssigneeFacet));
           setServerCollaboratorFacet(pick(f.collaborator, wantsCollaboratorFacet));
           setServerDestinationFacet(pick(f.destination, wantsDestinationFacet));
+          setServerChannelFacet(pick(f.channel, wantsSourceFourFacets));
+          setServerAccountFacet(pick(f.account, wantsSourceFourFacets));
+          setServerCampaignFacet(pick(f.campaign, wantsSourceFourFacets));
           setServerSummary(f.summary ?? null);
         }
       })
@@ -1134,7 +1169,7 @@ export function LeadsTable({
         console.error("Failed to load lead facets", err);
       });
     return () => controller.abort();
-  }, [facetFetchParams, wantsAssigneeFacet, wantsCollaboratorFacet, wantsDestinationFacet]);
+  }, [facetFetchParams, wantsAssigneeFacet, wantsCollaboratorFacet, wantsDestinationFacet, wantsSourceFourFacets]);
 
   const sources = useMemo(
     () =>
@@ -1276,6 +1311,12 @@ export function LeadsTable({
     if (serverDestinationFacet) return new Map(serverDestinationFacet.map((o) => [o.name, o.count]));
     return serverFacetsActive && wantsDestinationFacet ? null : clientDestinationCounts;
   }, [serverDestinationFacet, clientDestinationCounts, serverFacetsActive, wantsDestinationFacet]);
+
+  // EDGEX-204: counts for Source channel / page-account / campaign — server-counted with the list's own query, or no
+  // number at all (null): never a guess from the loaded page.
+  const channelCounts = useMemo<Map<string, number> | null>(() => (serverChannelFacet ? new Map(serverChannelFacet.map((o) => [o.name, o.count])) : null), [serverChannelFacet]);
+  const accountCounts = useMemo<Map<string, number> | null>(() => (serverAccountFacet ? new Map(serverAccountFacet.map((o) => [o.name, o.count])) : null), [serverAccountFacet]);
+  const campaignCounts = useMemo<Map<string, number> | null>(() => (serverCampaignFacet ? new Map(serverCampaignFacet.map((o) => [o.name, o.count])) : null), [serverCampaignFacet]);
 
   // Secondary toolbar filters (form/counselor/collaborator/source/tag/created/
   // prospect industry). serverPaginated mode sends these as query params (buildFetchParams
@@ -2135,10 +2176,18 @@ export function LeadsTable({
             return stage?.name || lead.status;
           }
           case "source": {
+            // Education: the category's label (the list column shows the same). Other industries: form name first, as before.
+            if (industryId === "education_consultancy") return sourceDisplayLabel("category", lead.intake_source, sourceLabels);
             const formName = lead.form_config_id ? formMap[lead.form_config_id] : null;
             const src = formName || lead.intake_source;
             return src ? src.replace(/_/g, " ") : "";
           }
+          case "source_channel":
+            return sourceDisplayLabel("channel", lead.intake_medium, sourceLabels);
+          case "source_account":
+            return sourceDisplayLabel("account", lead.intake_account, sourceLabels) || lead.form_source || "";
+          case "form":
+            return lead.form_config_id ? formMap[lead.form_config_id] || "" : "";
           case "medium":
             return lead.intake_medium || "";
           case "campaign":
@@ -2312,6 +2361,9 @@ export function LeadsTable({
     return Array.from(keySet).sort();
   }, [localLeads]);
 
+  // EDGEX-204: education renamed Medium / Form Source -> Source channel / Source page / account; old saved layouts still load.
+  const columnKeyAliases = industryId === "education_consultancy" ? EDUCATION_COLUMN_KEY_ALIASES : undefined;
+
   // Full column catalog for this industry + discovered custom fields.
   const allColumns = useMemo(
     () => getLeadColumns(industryId, customFieldKeys, maxBranches),
@@ -2349,7 +2401,7 @@ export function LeadsTable({
       ),
       ...extraDefaultVisibleKeys.filter((k) => k !== "name" && k !== "actions"),
     ];
-    setVisibleKeys(loadColumnPrefs(tenantId, currentUserId, validKeys, defKeys, columnPrefsScope));
+    setVisibleKeys(loadColumnPrefs(tenantId, currentUserId, validKeys, defKeys, columnPrefsScope, columnKeyAliases));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tenantId, currentUserId]);
 
@@ -2377,7 +2429,7 @@ export function LeadsTable({
     ).sort().map((k) => `cf:${k}`);
     const staticKeys = getLeadColumns(industryId, []).filter((c) => !c.required).map((c) => c.key);
     setGridPrefs(
-      loadGridPrefs({ tenantId, userId: currentUserId, scope: columnPrefsScope, validKeys: [...staticKeys, ...cfKeys], defaultKeys: v2DefaultKeys }),
+      loadGridPrefs({ tenantId, userId: currentUserId, scope: columnPrefsScope, validKeys: [...staticKeys, ...cfKeys], defaultKeys: v2DefaultKeys, aliases: columnKeyAliases }),
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [useToolbarV2, tenantId, currentUserId]);
@@ -2459,6 +2511,7 @@ export function LeadsTable({
       memberMap,
       memberNames,
       formMap,
+      sourceLabels,
       entityMap,
       branchMap,
       memberBranchMap,
@@ -2600,7 +2653,7 @@ export function LeadsTable({
       openTaskLeadIds,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [memberMap, memberNames, formMap, entityMap, branchMap, memberBranchMap, roleMap, stages, industryId, selectedIds, unreadLeadIds, followUpStaleDays, leadLists, viewMode, intakeListId, canEditRows, leads, openTaskLeadIds, assignableMembers, teamMembers, isAdmin],
+    [memberMap, memberNames, formMap, sourceLabels, entityMap, branchMap, memberBranchMap, roleMap, stages, industryId, selectedIds, unreadLeadIds, followUpStaleDays, leadLists, viewMode, intakeListId, canEditRows, leads, openTaskLeadIds, assignableMembers, teamMembers, isAdmin],
   );
 
   // Total column count: signal-bar + 2 anchors (select + avatar) + visible data columns + 1 actions column
@@ -2850,6 +2903,20 @@ export function LeadsTable({
   // entries above byte-for-byte — the bar must not ship with a visible count
   // regression against the toolbar it replaces.
   const advancedFilterOptionOverrides: Partial<Record<string, FilterOption[]>> = useMemo(() => {
+    // Values for the Source channel / page-account / campaign pickers: the server's counted values (zero-count values are
+    // not offered), or the last list it gave while it cannot count (uncounted, never an empty picker).
+    const sourceValueOptions = (
+      kind: "channel" | "account" | "campaign",
+      facet: FacetOptionLike[] | null,
+      lastNames: string[],
+      counts: Map<string, number> | null,
+    ): FilterOption[] => {
+      const names = facet ? facet.map((o) => o.name) : lastNames;
+      return names.map((v) => ({
+        value: v,
+        label: `${kind === "campaign" ? v : sourceDisplayLabel(kind, v, sourceLabels) || v}${countSuffix(counts, v)}`,
+      }));
+    };
     const selectedAssignees = new Set(selectedValuesForField("assignees"));
     const selectedStages = new Set(selectedValuesForField("stage"));
 
@@ -2867,7 +2934,14 @@ export function LeadsTable({
       stage: leadLists
         .filter((l) => isAdmin || (!l.is_staging && !l.is_archive) || selectedStages.has(l.id))
         .map((l) => ({ value: l.id, label: l.name })),
-      source: sources.map((s) => ({ value: s, label: `${s}${countSuffix(sourceCounts, s)}` })),
+      // Education: the option's label ("Seminar / Event"), not the stored slug ("trade_show"); the value stays the slug.
+      source: sources.map((s) => ({
+        value: s,
+        label: `${wantsSourceFourFacets ? sourceDisplayLabel("category", s, sourceLabels) || s : s}${countSuffix(sourceCounts, s)}`,
+      })),
+      source_channel: sourceValueOptions("channel", serverChannelFacet, lastChannelNames, channelCounts),
+      source_account: sourceValueOptions("account", serverAccountFacet, lastAccountNames, accountCounts),
+      source_campaign: sourceValueOptions("campaign", serverCampaignFacet, lastCampaignNames, campaignCounts),
       assignees: [
         ...(isOfferedByCount(counselorCounts, "unassigned", selectedAssignees.has("unassigned"))
           ? [{ value: "unassigned", label: `Unassigned${countSuffix(counselorCounts, "unassigned")}` }]
@@ -2945,6 +3019,17 @@ export function LeadsTable({
     statusFilterOptions,
     sources,
     sourceCounts,
+    sourceLabels,
+    wantsSourceFourFacets,
+    serverChannelFacet,
+    serverAccountFacet,
+    serverCampaignFacet,
+    lastChannelNames,
+    lastAccountNames,
+    lastCampaignNames,
+    channelCounts,
+    accountCounts,
+    campaignCounts,
     counselorCounts,
     counselors,
     memberNames,
@@ -3018,6 +3103,9 @@ export function LeadsTable({
         assignees: counselorCounts,
         collaborators: collaboratorCounts,
         source: sourceCounts,
+        source_channel: channelCounts,
+        source_account: accountCounts,
+        source_campaign: campaignCounts,
         destinations: destinationCounts,
       },
       countLoader: toolbarStageCountLoader,
@@ -3025,7 +3113,7 @@ export function LeadsTable({
         stage: new Map(leadLists.map((l) => [l.id, stageDotColor(l)])),
       },
     }),
-    [advancedGetOptions, counselorCounts, collaboratorCounts, sourceCounts, destinationCounts, toolbarStageCountLoader, leadLists]
+    [advancedGetOptions, counselorCounts, collaboratorCounts, sourceCounts, channelCounts, accountCounts, campaignCounts, destinationCounts, toolbarStageCountLoader, leadLists]
   );
 
   return (

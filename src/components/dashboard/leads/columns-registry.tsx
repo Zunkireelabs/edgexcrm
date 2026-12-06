@@ -16,6 +16,7 @@ import type { Lead, LeadList, PipelineStage } from "@/types/database";
 import { normalizeDestinations, normalizeFieldOfStudy } from "@/lib/leads/destination-normalize";
 import { getLeadFullName } from "@/components/dashboard/lead/lead-name";
 import { getLeadCity } from "@/lib/leads/lead-location";
+import { sourceDisplayLabel, type SourceLabelMaps } from "@/lib/leads/source-options";
 
 // Fixed cap for the mobile card-style sub-block (not part of desktop column resize).
 export const EMAIL_MOBILE_WIDTH = 140;
@@ -24,6 +25,8 @@ export interface LeadColumnCtx {
   memberMap: Record<string, string>;
   memberNames?: Record<string, string>;
   formMap: Record<string, string>;
+  /** EDGEX-204: option value -> label for the Source category / channel / page-account columns (education). */
+  sourceLabels?: SourceLabelMaps;
   entityMap: Record<string, string>;
   branchMap: Record<string, string>;
   memberBranchMap: Record<string, string>;
@@ -78,6 +81,8 @@ export interface LeadColumn {
   label: string;
   group: "standard" | "industry" | "custom";
   industries?: string[];
+  /** Hide the column for these industries (a same-key education variant replaces it). */
+  notIndustries?: string[];
   required?: boolean;
   defaultVisible?: boolean;
   thClassName?: string;
@@ -521,6 +526,7 @@ const STATIC_COLUMNS: LeadColumn[] = [
     label: "Source",
     group: "standard",
     defaultVisible: true,
+    notIndustries: ["education_consultancy"],
     renderTh: () => (
       <th key="source" className="px-3 py-2 text-left text-xs font-medium text-gray-600 hidden md:table-cell min-w-[120px]">
         Source
@@ -595,26 +601,71 @@ const STATIC_COLUMNS: LeadColumn[] = [
     },
   },
 
-  // ── form_source (which page lead came from — education_consultancy only)
+  // ── EDGEX-204: the four profile Source fields as list columns (education_consultancy only) ───────────────────────
+  // Same names and values as Edit profile -> Source: Source category / Source channel / Source page / account / Campaign.
+  // Category and channel show the option LABEL (the stored value is a slug). Page / account falls back to the lead's
+  // form_source for DISPLAY only (the old "Form Source" column). The old keys keep working in saved column layouts:
+  // medium -> source_channel, form_source -> source_account (src/lib/leads/column-key-aliases.ts).
   {
-    key: "form_source",
-    label: "Form Source",
+    key: "source",
+    label: "Source category",
     group: "standard",
     defaultVisible: true,
     industries: ["education_consultancy"],
     renderTh: () => (
-      <th key="form_source" className="px-3 py-2 text-left text-xs font-medium text-gray-600 hidden md:table-cell min-w-[110px]">
-        Form Source
+      <th key="source" className="px-3 py-2 text-left text-xs font-medium text-gray-600 hidden md:table-cell min-w-[120px]">
+        Source category
       </th>
     ),
-    renderTd: (lead) => {
-      // Prefer the dedicated form_source column; fall back to intake_account
-      // (the page/slug the lead's form posted from) — the public Form
-      // Builder submit API never writes form_source, so this column would
-      // otherwise show blank for every one of those leads.
-      const display = lead.form_source || lead.intake_account;
+    renderTd: (lead, ctx) => {
+      const label = sourceDisplayLabel("category", lead.intake_source, ctx.sourceLabels);
       return (
-        <td key="form_source" className="px-3 py-1.5 hidden md:table-cell whitespace-nowrap">
+        <td key="source" className="px-3 py-1.5 hidden md:table-cell whitespace-nowrap">
+          {label ? (
+            <span className="text-xs px-2 py-0.5 rounded-[8px] bg-gray-100 text-gray-700 whitespace-nowrap">{label}</span>
+          ) : (
+            <span className="text-gray-400">—</span>
+          )}
+        </td>
+      );
+    },
+  },
+  {
+    key: "source_channel",
+    label: "Source channel",
+    group: "standard",
+    defaultVisible: false,
+    industries: ["education_consultancy"],
+    renderTh: () => (
+      <th key="source_channel" className="px-3 py-2 text-left text-xs font-medium text-gray-600 min-w-[120px]">
+        Source channel
+      </th>
+    ),
+    renderTd: (lead, ctx) => {
+      const label = sourceDisplayLabel("channel", lead.intake_medium, ctx.sourceLabels);
+      return (
+        <td key="source_channel" className="px-3 py-1.5 text-sm font-normal text-[#787871] whitespace-nowrap">
+          {label || <span className="text-gray-400">—</span>}
+        </td>
+      );
+    },
+  },
+  {
+    key: "source_account",
+    label: "Source page / account",
+    group: "standard",
+    defaultVisible: true,
+    industries: ["education_consultancy"],
+    renderTh: () => (
+      <th key="source_account" className="px-3 py-2 text-left text-xs font-medium text-gray-600 hidden md:table-cell min-w-[140px]">
+        Source page / account
+      </th>
+    ),
+    renderTd: (lead, ctx) => {
+      // intake_account first (what the profile edits); the lead's form_source only fills in when it is empty.
+      const display = sourceDisplayLabel("account", lead.intake_account, ctx.sourceLabels) || lead.form_source;
+      return (
+        <td key="source_account" className="px-3 py-1.5 hidden md:table-cell whitespace-nowrap">
           {display ? (
             <span className="text-xs px-2 py-0.5 rounded-[4px] border border-gray-300 bg-gray-100 text-gray-700 whitespace-nowrap">
               {display}
@@ -626,6 +677,44 @@ const STATIC_COLUMNS: LeadColumn[] = [
       );
     },
   },
+  {
+    key: "campaign",
+    label: "Campaign",
+    group: "standard",
+    defaultVisible: false,
+    industries: ["education_consultancy"],
+    renderTh: () => (
+      <th key="campaign" className="px-3 py-2 text-left text-xs font-medium text-gray-600 min-w-[110px]">
+        Campaign
+      </th>
+    ),
+    renderTd: (lead) => (
+      <td key="campaign" className="px-3 py-1.5 text-sm font-normal text-[#787871]">
+        {lead.intake_campaign || <span className="text-gray-400">—</span>}
+      </td>
+    ),
+  },
+  // The form the lead came in through (what the old "Source" column used to show first). Optional, hidden by default.
+  {
+    key: "form",
+    label: "Form",
+    group: "standard",
+    defaultVisible: false,
+    industries: ["education_consultancy"],
+    renderTh: () => (
+      <th key="form" className="px-3 py-2 text-left text-xs font-medium text-gray-600 min-w-[120px]">
+        Form
+      </th>
+    ),
+    renderTd: (lead, ctx) => {
+      const formName = lead.form_config_id ? ctx.formMap[lead.form_config_id] : null;
+      return (
+        <td key="form" className="px-3 py-1.5 text-sm font-normal text-[#787871] whitespace-nowrap">
+          {formName || <span className="text-gray-400">—</span>}
+        </td>
+      );
+    },
+  },
 
   // ── medium (intake_medium)
   {
@@ -633,6 +722,7 @@ const STATIC_COLUMNS: LeadColumn[] = [
     label: "Medium",
     group: "standard",
     defaultVisible: false,
+    notIndustries: ["education_consultancy"],
     renderTh: () => (
       <th key="medium" className="px-3 py-2 text-left text-xs font-medium text-gray-600 min-w-[100px]">
         Medium
@@ -651,6 +741,7 @@ const STATIC_COLUMNS: LeadColumn[] = [
     label: "Campaign",
     group: "standard",
     defaultVisible: false,
+    notIndustries: ["education_consultancy"],
     renderTh: () => (
       <th key="campaign" className="px-3 py-2 text-left text-xs font-medium text-gray-600 min-w-[110px]">
         Campaign
@@ -1187,6 +1278,7 @@ export function getLeadColumns(
 ): LeadColumn[] {
   const staticCols = STATIC_COLUMNS.filter((col) => {
     if (col.key === "branch") return maxBranches > 1;
+    if (col.notIndustries && industryId != null && col.notIndustries.includes(industryId)) return false;
     if (!col.industries) return true;
     return industryId != null && col.industries.includes(industryId);
   });

@@ -58,7 +58,7 @@ describe("header labels fit their column width", () => {
   // ~8px per character at 14px Inter, plus ~70px for padding, icon, gap and the hidden sort/pin glyph.
   it("width >= label length * 8 + 70 for every v2 column", () => {
     const labels = Object.fromEntries(getLeadColumns("education_consultancy", [], 2).map((c) => [c.key, c.label]));
-    const keys = [...V2_DEFAULT_KEYS, "name", "phone", "created", "updated_at", "tags", "status", "source", "destinations", "ref_code", "form_source", "branch", "archived_from_stage", "archived_from_status", "archived_by", "archived_at"];
+    const keys = [...V2_DEFAULT_KEYS, "name", "phone", "created", "updated_at", "tags", "status", "source", "destinations", "ref_code", "source_account", "branch", "archived_from_stage", "archived_from_status", "archived_by", "archived_at"];
     const bad: string[] = [];
     for (const k of keys) {
       const v = v2For(k);
@@ -68,7 +68,7 @@ describe("header labels fit their column width", () => {
     expect(bad).toEqual([]);
   });
   it("common fields have real icons", () => {
-    for (const k of ["tags", "status", "source", "destinations", "ref_code", "form_source", "branch", "created", "updated_at"]) expect(v2For(k).icon).toBeDefined();
+    for (const k of ["tags", "status", "source", "destinations", "ref_code", "source_account", "branch", "created", "updated_at"]) expect(v2For(k).icon).toBeDefined();
   });
 });
 

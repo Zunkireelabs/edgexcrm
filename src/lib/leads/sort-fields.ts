@@ -20,6 +20,7 @@ export type SortField =
   | "form_source"
   | "medium"
   | "campaign"
+  | "account"
   | "preferred_contact"
   | "ai_score"
   | "company"
@@ -51,6 +52,8 @@ export const SORT_FIELD_TO_API: Record<SortField, string> = {
   form_source: "form_source",
   medium: "intake_medium",
   campaign: "intake_campaign",
+  // EDGEX-204: Source page / account (education only — its registry key is industry-gated).
+  account: "source_account",
   preferred_contact: "preferred_contact_method",
   ai_score: "ai_score",
   company: "company_name",
@@ -70,9 +73,12 @@ export const COLUMN_SORT_FIELD: Record<string, SortField> = {
   location: "location",
   source: "source",
   ref_code: "ref_code",
-  form_source: "form_source",
+  // (no "form_source" column any more: it is "source_account" below. The SortField stays so an old saved sort still works.)
   medium: "medium",
   campaign: "campaign",
+  // EDGEX-204 education columns (old keys above stay for older saved column layouts and other industries).
+  source_channel: "medium",
+  source_account: "account",
   last_activity: "activity",
   created: "created",
   updated_at: "updated",
@@ -98,6 +104,7 @@ export const HEADER_SORT_LABELS: Array<[SortField, string]> = [
   ["form_source", "Form source"],
   ["medium", "Medium"],
   ["campaign", "Campaign"],
+  ["account", "Source page / account"],
   ["preferred_contact", "Preferred contact"],
   ["ai_score", "AI score"],
   ["company", "Company"],
