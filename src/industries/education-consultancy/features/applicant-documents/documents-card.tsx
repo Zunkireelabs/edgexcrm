@@ -205,7 +205,7 @@ export function ApplicantDocumentsCard({
             <span className={`${SECTION_TITLE_CLASS} flex items-center gap-2`}>
               Documents
               {!loading && (
-                <Badge variant="secondary" className="h-5 px-1.5 text-xs normal-case">
+                <Badge variant="secondary" className="h-5 rounded-full px-1.5 text-xs normal-case">
                   {docs.length}
                 </Badge>
               )}

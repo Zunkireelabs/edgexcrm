@@ -40,7 +40,7 @@ export function CheckInHistoryCard({ leadId, teamMemberNames, teamMemberEmails, 
             <ClockIcon className="h-3.5 w-3.5" />
             Check-in history
             {!loading && (
-              <Badge variant="secondary" className="h-5 px-1.5 text-xs normal-case">
+              <Badge variant="secondary" className="h-5 rounded-full px-1.5 text-xs normal-case">
                 {records.length}
               </Badge>
             )}

@@ -313,7 +313,7 @@ function AISection({
             <CardTitle className="text-base">{title}</CardTitle>
           </div>
           {badge && (
-            <Badge variant="secondary" className="h-5 px-1.5 text-xs">
+            <Badge variant="secondary" className="h-5 rounded-full px-1.5 text-xs">
               {badge}
             </Badge>
           )}

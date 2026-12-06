@@ -118,11 +118,11 @@ export function TabBar<T extends string = TabId>({ tabs, active, onSelect, scrol
           >
             +{hidden.length} more<CaretDownIcon className="!size-3" />
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="w-[220px] rounded-[12px] p-1">
+          <DropdownMenuContent align="start" className="w-[220px]">
             {hidden.map((t) => (
               <DropdownMenuItem
                 key={t.id} onSelect={() => onSelect(t.id)} aria-current={active === t.id ? "page" : undefined}
-                className={cn("h-8 gap-2 rounded-[8px] px-2 text-[14px] font-medium [&_svg]:size-4 [&_svg]:text-[#6b6f76]", active === t.id && "bg-[#f6f7f9]")}
+                className={cn("h-8 gap-2 px-2 text-[14px] font-medium [&_svg]:size-4 [&_svg]:text-[#6b6f76]", active === t.id && "bg-[#f6f7f9]")}
               >
                 {t.icon}{t.label}
                 <span className="ml-auto"><Badge t={t} /></span>

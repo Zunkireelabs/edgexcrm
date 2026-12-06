@@ -109,7 +109,7 @@ export function ActivityTab({ feed, currentUserId, onLog, onAddNote, onCheckIn }
         <span className="flex-1" />
         <DropdownMenu>
           <DropdownMenuTrigger className={BORDERED}><FunnelIcon aria-hidden />Filter</DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-[200px] rounded-[12px] p-1">
+          <DropdownMenuContent align="end" className="w-[200px]">
             {CHIP_ORDER.map((c) => (
               <DropdownMenuItem key={c} onSelect={() => setChip(c)} className={cn(MENU_ITEM, chip === c && "bg-[#f6f7f9]")}>
                 {CHIP_LABEL[c]}<span className="ml-auto text-[12px] text-black/50">{counts[c]}</span>
@@ -119,7 +119,7 @@ export function ActivityTab({ feed, currentUserId, onLog, onAddNote, onCheckIn }
         </DropdownMenu>
         <DropdownMenu>
           <DropdownMenuTrigger ref={logTriggerRef} className={BORDERED}><PlusIcon aria-hidden />Log activity</DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-[260px] rounded-[12px] p-1">
+          <DropdownMenuContent align="end" className="w-[260px]">
             <DropdownMenuItem className={MENU_ITEM} onSelect={viaLogMenu(() => onLog("call"))}><PhoneIcon className="size-4" />Call</DropdownMenuItem>
             <DropdownMenuItem className={MENU_ITEM} onSelect={viaLogMenu(() => onLog("meeting"))}><ClockIcon className="size-4" />Meeting</DropdownMenuItem>
             <DropdownMenuItem className={MENU_ITEM} onSelect={viaLogMenu(() => onLog("email"))}><EnvelopeSimpleIcon className="size-4" />Email (sent outside EdgeX)</DropdownMenuItem>

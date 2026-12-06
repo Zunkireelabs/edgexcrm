@@ -43,6 +43,9 @@ const H1_ALLOWLIST: Record<string, string> = {
   "src/industries/education-consultancy/features/email-templates/lib/render.ts": "email HTML, not UI",
 }
 
+// EDGEX-206: DropdownMenu parts take their corners from the shared defaults (12px panel, 8px items). One-line reason each.
+const MENU_RADIUS_ALLOWLIST: Record<string, string> = {}
+
 function walk(dir: string, out: string[] = []): string[] {
   if (!fs.existsSync(dir)) return out
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -117,6 +120,33 @@ describe("UI consistency guard (EDGEX-198)", () => {
     // Only real headings (h2/h3/h4, CardTitle). Table headers, badges, kbd, menu/filter group labels and KPI captions are not headings.
     const hits = files.filter((f) => !(f in UPPERCASE_HEADING_ALLOWLIST) && /<(h[234]|CardTitle)\b[^>]*\buppercase\b/.test(fs.readFileSync(path.join(ROOT, f), "utf8")))
     expect(hits, `Use <SectionHeading> / the sentence-case heading classes, not uppercase: ${hits.join(", ")}`).toEqual([])
+  })
+
+  it("7. dropdown menus use the shared corners, no own rounded-* (EDGEX-206)", () => {
+    const tag = /<DropdownMenu(Content|SubContent|Item|CheckboxItem|RadioItem|SubTrigger)\b((?:[^<>{}]|\{(?:[^{}]|\{[^{}]*\})*\})*)>/g
+    const hits: string[] = []
+    for (const f of files) {
+      if (f in MENU_RADIUS_ALLOWLIST || f === "src/components/ui/dropdown-menu.tsx") continue
+      const src = fs.readFileSync(path.join(ROOT, f), "utf8")
+      if (!src.includes("<DropdownMenu")) continue
+      for (const m of src.matchAll(tag)) if (/(?<![\w-])rounded(-|\b)/.test(m[2])) hits.push(`${f}:${src.slice(0, m.index).split("\n").length}`)
+    }
+    expect(hits, `DropdownMenu parts must not set their own rounded-* (shared default is 12px panel / 8px item): ${hits.join(", ")}`).toEqual([])
+  })
+
+  it("8. tags share one shape: legacy Badge and StatusBadge are not rounded-full (EDGEX-209)", () => {
+    const badge = fs.readFileSync(path.join(ROOT, "src/components/ui/badge.tsx"), "utf8")
+    const base = badge.match(/const badgeVariants = cva\(\s*"([^"]*)"/)?.[1] ?? ""
+    expect(base, "badgeVariants base not found").not.toBe("")
+    expect(base).not.toMatch(/rounded-full/)
+    expect(base).toMatch(/rounded-\[6px\].*px-\[7px\].*text-\[11\.5px\]/)
+    expect(base, "fixed height would clip bigger call-site text").not.toMatch(/(?<![\w-])h-\d/)
+    const status = fs.readFileSync(path.join(ROOT, "src/industries/education-consultancy/features/application-tracking/components/status-badge.tsx"), "utf8")
+    const line = status.match(/let className = "([^"]*)"/)?.[1] ?? ""
+    expect(line, "StatusBadge class not found").not.toBe("")
+    expect(line).not.toMatch(/rounded-full/)
+    expect(line).toMatch(/rounded-\[6px\]/)
+    expect(line, "fixed height would clip").not.toMatch(/(?<![\w-])h-\d/)
   })
 
   it("3. the shared UI pieces carry no uppercase, wide tracking or window.confirm (EDGEX-199)", () => {

@@ -147,7 +147,7 @@ export function ClassesCard({ leadId, canManage, store }: ClassesCardProps) {
             <span className={`${SECTION_TITLE_CLASS} flex items-center gap-2`}>
               Classes
               {!loading && (
-                <Badge variant="secondary" className="h-5 px-1.5 text-xs normal-case">
+                <Badge variant="secondary" className="h-5 rounded-full px-1.5 text-xs normal-case">
                   {enrollments.length}
                 </Badge>
               )}
