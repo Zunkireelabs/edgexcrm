@@ -19,8 +19,8 @@ import {
   Table, TableHeader, TableRow, TableHead, TableBody, TableCell,
 } from "@/components/ui/table";
 import {
-  Sheet, SheetContent, SheetHeader, SheetTitle, SheetFooter,
-} from "@/components/ui/sheet";
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
+} from "@/components/ui/dialog";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
@@ -231,13 +231,13 @@ export function MyLeavePanel() {
         )}
       </div>
 
-      {/* Request leave sheet */}
-      <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
-        <SheetContent className="sm:max-w-md">
-          <SheetHeader>
-            <SheetTitle>Request Leave</SheetTitle>
-          </SheetHeader>
-          <form onSubmit={handleSubmit} className="space-y-4 px-4">
+      {/* Request leave dialog (EDGEX-203: was a side sheet) */}
+      <Dialog open={sheetOpen} onOpenChange={setSheetOpen}>
+        <DialogContent size="md">
+          <DialogHeader>
+            <DialogTitle>Request leave</DialogTitle>
+          </DialogHeader>
+          <form id="request-leave-form" onSubmit={handleSubmit} className="space-y-3">
             <div className="space-y-1.5">
               <Label>Leave type</Label>
               <Select value={leaveTypeId} onValueChange={setLeaveTypeId}>
@@ -302,19 +302,18 @@ export function MyLeavePanel() {
               />
             </div>
 
-            <SheetFooter className="px-0">
-              <Button
-                type="submit"
-                disabled={submitting || !leaveTypeId || !startDate || !endDate}
-                className="w-full"
-              >
-                {submitting && <CircleNotchIcon className="h-4 w-4 mr-2 animate-spin" />}
-                Submit request
-              </Button>
-            </SheetFooter>
           </form>
-        </SheetContent>
-      </Sheet>
+          <DialogFooter>
+            <Button variant="outline" type="button" onClick={() => setSheetOpen(false)} disabled={submitting}>
+              Cancel
+            </Button>
+            <Button type="submit" form="request-leave-form" disabled={submitting || !leaveTypeId || !startDate || !endDate}>
+              {submitting && <CircleNotchIcon className="h-4 w-4 animate-spin" />}
+              Submit request
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       {confirmDialog}
     </div>
   );

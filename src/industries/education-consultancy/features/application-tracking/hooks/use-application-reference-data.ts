@@ -188,7 +188,7 @@ function loadPrograms(universityId: string): Promise<ProgramOption[]> {
   return promise;
 }
 
-// `enabled` lets sheets that only fetch while open (add-application-sheet.tsx,
+// `enabled` lets sheets that only fetch while open (add-application-dialog.tsx,
 // add-application-to-lead-sheet.tsx) pass `open` here instead of fetching the
 // moment they mount off-screen. The always-visible detail page passes `true`.
 export function useApplicationReferenceData(enabled: boolean = true) {

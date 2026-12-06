@@ -21,6 +21,7 @@ import {
 import {
   Sheet, SheetContent, SheetHeader, SheetTitle, SheetFooter,
 } from "@/components/ui/sheet";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
@@ -241,20 +242,21 @@ export function PeopleDirectory({
       )}
 
       {deptDialogOpen && (
-        <Sheet open onOpenChange={(open) => !open && setDeptDialogOpen(false)}>
-          <SheetContent>
-            <SheetHeader>
-              <SheetTitle>New department</SheetTitle>
-            </SheetHeader>
-            <div className="px-4 space-y-2">
+        <Dialog open onOpenChange={(open) => !open && setDeptDialogOpen(false)}>
+          <DialogContent size="md">
+            <DialogHeader>
+              <DialogTitle>New department</DialogTitle>
+            </DialogHeader>
+            <div className="space-y-1.5">
               <Label htmlFor="dept-name">Name</Label>
               <Input id="dept-name" value={newDeptName} onChange={(e) => setNewDeptName(e.target.value)} placeholder="e.g. Engineering" />
             </div>
-            <SheetFooter>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setDeptDialogOpen(false)}>Cancel</Button>
               <Button onClick={createDepartment}>Create</Button>
-            </SheetFooter>
-          </SheetContent>
-        </Sheet>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       )}
     </div>
   );
