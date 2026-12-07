@@ -138,8 +138,8 @@ export function brandedFooterRows(brand: BrandedBrand): string {
     ? `<div style="margin-top:3px;font-size:13px;line-height:19px;color:${on.muted}">Need help? Write to <a href="mailto:${escapeHtml(help)}" style="color:${link};text-decoration:underline">${escapeHtml(help)}</a></div>`
     : "";
   return (
-    `<tr><td class="pad" bgcolor="${color}" style="padding:22px 32px;background:${color};font-family:${FONT}">` +
-    `<div style="font-size:14.5px;line-height:20px;font-weight:700;color:${on.text}">${name}</div>${helpLine}${footerLinksBlock(brand, on, link)}</td></tr>`
+    `<tr><td class="pad" align="center" bgcolor="${color}" style="padding:22px 32px;background:${color};font-family:${FONT};text-align:center">` +
+    `<div style="font-size:14.5px;line-height:20px;font-weight:700;color:${on.text}">${name}</div>${helpLine}${footerLinksBlock(brand, on, link, "center")}</td></tr>`
   );
 }
 

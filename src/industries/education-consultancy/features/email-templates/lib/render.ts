@@ -262,7 +262,8 @@ export function renderTemplateEmail(input: RenderInput): RenderedTemplate {
     `<div${ed("body")}>${bodyHtml}</div>${btn(cta[0], cta[1], cta[2] ?? "left")}${status()}${sig()}`;
 
   const help = brand.helpEmail && /^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+$/.test(brand.helpEmail.trim()) ? brand.helpEmail.trim() : null;
-  const foot = (kind: "light" | "dark" = "light", align: "left" | "center" = "left") => {
+  const foot = (kind: "light" | "dark" = "light", _legacyAlign?: "left" | "center") => {
+    const align = "center"; // one centred block (EDGEX-212): name, address, help line, links, note
     const dark = kind === "dark";
     const tc = dark ? "#D5DBF7" : MUTED, hc = dark ? "#ffffff" : TXT, lc = dark ? accent : color;
     const addr = brand.mailingAddress?.trim() ? `${escapeHtml(brand.mailingAddress.trim())}<br>` : "";

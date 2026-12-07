@@ -270,4 +270,16 @@ describe("footer links (EDGEX-212)", () => {
     expect(brandedFooterLinksText(base)).toEqual([]);
     expect(toPlain(brandedFooterHtml({ ...base, links: { facebook: all.facebook }, iconBase: ICONS }))).toContain("Facebook (https://facebook.com/admizz)");
   });
+
+  it("the whole footer is one centred block, with or without links (EDGEX-212 step e)", () => {
+    for (const links of [null, all]) {
+      const html = brandedFooterHtml({ ...base, links, iconBase: ICONS });
+      expect(html).toContain('align="center"');
+      expect(html).toContain("text-align:center");
+      expect(html).toContain("Admizz Education");
+      expect(html).toContain("Need help? Write to");
+      expect(html).not.toMatch(/flex/);
+    }
+    expect(brandedFooterHtml({ ...base, links: all, iconBase: ICONS })).toMatch(/<table[^>]*align="center"[^>]*margin-left:auto/);
+  });
 });

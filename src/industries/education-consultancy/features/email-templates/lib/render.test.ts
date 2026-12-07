@@ -368,4 +368,12 @@ describe("footer links in every ready-made design (EDGEX-212)", () => {
     expect(html).not.toMatch(/localhost/);
     expect(html).toContain(">X</a>");
   });
+
+  it("every design's footer block is centred, with or without links", () => {
+    for (const design of DESIGN_IDS) for (const b of [brand, { ...brand, links, iconBase: ICONS }]) {
+      const { html } = renderTemplateEmail(input(design, e, { brand: b }));
+      expect(html).toContain("You received this because you are in touch with");
+      expect(html).toMatch(/font-size:12px;line-height:19px;color:#[0-9A-Fa-f]{6};text-align:center/);
+    }
+  });
 });
