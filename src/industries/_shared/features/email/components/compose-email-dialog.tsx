@@ -206,7 +206,13 @@ export function ComposeEmailDialog({
   // Replies (Gmail and company address, education only) get a light branded look instead: logo, the message, signature, thin footer.
   const replyLookAvailable = isReply && templatesFeature;
   const [tpl, setTpl] = useState<TemplateState>(initialTemplateState);
-  const tplData = useTemplateValues(isReply ? attachLeadId : leadId, galleryOn || replyLookAvailable);
+  // EDGEX-214: the owner may sign as another team member, only from the company / no-reply address (new email or company reply).
+  // The server decides who may (it sends the options only to the owner); a personal Gmail never has it and resets the pick to "Me".
+  const signAsSenderOk = isNoReply || isCompanyOwn || (isReply && fromAccountId === COMPANY_SENDER_ID);
+  const [signAs, setSignAs] = useState("");
+  useEffect(() => { if (!signAsSenderOk && signAs) setSignAs(""); }, [signAsSenderOk, signAs]);
+  const tplData = useTemplateValues(isReply ? attachLeadId : leadId, galleryOn || replyLookAvailable, signAsSenderOk ? signAs : "");
+  const signAsOptions = signAsSenderOk && (galleryOn || replyLookAvailable) ? tplData?.sign_as_options ?? null : null;
   const serverBrand = tplData?.brand ?? null;
   // Who the designed email is "from": its address, name, look and footer address.
   const tplSenderInfo = isNoReply && noReply
@@ -305,6 +311,7 @@ export function ComposeEmailDialog({
           : {}),
         // Replies (education): the light branded look unless "Plain reply" is on; the brand itself is resolved by the server.
         ...(replyLookAvailable ? { reply_style: brandedReplyOn ? "branded" : "plain" } : {}),
+        ...(signAsOptions && signAs && (galleryOn || replyLookAvailable) ? { sign_as_user_id: signAs } : {}),
         lead_id: isReply ? (replyContext.thread.lead_id ?? leadId) : leadId,
         contact_id: isReply ? (replyContext.thread.contact_id ?? contactId) : contactId,
       };
@@ -490,6 +497,22 @@ export function ComposeEmailDialog({
               </Select>
             )}
           </div>
+
+          {signAsOptions && signAsOptions.length > 0 && (
+            <div className="space-y-1.5" data-testid="sign-as">
+              <Label className="text-xs text-muted-foreground">Sign as</Label>
+              <Select value={signAs || "me"} onValueChange={(v) => setSignAs(v === "me" ? "" : v)}>
+                <SelectTrigger aria-label="Sign as"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="me">Me{currentUserId && signAsOptions.find((o) => o.user_id === currentUserId) ? ` (${signAsOptions.find((o) => o.user_id === currentUserId)!.name})` : ""}</SelectItem>
+                  {signAsOptions.filter((o) => o.user_id !== currentUserId).map((o) => (
+                    <SelectItem key={o.user_id} value={o.user_id}>{o.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">Only the name in the signature changes. The email still goes from the company address.</p>
+            </div>
+          )}
 
           {/* To */}
           <div className="space-y-1.5">

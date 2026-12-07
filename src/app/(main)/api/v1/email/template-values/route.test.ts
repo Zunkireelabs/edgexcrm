@@ -12,7 +12,7 @@ vi.mock("@/lib/supabase/scoped", () => ({
     raw: () => {
       let id = "";
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const q: any = { select: () => q, is: () => q, eq: (c: string, v: string) => (c === "user_id" && (id = v), q), maybeSingle: async () => ({ data: id === SITA ? { user_id: id } : null, error: null }), from: () => q };
+      const q: any = { select: () => q, is: () => q, eq: (c: string, v: string) => (c === "user_id" && (id = v), q), maybeSingle: async () => ({ data: id === SITA ? { user_id: id } : null, error: null }), from: () => q, then: (res: (v: unknown) => unknown) => Promise.resolve({ data: [{ user_id: "user-1" }, { user_id: SITA }], error: null }).then(res) };
       return q;
     },
   }),
@@ -45,6 +45,15 @@ describe("GET /email/template-values ?sign_as (EDGEX-214)", () => {
     for (const role of ["admin", "counselor"]) {
       authMock.mockResolvedValue(as(role));
       expect((await get(`?sign_as=${SITA}`)).status).toBe(403);
+    }
+  });
+
+  it("only the owner gets the Sign as options (active members with a name); nobody else", async () => {
+    authMock.mockResolvedValue(as("owner"));
+    expect((await (await get()).json()).data.sign_as_options).toEqual([{ user_id: "user-1", name: "Manish Sharma" }, { user_id: SITA, name: "Sita Rai" }]);
+    for (const role of ["admin", "counselor"]) {
+      authMock.mockResolvedValue(as(role));
+      expect((await (await get()).json()).data.sign_as_options).toBeUndefined();
     }
   });
 });
