@@ -98,7 +98,7 @@ export function LogActivityModal({
       });
 
       if (!res.ok) {
-        throw new Error("Failed to log activity");
+        throw new Error("Couldn't log activity. Try again.");
       }
 
       const json = await res.json();
@@ -107,7 +107,7 @@ export function LogActivityModal({
       resetForm();
       onOpenChange(false);
     } catch {
-      toast.error("Failed to log activity");
+      toast.error("Couldn't log activity. Try again.");
     } finally {
       setIsSubmitting(false);
     }
@@ -123,9 +123,9 @@ export function LogActivityModal({
 
   const getTitle = () => {
     switch (activityType) {
-      case "call": return "Log Call";
+      case "call": return "Log call";
       case "email": return "Log Email";
-      case "meeting": return "Log Meeting";
+      case "meeting": return "Log meeting";
     }
   };
 

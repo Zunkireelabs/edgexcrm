@@ -112,7 +112,7 @@ export function useLeadMoves({
       });
       if (!res.ok) {
         const errJson = await res.json().catch(() => null);
-        const msg = moveErrorMessage(errJson, "Failed to move lead");
+        const msg = moveErrorMessage(errJson, "Couldn't move lead. Try again.");
         if (isApplicationsGateError(errJson)) {
           const items = gateMissingItems(errJson);
           if (items.length > 0) {
@@ -159,7 +159,7 @@ export function useLeadMoves({
       if (assignToUserId !== undefined) setAssignedTo(prevLead.assigned_to ?? "");
       setLeaving(false);
       if (gateBlocked) setGateMissing(gateBlocked);
-      else toast.error(err instanceof Error ? err.message : "Failed to move lead");
+      else toast.error(err instanceof Error ? err.message : "Couldn't move lead. Try again.");
       return false;
     }
   }
@@ -212,7 +212,7 @@ export function useLeadMoves({
       // the new assignee, not whoever it was when the page first loaded.
       router.refresh();
     } catch {
-      toast.error("Failed to update assignment");
+      toast.error("Couldn't update assignment. Try again.");
       setAssignedTo(lead.assigned_to || "");
     }
   };
@@ -227,7 +227,7 @@ export function useLeadMoves({
       });
       if (!res.ok) {
         const errJson = await res.json().catch(() => null);
-        throw new Error(errJson?.error?.message || "Failed to update assignment");
+        throw new Error(errJson?.error?.message || "Couldn't update assignment. Try again.");
       }
       const json = await res.json();
       setCurrentLead(json.data as Lead);
@@ -236,7 +236,7 @@ export function useLeadMoves({
       setPendingAssignGate(null);
       router.refresh();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to update assignment");
+      toast.error(err instanceof Error ? err.message : "Couldn't update assignment. Try again.");
     }
   }
 

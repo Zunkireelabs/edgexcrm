@@ -108,7 +108,7 @@ export function EnrollmentsTable({ isAdmin, currentUserId, channel }: Enrollment
       });
       if (!res.ok) {
         const json = await res.json().catch(() => null);
-        toast.error(json?.error?.message ?? "Failed to update enrollment");
+        toast.error(json?.error?.message ?? "Couldn't update enrollment. Try again.");
         return;
       }
       toast.success(

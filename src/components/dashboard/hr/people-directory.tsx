@@ -21,11 +21,17 @@ import {
 import {
   Sheet, SheetContent, SheetHeader, SheetTitle, SheetFooter,
 } from "@/components/ui/sheet";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import { createClient } from "@/lib/supabase/client";
 import { isValidPhoneForCountry } from "@/lib/phone-utils";
+import { PageTitle } from "@/components/ui/page-title";
+import { StatusDot } from "@/components/ui/status-dot";
+import { EmptyState } from "@/components/ui/empty-state";
+import { EmptyRow } from "@/components/ui/empty-row";
+import { MemberAvatar } from "@/components/ui/member-avatar";
 
 const PHOTO_MAX_BYTES = 5 * 1024 * 1024;
 const PHOTO_ACCEPTED_TYPES = ["image/jpeg", "image/png", "image/webp"];
@@ -97,11 +103,11 @@ export function PeopleDirectory({
     setLoading(true);
     try {
       const res = await fetch("/api/v1/employees");
-      if (!res.ok) throw new Error("Failed to load employees");
+      if (!res.ok) throw new Error("Couldn't load employees. Try again.");
       const { data } = await res.json();
       setRows((data ?? []) as EmployeeRow[]);
     } catch {
-      toast.error("Failed to load the People directory");
+      toast.error("Couldn't load the People directory. Try again.");
     } finally {
       setLoading(false);
     }
@@ -146,7 +152,7 @@ export function PeopleDirectory({
       setDeptDialogOpen(false);
       toast.success("Department created");
     } catch {
-      toast.error("Failed to create department");
+      toast.error("Couldn't create department. Try again.");
     }
   }
 
@@ -160,26 +166,27 @@ export function PeopleDirectory({
 
   return (
     <div className="flex flex-col flex-1 min-h-0 gap-2 overflow-hidden pr-6">
-      <div className="flex items-center justify-between shrink-0 mb-4">
-        <h1 className="text-lg font-bold">People</h1>
-        {canManageHR && (
-          <Button size="sm" variant="outline" onClick={() => setDeptDialogOpen(true)}>
-            <PlusIcon className="h-4 w-4 mr-1.5" /> New department
+      <PageTitle
+        className="shrink-0 mb-4"
+        count={rows.length}
+        actions={canManageHR && (
+          <Button variant="create" size="create" onClick={() => setDeptDialogOpen(true)}>
+            <PlusIcon /> New department
           </Button>
         )}
-      </div>
+      >
+        People
+      </PageTitle>
 
       {rows.length === 0 ? (
-        <div className="border rounded-xl p-12 text-center bg-card">
-          <UsersIcon className="h-10 w-10 text-muted-foreground mx-auto mb-4" />
-          <h3 className="font-semibold text-lg mb-1">No one visible yet</h3>
-          <p className="text-muted-foreground text-sm">
-            {canManageHR ? "Team members will appear here once added." : "You'll see your own profile and any direct reports here."}
-          </p>
-        </div>
+        <EmptyState
+          icon={<UsersIcon />}
+          title="No one visible yet"
+          line={canManageHR ? "Team members will appear here once added." : "You'll see your own profile and any direct reports here."}
+        />
       ) : (
         <div className="border rounded-lg overflow-hidden bg-card">
-          <Table>
+          <Table look="v2">
             <TableHeader>
               <TableRow>
                 <TableHead>Name</TableHead>
@@ -192,12 +199,15 @@ export function PeopleDirectory({
             </TableHeader>
             <TableBody>
               {rows.map((row) => (
-                <TableRow key={row.tenant_user_id}>
+                <TableRow key={row.tenant_user_id} className="group">
                   <TableCell className="font-medium">
-                    {row.name ?? row.email}
-                    {row.user_id === currentUserId && (
-                      <Badge variant="secondary" className="ml-2 text-[10px]">You</Badge>
-                    )}
+                    <span className="flex items-center gap-2">
+                      <MemberAvatar userId={row.user_id} name={row.name ?? row.email} size={24} />
+                      {row.name ?? row.email}
+                      {row.user_id === currentUserId && (
+                        <Badge variant="secondary" className="text-[10px]">You</Badge>
+                      )}
+                    </span>
                   </TableCell>
                   <TableCell>{row.profile?.job_title ?? "—"}</TableCell>
                   <TableCell>{row.profile?.departments?.name ?? "—"}</TableCell>
@@ -207,12 +217,12 @@ export function PeopleDirectory({
                       : "—"}
                   </TableCell>
                   <TableCell>
-                    <Badge variant={row.profile?.employment_status === "active" ? "default" : "secondary"}>
+                    <StatusDot tone={(row.profile?.employment_status ?? "active") === "active" ? "success" : "neutral"}>
                       {EMPLOYMENT_STATUSES.find((s) => s.value === (row.profile?.employment_status ?? "active"))?.label ?? "Active"}
-                    </Badge>
+                    </StatusDot>
                   </TableCell>
                   <TableCell>
-                    <Button size="icon" variant="ghost" onClick={() => setEditTarget(row)}>
+                    <Button size="icon" variant="ghost" className="h-7 w-7 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100" aria-label="Edit person" onClick={() => setEditTarget(row)}>
                       <PencilSimpleIcon className="h-4 w-4" />
                     </Button>
                   </TableCell>
@@ -240,20 +250,21 @@ export function PeopleDirectory({
       )}
 
       {deptDialogOpen && (
-        <Sheet open onOpenChange={(open) => !open && setDeptDialogOpen(false)}>
-          <SheetContent>
-            <SheetHeader>
-              <SheetTitle>New department</SheetTitle>
-            </SheetHeader>
-            <div className="px-4 space-y-2">
+        <Dialog open onOpenChange={(open) => !open && setDeptDialogOpen(false)}>
+          <DialogContent size="md">
+            <DialogHeader>
+              <DialogTitle>New department</DialogTitle>
+            </DialogHeader>
+            <div className="space-y-1.5">
               <Label htmlFor="dept-name">Name</Label>
               <Input id="dept-name" value={newDeptName} onChange={(e) => setNewDeptName(e.target.value)} placeholder="e.g. Engineering" />
             </div>
-            <SheetFooter>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setDeptDialogOpen(false)}>Cancel</Button>
               <Button onClick={createDepartment}>Create</Button>
-            </SheetFooter>
-          </SheetContent>
-        </Sheet>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       )}
     </div>
   );
@@ -330,7 +341,7 @@ function EmployeeEditSheet({
         body: JSON.stringify({ file_name: file.name, file_size: file.size, mime_type: file.type }),
       });
       const urlJson = await urlRes.json();
-      if (!urlRes.ok) throw new Error(urlJson.error?.message || "Failed to get upload URL");
+      if (!urlRes.ok) throw new Error(urlJson.error?.message || "Couldn't get upload URL. Try again.");
       const { token, path } = urlJson.data as { token: string; path: string };
 
       const supabase = createClient();
@@ -344,14 +355,14 @@ function EmployeeEditSheet({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ photo_url: path }),
       });
-      if (!patchRes.ok) throw new Error("Failed to save photo reference");
+      if (!patchRes.ok) throw new Error("Couldn't save photo reference. Try again.");
 
       const photoRes = await fetch(`/api/v1/employees/${row.tenant_user_id}/photo`);
       const photoJson = await photoRes.json();
       setPhotoUrl(photoJson?.data?.url ?? null);
       toast.success("Photo updated");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to upload photo");
+      toast.error(err instanceof Error ? err.message : "Couldn't upload photo. Try again.");
     } finally {
       setUploadingPhoto(false);
     }
@@ -393,7 +404,7 @@ function EmployeeEditSheet({
       onSaved({ ...row, profile: data });
       toast.success("Profile updated");
     } catch {
-      toast.error("Failed to update profile");
+      toast.error("Couldn't update profile. Try again.");
     } finally {
       setSaving(false);
     }
@@ -412,7 +423,7 @@ function EmployeeEditSheet({
       setSkills((prev) => [...prev, data]);
       setNewSkillId("");
     } catch {
-      toast.error("Failed to add skill");
+      toast.error("Couldn't add skill. Try again.");
     }
   }
 
@@ -422,7 +433,7 @@ function EmployeeEditSheet({
       if (!res.ok) throw new Error();
       setSkills((prev) => prev.filter((s) => s.skill_id !== skillId));
     } catch {
-      toast.error("Failed to remove skill");
+      toast.error("Couldn't remove skill. Try again.");
     }
   }
 
@@ -535,7 +546,7 @@ function EmployeeEditSheet({
           <div className="space-y-1.5">
             <Label>Skills</Label>
             <div className="flex flex-wrap gap-1.5">
-              {skills.length === 0 && <p className="text-xs text-muted-foreground">No skills added yet.</p>}
+              {skills.length === 0 && <EmptyRow text="No skills added yet." />}
               {skills.map((s) => (
                 <Badge key={s.id} variant="secondary" className="gap-1">
                   {s.skills?.name ?? "Unknown"}

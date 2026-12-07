@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect, useCallback } from "react";
+import { SectionHeading } from "@/components/ui/section-heading";
 import { useRouter } from "next/navigation";
 import { Input } from "@/components/ui/input";
 import { PhoneInput } from "@/components/ui/phone-input";
@@ -54,6 +55,10 @@ import {
   canBypassProspectQualification,
 } from "@/lib/leads/prospect-qualification";
 import { ProspectQualificationDialog } from "@/components/dashboard/leads/prospect-qualification-dialog";
+import { PageTitle } from "@/components/ui/page-title";
+import { formatDate as sharedFormatDate, formatTime as sharedFormatTime } from "@/lib/date";
+import { EmptyState } from "@/components/ui/empty-state";
+import { DateRangePresets } from "@/components/ui/date-range-presets";
 
 interface LeadResult {
   id: string;
@@ -184,7 +189,7 @@ function LeadExtraDetails({ details }: { details: Record<string, unknown> }) {
       )}
       {customFields && Object.keys(customFields).length > 0 && (
         <div className="mt-4">
-          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2">Additional Info</p>
+          <p className="mb-2 text-[14px] font-medium leading-5 text-black/[.63]">Additional info</p>
           <div className="space-y-1.5">
             {Object.entries(customFields).map(([key, value]) => (
               <div key={key} className="flex justify-between text-sm">
@@ -327,7 +332,7 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
         setCheckIns(json.data);
       }
     } catch {
-      toast.error("Failed to load check-in history");
+      toast.error("Couldn't load check-in history. Try again.");
     } finally {
       setLoadingHistory(false);
     }
@@ -414,7 +419,7 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
         }),
       });
       if (!res.ok) {
-        toast.error("Failed to check in");
+        toast.error("Couldn't check in. Try again.");
         setCheckingIn(null);
         return;
       }
@@ -429,7 +434,7 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
       setExistingLeadNotes("");
       setCheckingIn(null);
     } catch {
-      toast.error("Failed to check in");
+      toast.error("Couldn't check in. Try again.");
       setCheckingIn(null);
     }
   };
@@ -456,7 +461,7 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
             setPendingAssignGate({ record, userId });
             return;
           }
-          toast.error("Failed to assign lead");
+          toast.error("Couldn't assign lead. Try again.");
           return;
         }
         setCheckIns((prev) =>
@@ -474,7 +479,7 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
           body: JSON.stringify({ meet_with_id: userId }),
         });
         if (!res.ok) {
-          toast.error("Failed to update meet-with");
+          toast.error("Couldn't update meet-with. Try again.");
           return;
         }
         setCheckIns((prev) =>
@@ -485,7 +490,7 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
         toast.success(userId ? "Meet-with updated" : "Meet-with cleared");
       }
     } catch {
-      toast.error("Failed to update");
+      toast.error("Couldn't update. Try again.");
     } finally {
       setAssigningId(null);
     }
@@ -512,7 +517,7 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
           setPendingAssignGate({ record, userId });
           return;
         }
-        toast.error("Failed to assign lead");
+        toast.error("Couldn't assign lead. Try again.");
         return;
       }
       setCheckIns((prev) =>
@@ -522,7 +527,7 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
       );
       toast.success(userId ? "Lead assigned" : "Lead unassigned");
     } catch {
-      toast.error("Failed to update");
+      toast.error("Couldn't update. Try again.");
     } finally {
       setAssigningId(null);
     }
@@ -541,7 +546,7 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
         body: JSON.stringify({ meet_with_id: userId }),
       });
       if (!res.ok) {
-        toast.error("Failed to update meet-with");
+        toast.error("Couldn't update meet-with. Try again.");
         return;
       }
       setCheckIns((prev) =>
@@ -551,7 +556,7 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
       );
       toast.success(userId ? "Meet-with updated" : "Meet-with cleared");
     } catch {
-      toast.error("Failed to update");
+      toast.error("Couldn't update. Try again.");
     } finally {
       setAssigningId(null);
     }
@@ -569,7 +574,7 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
       });
       if (!res.ok) {
         const errJson = await res.json().catch(() => null);
-        throw new Error(errJson?.error?.message || "Failed to assign lead");
+        throw new Error(errJson?.error?.message || "Couldn't assign lead. Try again.");
       }
       const name = memberNameById.get(userId) ?? null;
       setCheckIns((prev) =>
@@ -580,7 +585,7 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
       toast.success("Lead assigned");
       setPendingAssignGate(null);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to assign lead");
+      toast.error(err instanceof Error ? err.message : "Couldn't assign lead. Try again.");
     }
   };
 
@@ -589,14 +594,14 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
     setCheckingOutId(record.id);
     try {
       const res = await fetch(`/api/v1/check-ins/${record.id}/checkout`, { method: "PATCH" });
-      if (!res.ok) { toast.error("Failed to check out"); return; }
+      if (!res.ok) { toast.error("Couldn't check out. Try again."); return; }
       const now = new Date().toISOString();
       setCheckIns((prev) =>
         prev.map((c) => c.id === record.id ? { ...c, checked_out_at: now } : c),
       );
       toast.success("Checked out");
     } catch {
-      toast.error("Failed to check out");
+      toast.error("Couldn't check out. Try again.");
     } finally {
       setCheckingOutId(null);
     }
@@ -677,7 +682,7 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
 
       const json = await res.json();
       if (!res.ok) {
-        toast.error(json.error?.message || "Failed to create lead");
+        toast.error(json.error?.message || "Couldn't create lead. Try again.");
         setSubmitting(false);
         return;
       }
@@ -720,7 +725,7 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
         setSubmitting(false);
       }
     } catch {
-      toast.error("Failed to create lead");
+      toast.error("Couldn't create lead. Try again.");
       setSubmitting(false);
     }
   };
@@ -780,10 +785,7 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
     URL.revokeObjectURL(url);
   };
 
-  const formatTime = (dateStr: string) => {
-    const date = new Date(dateStr);
-    return date.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
-  };
+  const formatTime = (dateStr: string) => sharedFormatTime(dateStr);
 
   const formatDate = (dateStr: string) => {
     const date = new Date(dateStr);
@@ -793,21 +795,16 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
     const yesterday = new Date(today);
     yesterday.setDate(yesterday.getDate() - 1);
     if (date.toDateString() === yesterday.toDateString()) return "Yesterday";
-    return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+    return sharedFormatDate(dateStr);
   };
 
   return (
     <div className="flex h-full">
       {/* Main content */}
-      <div className={`flex-1 flex flex-col h-full p-6 overflow-y-auto transition-all ${selectedLead ? "mr-0" : ""}`}>
+      <div className={`flex-1 flex flex-col h-full pb-6 overflow-y-auto transition-all ${selectedLead ? "mr-0" : ""}`}>
       {/* Search Section — compact, does not grow */}
-      <div className="shrink-0 max-w-2xl mx-auto w-full mb-6">
-        <div className="mb-4">
-          <h1 className="text-base font-bold">Check-In</h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            Search by email or phone number to check in a visitor
-          </p>
-        </div>
+      <div className="shrink-0 max-w-2xl w-full mb-6">
+        <PageTitle className="mb-4" description="Search by email or phone number to check in a visitor">Check-in</PageTitle>
 
         {/* Search Input */}
         <div className="relative">
@@ -1081,8 +1078,8 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
                         </CollapsibleTrigger>
                         <CollapsibleContent className="space-y-3 pt-1">
                           <div className="rounded-md border bg-muted/30 p-3 space-y-3">
-                            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-                              Academic Qualification
+                            <p className="text-[14px] font-medium leading-5 text-black/[.63]">
+                              Academic qualification
                             </p>
                             {ACADEMIC_LEVELS.map((level) => (
                               <div key={level.key} className="space-y-1">
@@ -1116,8 +1113,8 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
                             ))}
                           </div>
                           <div className="rounded-md border bg-muted/30 p-3 space-y-3">
-                            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-                              Test Report &amp; Score
+                            <p className="text-[14px] font-medium leading-5 text-black/[.63]">
+                              Test report &amp; score
                             </p>
                             <div className="grid grid-cols-2 gap-3">
                               {TEST_TYPES.map((t) => (
@@ -1228,7 +1225,7 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
                         ) : (
                           <>
                             <UserPlusIcon className="h-4 w-4 mr-2" />
-                            Add Lead & Check In
+                            Add lead & check in
                           </>
                         )}
                       </Button>
@@ -1241,32 +1238,17 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
         )}
       </div>
 
-      {/* Check-In History — fills remaining height */}
+      {/* Check-in history — fills remaining height */}
       <div className="flex-1 flex flex-col min-h-0">
         {/* Header row: title left, filter right */}
         <div className="flex items-center justify-between gap-3 flex-wrap mb-3">
-          <h2 className="text-lg font-semibold flex items-center gap-2">
-            <ClockIcon className="h-4 w-4" />
-            Check-In History
-            <Badge variant="secondary" className="text-xs ml-1">
-              {visibleCheckIns.length}
-            </Badge>
-          </h2>
+          <SectionHeading as="h2" className="flex items-center gap-2">
+            Check-in history
+            <span className="rounded-full bg-[#f6f7f9] px-2 py-0.5 text-[12px] font-normal leading-4 text-[#6b6f76] tabular-nums">{visibleCheckIns.length}</span>
+          </SectionHeading>
 
           <div className="flex items-center gap-2 flex-wrap">
-            <div className="flex gap-1">
-              {(["today", "yesterday", "last7", "last30", "custom"] as DateFilter[]).map((f) => (
-                <Button
-                  key={f}
-                  variant={dateFilter === f ? "default" : "outline"}
-                  size="sm"
-                  className="text-xs h-7 px-2.5"
-                  onClick={() => setDateFilter(f)}
-                >
-                  {f === "today" ? "Today" : f === "yesterday" ? "Yesterday" : f === "last7" ? "Last 7 Days" : f === "last30" ? "Last 30 Days" : "Custom"}
-                </Button>
-              ))}
-            </div>
+            <DateRangePresets value={dateFilter} onValueChange={(f) => setDateFilter(f as DateFilter)} options={[{ value: "today" }, { value: "yesterday" }, { value: "last7" }, { value: "last30" }, { value: "custom" }]} />
           </div>
         </div>
 
@@ -1316,9 +1298,7 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
                 <CircleNotchIcon className="h-5 w-5 animate-spin text-muted-foreground" />
               </div>
             ) : visibleCheckIns.length === 0 ? (
-              <div className="flex-1 flex items-center justify-center text-sm text-muted-foreground">
-                No check-ins found for this period
-              </div>
+              <EmptyState icon={<ClockIcon />} title="No check-ins found for this period" />
             ) : (
               <div className="flex-1 overflow-y-auto p-3 pt-2 space-y-1">
                 {visibleCheckIns.map((record) => {
@@ -1495,7 +1475,7 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
           <div className="p-5">
             {/* Header */}
             <div className="flex items-center justify-between mb-5">
-              <h3 className="font-semibold text-sm text-muted-foreground uppercase tracking-wide">Lead Details</h3>
+              <SectionHeading>Lead details</SectionHeading>
               <button
                 onClick={handleCloseDetails}
                 className="p-1 rounded hover:bg-muted text-muted-foreground"
@@ -1562,9 +1542,7 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
               <div className="flex items-center gap-3 text-sm">
                 <CalendarIcon className="h-4 w-4 text-muted-foreground shrink-0" />
                 <span className="text-muted-foreground">
-                  Created {new Date(selectedLead.created_at).toLocaleDateString("en-US", {
-                    month: "short", day: "numeric", year: "numeric"
-                  })}
+                  Created {sharedFormatDate(selectedLead.created_at)}
                 </span>
               </div>
             </div>
@@ -1588,7 +1566,7 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
               <div className="mb-4 space-y-3">
                 {selectedLead.list_slug !== "qualified" && (
                   <div>
-                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2">Move to stage</p>
+                    <p className="mb-2 text-[14px] font-medium leading-5 text-black/[.63]">Move to stage</p>
                     <Select value={moveToStage || "__none__"} onValueChange={(v) => setMoveToStage(v === "__none__" ? "" : v)}>
                       <SelectTrigger className="h-9">
                         <SelectValue placeholder="Keep current stage" />
@@ -1611,7 +1589,7 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
                     : "Assign assignee (optional)";
                   return (
                     <div>
-                      <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2">Assign to</p>
+                      <p className="mb-2 text-[14px] font-medium leading-5 text-black/[.63]">Assign to</p>
                       <Select value={assignToId || "__none__"} onValueChange={(v) => setAssignToId(v === "__none__" ? "" : v)}>
                         <SelectTrigger className="h-9">
                           <SelectValue placeholder={placeholder} />
@@ -1641,7 +1619,7 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
 
             {/* Meet with — who the visitor is meeting today */}
             <div className="mb-4">
-              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2">Meet with</p>
+              <p className="mb-2 text-[14px] font-medium leading-5 text-black/[.63]">Meet with</p>
               <Select value={meetWithId || "__none__"} onValueChange={(v) => setMeetWithId(v === "__none__" ? "" : v)}>
                 <SelectTrigger className="h-9">
                   <SelectValue placeholder="Select person (optional)" />
@@ -1688,7 +1666,7 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
               ) : (
                 <>
                   <UserCheckIcon className="h-4 w-4 mr-2" />
-                  Check In
+                  Check in
                 </>
               )}
             </Button>

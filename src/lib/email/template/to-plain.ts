@@ -5,7 +5,7 @@ export function toPlain(html: string): string {
   return html
     .replace(/<(script|style)[\s\S]*?<\/\1>/gi, "")
     .replace(/<a\s[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi, (_m, href: string, inner: string) => {
-      const t = inner.replace(/<[^>]+>/g, "").trim();
+      const t = inner.replace(/<img[^>]*\balt="([^"]*)"[^>]*>/gi, "$1").replace(/<[^>]+>/g, "").trim();
       return href.startsWith("mailto:") || t === href ? t : `${t} (${href})`;
     })
     .replace(/<\/(p|div|tr|h1|h2|h3|li|table)>/gi, "\n")

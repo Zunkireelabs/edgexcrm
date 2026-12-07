@@ -32,6 +32,8 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import { formatBytes } from "@/lib/format";
+import { useConfirm } from "@/components/ui/confirm-dialog";
+import { formatDate } from "@/lib/date";
 
 interface KBItem {
   id: string;
@@ -100,6 +102,7 @@ export function KnowledgeBaseItemsTable({
   onDeleted,
   onUpdated,
 }: KnowledgeBaseItemsTableProps) {
+  const { confirm, confirmDialog } = useConfirm();
   const [editItem, setEditItem] = useState<KBItem | null>(null);
   const [editTitle, setEditTitle] = useState("");
   const [editContent, setEditContent] = useState("");
@@ -127,29 +130,29 @@ export function KnowledgeBaseItemsTable({
         body: JSON.stringify(body),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error?.message || "Failed to update");
+      if (!res.ok) throw new Error(json.error?.message || "Couldn't update. Try again.");
       toast.success("Updated");
       onUpdated(json.data as KBItem);
       setEditItem(null);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to update");
+      toast.error(err instanceof Error ? err.message : "Couldn't update. Try again.");
     } finally {
       setIsSubmitting(false);
     }
   };
 
   const handleDelete = async (item: KBItem) => {
-    if (!confirm(`Delete "${item.title}"?`)) return;
+    if (!(await confirm({ title: `Delete "${item.title}"?`, confirmLabel: "Delete" }))) return;
     try {
       const res = await fetch(`/api/v1/knowledge-bases/${kbId}/items/${item.id}`, {
         method: "DELETE",
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error?.message || "Failed to delete");
+      if (!res.ok) throw new Error(json.error?.message || "Couldn't delete. Try again.");
       toast.success("Deleted");
       onDeleted(item.id);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to delete");
+      toast.error(err instanceof Error ? err.message : "Couldn't delete. Try again.");
     }
   };
 
@@ -157,10 +160,10 @@ export function KnowledgeBaseItemsTable({
     try {
       const res = await fetch(`/api/v1/knowledge-bases/${kbId}/items/${item.id}/download`);
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error?.message || "Failed to get download URL");
+      if (!res.ok) throw new Error(json.error?.message || "Couldn't get download URL. Try again.");
       window.open(json.data.url, "_blank", "noopener,noreferrer");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to download");
+      toast.error(err instanceof Error ? err.message : "Couldn't download. Try again.");
     }
   };
 
@@ -212,7 +215,7 @@ export function KnowledgeBaseItemsTable({
                   <StatusBadge status={item.status} />
                 </td>
                 <td className="px-4 py-3 text-muted-foreground">
-                  {new Date(item.created_at).toLocaleDateString()}
+                  {formatDate(item.created_at)}
                 </td>
                 <td className="px-4 py-3">
                   <div className="flex items-center gap-1 justify-end">
@@ -308,6 +311,7 @@ export function KnowledgeBaseItemsTable({
           )}
         </DialogContent>
       </Dialog>
+      {confirmDialog}
     </>
   );
 }

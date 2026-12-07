@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { toast } from "sonner";
 import type { Lead, LeadChecklist } from "@/types/database";
+import { formatDateTime } from "@/lib/date";
 
 // Reminder presets → ISO timestamp (computed at click time).
 function reminderPresets(): { label: string; iso: string }[] {
@@ -44,12 +45,7 @@ function reminderPresets(): { label: string; iso: string }[] {
 }
 
 function formatRemind(iso: string): string {
-  return new Date(iso).toLocaleString("en-US", {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
+  return formatDateTime(iso);
 }
 
 function ReminderButton({
@@ -164,7 +160,7 @@ export const ChecklistCard = forwardRef<HTMLInputElement, ChecklistCardProps>(
         setShowCustom(false);
         toast.success(remindAt ? "Task added with reminder" : "Task added");
       } catch {
-        toast.error("Failed to add task");
+        toast.error("Couldn't add task. Try again.");
       } finally {
         setAdding(false);
       }
@@ -187,7 +183,7 @@ export const ChecklistCard = forwardRef<HTMLInputElement, ChecklistCardProps>(
         onChecklistsChange(
           checklists.map((c) => (c.id === item.id ? { ...c, remind_at: prev } : c))
         );
-        toast.error("Failed to update reminder");
+        toast.error("Couldn't update reminder. Try again.");
       }
     };
 
@@ -214,7 +210,7 @@ export const ChecklistCard = forwardRef<HTMLInputElement, ChecklistCardProps>(
             c.id === item.id ? { ...c, is_completed: item.is_completed } : c
           )
         );
-        toast.error("Failed to update task");
+        toast.error("Couldn't update task. Try again.");
       }
     };
 
@@ -227,7 +223,7 @@ export const ChecklistCard = forwardRef<HTMLInputElement, ChecklistCardProps>(
         });
         if (!res.ok) throw new Error();
       } catch {
-        toast.error("Failed to delete task");
+        toast.error("Couldn't delete task. Try again.");
         // Re-fetch
         try {
           const res = await fetch(`/api/v1/leads/${leadId}/checklists`);

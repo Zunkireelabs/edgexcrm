@@ -204,14 +204,14 @@ export function useFormBuilder(initialConfig: Parameters<typeof buildInitialStat
             .join("\n");
           throw new Error(messages || "Validation failed");
         }
-        throw new Error(data.error?.message ?? "Failed to save");
+        throw new Error(data.error?.message ?? "Couldn't save. Try again.");
       }
 
       dispatch({ type: "MARK_SAVED" });
       toast.success("Form saved");
     } catch (err) {
       dispatch({ type: "SET_SAVING", payload: false });
-      toast.error(err instanceof Error ? err.message : "Failed to save form");
+      toast.error(err instanceof Error ? err.message : "Couldn't save form. Try again.");
     }
   }, [state]);
 

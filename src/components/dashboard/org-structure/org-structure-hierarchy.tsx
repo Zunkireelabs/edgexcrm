@@ -17,7 +17,7 @@ export function OrgStructureHierarchy({ layers }: OrgStructureHierarchyProps) {
         {realLayers.map((layer, layerIndex) => (
           <div key={layer.id} className="w-full flex flex-col items-center">
             {/* Layer label */}
-            <p className="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-4">
+            <p className="mb-4 text-[14px] font-medium leading-5 text-black/[.63]">
               {layer.name}
             </p>
 

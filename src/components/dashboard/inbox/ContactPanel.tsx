@@ -113,7 +113,7 @@ export function ContactPanel({ conversation, tenantId, userRole, onConversationU
       onConversationUpdate();
     } catch {
       setAssigneeId(prev); // revert
-      toast.error("Failed to update assignment");
+      toast.error("Couldn't update assignment. Try again.");
     } finally {
       setAssigning(false);
     }
@@ -132,7 +132,7 @@ export function ContactPanel({ conversation, tenantId, userRole, onConversationU
       toast.success(on ? "AI replies turned on for this chat" : "AI replies turned off for this chat");
       onConversationUpdate();
     } catch {
-      toast.error("Could not change AI replies");
+      toast.error("Couldn't change AI replies. Try again.");
     } finally {
       setTogglingAi(false);
     }
@@ -178,7 +178,7 @@ export function ContactPanel({ conversation, tenantId, userRole, onConversationU
     });
 
     if (!res.ok) {
-      toast.error("Failed to create lead");
+      toast.error("Couldn't create lead. Try again.");
       return;
     }
 
@@ -236,8 +236,8 @@ export function ContactPanel({ conversation, tenantId, userRole, onConversationU
 
       {/* Lead linkage */}
       <div className="p-4 border-b">
-        <p className="text-xs font-medium text-muted-foreground mb-2 uppercase tracking-wide">
-          Linked Lead
+        <p className="mb-2 text-[14px] font-medium leading-5 text-black/[.63]">
+          Linked lead
         </p>
 
         {loadingLead ? (
@@ -295,7 +295,7 @@ export function ContactPanel({ conversation, tenantId, userRole, onConversationU
 
       {/* Conversation metadata */}
       <div className="p-4">
-        <p className="text-xs font-medium text-muted-foreground mb-2 uppercase tracking-wide">
+        <p className="mb-2 text-[14px] font-medium leading-5 text-black/[.63]">
           Conversation
         </p>
 

@@ -11,6 +11,7 @@ import { FEATURES } from "@/industries/_registry";
 import { canSeeNav } from "@/lib/api/permissions";
 import { createRequestLogger } from "@/lib/logger";
 import type { FormConfig } from "@/types/database";
+import { PageTitle } from "@/components/ui/page-title";
 
 export default async function FormsPage() {
   const tenantData = await getCurrentUserTenant();
@@ -69,23 +70,27 @@ export default async function FormsPage() {
 
   return (
     <div className="space-y-8">
-      <div className="flex items-center justify-between gap-4">
-        <h1 className="text-lg font-bold">Forms</h1>
-        <div className="flex items-center gap-2">
-          <Link href="/forms/utm-builder">
-            <Button variant="outline" size="sm">
-              <LinkSimpleIcon className="h-4 w-4 mr-2" />
-              UTM Link Builder
-            </Button>
-          </Link>
-          <Link href="/forms/new">
-            <Button size="sm">
-              <PlusIcon className="h-4 w-4 mr-2" />
-              New Form
-            </Button>
-          </Link>
-        </div>
-      </div>
+      <PageTitle
+        count={(formConfigsResult.data ?? []).length}
+        actions={
+          <>
+            <Link href="/forms/utm-builder">
+              <Button variant="outline" size="sm">
+                <LinkSimpleIcon className="h-4 w-4 mr-2" />
+                UTM link builder
+              </Button>
+            </Link>
+            <Link href="/forms/new">
+              <Button variant="create" size="create">
+                <PlusIcon />
+                New form
+              </Button>
+            </Link>
+          </>
+        }
+      >
+        Forms
+      </PageTitle>
       <FormList
         forms={(formConfigsResult.data ?? []) as FormConfig[]}
         tenantSlug={tenantData.tenant.slug}

@@ -4,7 +4,6 @@ import { useState, useEffect, useCallback } from "react";
 import { toast } from "sonner";
 import { CircleNotchIcon, PencilSimpleIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import {
   Table, TableHeader, TableRow, TableHead, TableBody, TableCell,
 } from "@/components/ui/table";
@@ -12,8 +11,11 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import { RegularizeDialog } from "./regularize-dialog";
-import { STATUS_LABEL, STATUS_VARIANT } from "./types";
+import { STATUS_LABEL, STATUS_TONE } from "./types";
 import type { MemberAttendance, TodayBoardMember } from "./types";
+import { StatusDot } from "@/components/ui/status-dot";
+import { formatTime, formatDate } from "@/lib/date";
+import { EmptyRow } from "@/components/ui/empty-row";
 
 interface TeamAttendancePanelProps {
   canManageHR: boolean;
@@ -25,11 +27,6 @@ function monthRange(): { from: string; to: string } {
   const to = new Date(now.getFullYear(), now.getMonth() + 1, 0);
   const fmt = (d: Date) => d.toISOString().slice(0, 10);
   return { from: fmt(from), to: fmt(to) };
-}
-
-function formatTime(iso: string | null): string {
-  if (!iso) return "—";
-  return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
 
 export function TeamAttendancePanel({ canManageHR }: TeamAttendancePanelProps) {
@@ -50,12 +47,12 @@ export function TeamAttendancePanel({ canManageHR }: TeamAttendancePanelProps) {
     setLoadingToday(true);
     try {
       const res = await fetch(`/api/v1/attendance/today?scope=${currentScope}`);
-      if (!res.ok) throw new Error("Failed to load today's board");
+      if (!res.ok) throw new Error("Couldn't load today's board. Try again.");
       const { data } = await res.json();
       setTodayDate(data.date);
       setTodayMembers(data.members ?? []);
     } catch {
-      toast.error("Failed to load today's board");
+      toast.error("Couldn't load today's board. Try again.");
     } finally {
       setLoadingToday(false);
     }
@@ -66,14 +63,14 @@ export function TeamAttendancePanel({ canManageHR }: TeamAttendancePanelProps) {
     try {
       const { from, to } = monthRange();
       const res = await fetch(`/api/v1/attendance?scope=${currentScope}&from=${from}&to=${to}`);
-      if (!res.ok) throw new Error("Failed to load attendance");
+      if (!res.ok) throw new Error("Couldn't load attendance. Try again.");
       const { data } = await res.json();
       setMonthToday(data.today);
       const nextMembers = (data.members ?? []) as MemberAttendance[];
       setMembers(nextMembers);
       setSelectedId((prev) => (nextMembers.some((m) => m.tenant_user_id === prev) ? prev : nextMembers[0]?.tenant_user_id ?? ""));
     } catch {
-      toast.error("Failed to load attendance");
+      toast.error("Couldn't load attendance. Try again.");
     } finally {
       setLoadingMonth(false);
     }
@@ -94,8 +91,7 @@ export function TeamAttendancePanel({ canManageHR }: TeamAttendancePanelProps) {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h2 className="text-base font-semibold">Team Attendance</h2>
+      <div className="flex items-center justify-end">
         {canManageHR && (
           <Select value={scope} onValueChange={(v) => setScope(v as "team" | "all")}>
             <SelectTrigger className="w-40 h-8 text-xs">
@@ -118,9 +114,9 @@ export function TeamAttendancePanel({ canManageHR }: TeamAttendancePanelProps) {
             <CircleNotchIcon className="h-5 w-5 animate-spin text-muted-foreground" />
           </div>
         ) : todayMembers.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No team members found.</p>
+          <EmptyRow text="No team members found." />
         ) : (
-          <Table>
+          <Table look="v2">
             <TableHeader>
               <TableRow>
                 <TableHead>Name</TableHead>
@@ -134,7 +130,7 @@ export function TeamAttendancePanel({ canManageHR }: TeamAttendancePanelProps) {
                 <TableRow key={m.tenant_user_id}>
                   <TableCell className="text-sm">{m.name ?? m.email}</TableCell>
                   <TableCell>
-                    <Badge variant={STATUS_VARIANT[m.status] ?? "outline"}>{STATUS_LABEL[m.status] ?? m.status}</Badge>
+                    <StatusDot tone={STATUS_TONE[m.status] ?? "neutral"}>{STATUS_LABEL[m.status] ?? m.status}</StatusDot>
                   </TableCell>
                   <TableCell className="text-sm">{formatTime(m.clock_in_at)}</TableCell>
                   <TableCell className="text-sm">{formatTime(m.clock_out_at)}</TableCell>
@@ -168,9 +164,9 @@ export function TeamAttendancePanel({ canManageHR }: TeamAttendancePanelProps) {
             <CircleNotchIcon className="h-5 w-5 animate-spin text-muted-foreground" />
           </div>
         ) : !selectedMember ? (
-          <p className="text-sm text-muted-foreground">No team members found.</p>
+          <EmptyRow text="No team members found." />
         ) : (
-          <Table>
+          <Table look="v2">
             <TableHeader>
               <TableRow>
                 <TableHead>Date</TableHead>
@@ -183,9 +179,9 @@ export function TeamAttendancePanel({ canManageHR }: TeamAttendancePanelProps) {
             <TableBody>
               {selectedMember.days.map((d) => (
                 <TableRow key={d.date} className={d.date === monthToday ? "bg-muted/40" : undefined}>
-                  <TableCell className="text-sm">{d.date}</TableCell>
+                  <TableCell className="text-sm">{formatDate(d.date)}</TableCell>
                   <TableCell>
-                    <Badge variant={STATUS_VARIANT[d.status] ?? "outline"}>{STATUS_LABEL[d.status] ?? d.status}</Badge>
+                    <StatusDot tone={STATUS_TONE[d.status] ?? "neutral"}>{STATUS_LABEL[d.status] ?? d.status}</StatusDot>
                   </TableCell>
                   <TableCell className="text-sm">{formatTime(d.clock_in_at)}</TableCell>
                   <TableCell className="text-sm">{formatTime(d.clock_out_at)}</TableCell>

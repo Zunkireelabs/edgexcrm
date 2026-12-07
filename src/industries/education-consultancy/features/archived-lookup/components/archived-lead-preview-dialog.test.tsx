@@ -118,7 +118,7 @@ describe("ArchivedLeadPreviewDialog — Move back to pipeline", () => {
   it("a network failure shows a plain failure message and keeps the panel open", async () => {
     const { onClose } = setup(lead(), async () => { throw new Error("offline"); });
     fireEvent.click(restoreButton());
-    await waitFor(() => expect(toastError).toHaveBeenCalledWith("Failed to move the lead back to the pipeline"));
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith("Couldn't move the lead back to the pipeline. Try again."));
     expect(onClose).not.toHaveBeenCalled();
   });
 

@@ -1,3 +1,4 @@
+import { formatDate } from "@/lib/date";
 /**
  * Display items for the "Ready to apply" card. The server's gate (`checkApplicationsReadiness`) returns
  * labels like "Processing fee", "Basic info (Passport Number, Date Of Birth)", "Consent signed"; the card
@@ -42,9 +43,7 @@ const FEE_WORD: Record<string, string> = { paid: "paid", waiver: "waived", claim
 export type DateFmt = "dm" | "md";
 
 export function shortDate(iso: string, fmt: DateFmt = "dm"): string {
-  const d = new Date(iso);
-  const mon = d.toLocaleString("en-GB", { month: "short" });
-  return fmt === "md" ? `${mon} ${d.getDate()}` : `${d.getDate()} ${mon}`;
+  return formatDate(iso); // both layouts now read "Nov 5" (EDGEX-211 step 3)
 }
 
 /** Max characters for the missing-items sub-line, so "+N more" is never ellipsized by the card. */

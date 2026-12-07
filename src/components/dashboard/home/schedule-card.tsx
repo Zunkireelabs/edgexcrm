@@ -5,6 +5,7 @@ import { PhoneIcon, CalendarDotsIcon, WarningCircleIcon } from "@/components/ico
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { formatRelativeTime } from "@/lib/format-relative-time";
 import type { ScheduleActivity } from "@/lib/supabase/queries";
+import { formatTime } from "@/lib/date";
 
 interface ScheduleCardProps {
   schedule: ScheduleActivity[];
@@ -32,7 +33,7 @@ export function ScheduleCard({ schedule }: ScheduleCardProps) {
           <div className="space-y-4">
             {overdue.length > 0 && (
               <div>
-                <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-2">
+                <p className="mb-2 text-[14px] font-medium leading-5 text-black/[.63]">
                   Overdue
                 </p>
                 <div className="space-y-1">
@@ -44,7 +45,7 @@ export function ScheduleCard({ schedule }: ScheduleCardProps) {
             )}
             {upcoming.length > 0 && (
               <div>
-                <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-2">
+                <p className="mb-2 text-[14px] font-medium leading-5 text-black/[.63]">
                   Upcoming
                 </p>
                 <div className="space-y-1">
@@ -73,10 +74,7 @@ function ActivityRow({
     ? [activity.leads.first_name, activity.leads.last_name].filter(Boolean).join(" ") || "Lead"
     : null;
 
-  const timeStr = new Date(activity.scheduled_at).toLocaleTimeString("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
-  });
+  const timeStr = formatTime(activity.scheduled_at);
 
   const rowContent = (
     <>

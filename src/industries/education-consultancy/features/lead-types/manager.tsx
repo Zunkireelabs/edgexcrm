@@ -35,6 +35,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 
 interface LeadType {
   id: string;
@@ -45,6 +46,7 @@ interface LeadType {
 }
 
 export function LeadTypesManager() {
+  const { confirm, confirmDialog } = useConfirm();
   const [types, setTypes] = useState<LeadType[]>([]);
   const [loading, setLoading] = useState(true);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -98,7 +100,7 @@ export function LeadTypesManager() {
       });
       const json = await res.json();
       if (!res.ok) {
-        toast.error(json.error?.message ?? `Failed to ${isEdit ? "update" : "create"}`);
+        toast.error(json.error?.message ?? `Couldn't ${isEdit ? "update" : "create"}. Try again.`);
         return;
       }
       toast.success(isEdit ? "Lead type updated" : "Lead type added");
@@ -110,13 +112,13 @@ export function LeadTypesManager() {
   }
 
   async function handleDelete(t: LeadType) {
-    if (!confirm(`Delete "${t.label}"? Leads using it will block deletion.`)) return;
+    if (!(await confirm({ title: `Delete "${t.label}"?`, description: "Leads using it will block deletion.", confirmLabel: "Delete" }))) return;
     setDeletingId(t.id);
     try {
       const res = await fetch(`/api/v1/lead-types/${t.id}`, { method: "DELETE" });
       const json = await res.json();
       if (!res.ok) {
-        toast.error(json.error?.message ?? "Failed to delete");
+        toast.error(json.error?.message ?? "Couldn't delete. Try again.");
         return;
       }
       toast.success(`"${t.label}" deleted`);
@@ -135,7 +137,7 @@ export function LeadTypesManager() {
     });
     if (!res.ok) {
       const json = await res.json().catch(() => ({}));
-      toast.error(json.error?.message ?? "Failed to set default");
+      toast.error(json.error?.message ?? "Couldn't set default. Try again.");
       return;
     }
     toast.success(`"${t.label}" set as default`);
@@ -245,6 +247,7 @@ export function LeadTypesManager() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {confirmDialog}
     </>
   );
 }

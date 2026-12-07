@@ -9,8 +9,10 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Table, TableHeader, TableRow, TableHead, TableBody, TableCell,
 } from "@/components/ui/table";
-import { STATUS_LABEL, STATUS_VARIANT } from "./types";
+import { STATUS_LABEL, STATUS_TONE } from "./types";
 import type { AttendanceDay, MemberAttendance } from "./types";
+import { StatusDot } from "@/components/ui/status-dot";
+import { formatTime, formatDate } from "@/lib/date";
 
 function monthRange(): { from: string; to: string } {
   const now = new Date();
@@ -18,11 +20,6 @@ function monthRange(): { from: string; to: string } {
   const to = new Date(now.getFullYear(), now.getMonth() + 1, 0);
   const fmt = (d: Date) => d.toISOString().slice(0, 10);
   return { from: fmt(from), to: fmt(to) };
-}
-
-function formatTime(iso: string | null): string {
-  if (!iso) return "—";
-  return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
 
 export function MyAttendancePanel() {
@@ -36,12 +33,12 @@ export function MyAttendancePanel() {
     try {
       const { from, to } = monthRange();
       const res = await fetch(`/api/v1/attendance?scope=mine&from=${from}&to=${to}`);
-      if (!res.ok) throw new Error("Failed to load attendance");
+      if (!res.ok) throw new Error("Couldn't load attendance. Try again.");
       const { data } = await res.json();
       setToday(data.today);
       setMember((data.members?.[0] as MemberAttendance) ?? null);
     } catch {
-      toast.error("Failed to load attendance");
+      toast.error("Couldn't load attendance. Try again.");
     } finally {
       setLoading(false);
     }
@@ -58,11 +55,11 @@ export function MyAttendancePanel() {
     try {
       const res = await fetch("/api/v1/attendance/clock-in", { method: "POST" });
       const d = await res.json();
-      if (!res.ok) throw new Error(d.error?.message ?? "Failed to clock in");
+      if (!res.ok) throw new Error(d.error?.message ?? "Couldn't clock in. Try again.");
       toast.success("Clocked in");
       load();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to clock in");
+      toast.error(err instanceof Error ? err.message : "Couldn't clock in. Try again.");
     } finally {
       setClocking(false);
     }
@@ -73,11 +70,11 @@ export function MyAttendancePanel() {
     try {
       const res = await fetch("/api/v1/attendance/clock-out", { method: "POST" });
       const d = await res.json();
-      if (!res.ok) throw new Error(d.error?.message ?? "Failed to clock out");
+      if (!res.ok) throw new Error(d.error?.message ?? "Couldn't clock out. Try again.");
       toast.success("Clocked out");
       load();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to clock out");
+      toast.error(err instanceof Error ? err.message : "Couldn't clock out. Try again.");
     } finally {
       setClocking(false);
     }
@@ -96,8 +93,6 @@ export function MyAttendancePanel() {
 
   return (
     <div className="space-y-5">
-      <h2 className="text-base font-semibold">My Attendance</h2>
-
       <Card>
         <CardHeader className="pb-2">
           <CardTitle className="text-sm font-medium">Today</CardTitle>
@@ -122,12 +117,12 @@ export function MyAttendancePanel() {
           {!clockedIn ? (
             <Button size="sm" onClick={handleClockIn} disabled={clocking}>
               {clocking ? <CircleNotchIcon className="h-4 w-4 mr-1.5 animate-spin" /> : <SignInIcon className="h-4 w-4 mr-1.5" />}
-              Clock In
+              Clock in
             </Button>
           ) : !clockedOut ? (
             <Button size="sm" variant="outline" onClick={handleClockOut} disabled={clocking}>
               {clocking ? <CircleNotchIcon className="h-4 w-4 mr-1.5 animate-spin" /> : <SignOutIcon className="h-4 w-4 mr-1.5" />}
-              Clock Out
+              Clock out
             </Button>
           ) : (
             <Badge variant="outline">Day complete</Badge>
@@ -149,9 +144,9 @@ export function MyAttendancePanel() {
           <TableBody>
             {(member?.days ?? []).map((d) => (
               <TableRow key={d.date} className={d.date === today ? "bg-muted/40" : undefined}>
-                <TableCell className="text-sm">{d.date}</TableCell>
+                <TableCell className="text-sm">{formatDate(d.date)}</TableCell>
                 <TableCell>
-                  <Badge variant={STATUS_VARIANT[d.status] ?? "outline"}>{STATUS_LABEL[d.status] ?? d.status}</Badge>
+                  <StatusDot tone={STATUS_TONE[d.status] ?? "neutral"}>{STATUS_LABEL[d.status] ?? d.status}</StatusDot>
                 </TableCell>
                 <TableCell className="text-sm">{formatTime(d.clock_in_at)}</TableCell>
                 <TableCell className="text-sm">{formatTime(d.clock_out_at)}</TableCell>

@@ -1,9 +1,9 @@
 import type { AuthContext } from "@/lib/api/auth";
-import { apiForbidden, apiValidationError } from "@/lib/api/response";
+import { apiError, apiForbidden, apiValidationError } from "@/lib/api/response";
 import { getFeatureAccess } from "@/industries/_loader";
 import { FEATURES } from "@/industries/_registry";
 import { isDesignId, isEmailId, readyEmail } from "@/industries/education-consultancy/features/email-templates/lib/templates";
-import { fillInsIn, fillPlaceholders, renderTemplateEmail, type TemplateBrand } from "@/industries/education-consultancy/features/email-templates/lib/render";
+import { fillInsByPart, fillPlaceholders, missingByPart, renderTemplateEmail, type TemplateBrand } from "@/industries/education-consultancy/features/email-templates/lib/render";
 import { resolveUserNames } from "@/lib/supabase/queries";
 import type { ScopedClient } from "@/lib/supabase/scoped";
 import type { BrandedBrand } from "./template/branded-message";
@@ -30,6 +30,38 @@ export async function loadSenderName(userId: string): Promise<string | null> {
   const names = await resolveUserNames([userId]);
   const n = names.get(userId)?.trim();
   return n ? n : null;
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * EDGEX-214: the NAME shown in the signature. Default = the logged-in sender. Only the OWNER may sign as another team member
+ * (403 for anyone else, never silently ignored); the person must be an active member of this tenant (400 otherwise) with a display name.
+ * The server decides: the browser only sends an id, never name text. From / Reply-To / the stored sender_user_id are NOT affected.
+ * `signedAs` is the id to log when a different person was chosen.
+ */
+export async function resolveSignatureName(
+  auth: AuthContext,
+  db: ScopedClient,
+  signAsUserId: unknown,
+): Promise<{ name: string | null; signedAs: string | null } | Response> {
+  if (signAsUserId === undefined || signAsUserId === null || signAsUserId === "" || signAsUserId === auth.userId) {
+    return { name: await loadSenderName(auth.userId), signedAs: null };
+  }
+  if (auth.role !== "owner") return apiForbidden();
+  if (typeof signAsUserId !== "string" || !UUID_RE.test(signAsUserId)) return apiError("BAD_REQUEST", "Pick a team member from the list", 400);
+  const { data: member } = await db
+    .raw()
+    .from("tenant_users")
+    .select("user_id")
+    .eq("tenant_id", auth.tenantId)
+    .eq("user_id", signAsUserId)
+    .is("suspended_at", null)
+    .maybeSingle<{ user_id: string }>();
+  if (!member) return apiError("BAD_REQUEST", "That person is not an active member of this team", 400);
+  const name = await loadSenderName(signAsUserId);
+  if (!name) return apiError("BAD_REQUEST", "That team member has no name to sign with", 400);
+  return { name, signedAs: signAsUserId };
 }
 
 /**
@@ -83,6 +115,8 @@ export interface PreparedTemplateEmail {
   subject: string;
   /** What is stored on the thread: the typed message (body only), as today. */
   storedBodyHtml: string;
+  /** EDGEX-214: the user id the signature was signed as, when it is not the sender (for the log line). */
+  signedAs: string | null;
 }
 
 export async function prepareTemplateEmail(args: {
@@ -119,13 +153,16 @@ export async function prepareTemplateEmail(args: {
   }
 
   const { values, facts } = await loadTemplateValues(db, args.leadId, args.senderName);
-  const senderPerson = await loadSenderName(auth.userId);
+  const sig = await resolveSignatureName(auth, db, body.sign_as_user_id);
+  if (sig instanceof Response) return sig;
+  const senderPerson = sig.name;
 
   const ready = readyEmail(t.email_id);
   const assetBase = (process.env.NEXT_PUBLIC_APP_URL ?? "").trim().replace(/\/+$/, "") || null;
   const brand: TemplateBrand = {
     name: args.brand.name, logoUrl: args.brand.logoUrl, color: args.brand.color, accent: args.brand.accent,
     helpEmail: args.brand.helpEmail, mailingAddress: args.mailingAddress, assetBase,
+    links: args.brand.links ?? null, iconBase: args.brand.iconBase ?? null,
   };
   const rendered = renderTemplateEmail({
     design: t.design,
@@ -134,20 +171,27 @@ export async function prepareTemplateEmail(args: {
     sender: { name: senderPerson }, values,
   });
   // [[fill-in]] markers left in the words (or the subject) must be replaced by a person first, and never reach a recipient.
-  const fillIns = [...new Set([...rendered.fillIns, ...fillInsIn(args.subject)])];
-  if (fillIns.length > 0 || rendered.html.includes("[[")) {
-    return apiValidationError({ template: [`Fill in: ${fillIns.join(", ") || "the highlighted words"}.`] });
+  const emailParts = { subject: args.subject, eyebrow, heading, body: bodyHtml, cta: ctaLabel, signoff };
+  const fillInParts = fillInsByPart(emailParts);
+  if (fillInParts.length > 0 || rendered.fillIns.length > 0 || rendered.html.includes("[[")) {
+    const text = fillInParts.length > 0
+      ? fillInParts.map((f) => `Fill in: ${f.name} (in ${f.where.join(", ")}).`).join(" ")
+      : `Fill in: ${rendered.fillIns.join(", ") || "the highlighted words"}.`;
+    return apiValidationError({ template: [text] });
   }
   // A placeholder the lead has no value for must never be sent as "an offer from ."
   const subjectFilled = fillPlaceholders(args.subject, values);
-  const subjectMissing = [...args.subject.matchAll(/\{\{\s*(\w+)\s*\}\}/g)].map((m) => m[1]).filter((k) => !values[k]);
-  const missing = [...new Set([...rendered.unresolved, ...subjectMissing])];
-  if (missing.length > 0) {
-    const others = missing.filter((m) => m !== "counselor");
+  const missingParts = missingByPart(emailParts, values);
+  if (missingParts.length > 0) {
     const parts: string[] = [];
-    if (missing.includes("counselor")) parts.push("Assign a counsellor to this lead first ({{counselor}}).");
-    if (others.length > 0) parts.push(`This lead has no value for: ${others.join(", ")}. Edit the message or add the missing detail (for example an application).`);
+    if (missingParts.some((m) => m.name === "counselor")) {
+      const c = missingParts.find((m) => m.name === "counselor")!;
+      parts.push(`Assign a counsellor to this lead first, or delete {{counselor}} from: ${c.where.join(", ")}.`);
+    }
+    for (const m of missingParts.filter((x) => x.name !== "counselor")) {
+      parts.push(`{{${m.name}}} is still in: ${m.where.join(", ")}. Delete it there or type the real words (this lead has no value for it).`);
+    }
     return apiValidationError({ template: [parts.join(" ")] });
   }
-  return { html: rendered.html, text: rendered.text, subject: subjectFilled, storedBodyHtml: fillPlaceholders(bodyHtml, values, true) };
+  return { html: rendered.html, text: rendered.text, subject: subjectFilled, storedBodyHtml: fillPlaceholders(bodyHtml, values, true), signedAs: sig.signedAs };
 }

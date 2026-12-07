@@ -73,15 +73,15 @@ describe("Documents tab", () => {
     studentDocs = [];
     renderTabs();
     fireEvent.click(await screen.findByRole("tab", { name: /^Documents/ }));
-    expect(await screen.findByText(/No documents on this application yet\. Attach them from a note/)).toBeInTheDocument();
+    expect(await screen.findByText(/Attach files to a note/)).toBeInTheDocument();
   });
 
   it("does not tell a view-only user to attach anything", async () => {
     studentDocs = [];
     renderTabs({ canAttach: false });
     fireEvent.click(await screen.findByRole("tab", { name: /^Documents/ }));
-    const empty = await screen.findByText(/No documents on this application yet\./);
-    expect(empty.textContent).not.toMatch(/Attach them from a note/);
+    const empty = await screen.findByText(/Files attached to this application show up here/);
+    expect(empty.textContent).not.toMatch(/Attach files to a note/);
   });
 });
 

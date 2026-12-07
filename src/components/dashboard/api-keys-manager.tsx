@@ -49,6 +49,8 @@ import {
   GlobeIcon,
 } from "@/components/icons";
 import { Textarea } from "@/components/ui/textarea";
+import { useConfirm } from "@/components/ui/confirm-dialog";
+import { formatDateTime } from "@/lib/date";
 
 type ApiKeyScope = "read" | "write" | "admin";
 
@@ -81,6 +83,7 @@ interface ApiKeysManagerProps {
 }
 
 export function ApiKeysManager({ initialKeys, category, forms }: ApiKeysManagerProps) {
+  const { confirm, confirmDialog } = useConfirm();
   const [keys, setKeys] = useState<ApiKeyRow[]>(initialKeys);
   const [createOpen, setCreateOpen] = useState(false);
   const [keyName, setKeyName] = useState("");
@@ -163,7 +166,7 @@ export function ApiKeysManager({ initialKeys, category, forms }: ApiKeysManagerP
   }
 
   async function handleRevoke(id: string, name: string) {
-    if (!confirm(`Revoke API key "${name}"? This cannot be undone.`)) return;
+    if (!(await confirm({ title: `Revoke API key "${name}"?`, description: "This cannot be undone.", confirmLabel: "Revoke" }))) return;
 
     setRevokingId(id);
     try {
@@ -176,7 +179,7 @@ export function ApiKeysManager({ initialKeys, category, forms }: ApiKeysManagerP
         await refreshKeys();
       } else {
         const json = await res.json();
-        toast.error(json.error?.message || "Failed to revoke key");
+        toast.error(json.error?.message || "Couldn't revoke key. Try again.");
       }
     } catch {
       toast.error("Network error revoking key");
@@ -196,7 +199,7 @@ export function ApiKeysManager({ initialKeys, category, forms }: ApiKeysManagerP
       const result = json.data;
 
       if (!res.ok || !result) {
-        toast.error("Failed to test key");
+        toast.error("Couldn't test key. Try again.");
         return;
       }
 
@@ -240,13 +243,7 @@ export function ApiKeysManager({ initialKeys, category, forms }: ApiKeysManagerP
 
   function formatDate(dateStr: string | null) {
     if (!dateStr) return "Never";
-    return new Date(dateStr).toLocaleDateString("en-US", {
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
+    return formatDateTime(dateStr);
   }
 
   function getScopeLabel(permissions: string[]): string {
@@ -600,6 +597,7 @@ export function ApiKeysManager({ initialKeys, category, forms }: ApiKeysManagerP
           </div>
         )}
       </CardContent>
+      {confirmDialog}
     </Card>
   );
 }

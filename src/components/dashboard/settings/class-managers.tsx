@@ -88,7 +88,7 @@ export function ClassManagers() {
 
       setRows(merged);
     } catch {
-      toast.error("Failed to load class managers");
+      toast.error("Couldn't load class managers. Try again.");
     } finally {
       setLoading(false);
     }
@@ -125,7 +125,7 @@ export function ClassManagers() {
           viewRoster: next.viewRoster,
         }),
       });
-      if (!res.ok) throw new Error("Failed to update grant");
+      if (!res.ok) throw new Error("Couldn't update grant. Try again.");
       toast.success("Class manager access updated");
     } catch {
       // Revert only this field to its pre-toggle value, not the whole row —
@@ -133,7 +133,7 @@ export function ClassManagers() {
       setRows((prev) =>
         prev.map((r) => (r.userId === row.userId ? { ...r, [field]: previousValue } : r))
       );
-      toast.error("Failed to update class manager access");
+      toast.error("Couldn't update class manager access. Try again.");
     } finally {
       setSavingKey(null);
     }

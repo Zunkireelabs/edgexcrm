@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { SectionHeading } from "@/components/ui/section-heading";
 import { RobotIcon, ArrowUUpLeftIcon } from "@/components/icons";
 import { toast } from "sonner";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
@@ -41,7 +42,7 @@ const RUN_STATUS_LABELS: Record<string, string> = {
   running: "Running",
   completed: "Completed",
   failed: "Failed",
-  cancelled: "Cancelled",
+  cancelled: "Canceled",
   // 5.4d: a run whose write proposals are still awaiting a human decision —
   // see mig 190 + approval-gate.ts's mark-awaiting-approval/mark-approvals-
   // settled steps.
@@ -79,7 +80,7 @@ export function AgentDetailDrawer({ agentId, open, onOpenChange }: AgentDetailDr
     setDetail(null);
     try {
       const res = await fetch(`/api/v1/agent-identities/${id}`);
-      if (!res.ok) throw new Error("Failed to load agent detail");
+      if (!res.ok) throw new Error("Couldn't load agent detail. Try again.");
       const body = await res.json();
       setDetail(body.data);
     } catch (err) {
@@ -133,12 +134,12 @@ export function AgentDetailDrawer({ agentId, open, onOpenChange }: AgentDetailDr
       const res = await fetch(`/api/v1/agent-writes/${write.id}/undo`, { method: "POST" });
       const body = await res.json();
       if (!res.ok) {
-        throw new Error(body.error?.details?.undo?.[0] || body.error?.message || "Failed to undo this action");
+        throw new Error(body.error?.details?.undo?.[0] || body.error?.message || "Couldn't undo this action. Try again.");
       }
       toast.success("Action undone");
       setDetail((d) => (d ? { ...d, recentWrites: d.recentWrites.map((w) => (w.id === write.id ? { ...w, undone: true } : w)) } : d));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to undo this action");
+      toast.error(err instanceof Error ? err.message : "Couldn't undo this action. Try again.");
     } finally {
       setUndoingId(null);
     }
@@ -165,7 +166,7 @@ export function AgentDetailDrawer({ agentId, open, onOpenChange }: AgentDetailDr
             <>
               {detail.capabilities && (
                 <section className="space-y-2">
-                  <h3 className="text-xs font-semibold uppercase text-gray-500">Capabilities</h3>
+                  <SectionHeading>Capabilities</SectionHeading>
                   <p className="text-sm text-gray-700">{detail.capabilities.trigger}</p>
                   {detail.capabilities.reads.length > 0 && (
                     <p className="text-sm text-gray-600">
@@ -206,7 +207,7 @@ export function AgentDetailDrawer({ agentId, open, onOpenChange }: AgentDetailDr
               </section>
 
               <section className="space-y-2">
-                <h3 className="text-xs font-semibold uppercase text-gray-500">What it&apos;s done</h3>
+                <SectionHeading>What it&apos;s done</SectionHeading>
                 {detail.recentRuns.length === 0 ? (
                   <p className="text-sm text-gray-500">No runs yet</p>
                 ) : (
@@ -234,7 +235,7 @@ export function AgentDetailDrawer({ agentId, open, onOpenChange }: AgentDetailDr
               </section>
 
               <section className="space-y-2">
-                <h3 className="text-xs font-semibold uppercase text-gray-500">Drafts produced</h3>
+                <SectionHeading>Drafts produced</SectionHeading>
                 {detail.recentOutputs.length === 0 ? (
                   <p className="text-sm text-gray-500">No outputs yet</p>
                 ) : (
@@ -258,7 +259,7 @@ export function AgentDetailDrawer({ agentId, open, onOpenChange }: AgentDetailDr
               </section>
 
               <section className="space-y-2">
-                <h3 className="text-xs font-semibold uppercase text-gray-500">Actions taken</h3>
+                <SectionHeading>Actions taken</SectionHeading>
                 {detail.recentWrites.length === 0 ? (
                   <p className="text-sm text-gray-500">No executed actions yet</p>
                 ) : (

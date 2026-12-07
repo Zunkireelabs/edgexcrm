@@ -11,8 +11,6 @@ import {
   UserIcon,
   RobotIcon,
   MagnifyingGlassIcon,
-  FunnelIcon,
-  DotsThreeIcon,
   PencilSimpleIcon,
   TrashIcon,
   UserPlusIcon,
@@ -20,6 +18,7 @@ import {
   ListChecksIcon,
 } from "@/components/icons";
 import { cn } from "@/lib/utils";
+import { PageTitle } from "@/components/ui/page-title";
 
 // Types
 interface Role {
@@ -100,7 +99,6 @@ const MOCK_ROLES: Role[] = [
 export function RolesContent() {
   const [searchQuery, setSearchQuery] = useState("");
   const [filterType, setFilterType] = useState<"all" | "human" | "agent" | "hybrid">("all");
-  const [showDropdown, setShowDropdown] = useState<string | null>(null);
 
   const filteredRoles = MOCK_ROLES.filter((role) => {
     const matchesSearch = role.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -121,16 +119,11 @@ export function RolesContent() {
           <div className="p-2 bg-[#eb1600] rounded-lg">
             <UsersIcon className="w-6 h-6 text-white" />
           </div>
-          <div>
-            <h1 className="text-lg font-bold">Roles</h1>
-            <p className="text-sm text-muted-foreground">
-              Manage human and agent roles
-            </p>
-          </div>
+          <PageTitle description="Manage human and agent roles">Roles</PageTitle>
         </div>
         <button className="inline-flex items-center gap-2 px-4 py-2 bg-[#eb1600] hover:bg-[#cc1300] rounded-lg text-sm font-medium text-white transition-colors">
           <PlusIcon className="w-4 h-4" />
-          New Role
+          New role
         </button>
       </div>
 
@@ -246,7 +239,7 @@ export function RolesContent() {
                     <h3 className="font-semibold text-gray-900">{role.name}</h3>
                     <span
                       className={cn(
-                        "text-[10px] font-medium px-2 py-0.5 rounded-full uppercase",
+                        "text-[10px] font-medium px-2 py-0.5 rounded-full capitalize",
                         role.type === "agent"
                           ? "bg-emerald-100 text-emerald-700"
                           : role.type === "hybrid"
@@ -314,7 +307,7 @@ export function RolesContent() {
           {!searchQuery && filterType === "all" && (
             <button className="inline-flex items-center gap-2 px-4 py-2 bg-[#eb1600] hover:bg-[#cc1300] rounded-lg text-sm font-medium text-white transition-colors">
               <PlusIcon className="w-4 h-4" />
-              Create Role
+              Create role
             </button>
           )}
         </div>

@@ -42,6 +42,7 @@ import { useLeadDocuments, type ApplicantDocument, type DocumentsApi } from "./u
 import { QUALIFICATION_LEVEL_LABELS } from "./document-upload-dialog";
 import type { QualificationLevel } from "@/lib/documents/constants";
 import { ACCEPTED_LABEL, ACCEPT_ATTR, describeSkipped, isSupportedFile, pickFiles } from "./multi-upload";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 
 type ViewMode = "grid" | "list";
 
@@ -72,6 +73,7 @@ export function ApplicantDocumentsCard({
   /** Lead page: the shared documents state (also read by the right rail). Omit and the card owns its own. */
   store?: DocumentsApi;
 }) {
+  const { confirm, confirmDialog } = useConfirm();
   const isSummary = variant === "summary";
   const own = useLeadDocuments(leadId, { enabled: !store });
   const { docs, setDocs, applications, loading, maxFileBytes } = store ?? own;
@@ -89,12 +91,12 @@ export function ApplicantDocumentsCard({
   const [replacingId, setReplacingId] = useState<string | null>(null);
 
   async function handleDelete(doc: ApplicantDocument) {
-    if (!confirm(`Delete "${doc.name}"? This cannot be undone.`)) return;
+    if (!(await confirm({ title: `Delete "${doc.name}"?`, description: "This cannot be undone.", confirmLabel: "Delete" }))) return;
     try {
       const res = await fetch(`/api/v1/documents/${doc.id}`, { method: "DELETE" });
       if (!res.ok) {
         const j = await res.json().catch(() => null);
-        toast.error(j?.error?.message ?? "Failed to delete document");
+        toast.error(j?.error?.message ?? "Couldn't delete document. Try again.");
         return;
       }
       toast.success("Document deleted");
@@ -102,7 +104,7 @@ export function ApplicantDocumentsCard({
       // the other Documents card showing this student (tab + summary) refreshes too
       notifyDocumentsChanged(leadId);
     } catch {
-      toast.error("Failed to delete document");
+      toast.error("Couldn't delete document. Try again.");
     }
   }
 
@@ -139,13 +141,13 @@ export function ApplicantDocumentsCard({
       const res = await fetch(`/api/v1/documents/${doc.id}/download-url`);
       const json = await res.json();
       if (!res.ok) {
-        toast.error(json?.error?.message ?? "Failed to load document");
+        toast.error(json?.error?.message ?? "Couldn't load document. Try again.");
         setViewerDoc(null);
         return;
       }
       setViewerUrl(json.data.url as string);
     } catch {
-      toast.error("Failed to load document");
+      toast.error("Couldn't load document. Try again.");
       setViewerDoc(null);
     } finally {
       setViewerLoading(false);
@@ -203,7 +205,7 @@ export function ApplicantDocumentsCard({
             <span className={`${SECTION_TITLE_CLASS} flex items-center gap-2`}>
               Documents
               {!loading && (
-                <Badge variant="secondary" className="h-5 px-1.5 text-xs normal-case">
+                <Badge variant="secondary" className="h-5 rounded-full px-1.5 text-xs normal-case">
                   {docs.length}
                 </Badge>
               )}
@@ -400,6 +402,7 @@ export function ApplicantDocumentsCard({
           )}
         </DialogContent>
       </Dialog>
+      {confirmDialog}
     </>
   );
 }

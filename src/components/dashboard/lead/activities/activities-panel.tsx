@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useMemo, useCallback, useRef, useImperativeHandle, forwardRef } from "react";
+import { SectionHeading } from "@/components/ui/section-heading";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import {
@@ -56,6 +57,8 @@ import { FEATURES } from "@/industries/_registry";
 import { LeadCadenceStrip } from "@/industries/_shared/features/outreach/ui/lead-cadence-strip";
 import { LeadSubscriptionsTab } from "@/industries/_shared/features/outreach/ui/lead-subscriptions-tab";
 import { ApplicantDocumentsCard } from "@/industries/education-consultancy/features/applicant-documents/documents-card";
+import { useConfirm } from "@/components/ui/confirm-dialog";
+import { formatDate, formatTime } from "@/lib/date";
 
 // Lazy-load compose dialog so TipTap only loads when the modal is opened
 const ComposeEmailDialog = dynamic(
@@ -165,6 +168,7 @@ export const ActivitiesPanel = forwardRef<ActivitiesPanelRef, ActivitiesPanelPro
   onActivityDeleted,
   emailsEmpty,
 }: ActivitiesPanelProps, ref) {
+  const { confirm, confirmDialog } = useConfirm();
   const [activeTab, setActiveTab] = useState<SubTab>(forcedTab ?? "all");
   const notesTabRef = useRef<NotesTabRef>(null);
   const taskListRef = useRef<TaskListRef>(null);
@@ -326,7 +330,7 @@ export const ActivitiesPanel = forwardRef<ActivitiesPanelRef, ActivitiesPanelPro
   };
 
   const handleDeleteActivity = async (activityId: string) => {
-    if (!confirm("Delete this activity?")) return;
+    if (!(await confirm({ title: "Delete this activity?", confirmLabel: "Delete" }))) return;
 
     try {
       const res = await fetch(`/api/v1/leads/${leadId}/activities/${activityId}`, {
@@ -339,7 +343,7 @@ export const ActivitiesPanel = forwardRef<ActivitiesPanelRef, ActivitiesPanelPro
       onActivityDeleted?.(activityId);
       toast.success("Activity deleted");
     } catch {
-      toast.error("Failed to delete activity");
+      toast.error("Couldn't delete activity. Try again.");
     }
   };
 
@@ -473,7 +477,7 @@ export const ActivitiesPanel = forwardRef<ActivitiesPanelRef, ActivitiesPanelPro
         return (
           <div className="flex gap-2">
             <Button variant="outline" size="sm" onClick={() => handleLogActivity("call")}>
-              Log Call
+              Log call
             </Button>
             <Button variant="outline" size="sm" asChild>
               <a href={`tel:`}>Make a phone call</a>
@@ -485,13 +489,13 @@ export const ActivitiesPanel = forwardRef<ActivitiesPanelRef, ActivitiesPanelPro
         return mergedIntoNotes ? (
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" size="sm" onClick={() => handleLogActivity("call")}>
-              Log Call
+              Log call
             </Button>
             <Button variant="outline" size="sm" asChild>
               <a href={`tel:`}>Make a phone call</a>
             </Button>
             <Button variant="outline" size="sm" onClick={() => handleLogActivity("meeting")}>
-              Log Meeting
+              Log meeting
             </Button>
           </div>
         ) : null;
@@ -500,7 +504,7 @@ export const ActivitiesPanel = forwardRef<ActivitiesPanelRef, ActivitiesPanelPro
           <div className="flex gap-2">
             {hasEmail && (
               <Button size="sm" onClick={() => { setReplyContext(null); setComposeOpen(true); }}>
-                Compose Email
+                Compose email
               </Button>
             )}
             <Button variant="outline" size="sm" onClick={() => handleLogActivity("email")}>
@@ -512,7 +516,7 @@ export const ActivitiesPanel = forwardRef<ActivitiesPanelRef, ActivitiesPanelPro
         return (
           <div className="flex gap-2">
             <Button variant="outline" size="sm" onClick={() => handleLogActivity("meeting")}>
-              Log Meeting
+              Log meeting
             </Button>
           </div>
         );
@@ -565,12 +569,12 @@ export const ActivitiesPanel = forwardRef<ActivitiesPanelRef, ActivitiesPanelPro
             >
               {tab.label}
               {tab.id === "notes" && notes.length + callAndMeetingEntries.length > 0 && (
-                <Badge variant="secondary" className="h-4 min-w-4 px-1 text-[10px] leading-none">
+                <Badge variant="secondary" className="h-4 min-w-4 rounded-full px-1 text-[10px] leading-none">
                   {notes.length + callAndMeetingEntries.length}
                 </Badge>
               )}
               {tab.id === "emails" && unreadEmailCount > 0 && (
-                <Badge variant="destructive" className="h-4 min-w-4 px-1 text-[10px] leading-none">
+                <Badge variant="destructive" className="h-4 min-w-4 rounded-full px-1 text-[10px] leading-none">
                   {unreadEmailCount > 9 ? "9+" : unreadEmailCount}
                 </Badge>
               )}
@@ -631,8 +635,8 @@ export const ActivitiesPanel = forwardRef<ActivitiesPanelRef, ActivitiesPanelPro
         <div className="space-y-4">
           <Card className="shadow-none rounded-lg">
             <CardContent className="p-4">
-              <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-2">
-                Assigned Tasks
+              <p className="mb-2 text-[14px] font-medium leading-5 text-black/[.63]">
+                Assigned tasks
               </p>
               <TaskList
                 ref={taskListRef}
@@ -708,9 +712,9 @@ export const ActivitiesPanel = forwardRef<ActivitiesPanelRef, ActivitiesPanelPro
               {/* Logged emails — "Past activity" subheader */}
               {loggedEmailActivities.length > 0 && (
                 <div className="mt-2">
-                  <h3 className="text-xs font-medium text-muted-foreground mb-2 uppercase tracking-wide">
+                  <SectionHeading className="mb-2">
                     Past activity
-                  </h3>
+                  </SectionHeading>
                   <div className="space-y-2">
                     {loggedEmailActivities.map((activity) => (
                       <div key={`logged-${activity.id}`} className="relative">
@@ -1051,7 +1055,7 @@ export const ActivitiesPanel = forwardRef<ActivitiesPanelRef, ActivitiesPanelPro
         onActivityLogged={handleActivityLogged}
       />
 
-      {/* Compose Email Dialog — tenants with the email feature (education + travel) */}
+      {/* Compose email Dialog — tenants with the email feature (education + travel) */}
       {hasEmail && (
         <ComposeEmailDialog
           open={composeOpen}
@@ -1066,6 +1070,7 @@ export const ActivitiesPanel = forwardRef<ActivitiesPanelRef, ActivitiesPanelPro
           onSent={handleSent}
         />
       )}
+      {confirmDialog}
     </div>
   );
 });
@@ -1352,10 +1357,7 @@ function resolveActorLabel(
 }
 
 function formatTimeOnly(dateString: string): string {
-  return new Date(dateString).toLocaleString("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
-  });
+  return formatTime(dateString);
 }
 
 function formatDayLabel(date: Date): string {
@@ -1368,32 +1370,7 @@ function formatDayLabel(date: Date): string {
   if (dateStart.getTime() === todayStart.getTime()) return "Today";
   if (dateStart.getTime() === yesterdayStart.getTime()) return "Yesterday";
 
-  return date.toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    ...(date.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }),
-  });
-}
-
-function groupByDay(
-  activities: LeadActivity[]
-): { dayKey: string; label: string; items: LeadActivity[] }[] {
-  const groups: { dayKey: string; label: string; items: LeadActivity[] }[] = [];
-  const seen = new Map<string, number>();
-
-  for (const activity of activities) {
-    const date = new Date(activity.created_at);
-    const dayKey = `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
-    const existing = seen.get(dayKey);
-    if (existing !== undefined) {
-      groups[existing].items.push(activity);
-    } else {
-      seen.set(dayKey, groups.length);
-      groups.push({ dayKey, label: formatDayLabel(date), items: [activity] });
-    }
-  }
-
-  return groups;
+  return formatDate(date);
 }
 
 export function getSystemActivityDescription(

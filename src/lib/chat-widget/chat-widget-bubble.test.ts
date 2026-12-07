@@ -17,6 +17,11 @@ const root = () => document.getElementById("zk-chat-host")!.shadowRoot!;
 const q = <T extends Element>(sel: string) => root().querySelector(sel) as T | null;
 const qa = <T extends Element>(sel: string) => Array.from(root().querySelectorAll(sel)) as T[];
 const click = (el: Element | null) => (el as HTMLElement).click();
+// The Home screen has no "Start a conversation" card any more: open the chat from the Messages tab (its button, or the existing conversation).
+const openChat = () => {
+  click(root().querySelectorAll(".nav button")[1] ?? null);
+  click(q(".convo") ?? q(".btn"));
+};
 const text = () => root().textContent ?? "";
 
 const INBOX = "AbCdEfGhIjKlMnOpQrStUvWx";
@@ -79,7 +84,8 @@ function typeAndSend(t: string) {
 async function chat(first = "Hello") {
   load().init(CONFIG);
   click(q(".launcher"));
-  click(q(".start"));
+  click(root().querySelectorAll(".nav button")[1] ?? null);
+  click(q(".convo") ?? q(".btn"));
   for (const [sel, v] of [['input[aria-label="Your name"]', "Sneha"], ['input[aria-label="WhatsApp number"]', "9800000000"], ['input[aria-label="Email"]', "s@example.com"]] as const) {
     const el = q<HTMLInputElement>(sel);
     if (el) el.value = v;
@@ -96,9 +102,10 @@ function reload() {
   load().init(CONFIG);
 }
 /** After a reload the widget starts on the home view: open the bubble and go to the conversation. */
-function openChat() {
+function reopenChat() {
   click(q(".launcher"));
-  click(q(".convo") ?? q(".start"));
+  click(root().querySelectorAll(".nav button")[1] ?? null);
+  click(q(".convo") ?? q(".btn"));
 }
 const reply = (id: number, content: string | null, extra: Partial<Msg> = {}) => thread.push({ id, message_type: 1, content, ...extra });
 
@@ -148,7 +155,7 @@ describe("profile_summary and lead_form", () => {
     // contact "after": the visitor has not shared details when the AI's card arrives
     load().init({ ...CONFIG, contact: { when: "after", defaultCountryCode: "+977" } });
     click(q(".launcher"));
-    click(q(".start"));
+    openChat();
     typeAndSend("hi");
     await flush();
     q<HTMLFormElement>(".card form")?.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
@@ -223,7 +230,7 @@ describe("history on reload", () => {
     ];
     reload();
     await vi.advanceTimersByTimeAsync(100);
-    openChat();
+    reopenChat();
     const t = text();
     expect(t.indexOf("First question")).toBeLessThan(t.indexOf("First answer"));
     expect(t.indexOf("First answer")).toBeLessThan(t.indexOf("Second question"));
@@ -240,7 +247,7 @@ describe("history on reload", () => {
     thread = Array.from({ length: 70 }, (_, i) => ({ id: 200 + i, message_type: i % 2 === 0 ? 0 : 1, content: `msg-${i}`, created_at: i + 1 }));
     reload();
     await vi.advanceTimersByTimeAsync(100);
-    openChat();
+    reopenChat();
     expect(text()).not.toContain("msg-19 ");
     expect(text()).toContain("msg-69");
     expect(text()).toContain("msg-20");
@@ -251,7 +258,7 @@ describe("history on reload", () => {
     reload();
     (fetch as unknown as ReturnType<typeof vi.fn>).mockImplementation(async () => new Response("{}", { status: 500 }));
     await vi.advanceTimersByTimeAsync(5000);
-    openChat();
+    reopenChat();
     expect(text()).toContain("Remember me");
   });
 });
@@ -439,5 +446,113 @@ describe("range_slider (the yearly budget)", () => {
     await vi.advanceTimersByTimeAsync(5000);
     expect(qa("img")).toHaveLength(0);
     expect(qa("b").filter((b) => b.textContent === "")).toHaveLength(0);
+  });
+});
+
+describe("expand button (wide window, every screen)", () => {
+  const zk = () => q<HTMLElement>(".zk")!;
+  const KEY = "zk-chat:v2:expanded";
+  it("the home hero has it, left of the close button; clicking toggles the class, aria-pressed, label and saved key", () => {
+    load().init(CONFIG);
+    click(q(".launcher"));
+    const btns = qa<HTMLButtonElement>(".hero .tbtns button");
+    expect(btns).toHaveLength(2);
+    expect(btns[0].classList.contains("xpand")).toBe(true);
+    expect(btns[1].getAttribute("aria-label")).toBe("Close chat");
+    expect(btns[0].getAttribute("aria-label")).toBe("Expand chat");
+    click(btns[0]);
+    expect(zk().classList.contains("expanded")).toBe(true);
+    expect(window.localStorage.getItem(KEY)).toBe("1");
+    expect(q(".hero .xpand")!.getAttribute("aria-label")).toBe("Shrink chat");
+    expect(q(".hero .xpand")!.getAttribute("aria-pressed")).toBe("true");
+    click(q(".hero .xpand"));
+    expect(zk().classList.contains("expanded")).toBe(false);
+    expect(window.localStorage.getItem(KEY)).toBe("0");
+  });
+  it("the chat header has it too, left of the close button, and the two stay in step; the conversation is untouched", async () => {
+    await chat();
+    const btns = Array.from(q(".bar")!.querySelectorAll("button"));
+    const xi = btns.findIndex((b) => b.classList.contains("xpand"));
+    expect(xi).toBeGreaterThan(-1);
+    expect(btns[xi + 1].getAttribute("aria-label")).toBe("Close chat");
+    click(btns[xi]);
+    expect(zk().classList.contains("expanded")).toBe(true);
+    expect(text()).toContain("Hello");
+    click(q('.bar [aria-label="Back"]'));
+    expect(zk().classList.contains("expanded")).toBe(true); // expanded applies on the home screen too
+    expect(q(".hero .xpand")!.getAttribute("aria-pressed")).toBe("true");
+  });
+  it("a saved '1' opens expanded on the home screen after a reload; closing and reopening keeps the size", () => {
+    window.localStorage.setItem(KEY, "1");
+    load().init(CONFIG);
+    expect(zk().classList.contains("expanded")).toBe(true);
+    click(q(".launcher"));
+    expect(q(".hero .xpand")!.getAttribute("aria-label")).toBe("Shrink chat");
+    click(q(".launcher"));
+    click(q(".launcher"));
+    expect(zk().classList.contains("expanded")).toBe(true);
+  });
+  it("opens normal when nothing is saved, and survives blocked storage", () => {
+    load().init(CONFIG);
+    expect(zk().classList.contains("expanded")).toBe(false);
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    click(q(".launcher"));
+    click(q(".hero .xpand"));
+    expect(zk().classList.contains("expanded")).toBe(true);
+  });
+  it("css: the wide rules apply on every view; the phone rule wins; the backdrop; reduced motion", () => {
+    load().init(CONFIG);
+    const css = q("style")!.textContent ?? "";
+    expect(css).toContain(".zk.expanded .panel{left:50%;right:auto;bottom:24px;width:min(900px,calc(100vw - 48px));height:min(620px,calc(100vh - 48px));transform:translate(-50%,14px) scale(.98);transform-origin:bottom center}");
+    expect(css).toContain(".zk.expanded.open .panel{transform:translateX(-50%)}");
+    expect(css).toContain(".zk.expanded.open .backdrop{opacity:1;visibility:visible;");
+    expect(css).toContain(".zk.expanded.open .launcher{display:none}");
+    expect(css).not.toContain("v-chat");
+    const mobileAt = css.indexOf("@media (max-width:667px)");
+    const mobile = css.slice(mobileAt);
+    expect(mobile).toContain(".zk.expanded.open .panel{right:0;left:0;top:0;bottom:0;width:100%;height:100%;border-radius:0;transform:none}");
+    expect(mobile).toContain(".xpand,.backdrop{display:none!important}");
+    expect(css.indexOf(".zk.expanded .panel{left:50%")).toBeLessThan(mobileAt);
+    expect(css).toContain("@media (prefers-reduced-motion:reduce){.panel,.zk.open .panel,.launcher,.backdrop,.zk.expanded.open .backdrop{transition:none}");
+  });
+  it("expanded (desktop only): plain background, and the Home content + hero text sit in a centred 720px column", () => {
+    load().init(CONFIG);
+    const css = q("style")!.textContent ?? "";
+    expect(css).toContain("@media (min-width:668px){.zk.expanded .panel{background:#F7F8FA}.zk.expanded .list{background:transparent}");
+    expect(css).toContain(".zk.expanded .home{padding-left:max(16px,calc((100% - 720px) / 2));padding-right:max(16px,calc((100% - 720px) / 2))}");
+    expect(css).toContain(".zk.expanded .hero{padding-left:max(22px,calc((100% - 720px) / 2 + 6px))");
+    const at = css.indexOf(".zk.expanded .home{padding-left");
+    expect(css.lastIndexOf("@media (min-width:668px){", at)).toBeGreaterThan(css.lastIndexOf("@media (max-width:667px)", at));
+    expect(css).not.toContain(".zk.expanded .home .linkrow{margin-top:auto");
+    expect(css).not.toContain(".zk.expanded .home .sec");
+    expect(css).toContain("height:min(620px,calc(100vh - 48px));");
+    expect(css).not.toContain("500px");
+  });
+  it("the backdrop is aria-hidden; clicking it while expanded shrinks the chat, saves '0', and keeps it open (home too)", () => {
+    window.localStorage.setItem(KEY, "1");
+    load().init(CONFIG);
+    click(q(".launcher"));
+    const bd = q<HTMLElement>(".backdrop")!;
+    expect(bd.getAttribute("aria-hidden")).toBe("true");
+    click(bd);
+    expect(zk().classList.contains("expanded")).toBe(false);
+    expect(zk().classList.contains("open")).toBe(true);
+    expect(window.localStorage.getItem(KEY)).toBe("0");
+    click(bd);
+    expect(window.localStorage.getItem(KEY)).toBe("0");
+  });
+  it("the message area, Home body and wide panel use the plain #F7F8FA: no study-icon pattern, no color wash, anywhere", () => {
+    load().init(CONFIG);
+    const css = q("style")!.textContent ?? "";
+    expect(css).toContain(".msgs{flex:1;overflow-y:auto;background:#F7F8FA;");
+    expect(css).not.toContain("data:image/svg");
+    expect(css).not.toContain("260px 260px");
+    expect(css).not.toContain("gradient(circle at 100% 0");
+    expect(css).not.toContain("#E9EEFC");
+  });
+  it("reports version 0.3.1", () => {
+    expect((load() as unknown as { version: string }).version).toBe("0.3.1");
   });
 });

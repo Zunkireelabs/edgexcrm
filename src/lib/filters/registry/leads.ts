@@ -414,7 +414,8 @@ export function leadFields(ctx: CompileCtx): FieldRegistry {
     },
     {
       key: "source",
-      label: "Source",
+      // EDGEX-204: the profile's name for this field (Edit profile -> Source -> Source category).
+      label: "Source category",
       type: "select",
       source: { kind: "virtual", compile: compileSource },
       operators: ["is", "is_not", "is_any_of", "is_none_of", "is_empty", "is_not_empty"],
@@ -423,6 +424,53 @@ export function leadFields(ctx: CompileCtx): FieldRegistry {
       sortable: true,
       sortColumns: ["intake_source"],
       sortNullsFirst: false,
+    },
+    // ── EDGEX-204: the other three profile Source fields, filterable + sortable (education only) ─────────────────
+    // Same column the profile edits; `emptyIsBlankString` makes "is empty" match NULL and "" alike. Their option lists
+    // and per-value counts come from the list's own query (GET /api/v1/leads?facets=…, route.ts), so a count and the
+    // rows it promises can never disagree. The sort-only `intake_medium` / `intake_campaign` / `form_source` entries below
+    // stay for every industry and for old saved sorts.
+    {
+      key: "source_channel",
+      label: "Source channel",
+      type: "select",
+      source: { kind: "column", column: "intake_medium" },
+      operators: ["is", "is_not", "is_any_of", "is_none_of", "is_empty", "is_not_empty"],
+      emptyIsBlankString: true,
+      group: "Basic",
+      filterable: true,
+      sortable: true,
+      sortColumns: ["intake_medium"],
+      sortNullsFirst: false,
+      industries: ["education_consultancy"],
+    },
+    {
+      key: "source_account",
+      label: "Source page / account",
+      type: "select",
+      source: { kind: "column", column: "intake_account" },
+      operators: ["is", "is_not", "is_any_of", "is_none_of", "is_empty", "is_not_empty"],
+      emptyIsBlankString: true,
+      group: "Basic",
+      filterable: true,
+      sortable: true,
+      sortColumns: ["intake_account"],
+      sortNullsFirst: false,
+      industries: ["education_consultancy"],
+    },
+    {
+      key: "source_campaign",
+      label: "Campaign",
+      type: "select",
+      source: { kind: "column", column: "intake_campaign" },
+      operators: ["is", "is_not", "is_any_of", "is_none_of", "is_empty", "is_not_empty"],
+      emptyIsBlankString: true,
+      group: "Basic",
+      filterable: true,
+      sortable: true,
+      sortColumns: ["intake_campaign"],
+      sortNullsFirst: false,
+      industries: ["education_consultancy"],
     },
     {
       key: "heard_from",
@@ -888,4 +936,16 @@ export function withoutCollaboratorExclusion(fields: FieldDef[]): FieldDef[] {
   return fields.map((f) =>
     f.key === "collaborators" ? { ...f, operators: operatorsForField(f).filter((op) => op !== "is_none_of") } : f
   );
+}
+
+/** EDGEX-204 Source value fields whose option lists + counts come from the Leads table's own facets request. */
+const SOURCE_VALUE_FIELD_KEYS = new Set(["source_channel", "source_account", "source_campaign"]);
+
+/**
+ * The field list for the email / SMS / outreach audience builders: no Collaborators "is none of" (see above) and none of the
+ * three EDGEX-204 Source value fields — those pickers load no option list for them, so they would open empty. (Source category
+ * keeps working there through its existing `source` facet.)
+ */
+export function forAudienceBuilder(fields: FieldDef[]): FieldDef[] {
+  return withoutCollaboratorExclusion(fields).filter((f) => !SOURCE_VALUE_FIELD_KEYS.has(f.key));
 }

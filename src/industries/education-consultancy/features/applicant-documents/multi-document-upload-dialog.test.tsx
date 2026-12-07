@@ -196,11 +196,12 @@ describe("the type dropdown under category headings", () => {
 describe("the grouped dropdown's look", () => {
   const groups = () => Array.from(screen.getByLabelText("Type for a.pdf").querySelectorAll("optgroup"));
 
-  it("headings are small, bold, uppercase and pinned to the top while their group scrolls", () => {
+  it("headings are small, bold, sentence case and pinned to the top while their group scrolls", () => {
     open({ showQualificationLevelPicker: true, nameFrom: "file" });
     for (const g of groups()) {
       const cls = g.getAttribute("data-heading-class") ?? "";
-      for (const part of ["sticky", "top-0", "bg-popover", "font-semibold", "uppercase", "tracking-wider"]) expect(cls, g.getAttribute("label") ?? "").toContain(part);
+      for (const part of ["sticky", "top-0", "bg-popover", "font-semibold"]) expect(cls, g.getAttribute("label") ?? "").toContain(part);
+      expect(cls, g.getAttribute("label") ?? "").not.toContain("uppercase");
     }
   });
 

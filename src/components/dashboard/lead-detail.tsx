@@ -2,7 +2,6 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
 import { formatPhoneForTel } from "@/lib/phone-utils";
 import type { Lead, LeadNote, LeadChecklist, PipelineStage, Tenant } from "@/types/database";
 import { Button } from "@/components/ui/button";
@@ -39,6 +38,8 @@ import {
   MegaphoneIcon,
 } from "@/components/icons";
 import { toast } from "sonner";
+import { useConfirm } from "@/components/ui/confirm-dialog";
+import { formatDate, formatDateTime, formatTime } from "@/lib/date";
 
 
 interface TeamMember {
@@ -70,6 +71,7 @@ export function LeadDetail({
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   userId: _userId,
 }: LeadDetailProps) {
+  const { confirm, confirmDialog } = useConfirm();
   const router = useRouter();
   const [status, setStatus] = useState(lead.status);
   const [assignedTo, setAssignedTo] = useState(lead.assigned_to || "");
@@ -114,10 +116,10 @@ export function LeadDetail({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status: newStatus }),
       });
-      if (!res.ok) throw new Error("Failed to update status");
+      if (!res.ok) throw new Error("Couldn't update status. Try again.");
       toast.success("Status updated");
     } catch {
-      toast.error("Failed to update status");
+      toast.error("Couldn't update status. Try again.");
       setStatus(lead.status);
     } finally {
       setUpdating(false);
@@ -136,7 +138,7 @@ export function LeadDetail({
       if (!res.ok) throw new Error();
       toast.success("Assignment updated");
     } catch {
-      toast.error("Failed to update assignment");
+      toast.error("Couldn't update assignment. Try again.");
       setAssignedTo(lead.assigned_to || "");
     }
   }
@@ -151,12 +153,12 @@ export function LeadDetail({
         body: JSON.stringify({ content: newNote.trim() }),
       });
       const json = await res.json().catch(() => null);
-      if (!res.ok) throw new Error(json?.error?.message || "Failed to add note");
+      if (!res.ok) throw new Error(json?.error?.message || "Couldn't add note. Try again.");
       setNotes([json.data as LeadNote, ...notes]);
       setNewNote("");
       toast.success("Note added");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to add note");
+      toast.error(err instanceof Error ? err.message : "Couldn't add note. Try again.");
     } finally {
       setAddingNote(false);
     }
@@ -177,7 +179,7 @@ export function LeadDetail({
       setNewChecklistTitle("");
       toast.success("Checklist item added");
     } catch {
-      toast.error("Failed to add checklist item");
+      toast.error("Couldn't add checklist item. Try again.");
     } finally {
       setAddingChecklist(false);
     }
@@ -208,7 +210,7 @@ export function LeadDetail({
           c.id === item.id ? { ...c, is_completed: item.is_completed } : c
         )
       );
-      toast.error("Failed to update checklist");
+      toast.error("Couldn't update checklist. Try again.");
     }
   }
 
@@ -221,7 +223,7 @@ export function LeadDetail({
       );
       if (!res.ok) throw new Error();
     } catch {
-      toast.error("Failed to delete checklist item");
+      toast.error("Couldn't delete checklist item. Try again.");
       // Re-fetch to restore
       try {
         const res = await fetch(`/api/v1/leads/${lead.id}/checklists`);
@@ -236,16 +238,16 @@ export function LeadDetail({
   }
 
   async function deleteLead() {
-    if (!confirm("Are you sure you want to delete this lead? This cannot be undone.")) return;
+    if (!(await confirm({ title: "Delete this lead?", description: "This cannot be undone.", confirmLabel: "Delete" }))) return;
     setDeleting(true);
     try {
       const res = await fetch(`/api/v1/leads/${lead.id}`, { method: "DELETE" });
-      if (!res.ok) throw new Error("Failed to delete lead");
+      if (!res.ok) throw new Error("Couldn't delete lead. Try again.");
       toast.success("Lead deleted");
       router.push("/leads");
       router.refresh();
     } catch {
-      toast.error("Failed to delete lead");
+      toast.error("Couldn't delete lead. Try again.");
       setDeleting(false);
     }
   }
@@ -269,8 +271,8 @@ export function LeadDetail({
               {lead.first_name} {lead.last_name}
             </h1>
             <p className="text-sm text-muted-foreground">
-              Submitted {new Date(lead.created_at).toLocaleDateString()} at{" "}
-              {new Date(lead.created_at).toLocaleTimeString()}
+              Submitted {formatDate(lead.created_at)} at{" "}
+              {formatTime(lead.created_at)}
             </p>
           </div>
         </div>
@@ -587,7 +589,7 @@ export function LeadDetail({
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-medium">{note.user_email}</span>
                     <span className="text-xs text-muted-foreground">
-                      {new Date(note.created_at).toLocaleString()}
+                      {formatDateTime(note.created_at)}
                     </span>
                   </div>
                   <p className="text-sm">{note.content}</p>
@@ -597,6 +599,7 @@ export function LeadDetail({
           )}
         </CardContent>
       </Card>
+      {confirmDialog}
     </div>
   );
 }

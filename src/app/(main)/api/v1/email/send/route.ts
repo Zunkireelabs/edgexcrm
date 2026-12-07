@@ -28,7 +28,9 @@ import { handleCompanySend } from "@/lib/email/company-send";
 import { prepareTemplateEmail } from "@/lib/email/template-send";
 import { resolveTenantTemplateBrand } from "@/lib/email/template-brand";
 import { parseReplyStyle, prepareBrandedReply, wantsBrandedReply } from "@/lib/email/branded-reply";
-import { parseAttachmentIds, resolveDocumentAttachments, type ResolvedAttachment } from "@/lib/email/document-attachments";
+import type { ResolvedAttachment } from "@/lib/email/document-attachments";
+import { readSendRequest, attachmentRecords, type AttachmentRecord } from "@/lib/email/device-attachments";
+import { resolveEmailAttachments } from "@/lib/email/send-attachments";
 import type { ConnectedEmailAccount } from "@/types/database";
 
 function isStringArray(val: unknown): val is string[] {
@@ -95,7 +97,10 @@ export async function POST(request: Request) {
   const rate = await checkRateLimit(`email_send:${auth.userId}`, EMAIL_SEND_LIMIT);
   if (!rate.allowed) return apiRateLimited(rate.retryAfterSeconds);
 
-  const body = await request.json();
+  // JSON as always, or multipart/form-data when files were picked from the computer (they are never stored: device-attachments.ts).
+  const parsedRequest = await readSendRequest(request);
+  if (!parsedRequest.ok) return parsedRequest.response;
+  const { body, deviceFiles } = parsedRequest;
 
   // "company" (or "no-reply") selects the tenant's verified company sender instead of a connected Gmail account
   // (src/lib/email/company-send.ts). Everything below this branch is the Gmail path, unchanged.
@@ -108,11 +113,6 @@ export async function POST(request: Request) {
   });
   if (!validation.valid) return apiValidationError(validation.errors);
 
-  // EDGEX-183: saved-document attachments are Gmail-only for now; never silently drop them.
-  if (isCompanySend && Array.isArray(body.attachment_document_ids) && body.attachment_document_ids.length > 0) {
-    return apiError("ATTACHMENTS_UNSUPPORTED", "Attachments are not supported for the company sender yet", 400);
-  }
-
   // A designed (ready-made) email is for a NEW email only, from any sender (the user's own Gmail included). On a reply it is never
   // silently dropped: 403. (A reply gets the light look instead, see reply_style.)
   const hasTemplate = body.template !== undefined && body.template !== null;
@@ -121,7 +121,12 @@ export async function POST(request: Request) {
     return apiValidationError({ reply_style: ['reply_style must be "branded" or "plain"'] });
   }
 
-  if (isCompanySend) return handleCompanySend(auth, body);
+  if (isCompanySend) return handleCompanySend(auth, body, deviceFiles);
+
+  // EDGEX-214: "Sign as" is only for the company / no-reply sender. From a personal Gmail the top (Gmail name) and the signature must agree.
+  if (body.sign_as_user_id !== undefined && body.sign_as_user_id !== null && body.sign_as_user_id !== "") {
+    return apiError("BAD_REQUEST", "Sign as is only for the company address", 400);
+  }
 
   if (!isStringArray(body.to) || body.to.length === 0) {
     return apiValidationError({ to: ["to must be a non-empty array of email addresses"] });
@@ -201,27 +206,13 @@ export async function POST(request: Request) {
     };
   }
 
-  // EDGEX-183: attach the lead's saved documents. Resolved (and size-checked) BEFORE the inbound-spine wiring and the Gmail
-  // send, so any failure sends nothing and leaves nothing to clean up. Emails without ids skip all of this.
-  let attachments: ResolvedAttachment[] = [];
-  const parsedAttachments = parseAttachmentIds(body.attachment_document_ids);
-  if (!parsedAttachments.ok) {
-    return parsedAttachments.field
-      ? apiValidationError({ attachment_document_ids: [parsedAttachments.message] })
-      : apiError(parsedAttachments.code, parsedAttachments.message, parsedAttachments.status);
-  }
-  if (parsedAttachments.ids.length > 0) {
-    if (!getFeatureAccess(auth.industryId, FEATURES.APPLICANT_DOCUMENTS)) return apiForbidden();
-    const attachLeadId = body.lead_id ?? thread?.lead_id ?? null;
-    if (typeof attachLeadId !== "string" || attachLeadId === "") return apiNotFound("Attachment");
-    const resolvedAttachments = await resolveDocumentAttachments(db, auth, { ids: parsedAttachments.ids, leadId: attachLeadId });
-    if (!resolvedAttachments.ok) {
-      logger.warn({ code: resolvedAttachments.code, requested: parsedAttachments.ids.length }, "Email attachments rejected; nothing sent");
-      return apiError(resolvedAttachments.code, resolvedAttachments.message, resolvedAttachments.status);
-    }
-    attachments = resolvedAttachments.attachments;
-    logger.info({ attachmentCount: attachments.length, totalBytes: attachments.reduce((n, a) => n + a.content.byteLength, 0) }, "Email attachments resolved");
-  }
+  // EDGEX-183 / EDGEX-202: attach the lead's saved documents and any files picked from the computer. Resolved (and size-checked)
+  // BEFORE the inbound-spine wiring and the Gmail send, so any failure sends nothing and leaves nothing to clean up. Emails with
+  // neither skip all of this.
+  const attachedFiles = await resolveEmailAttachments({ db, auth, body, deviceFiles, leadId: body.lead_id ?? thread?.lead_id ?? null });
+  if (!attachedFiles.ok) return attachedFiles.response;
+  const attachments: ResolvedAttachment[] = [...attachedFiles.edgex, ...attachedFiles.computer];
+  const attachmentHistory: AttachmentRecord[] = attachmentRecords(attachedFiles.edgex, attachedFiles.computer);
 
   // Server-side merge-field interpolation before send + store
   let subject = body.subject as string;
@@ -473,6 +464,7 @@ export async function POST(request: Request) {
       rfc_references: replyReferences,
       sent_at: new Date().toISOString(),
       sender_user_id: auth.userId,
+      ...(attachmentHistory.length > 0 && { attachments: attachmentHistory }),
     })
     .select("id")
     .single<{ id: string }>();

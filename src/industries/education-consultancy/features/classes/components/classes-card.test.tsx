@@ -82,7 +82,7 @@ describe("ClassesCard", () => {
 
     it("keeps the normal failure message for other errors", async () => {
       await clickMarkUnpaidWithPatchStatus(500);
-      await waitFor(() => expect(toastError).toHaveBeenCalledWith("Failed to update enrollment"));
+      await waitFor(() => expect(toastError).toHaveBeenCalledWith("Couldn't update enrollment. Try again."));
     });
   });
 });

@@ -8,6 +8,7 @@ import { UtmBuilderPageClient } from "@/industries/_shared/features/form-builder
 import { canSeeNav } from "@/lib/api/permissions";
 import { computeSubmissionCounts, keyOf } from "@/lib/utm/submission-counts";
 import type { UtmLink } from "@/types/database";
+import { PageTitle } from "@/components/ui/page-title";
 
 type UtmLinkRow = Omit<UtmLink, "form_name" | "submission_count"> & {
   form: { name: string } | null;
@@ -39,12 +40,7 @@ export default async function UtmBuilderPage() {
 
   return (
     <div className="space-y-6 max-w-3xl">
-      <div>
-        <h1 className="text-lg font-bold">UTM Link Builder</h1>
-        <p className="text-muted-foreground text-sm mt-1">
-          Pick one of your forms or paste any destination URL, then add UTM params. Share the result in your Facebook ad, email, or social post.
-        </p>
-      </div>
+      <PageTitle description="Pick one of your forms or paste any destination URL, then add UTM params. Share the result in your Facebook ad, email, or social post.">UTM link builder</PageTitle>
       <UtmBuilderPageClient
         tenantSlug={tenantData.tenant.slug}
         forms={forms.map((f) => ({ id: f.id, name: f.name, slug: f.slug }))}

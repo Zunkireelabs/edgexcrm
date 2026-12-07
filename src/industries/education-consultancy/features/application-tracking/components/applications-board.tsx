@@ -341,7 +341,7 @@ export function ApplicationsBoard({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ stage_id: targetCol }),
         });
-        if (!res.ok) throw new Error("Failed to move application");
+        if (!res.ok) throw new Error("Couldn't move application. Try again.");
 
         const { data: updated } = await res.json();
         const newStatus: string = (updated as Application)?.status ?? app.status;
@@ -363,7 +363,7 @@ export function ApplicationsBoard({
         onRefresh();
       } catch {
         rollback();
-        toast.error("Failed to move application. Please try again.");
+        toast.error("Couldn't move application. Please try again.");
       }
 
       prevColumnsRef.current = null;
@@ -399,13 +399,13 @@ export function ApplicationsBoard({
         });
         if (!res.ok) {
           const json = await res.json().catch(() => ({}));
-          throw new Error(json?.error?.message || "Failed to rename stage");
+          throw new Error(json?.error?.message || "Couldn't rename stage. Try again.");
         }
         toast.success("Stage renamed");
         onRefresh();
         return true;
       } catch (e) {
-        toast.error(e instanceof Error ? e.message : "Failed to rename stage");
+        toast.error(e instanceof Error ? e.message : "Couldn't rename stage. Try again.");
         return false;
       }
     },
@@ -424,14 +424,14 @@ export function ApplicationsBoard({
         throw new Error(
           res.status === 409
             ? `Move the applications out of ${deleteTarget.name} first`
-            : json?.error?.message || "Failed to delete stage",
+            : json?.error?.message || "Couldn't delete stage. Try again.",
         );
       }
       toast.success("Stage deleted");
       setDeleteTarget(null);
       onRefresh();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to delete stage");
+      toast.error(e instanceof Error ? e.message : "Couldn't delete stage. Try again.");
     } finally {
       setDeleting(false);
     }

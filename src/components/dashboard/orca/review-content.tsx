@@ -26,6 +26,7 @@ import {
   type ResolvedRef,
 } from "@/lib/ai/tools/universal/lib/approval-resolve";
 import { ApprovalsSection } from "@/components/dashboard/orca/approvals-section";
+import { PageTitle } from "@/components/ui/page-title";
 
 interface ReviewContentProps {
   items: AgentReviewItem[];
@@ -155,10 +156,7 @@ function PageHeader() {
       <div className="p-2 bg-[#eb1600] rounded-lg">
         <TrayIcon className="w-6 h-6 text-white" />
       </div>
-      <div>
-        <h1 className="text-lg font-bold">Review Queue</h1>
-        <p className="text-sm text-muted-foreground">Everything waiting on a human decision</p>
-      </div>
+      <PageTitle description="Everything waiting on a human decision">Review Queue</PageTitle>
     </div>
   );
 }
@@ -242,7 +240,7 @@ export function ReviewContent({ items: initialItems, approvals }: ReviewContentP
       });
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error?.message || "Failed to update suggestion");
+        throw new Error(err.error?.message || "Couldn't update suggestion. Try again.");
       }
       toast.success(
         decision === "dismiss" ? "Suggestion dismissed" : editedPayload ? "Edited and accepted" : "Suggestion accepted",
@@ -251,7 +249,7 @@ export function ReviewContent({ items: initialItems, approvals }: ReviewContentP
       setEditingId(null);
       router.refresh();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to update suggestion");
+      toast.error(err instanceof Error ? err.message : "Couldn't update suggestion. Try again.");
     } finally {
       setPendingId(null);
     }

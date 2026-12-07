@@ -97,7 +97,7 @@ export function MoveToPipelineModal({
         );
         setPipelines(available);
       })
-      .catch(() => toast.error("Failed to load pipelines"))
+      .catch(() => toast.error("Couldn't load pipelines. Try again."))
       .finally(() => setIsLoadingPipelines(false));
   }, [open, currentPipelineId]);
 
@@ -125,7 +125,7 @@ export function MoveToPipelineModal({
         const autoSelect = defaultStage || firstNonTerminal || pipelineStages[0];
         setSelectedStageId(autoSelect?.id || "");
       })
-      .catch(() => toast.error("Failed to load stages"))
+      .catch(() => toast.error("Couldn't load stages. Try again."))
       .finally(() => setIsLoadingStages(false));
   }, [selectedPipelineId]);
 
@@ -145,7 +145,7 @@ export function MoveToPipelineModal({
 
       const json = await res.json();
       if (!res.ok) {
-        throw new Error(json.error?.message || "Failed to create pipeline");
+        throw new Error(json.error?.message || "Couldn't create pipeline. Try again.");
       }
 
       const newPipeline: PipelineOption = {
@@ -161,7 +161,7 @@ export function MoveToPipelineModal({
       toast.success(`Pipeline "${newPipeline.name}" created`);
     } catch (error) {
       toast.error(
-        error instanceof Error ? error.message : "Failed to create pipeline"
+        error instanceof Error ? error.message : "Couldn't create pipeline. Try again."
       );
     } finally {
       setIsCreatingPipeline(false);
@@ -187,7 +187,7 @@ export function MoveToPipelineModal({
 
       const json = await res.json();
       if (!res.ok) {
-        throw new Error(json.error?.message || "Failed to create stage");
+        throw new Error(json.error?.message || "Couldn't create stage. Try again.");
       }
 
       const newStage: StageOption = {
@@ -207,7 +207,7 @@ export function MoveToPipelineModal({
       toast.success(`Stage "${newStage.name}" created`);
     } catch (error) {
       toast.error(
-        error instanceof Error ? error.message : "Failed to create stage"
+        error instanceof Error ? error.message : "Couldn't create stage. Try again."
       );
     } finally {
       setIsCreatingStage(false);
@@ -230,7 +230,7 @@ export function MoveToPipelineModal({
 
       if (!res.ok) {
         const json = await res.json();
-        throw new Error(json.error?.message || "Failed to move lead");
+        throw new Error(json.error?.message || "Couldn't move lead. Try again.");
       }
 
       const targetPipeline = pipelines.find((p) => p.id === selectedPipelineId);
@@ -242,7 +242,7 @@ export function MoveToPipelineModal({
       onClose();
     } catch (error) {
       toast.error(
-        error instanceof Error ? error.message : "Failed to move lead"
+        error instanceof Error ? error.message : "Couldn't move lead. Try again."
       );
     } finally {
       setIsSubmitting(false);

@@ -24,7 +24,7 @@ interface InfoSectionProps {
 export function InfoSection({ title, children, defaultOpen = true, className, headerAction, titleClassName, forceOpen = false, collapsible = true, headerClassName }: InfoSectionProps) {
   const [isOpenState, setIsOpen] = useState(defaultOpen);
   const isOpen = !collapsible || forceOpen || isOpenState;
-  const titleClasses = cn("text-[11px] font-medium text-muted-foreground uppercase tracking-wide", titleClassName);
+  const titleClasses = cn("text-[14px] font-medium leading-5 text-black/[.63]", titleClassName);
 
   return (
     <div className={cn("border border-border rounded-lg bg-card shadow-none", className)}>

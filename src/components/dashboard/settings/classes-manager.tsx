@@ -28,6 +28,8 @@ import {
   ToggleRightIcon,
 } from "@/components/icons";
 import { toast } from "sonner";
+import { useConfirm } from "@/components/ui/confirm-dialog";
+import { formatDate } from "@/lib/date";
 
 interface ClassRow {
   id: string;
@@ -64,6 +66,7 @@ function formatFee(fee: number | null): string {
 }
 
 export function ClassesManager() {
+  const { confirm, confirmDialog } = useConfirm();
   const [classes, setClasses] = useState<ClassRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -80,7 +83,7 @@ export function ClassesManager() {
         setClasses(json.data ?? []);
       }
     } catch {
-      toast.error("Failed to load classes");
+      toast.error("Couldn't load classes. Try again.");
     } finally {
       setLoading(false);
     }
@@ -129,31 +132,31 @@ export function ClassesManager() {
 
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error?.message || "Failed to save class");
+        throw new Error(err.error?.message || "Couldn't save class. Try again.");
       }
 
       toast.success(editingClass ? "Class updated" : "Class created");
       setDialogOpen(false);
       fetchClasses();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to save class");
+      toast.error(err instanceof Error ? err.message : "Couldn't save class. Try again.");
     } finally {
       setSaving(false);
     }
   }
 
   async function handleDelete(cls: ClassRow) {
-    if (!confirm(`Delete class "${cls.name}"?`)) return;
+    if (!(await confirm({ title: `Delete class "${cls.name}"?`, confirmLabel: "Delete" }))) return;
     try {
       const res = await fetch(`/api/v1/classes/${cls.id}`, { method: "DELETE" });
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error?.message || "Failed to delete class");
+        throw new Error(err.error?.message || "Couldn't delete class. Try again.");
       }
       toast.success("Class deleted");
       fetchClasses();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to delete");
+      toast.error(err instanceof Error ? err.message : "Couldn't delete. Try again.");
     }
   }
 
@@ -164,10 +167,10 @@ export function ClassesManager() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ is_active: !cls.is_active }),
       });
-      if (!res.ok) throw new Error("Failed to update class");
+      if (!res.ok) throw new Error("Couldn't update class. Try again.");
       fetchClasses();
     } catch {
-      toast.error("Failed to update class");
+      toast.error("Couldn't update class. Try again.");
     }
   }
 
@@ -202,7 +205,7 @@ export function ClassesManager() {
           </div>
           <Button size="sm" onClick={openCreate}>
             <PlusIcon className="h-4 w-4 mr-1" />
-            Add Class
+            Add class
           </Button>
         </CardHeader>
         <CardContent>
@@ -224,7 +227,7 @@ export function ClassesManager() {
                       </Badge>
                       {cls.end_date && (
                         <span className="text-xs text-muted-foreground">
-                          Ends {new Date(cls.end_date).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}
+                          Ends {formatDate(cls.end_date)}
                         </span>
                       )}
                       {!cls.is_active && (
@@ -343,6 +346,7 @@ export function ClassesManager() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {confirmDialog}
     </>
   );
 }

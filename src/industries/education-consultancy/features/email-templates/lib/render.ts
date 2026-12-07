@@ -7,8 +7,9 @@
 // words, the brand and four study facts.
 
 import { escapeHtml, safeLogoUrl } from "@/lib/email/notify/base-layout";
-import { normalizeHex } from "@/lib/email/template/branded-message";
+import { normalizeHex, footerLinksBlock, brandedFooterLinksText } from "@/lib/email/template/branded-message";
 import { toPlain } from "@/lib/email/template/to-plain";
+import type { FooterLinks } from "@/lib/email/template/footer-links";
 import { ICON_IN_CIRCLE } from "@/lib/email/assets/email-asset-params";
 import type { DesignId, IconName } from "./templates";
 
@@ -21,6 +22,9 @@ export interface TemplateBrand {
   mailingAddress: string | null;
   /** Absolute origin of this app (https://…), where the public PNG route lives. Images are left out without a valid one. */
   assetBase: string | null;
+  /** Footer links + the https base of the hosted social icons (EDGEX-212). Absent / null = today's footer. */
+  links?: FooterLinks | null;
+  iconBase?: string | null;
 }
 
 export interface TemplateContent {
@@ -83,6 +87,39 @@ export function unresolvedIn(s: string, values: Record<string, string | null | u
   const out = new Set<string>();
   for (const m of s.matchAll(PH)) if (!values[m[1]] || !String(values[m[1]]).trim()) out.add(m[1]);
   return [...out];
+}
+
+/** The parts of an email a {{placeholder}} can hide in, in reading order. The hidden preview line is NOT one of them. */
+export const PART_LABELS = { subject: "Subject", eyebrow: "Label", heading: "Heading", body: "Message", cta: "Button text", signoff: "Sign-off" } as const;
+
+/** Which placeholders have no value, and in which parts they still sit, e.g. [{ name: "university", where: ["Subject", "Heading"] }]. */
+export function missingByPart(
+  parts: { subject?: string; eyebrow?: string; heading?: string; body?: string; cta?: string; signoff?: string },
+  values: Record<string, string | null | undefined>,
+): { name: string; where: string[]; keys: string[] }[] {
+  const out = new Map<string, { name: string; where: string[]; keys: string[] }>();
+  for (const key of Object.keys(PART_LABELS) as (keyof typeof PART_LABELS)[]) {
+    for (const name of unresolvedIn(parts[key] ?? "", values)) {
+      const e = out.get(name) ?? { name, where: [], keys: [] };
+      e.where.push(PART_LABELS[key]); e.keys.push(key);
+      out.set(name, e);
+    }
+  }
+  return [...out.values()];
+}
+
+type EmailParts = { subject?: string; eyebrow?: string; heading?: string; body?: string; cta?: string; signoff?: string };
+/** Which [[fill-in]] markers are left, and in which parts, e.g. [{ name: "deadline", where: ["Message"], keys: ["body"] }]. */
+export function fillInsByPart(parts: EmailParts): { name: string; where: string[]; keys: string[] }[] {
+  const out = new Map<string, { name: string; where: string[]; keys: string[] }>();
+  for (const key of Object.keys(PART_LABELS) as (keyof typeof PART_LABELS)[]) {
+    for (const name of fillInsIn(parts[key] ?? "")) {
+      const e = out.get(name) ?? { name, where: [], keys: [] };
+      e.where.push(PART_LABELS[key]); e.keys.push(key);
+      out.set(name, e);
+    }
+  }
+  return [...out.values()];
 }
 
 /** Replace {{x}} with its value (HTML-escaped when `html`); unknown / empty ones stay as {{x}}. */
@@ -225,12 +262,13 @@ export function renderTemplateEmail(input: RenderInput): RenderedTemplate {
     `<div${ed("body")}>${bodyHtml}</div>${btn(cta[0], cta[1], cta[2] ?? "left")}${status()}${sig()}`;
 
   const help = brand.helpEmail && /^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+$/.test(brand.helpEmail.trim()) ? brand.helpEmail.trim() : null;
-  const foot = (kind: "light" | "dark" = "light", align: "left" | "center" = "left") => {
+  const foot = (kind: "light" | "dark" = "light") => {
+    const align = "center"; // one centred block (EDGEX-212): name, address, help line, links, note
     const dark = kind === "dark";
     const tc = dark ? "#D5DBF7" : MUTED, hc = dark ? "#ffffff" : TXT, lc = dark ? accent : color;
     const addr = brand.mailingAddress?.trim() ? `${escapeHtml(brand.mailingAddress.trim())}<br>` : "";
     const helpLine = help ? `<a href="mailto:${escapeHtml(help)}" style="color:${lc};text-decoration:none">${escapeHtml(help)}</a>` : "";
-    return `<div style="font-family:${F};font-size:12px;line-height:19px;color:${tc};text-align:${align}"><div style="font-size:14px;font-weight:bold;color:${hc};margin-bottom:4px">${name}</div>${addr}${helpLine}<div style="font-size:11px;margin-top:10px;color:${tc}">You received this because you are in touch with ${name} about studying abroad.</div></div>`;
+    return `<div style="font-family:${F};font-size:12px;line-height:19px;color:${tc};text-align:${align}"><div style="font-size:14px;font-weight:bold;color:${hc};margin-bottom:4px">${name}</div>${addr}${helpLine}${footerLinksBlock(brand, { muted: tc, light: !dark }, lc, align)}<div style="font-size:11px;margin-top:10px;color:${tc}">You received this because you are in touch with ${name} about studying abroad.</div></div>`;
   };
 
   const BODYTD = `font-family:${F};font-size:16px;line-height:26px;color:#3A4152`;
@@ -253,14 +291,14 @@ export function renderTemplateEmail(input: RenderInput): RenderedTemplate {
       inner = shell("#F3F4F7", card("border-radius:14px",
         `${head(40, false, true)}<tr><td class="px" align="center" bgcolor="${color}" style="background:${color};padding:36px 40px 34px;text-align:center">${icon(accent, color, 64, "center")}${eyebrow ? `<div style="font-family:${F};font-size:12px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;color:${accent};margin:0 0 10px"${ed("eyebrow")}>${eyebrow}</div>` : ""}<h1 style="margin:0 0 18px;font-family:${SERIF};font-size:30px;line-height:38px;font-weight:normal;color:#ffffff"${ed("heading")}>${heading}</h1><table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0"><tr><td width="56" height="3" bgcolor="${accent}" style="background:${accent};font-size:0;line-height:0">&nbsp;</td></tr></table></td></tr>
          <tr><td class="px" style="padding:32px 40px 12px;${BODYTD}">${content([accent, color])}</td></tr>
-         <tr><td class="px" align="center" style="padding:22px 40px 26px;background:#FAFAFC;border-top:1px solid #EEF0F4">${foot("light", "center")}</td></tr>`));
+         <tr><td class="px" align="center" style="padding:22px 40px 26px;background:#FAFAFC;border-top:1px solid #EEF0F4">${foot("light")}</td></tr>`));
       break;
     case "card":
       inner = shell(tint,
         card(`border-top:4px solid ${accent};border-radius:14px`,
           `${head(40, true, true)}${hero}<tr><td class="px" align="center" style="padding:28px 40px 0;text-align:center">${showHero ? "" : icon(accentSoft, color, 60, "center")}${eyebrow ? `<div style="font-family:${F};font-size:11px;font-weight:bold;letter-spacing:1.5px;text-transform:uppercase;color:${MUTED};margin:0 0 8px"${ed("eyebrow")}>${eyebrow}</div>` : ""}<h1 style="margin:0;font-family:${F};font-size:28px;line-height:35px;font-weight:bold;color:${color}"${ed("heading")}>${heading}</h1></td></tr>
            <tr><td class="px" style="padding:22px 44px 12px;${BODYTD}">${content([color, "#ffffff", "center"])}</td></tr>`) +
-          `<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px"><tr><td align="center" style="padding:22px 20px 0">${foot("light", "center")}</td></tr></table>`);
+          `<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px"><tr><td align="center" style="padding:22px 20px 0">${foot("light")}</td></tr></table>`);
       break;
     case "note":
       inner = shell("#FFFFFF",
@@ -282,7 +320,7 @@ export function renderTemplateEmail(input: RenderInput): RenderedTemplate {
   if (hasCta) lines.push("", `${toPlain(ctaLabel)}: ${ctaUrl}`);
   if (signoff.trim()) lines.push("", toPlain(signoff));
   lines.push(input.sender.name?.trim() ? `${input.sender.name.trim()}, ${brand.name}` : `The ${brand.name} team`);
-  lines.push("", "--", brand.name, ...(brand.mailingAddress?.trim() ? [brand.mailingAddress.trim()] : []), ...(help ? [help] : []));
+  lines.push("", "--", brand.name, ...(brand.mailingAddress?.trim() ? [brand.mailingAddress.trim()] : []), ...(help ? [help] : []), ...brandedFooterLinksText(brand));
   const text = lines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
 
   return { html, text, unresolved, fillIns: fillInsIn(everything) };

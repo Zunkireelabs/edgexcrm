@@ -251,7 +251,7 @@ describe("Applications section for an owner while consent is pending (EDGEX-183)
     render(<Rail locked owner admin withTab />);
     const rail = await screen.findByTestId("rail-applications");
     expect(within(rail).queryByText("Unlocks after consent")).toBeNull();
-    const add = await screen.findByRole("button", { name: "Add Application" });
+    const add = await screen.findByRole("button", { name: "Add application" });
     expect(add).not.toHaveAttribute("aria-disabled");
     fireEvent.click(add);
     expect(await screen.findByText("ADD APPLICATION FORM")).toBeInTheDocument();
@@ -263,7 +263,7 @@ describe("Applications section for an owner while consent is pending (EDGEX-183)
     render(<Rail locked admin withTab />);
     const rail = await screen.findByTestId("rail-applications");
     expect(within(rail).getByText("Unlocks after consent")).toBeInTheDocument();
-    const add = await screen.findByRole("button", { name: "Add Application (sign consent first)" });
+    const add = await screen.findByRole("button", { name: "Add application (sign consent first)" });
     expect(add).toHaveAttribute("aria-disabled", "true");
     fireEvent.click(add);
     expect(await screen.findByRole("alertdialog")).toBeInTheDocument();

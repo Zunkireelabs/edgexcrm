@@ -162,7 +162,7 @@ export function DraftReviewPanel({ draft, isAdmin, onOpenChange, onSent, onSkipp
         });
         if (!patchRes.ok) {
           const json = await patchRes.json().catch(() => null);
-          toast.error(json?.error?.message ?? "Failed to save your edits");
+          toast.error(json?.error?.message ?? "Couldn't save your edits. Try again.");
           return;
         }
       }
@@ -174,7 +174,7 @@ export function DraftReviewPanel({ draft, isAdmin, onOpenChange, onSent, onSkipp
       });
       const json = await res.json();
       if (!res.ok) {
-        toast.error(json?.error?.message ?? "Failed to log the send");
+        toast.error(json?.error?.message ?? "Couldn't log the send. Try again.");
         return;
       }
 
@@ -202,7 +202,7 @@ export function DraftReviewPanel({ draft, isAdmin, onOpenChange, onSent, onSkipp
         });
         if (!patchRes.ok) {
           const json = await patchRes.json().catch(() => null);
-          toast.error(json?.error?.message ?? "Failed to save your edits");
+          toast.error(json?.error?.message ?? "Couldn't save your edits. Try again.");
           return;
         }
       }
@@ -250,7 +250,7 @@ export function DraftReviewPanel({ draft, isAdmin, onOpenChange, onSent, onSkipp
       });
       if (!patchRes.ok) {
         const json = await patchRes.json().catch(() => null);
-        toast.error(json?.error?.message ?? "Failed to save your edits");
+        toast.error(json?.error?.message ?? "Couldn't save your edits. Try again.");
         return null;
       }
     }
@@ -296,7 +296,7 @@ export function DraftReviewPanel({ draft, isAdmin, onOpenChange, onSent, onSkipp
         toast.error(json?.error?.message ?? "Couldn't cancel the schedule");
         return;
       }
-      toast.success("Schedule cancelled");
+      toast.success("Schedule canceled");
       onUpdated({ ...draft, subject, body_html: bodyHtml, scheduled_send_at: null, scheduled_error: null });
     } finally {
       setScheduling(false);
@@ -309,7 +309,7 @@ export function DraftReviewPanel({ draft, isAdmin, onOpenChange, onSent, onSkipp
       const res = await fetch(`/api/v1/outreach/drafts/${draft.id}/skip`, { method: "POST" });
       if (!res.ok) {
         const json = await res.json().catch(() => null);
-        toast.error(json?.error?.message ?? "Failed to skip");
+        toast.error(json?.error?.message ?? "Couldn't skip. Try again.");
         return;
       }
       toast.success("Draft skipped");
@@ -326,7 +326,7 @@ export function DraftReviewPanel({ draft, isAdmin, onOpenChange, onSent, onSkipp
       const res = await fetch(`/api/v1/outreach/drafts/${draft.id}/regenerate`, { method: "POST" });
       const json = await res.json().catch(() => null);
       if (!res.ok) {
-        toast.error(json?.error?.message ?? "Failed to draft with AI");
+        toast.error(json?.error?.message ?? "Couldn't draft with AI. Try again.");
         return;
       }
       const updated = json.data as Draft;
@@ -355,7 +355,7 @@ export function DraftReviewPanel({ draft, isAdmin, onOpenChange, onSent, onSkipp
       const seqRes = await fetch(`/api/v1/outreach/sequences/${sequenceId}`);
       const seqJson = await seqRes.json().catch(() => null);
       if (!seqRes.ok || !seqJson?.data) {
-        toast.error("Failed to load the sequence");
+        toast.error("Couldn't load the sequence. Try again.");
         return;
       }
       const steps = (seqJson.data.email_sequence_steps as SequenceStepPayload[]).map((s) =>
@@ -369,7 +369,7 @@ export function DraftReviewPanel({ draft, isAdmin, onOpenChange, onSent, onSkipp
       });
       const patchJson = await patchRes.json().catch(() => null);
       if (!patchRes.ok) {
-        toast.error(patchJson?.error?.message ?? "Failed to save as template");
+        toast.error(patchJson?.error?.message ?? "Couldn't save as template. Try again.");
         return;
       }
       toast.success("Saved as template — future enrollments start from this copy");

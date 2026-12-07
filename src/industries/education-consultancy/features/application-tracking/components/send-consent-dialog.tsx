@@ -87,7 +87,7 @@ export function SendConsentDialog({
         toast.success("Consent link sent via email");
       }
     } catch {
-      toast.error("Failed to send consent");
+      toast.error("Couldn't send consent. Try again.");
     } finally {
       setSending(false);
     }
@@ -97,9 +97,9 @@ export function SendConsentDialog({
     if (!sentLink) return;
     try {
       await navigator.clipboard.writeText(sentLink);
-      toast.success("Link copied to clipboard");
+      toast.success("Link copied");
     } catch {
-      toast.error("Failed to copy");
+      toast.error("Couldn't copy. Try again.");
     }
   }
 
@@ -167,13 +167,13 @@ export function SendConsentDialog({
       });
       const json = await res.json();
       if (!res.ok) {
-        toast.error(json.error?.message ?? "Failed to record consent");
+        toast.error(json.error?.message ?? "Couldn't record consent. Try again.");
         return;
       }
       toast.success("Manual consent recorded");
       onSuccess();
     } catch {
-      toast.error("Failed to record consent");
+      toast.error("Couldn't record consent. Try again.");
     } finally {
       setSaving(false);
     }
@@ -197,7 +197,7 @@ export function SendConsentDialog({
                 : "border-transparent text-muted-foreground hover:text-foreground"
             }`}
           >
-            Send Link
+            Send link
           </button>
           <button
             type="button"
@@ -208,7 +208,7 @@ export function SendConsentDialog({
                 : "border-transparent text-muted-foreground hover:text-foreground"
             }`}
           >
-            Record Manually
+            Record manually
           </button>
         </div>
 
@@ -221,7 +221,7 @@ export function SendConsentDialog({
                 </p>
                 <Button onClick={() => handleSend("email")} disabled={sending} className="w-full">
                   {sending && <CircleNotchIcon className="h-4 w-4 mr-2 animate-spin" />}
-                  Send Consent Link
+                  Send consent link
                 </Button>
                 {allowCopyOnly && (
                   <Button variant="outline" onClick={() => handleSend("none")} disabled={sending} className="w-full">
@@ -334,7 +334,7 @@ export function SendConsentDialog({
                 className="flex-1"
               >
                 {saving && <CircleNotchIcon className="h-4 w-4 mr-2 animate-spin" />}
-                Record Consent
+                Record consent
               </Button>
             </div>
           </div>

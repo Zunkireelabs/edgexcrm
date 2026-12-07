@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-// EDGEX-183: the Application Stage bar is now a chevron bar + dated trail. Behaviour is unchanged.
+// EDGEX-183: the Application Stage bar is now a chevron bar with the reached dates inside it (EDGEX-211). Behaviour is unchanged.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, cleanup, waitFor, within } from "@testing-library/react";
@@ -71,7 +71,7 @@ describe("chevrons", () => {
   it("phone form: position line and non-current names are screen-reader-only", () => {
     renderBar({ stages: mk(12), current: "s3" });
     expect(screen.getByTestId("stage-position")).toHaveTextContent("Stage 3 · stage 4 of 12");
-    expect(within(bar()[0]).getByText("Stage 0").className).toContain("max-[640px]:sr-only");
+    expect(within(bar()[0]).getByText("Stage 0").className).toContain("max-[899px]:sr-only");
     expect(within(bar()[3]).getByText("Stage 3").className).not.toContain("sr-only");
   });
 });
@@ -129,29 +129,48 @@ describe("clicking (behaviour unchanged)", () => {
     fetchMock.mockResolvedValue({ ok: false, json: async () => ({}) });
     const { onStageChange } = renderBar();
     fireEvent.click(bar()[4]);
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Failed to update stage. Please try again."));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Couldn't update stage. Please try again."));
     expect(onStageChange).not.toHaveBeenCalled();
     await waitFor(() => expect(bar()[4]).toBeEnabled());
   });
 });
 
-describe("dated trail", () => {
-  it("one item per completed stage; a date only where one is known", () => {
+describe("dates inside the bar (EDGEX-211)", () => {
+  it("each completed step shows the date it was reached under its name; no date = nothing; no second row of chips", () => {
     renderBar({ current: "s3", stageDates: { s1: "2026-07-03T12:00:00Z", s2: "2026-07-13T12:00:00Z", sX: "2026-01-01T12:00:00Z" } });
-    const items = within(screen.getByTestId("stage-trail")).getAllByRole("listitem");
-    expect(items).toHaveLength(3); // s0, s1, s2
-    expect(items[0]).toHaveTextContent("Stage 0");
-    expect(items[0].textContent).not.toMatch(/20\d\d/); // no date: tick + name only
-    expect(items[1]).toHaveTextContent("Stage 1");
-    expect(items[1]).toHaveTextContent("July 3, 2026");
-    expect(items[2]).toHaveTextContent("July 13, 2026");
-  });
-  it("no trail on the first stage", () => {
-    renderBar({ current: "s0" });
     expect(screen.queryByTestId("stage-trail")).toBeNull();
+    const [s0, s1, s2, s3, s4] = bar();
+    expect(within(s0).queryByTestId("stage-reached")).toBeNull(); // no date known: name only
+    expect(within(s1).getByTestId("stage-reached")).toHaveTextContent(/^Jul 3(, 2026)?$/);
+    expect(within(s1).getByTestId("stage-reached")).toHaveAttribute("title", "Reached Jul 3, 2026");
+    expect(within(s2).getByTestId("stage-reached")).toHaveTextContent(/^Jul 13(, 2026)?$/);
+    // the current and the coming steps never show a date; the current one keeps "You are here"
+    expect(within(s3).queryByTestId("stage-reached")).toBeNull();
+    expect(within(s3).getByText("You are here")).toBeInTheDocument();
+    expect(within(s4).queryByTestId("stage-reached")).toBeNull();
+  });
+  it("a date for a stage that is not behind the current one is never shown", () => {
+    renderBar({ current: "s1", stageDates: { s3: "2026-07-03T12:00:00Z" } });
+    expect(screen.queryAllByTestId("stage-reached")).toHaveLength(0);
   });
   it("works without stageDates at all", () => {
     renderBar({ current: "s2" });
-    expect(within(screen.getByTestId("stage-trail")).getAllByRole("listitem")).toHaveLength(2);
+    expect(screen.queryAllByTestId("stage-reached")).toHaveLength(0);
+  });
+});
+
+describe("fits any width (EDGEX-191)", () => {
+  it("the bar never scrolls sideways and the chevrons share its width", () => {
+    renderBar({ current: "s3" });
+    const group = screen.getByRole("group", { name: "Application stage" });
+    expect(group.className).not.toContain("overflow-x-auto");
+    for (const b of within(group).getAllByRole("button")) {
+      expect(b.className).toContain("min-w-0");
+      expect(b.className).not.toMatch(/min-w-\[1\d\d px?\]|min-w-\[1[15]\dpx\]/);
+    }
+  });
+  it("shows no 'Application Stage' heading text (the group keeps its aria-label)", () => {
+    renderBar({ current: "s3" });
+    expect(screen.queryByText("Application Stage")).toBeNull();
   });
 });

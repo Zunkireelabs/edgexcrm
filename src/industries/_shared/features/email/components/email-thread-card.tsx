@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { TaskComposer } from "@/components/dashboard/tasks/task-composer";
 import { notifyTaskChanged } from "@/lib/tasks/task-events";
 import type { EmailThread, Email } from "../hooks/use-email-threads";
+import { formatDate, formatDateTime } from "@/lib/date";
 
 const MAX_DESCRIPTION_LENGTH = 1800;
 
@@ -72,18 +73,12 @@ function formatRelativeTime(dateString: string | null): string {
   const diffDays = Math.floor(diffHours / 24);
   if (diffDays === 1) return "yesterday";
   if (diffDays < 7) return `${diffDays}d ago`;
-  return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  return formatDate(date);
 }
 
 function formatTimestamp(dateString: string | null): string {
   if (!dateString) return "";
-  return new Date(dateString).toLocaleString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
+  return formatDateTime(dateString);
 }
 
 function getInitial(name: string | null, email: string): string {
@@ -101,6 +96,12 @@ function getParticipants(thread: EmailThread, ownEmails: Set<string>): string[] 
     }
   }
   return result;
+}
+
+/** Names of the files an email we SENT carried. File names only: the content is never shown or stored here. */
+function sentFileNames(email: Email): string[] {
+  if (email.direction !== "outbound" || !Array.isArray(email.attachments)) return [];
+  return email.attachments.map((a) => (typeof a?.filename === "string" ? a.filename : "")).filter(Boolean);
 }
 
 function MessageRow({
@@ -148,6 +149,11 @@ function MessageRow({
           className="prose prose-sm max-w-none text-foreground"
           dangerouslySetInnerHTML={{ __html: email.body_html }}
         />
+        {sentFileNames(email).length > 0 && (
+          <p className="mt-2 text-xs text-muted-foreground" data-testid="email-attachment-names">
+            <span aria-hidden>📎 </span>Attached: {sentFileNames(email).join(", ")}
+          </p>
+        )}
       </div>
     </div>
   );

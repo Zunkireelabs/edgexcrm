@@ -35,6 +35,7 @@ import {
   ToggleRightIcon,
 } from "@/components/icons";
 import { toast } from "sonner";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 
 interface AgentRow {
   id: string;
@@ -58,6 +59,7 @@ function formFromAgent(agent: AgentRow): AgentFormState {
 }
 
 export function AgentsManager() {
+  const { confirm, confirmDialog } = useConfirm();
   const [agents, setAgents] = useState<AgentRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -74,7 +76,7 @@ export function AgentsManager() {
         setAgents(json.data ?? []);
       }
     } catch {
-      toast.error("Failed to load agents");
+      toast.error("Couldn't load agents. Try again.");
     } finally {
       setLoading(false);
     }
@@ -109,31 +111,31 @@ export function AgentsManager() {
 
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error?.message || "Failed to save agent");
+        throw new Error(err.error?.message || "Couldn't save agent. Try again.");
       }
 
       toast.success(editingAgent ? "Agent updated" : "Agent created");
       setDialogOpen(false);
       fetchAgents();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to save agent");
+      toast.error(err instanceof Error ? err.message : "Couldn't save agent. Try again.");
     } finally {
       setSaving(false);
     }
   }
 
   async function handleDelete(agent: AgentRow) {
-    if (!confirm(`Delete agent "${agent.name}"? This will unlink them from any applications.`)) return;
+    if (!(await confirm({ title: `Delete agent "${agent.name}"?`, description: "This will unlink them from any applications.", confirmLabel: "Delete" }))) return;
     try {
       const res = await fetch(`/api/v1/agents/${agent.id}`, { method: "DELETE" });
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error?.message || "Failed to delete agent");
+        throw new Error(err.error?.message || "Couldn't delete agent. Try again.");
       }
       toast.success("Agent deleted");
       fetchAgents();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to delete");
+      toast.error(err instanceof Error ? err.message : "Couldn't delete. Try again.");
     }
   }
 
@@ -144,10 +146,10 @@ export function AgentsManager() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ is_active: !agent.is_active }),
       });
-      if (!res.ok) throw new Error("Failed to update agent");
+      if (!res.ok) throw new Error("Couldn't update agent. Try again.");
       fetchAgents();
     } catch {
-      toast.error("Failed to update agent");
+      toast.error("Couldn't update agent. Try again.");
     }
   }
 
@@ -182,7 +184,7 @@ export function AgentsManager() {
           </div>
           <Button size="sm" onClick={openCreate}>
             <PlusIcon className="h-4 w-4 mr-1" />
-            Add Agent
+            Add agent
           </Button>
         </CardHeader>
         <CardContent>
@@ -293,6 +295,7 @@ export function AgentsManager() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {confirmDialog}
     </>
   );
 }

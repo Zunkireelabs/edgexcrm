@@ -53,6 +53,7 @@ import { FEATURES } from "@/industries/_registry";
 import { getLeadCity, getLeadNationality } from "@/lib/leads/lead-location";
 import { consentProfileKey } from "@/lib/consent/readiness";
 import { isOwnerOrAdmin } from "@/lib/roles";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 
 interface TeamMember {
   id: string;
@@ -194,6 +195,7 @@ export function LeadDetailV2({
   consentSigned = false,
   projectBoardEnabled,
 }: LeadDetailV2Props) {
+  const { confirm, confirmDialog } = useConfirm();
   const router = useRouter();
   const searchParams = useSearchParams();
   const backDestination = useLeadBackDestination();
@@ -445,7 +447,7 @@ export function LeadDetailV2({
       setIsEditing(false);
       toast.success("Lead updated");
     } catch {
-      toast.error("Failed to save changes");
+      toast.error("Couldn't save changes. Try again.");
     } finally {
       setIsSaving(false);
     }
@@ -491,27 +493,27 @@ export function LeadDetailV2({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
-      if (!res.ok) throw new Error("Failed to update stage");
+      if (!res.ok) throw new Error("Couldn't update stage. Try again.");
       toast.success("Stage updated");
     } catch {
-      toast.error("Failed to update stage");
+      toast.error("Couldn't update stage. Try again.");
       setStageId(lead.stage_id);
       setStatus(lead.status);
     }
   };
 
   const handleDeleteLead = async () => {
-    if (!confirm("Are you sure you want to delete this lead? This cannot be undone.")) return;
+    if (!(await confirm({ title: "Delete this lead?", description: "This cannot be undone.", confirmLabel: "Delete" }))) return;
     setDeleting(true);
 
     try {
       const res = await fetch(`/api/v1/leads/${lead.id}`, { method: "DELETE" });
-      if (!res.ok) throw new Error("Failed to delete lead");
+      if (!res.ok) throw new Error("Couldn't delete lead. Try again.");
       toast.success("Lead deleted");
       router.push("/leads");
       router.refresh();
     } catch {
-      toast.error("Failed to delete lead");
+      toast.error("Couldn't delete lead. Try again.");
       setDeleting(false);
     }
   };
@@ -547,7 +549,7 @@ export function LeadDetailV2({
           degree_level: qualifyDegree || null,
         }),
       });
-      if (!res.ok) throw new Error("Failed to qualify lead");
+      if (!res.ok) throw new Error("Couldn't qualify lead. Try again.");
       const json = await res.json();
       setCurrentLead(json.data as Lead);
 
@@ -560,14 +562,14 @@ export function LeadDetailV2({
         });
         if (!noteRes.ok) {
           const noteJson = await noteRes.json().catch(() => null);
-          toast.error(noteJson?.error?.message || "Failed to add note");
+          toast.error(noteJson?.error?.message || "Couldn't add note. Try again.");
         }
       }
 
       toast.success(`Moved to ${qualifiedList.name}`);
       setQualifyOpen(false);
     } catch {
-      toast.error("Failed to qualify lead");
+      toast.error("Couldn't qualify lead. Try again.");
     } finally {
       setQualifying(false);
     }
@@ -697,7 +699,7 @@ export function LeadDetailV2({
                 });
                 toast.success(`Changed to ${newType}`);
               } catch {
-                toast.error("Failed to update lead type");
+                toast.error("Couldn't update lead type. Try again.");
               }
             }}
             leadLists={leadLists}
@@ -718,7 +720,7 @@ export function LeadDetailV2({
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ custom_fields: merged }),
               });
-              if (!res.ok) throw new Error("Failed to save trip details");
+              if (!res.ok) throw new Error("Couldn't save trip details. Try again.");
               setCustomFields(merged);
               toast.success("Trip details saved");
             }}
@@ -763,7 +765,7 @@ export function LeadDetailV2({
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ custom_fields: merged }),
               });
-              if (!res.ok) throw new Error("Failed to save itinerary");
+              if (!res.ok) throw new Error("Couldn't save itinerary. Try again.");
               setCustomFields(merged);
             }}
           />
@@ -1005,6 +1007,7 @@ export function LeadDetailV2({
         onCancel={() => setPendingAssignGate(null)}
       />
     </div>
+      {confirmDialog}
     </EditSessionProvider>
   );
 }

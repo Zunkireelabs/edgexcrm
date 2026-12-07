@@ -5,9 +5,10 @@ import { toast } from "sonner";
 import { PencilSimpleIcon, TrashIcon, UsersIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { PageTitle } from "@/components/ui/page-title";
+import { StatusDot } from "@/components/ui/status-dot";
 
 interface Affiliate {
   id: string;
@@ -45,7 +46,7 @@ export function AffiliatesPage() {
       if (json.error) throw new Error(json.error.message);
       setAffiliates(json.data ?? []);
     } catch (e) {
-      toast.error("Failed to load affiliates");
+      toast.error("Couldn't load affiliates. Try again.");
       console.error(e);
     } finally {
       setLoading(false);
@@ -84,7 +85,7 @@ export function AffiliatesPage() {
           body: JSON.stringify({ name, email, status: form.status }),
         });
         const json = await res.json();
-        if (!res.ok) throw new Error(json.error?.message ?? "Failed to update");
+        if (!res.ok) throw new Error(json.error?.message ?? "Couldn't update. Try again.");
         toast.success("Affiliate updated");
       } else {
         const res = await fetch("/api/v1/affiliates", {
@@ -93,7 +94,7 @@ export function AffiliatesPage() {
           body: JSON.stringify({ name, ref_code, email }),
         });
         const json = await res.json();
-        if (!res.ok) throw new Error(json.error?.message ?? "Failed to create");
+        if (!res.ok) throw new Error(json.error?.message ?? "Couldn't create. Try again.");
         toast.success("Affiliate added");
       }
       setDialogOpen(false);
@@ -110,7 +111,7 @@ export function AffiliatesPage() {
     try {
       const res = await fetch(`/api/v1/affiliates/${id}`, { method: "DELETE" });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error?.message ?? "Failed to delete");
+      if (!res.ok) throw new Error(json.error?.message ?? "Couldn't delete. Try again.");
       toast.success("Affiliate deleted");
       setConfirmDeleteId(null);
       await load();
@@ -125,13 +126,8 @@ export function AffiliatesPage() {
     <>
       {/* Header */}
       <div className="flex items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold">Affiliates</h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            Track affiliate referrals by ref code.
-          </p>
-        </div>
-        <Button onClick={openAdd} size="sm">Add Affiliate</Button>
+        <PageTitle description="Track affiliate referrals by ref code.">Affiliates</PageTitle>
+        <Button onClick={openAdd} variant="create" size="create">Add affiliate</Button>
       </div>
 
       {/* Content */}
@@ -168,9 +164,9 @@ export function AffiliatesPage() {
                   </td>
                   <td className="px-4 py-3">
                     {a.status === "active" ? (
-                      <Badge className="bg-green-100 text-green-800 hover:bg-green-100 border-0 text-xs">Active</Badge>
+                      <StatusDot tone="success">Active</StatusDot>
                     ) : (
-                      <Badge variant="secondary" className="text-xs">Inactive</Badge>
+                      <StatusDot tone="neutral">Inactive</StatusDot>
                     )}
                   </td>
                   <td className="px-4 py-3">

@@ -14,7 +14,7 @@ import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { AdvancedFilterBar } from "@/components/filters/advanced-filter-bar";
 import type { FilterOption, HierarchicalFieldGroups } from "@/components/filters/types";
-import { leadFields, withoutCollaboratorExclusion } from "@/lib/filters/registry/leads";
+import { leadFields, forAudienceBuilder } from "@/lib/filters/registry/leads";
 import { useEduTaxonomy } from "@/hooks/use-edu-taxonomy";
 import { EMPTY_TREE, type CompileCtx, type FilterCondition, type FilterTree } from "@/lib/filters/types";
 import { conditionSchema } from "@/lib/filters/schema";
@@ -27,6 +27,7 @@ import { RecipientsPreviewDialog } from "./recipients-preview-dialog";
 import { SendConfirmDialog } from "./send-confirm-dialog";
 import { smsSend, smsGet, SmsApiError } from "../lib/api-client";
 import type { SmsAudienceCountResponse, SmsBlastRow, SmsPreviewResponse, SmsSettings } from "../lib/types";
+import { formatTime } from "@/lib/date";
 
 // No pipeline-scoped list on this surface (the Audience picker targets leads
 // tenant-wide, not one list) — mirrors leads-table.tsx's "no active pipeline"
@@ -194,7 +195,7 @@ export function BlastComposer({ blast, onSent, canSendSms, sandboxed, isAdmin }:
     () => leadFields({ tz: "UTC", now: new Date(0), industryId: "education_consultancy", permissions: {} } satisfies CompileCtx),
     []
   );
-  const fields = useMemo(() => withoutCollaboratorExclusion(Object.values(registry)), [registry]);
+  const fields = useMemo(() => forAudienceBuilder(Object.values(registry)), [registry]);
 
   // Audience picker option lists (F-11 fix — SMS-FIX-F11-BRIEF.md). This is a
   // from-scratch page with no leads/team data already loaded, unlike
@@ -378,7 +379,7 @@ export function BlastComposer({ blast, onSent, canSendSms, sandboxed, isAdmin }:
           disabled={!canSendSms}
         />
         <p className="text-xs text-muted-foreground">
-          {saving ? "Saving…" : savedAt ? `Saved ${savedAt.toLocaleTimeString()}` : "Draft"}
+          {saving ? "Saving…" : savedAt ? `Saved ${formatTime(savedAt)}` : "Draft"}
         </p>
       </div>
 

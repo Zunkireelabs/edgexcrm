@@ -585,7 +585,7 @@ export function PersonalDetailsDialog({ lead, open, onOpenChange, submissionHist
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(patch),
         });
-        if (!res.ok) throw new Error("Failed to save");
+        if (!res.ok) throw new Error("Couldn't save. Try again.");
         // The server answers with the row it actually STORED. That — not what was typed — is what the dialog shows afterwards, so a
         // field that did not persist visibly reverts right away instead of only after a refresh.
         const json = await Promise.resolve().then(() => res.json()).catch(() => null);
@@ -618,7 +618,7 @@ export function PersonalDetailsDialog({ lead, open, onOpenChange, submissionHist
         });
         if (!listsRes.ok) {
           listsFailed = true;
-          throw new Error("Failed to save the lists");
+          throw new Error("Couldn't save the lists. Try again.");
         }
         // Same rule as above: show what the server STORED.
         const listsJson = await Promise.resolve().then(() => listsRes.json()).catch(() => null);
@@ -637,7 +637,7 @@ export function PersonalDetailsDialog({ lead, open, onOpenChange, submissionHist
       toast.error(
         listsFailed
           ? "Your other changes were saved, but the work experience, references or test scores could not be saved. Your entries are still here — try again."
-          : "Failed to save — nothing was changed. Your edits are still here, try again.",
+          : "Couldn't save — nothing was changed. Your edits are still here, try again.",
       );
     } finally {
       setIsSaving(false);
@@ -1024,7 +1024,7 @@ export function PersonalDetailsDialog({ lead, open, onOpenChange, submissionHist
 
               {/* Same card as Nationality and City: the client asked for the address "together with" them. */}
               <div className="mt-5 border-t pt-4">
-                <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Address</p>
+                <p className="mb-3 text-[14px] font-medium leading-5 text-black/[.63]">Address</p>
                 {addressBlock}
               </div>
             </CardSection>

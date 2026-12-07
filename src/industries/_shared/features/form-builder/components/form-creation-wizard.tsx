@@ -16,6 +16,7 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent } from "@/components/ui/card";
 import { TemplatePicker } from "./template-picker";
 import type { TemplateDefinition } from "../types";
+import { PageTitle } from "@/components/ui/page-title";
 
 interface FormCreationWizardProps {
   tenantPrimaryColor: string;
@@ -62,14 +63,14 @@ export function FormCreationWizard({ tenantPrimaryColor, tenantSlug, industryId 
 
       if (!res.ok) {
         const { error } = await res.json();
-        throw new Error(error?.message ?? "Failed to create form");
+        throw new Error(error?.message ?? "Couldn't create form. Try again.");
       }
 
       const { data } = await res.json();
       toast.success("Form published and live!");
       router.push(`/forms/${data.id}`);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to create form");
+      toast.error(err instanceof Error ? err.message : "Couldn't create form. Try again.");
       setCreating(false);
     }
   }
@@ -127,12 +128,7 @@ export function FormCreationWizard({ tenantPrimaryColor, tenantSlug, industryId 
       {/* Step 2: Quick Customize */}
       {step === 2 && selectedTemplate && (
         <div className="space-y-6">
-          <div>
-            <h1 className="text-2xl font-semibold">Customize Your Form</h1>
-            <p className="text-muted-foreground text-sm mt-1">
-              Adjust the basics. You can fine-tune everything later in the builder.
-            </p>
-          </div>
+          <PageTitle description="Adjust the basics. You can fine-tune everything later in the builder.">Customize Your Form</PageTitle>
 
           <Card>
             <CardContent className="pt-6 space-y-4">
@@ -192,12 +188,7 @@ export function FormCreationWizard({ tenantPrimaryColor, tenantSlug, industryId 
       {/* Step 3: Review & Publish */}
       {step === 3 && selectedTemplate && (
         <div className="space-y-6">
-          <div>
-            <h1 className="text-2xl font-semibold">Review & Publish</h1>
-            <p className="text-muted-foreground text-sm mt-1">
-              Your form will be published immediately and accessible via your public link.
-            </p>
-          </div>
+          <PageTitle description="Your form will be published immediately and accessible via your public link.">Review & Publish</PageTitle>
 
           <Card>
             <CardContent className="pt-6 space-y-4">

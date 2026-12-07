@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
 import {
   ArrowLeftIcon,
   FloppyDiskIcon,
@@ -30,6 +29,7 @@ import { BranchRoutingEditor } from "./branch-routing-editor";
 import { SubmissionsTab } from "./submissions-tab";
 import { slugify } from "../lib/validation";
 import { DEFAULT_DIAL_CODE } from "@/lib/country-codes";
+import { StatusDot } from "@/components/ui/status-dot";
 
 interface FormBuilderPageProps {
   formConfig: FormConfig;
@@ -272,12 +272,12 @@ export function FormBuilderPage({ formConfig, tenantSlug, industryId, smsEnabled
             {state.isActive ? (
               <>
                 <ToggleRightIcon className="h-5 w-5 text-green-500" />
-                <Badge variant="default" className="text-xs">Active</Badge>
+                <StatusDot tone="success">Active</StatusDot>
               </>
             ) : (
               <>
                 <ToggleLeftIcon className="h-5 w-5 text-muted-foreground" />
-                <Badge variant="secondary" className="text-xs">Inactive</Badge>
+                <StatusDot tone="neutral">Inactive</StatusDot>
               </>
             )}
           </button>
@@ -289,7 +289,7 @@ export function FormBuilderPage({ formConfig, tenantSlug, industryId, smsEnabled
             onClick={() => setShowPreview(!showPreview)}
           >
             {showPreview ? <EyeSlashIcon className="h-4 w-4 mr-1" /> : <EyeIcon className="h-4 w-4 mr-1" />}
-            {showPreview ? "Hide Preview" : "Preview"}
+            {showPreview ? "Hide preview" : "Preview"}
           </Button>
 
           {/* View live */}
@@ -299,7 +299,7 @@ export function FormBuilderPage({ formConfig, tenantSlug, industryId, smsEnabled
             onClick={() => window.open(publicFormUrl, "_blank")}
           >
             <ArrowSquareOutIcon className="h-4 w-4 mr-1" />
-            Open Live
+            Open live
           </Button>
 
           {/* Save */}
@@ -323,10 +323,10 @@ export function FormBuilderPage({ formConfig, tenantSlug, industryId, smsEnabled
         {/* Editor panel */}
         <div className={`${showPreview ? "flex-1 min-w-0" : "w-full"} overflow-y-auto`}>
           <Tabs value={activeTab} onValueChange={setActiveTab}>
-            <TabsList className="mb-4">
+            <TabsList variant="section" className="mb-4">
               <TabsTrigger value="steps">
                 Steps & Fields
-                <Badge variant="secondary" className="ml-1.5 text-xs">{state.steps.length}</Badge>
+                <Badge variant="secondary" className="ml-1.5 rounded-full text-xs">{state.steps.length}</Badge>
               </TabsTrigger>
               <TabsTrigger value="branding">Branding</TabsTrigger>
               <TabsTrigger value="attribution">Attribution</TabsTrigger>
@@ -336,7 +336,7 @@ export function FormBuilderPage({ formConfig, tenantSlug, industryId, smsEnabled
               <TabsTrigger value="submissions">
                 Submissions
                 {submissionCount !== null && (
-                  <Badge variant="secondary" className="ml-1.5 text-xs">{submissionCount}</Badge>
+                  <Badge variant="secondary" className="ml-1.5 rounded-full text-xs">{submissionCount}</Badge>
                 )}
               </TabsTrigger>
             </TabsList>
@@ -418,7 +418,7 @@ export function FormBuilderPage({ formConfig, tenantSlug, industryId, smsEnabled
         {showPreview && (
           <div className="w-[320px] shrink-0 overflow-y-auto sticky top-0">
             <div className="flex items-center justify-between mb-3">
-              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Live Preview</p>
+              <p className="text-[14px] font-medium leading-5 text-black/[.63]">Live preview</p>
               {state.steps.length > 1 && (
                 <div className="flex items-center gap-1">
                   {state.steps.map((_, i) => (

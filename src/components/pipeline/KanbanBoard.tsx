@@ -521,7 +521,7 @@ export function KanbanBoard({
       });
 
       if (!res.ok) {
-        throw new Error("Failed to update stage");
+        throw new Error("Couldn't update stage. Try again.");
       }
 
       // handleDragOver already moved the card + adjusted totals — just stamp the
@@ -539,7 +539,7 @@ export function KanbanBoard({
       });
     } catch {
       if (prevColumnsRef.current) setColumns(prevColumnsRef.current);
-      toast.error("Failed to move lead. Please try again.");
+      toast.error("Couldn't move lead. Please try again.");
     }
 
     prevColumnsRef.current = null;
@@ -862,7 +862,7 @@ export function KanbanBoard({
             </button>
           )}
 
-          {/* Add Lead Button */}
+          {/* Add lead Button */}
           {canCreateLead && (
             <button
               type="button"
@@ -870,7 +870,7 @@ export function KanbanBoard({
               className={TOOLBAR_PRIMARY_BTN}
             >
               <PlusIcon className="h-3 w-3 shrink-0" />
-              Add Lead
+              Add lead
             </button>
           )}
         </div>
@@ -919,7 +919,7 @@ export function KanbanBoard({
         </DndContext>
       </div>
 
-      {/* Add Lead Sheet */}
+      {/* Add lead Sheet */}
       {canCreateLead && (
         <AddLeadSheet
           open={addLeadOpen}

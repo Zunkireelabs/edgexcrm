@@ -98,7 +98,7 @@ export function CardSection({
     <div className="rounded-lg border bg-card">
       {(title || action) && (
         <div className="flex items-center justify-between px-4 pt-3 pb-2 border-b">
-          {title && <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{title}</h4>}
+          {title && <h4 className="text-[14px] font-medium leading-5 text-black/[.63]">{title}</h4>}
           {action}
         </div>
       )}

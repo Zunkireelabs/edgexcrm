@@ -32,7 +32,7 @@ export function useLeadCheckIns(leadId: string, opts: { enabled?: boolean } = {}
   const fetchHistory = useCallback(async () => {
     try {
       const res = await fetch(`/api/v1/leads/${leadId}/check-ins`);
-      if (!res.ok) throw new Error("Failed to fetch");
+      if (!res.ok) throw new Error("Couldn't fetch. Try again.");
       const { data } = await res.json();
       setRecords(data ?? []);
     } catch {
@@ -126,14 +126,14 @@ export function LeadCheckInDialog({
       if (!res.ok) {
         const j = await res.json().catch(() => null);
         const academic = j?.error?.details?.academic?.[0];
-        toast.error(academic ?? j?.error?.message ?? "Failed to check in");
+        toast.error(academic ?? j?.error?.message ?? "Couldn't check in. Try again.");
         return;
       }
       toast.success("Check-in recorded");
       onSaved({ triaged: !!(body.assign_to_id || body.move_to_stage) });
       onOpenChange(false);
     } catch {
-      toast.error("Failed to check in");
+      toast.error("Couldn't check in. Try again.");
     } finally {
       setSaving(false);
     }

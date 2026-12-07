@@ -4,6 +4,7 @@ import { getFeatureAccess } from "@/industries/_loader";
 import { FEATURES } from "@/industries/_registry";
 import { isBulkEmailEnabledForTenant } from "@/lib/email/outbound/flag";
 import { EmailCampaignsDashboard } from "@/industries/_shared/features/email-campaigns/ui/email-campaigns-dashboard";
+import { PageContainer } from "@/components/ui/page-container";
 
 export default async function EmailCampaignsRoute() {
   const tenantData = await getCurrentUserTenant();
@@ -15,8 +16,8 @@ export default async function EmailCampaignsRoute() {
   if (!canSendEmail) notFound();
 
   return (
-    <div className="flex flex-col gap-6 p-6">
+    <PageContainer>
       <EmailCampaignsDashboard canSendEmail={canSendEmail} />
-    </div>
+    </PageContainer>
   );
 }

@@ -71,6 +71,16 @@ describe("Application page tabs reuse the lead page", () => {
     expect(screen.getByRole("tab", { name: /^Overview/ })).toHaveAttribute("aria-selected", "true");
   });
 
+  it("A4 (EDGEX-211): counts follow the lead page's rule: a loaded zero shows as 0, like Tasks 0 / Notes 0", async () => {
+    renderTabs();
+    const label = (name: string) => screen.getAllByRole("tab").find((t) => (t.textContent ?? "").startsWith(name))?.textContent ?? "";
+    expect(label("Activity")).toBe("Activity2"); // the two audit rows
+    await waitFor(() => expect(label("Tasks")).toBe("Tasks0"));
+    await waitFor(() => expect(label("Notes")).toBe("Notes0"));
+    await waitFor(() => expect(label("Documents")).toBe("Documents1"));
+    expect(label("Emails")).toBe("Emails"); // like the lead page: unread count only
+  });
+
   it("Overview shows Highlights cards filled with the APPLICATION's data and an Activity section", async () => {
     renderTabs();
     const panel = within(screen.getByRole("tabpanel"));
@@ -111,5 +121,17 @@ describe("Application page tabs reuse the lead page", () => {
     expect(screen.getByText(`calls for ${LEAD}`)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("tab", { name: /^Meetings/ }));
     expect(screen.getByText(`meetings for ${LEAD}`)).toBeInTheDocument();
+  });
+
+  it("the student card's Note / Task requests open that tab and focus its add box (EDGEX-193)", async () => {
+    const props = {
+      applicationId: APP, timeline, teamMemberEmails: { u1: "u1@x.com" }, teamMemberNames: { u1: "Uma" }, currentUserId: "u9",
+      leadId: LEAD, canAttach: true, offerType: null, isAdmin: true, application, stage, lead, assigneeId: "u2", canEdit: true,
+    };
+    const { rerender } = render(<ApplicationTabs {...props} request={null} />);
+    rerender(<ApplicationTabs {...props} request={{ kind: "note", nonce: 1 }} />);
+    await waitFor(() => expect(screen.getByPlaceholderText("Add a note...")).toHaveFocus());
+    rerender(<ApplicationTabs {...props} request={{ kind: "task", nonce: 2 }} />);
+    await waitFor(() => expect(screen.getByLabelText("Add a task")).toHaveFocus());
   });
 });

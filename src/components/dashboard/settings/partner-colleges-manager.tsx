@@ -36,6 +36,7 @@ import {
   ToggleRightIcon,
 } from "@/components/icons";
 import { toast } from "sonner";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 
 interface CollegeRow {
   id: string;
@@ -58,6 +59,7 @@ function buildDefaultForm(): CollegeFormState {
 }
 
 export function PartnerCollegesManager() {
+  const { confirm, confirmDialog } = useConfirm();
   const [colleges, setColleges] = useState<CollegeRow[]>([]);
   const [countries, setCountries] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
@@ -75,7 +77,7 @@ export function PartnerCollegesManager() {
         setColleges(json.data ?? []);
       }
     } catch {
-      toast.error("Failed to load partner colleges");
+      toast.error("Couldn't load partner colleges. Try again.");
     } finally {
       setLoading(false);
     }
@@ -121,31 +123,31 @@ export function PartnerCollegesManager() {
 
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error?.message || "Failed to save college");
+        throw new Error(err.error?.message || "Couldn't save college. Try again.");
       }
 
       toast.success(editingCollege ? "College updated" : "College added");
       setDialogOpen(false);
       fetchColleges();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to save college");
+      toast.error(err instanceof Error ? err.message : "Couldn't save college. Try again.");
     } finally {
       setSaving(false);
     }
   }
 
   async function handleDelete(college: CollegeRow) {
-    if (!confirm(`Delete "${college.name}"?`)) return;
+    if (!(await confirm({ title: `Delete "${college.name}"?`, confirmLabel: "Delete" }))) return;
     try {
       const res = await fetch(`/api/v1/partner-colleges/${college.id}`, { method: "DELETE" });
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error?.message || "Failed to delete college");
+        throw new Error(err.error?.message || "Couldn't delete college. Try again.");
       }
       toast.success("College deleted");
       fetchColleges();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to delete");
+      toast.error(err instanceof Error ? err.message : "Couldn't delete. Try again.");
     }
   }
 
@@ -156,10 +158,10 @@ export function PartnerCollegesManager() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ is_active: !college.is_active }),
       });
-      if (!res.ok) throw new Error("Failed to update college");
+      if (!res.ok) throw new Error("Couldn't update college. Try again.");
       fetchColleges();
     } catch {
-      toast.error("Failed to update college");
+      toast.error("Couldn't update college. Try again.");
     }
   }
 
@@ -197,7 +199,7 @@ export function PartnerCollegesManager() {
           </div>
           <Button size="sm" onClick={openCreate}>
             <PlusIcon className="h-4 w-4 mr-1" />
-            Add College
+            Add college
           </Button>
         </CardHeader>
         <CardContent>
@@ -274,7 +276,7 @@ export function PartnerCollegesManager() {
         <DialogContent className="max-w-sm">
           <DialogHeader>
             <DialogTitle>
-              {editingCollege ? `Edit "${editingCollege.name}"` : "Add College"}
+              {editingCollege ? `Edit "${editingCollege.name}"` : "Add college"}
             </DialogTitle>
           </DialogHeader>
 
@@ -307,7 +309,7 @@ export function PartnerCollegesManager() {
                 </SelectContent>
               </Select>
               <p className="text-xs text-muted-foreground">
-                Used to filter this college in the Add Application form. Add more countries under Destination Countries above.
+                Used to filter this college in the Add application form. Add more countries under Destination Countries above.
               </p>
             </div>
             <div className="space-y-1.5">
@@ -324,11 +326,12 @@ export function PartnerCollegesManager() {
           <DialogFooter className="pt-2">
             <Button variant="outline" onClick={() => setDialogOpen(false)}>Cancel</Button>
             <Button onClick={handleSave} disabled={saving}>
-              {saving ? "Saving…" : editingCollege ? "Save changes" : "Add College"}
+              {saving ? "Saving…" : editingCollege ? "Save changes" : "Add college"}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {confirmDialog}
     </>
   );
 }

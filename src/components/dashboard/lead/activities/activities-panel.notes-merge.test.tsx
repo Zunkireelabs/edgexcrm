@@ -3,7 +3,7 @@
 // Client request (WhatsApp, Oct 2026): fewer tabs — Calls and Meetings go inside Notes. EDUCATION tenants only: this panel is
 // shared by every industry, and the others keep their Calls and Meetings tabs. Pins: for education the sub-tab row has no
 // Calls or Meetings; Notes lists typed notes AND logged calls/meetings together (date order), carries the combined count,
-// and offers Log Call / Log Meeting / Make a phone call; Emails keeps its own buttons; the unified Activity tab is unchanged;
+// and offers Log call / Log meeting / Make a phone call; Emails keeps its own buttons; the unified Activity tab is unchanged;
 // for any other industry nothing changed.
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor, cleanup, within } from "@testing-library/react";
@@ -122,14 +122,14 @@ describe("Notes tab", () => {
     expect(text).not.toContain("Sent brochure");
   });
 
-  it("offers Log Call, Make a phone call and Log Meeting, and each opens the right log form", async () => {
+  it("offers Log call, Make a phone call and Log meeting, and each opens the right log form", async () => {
     await openNotes();
     expect(screen.getByRole("link", { name: "Make a phone call" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Log Call" }));
+    fireEvent.click(screen.getByRole("button", { name: "Log call" }));
     expect((await screen.findByTestId("log-modal")).textContent).toBe("call");
     cleanup();
     await openNotes();
-    fireEvent.click(screen.getByRole("button", { name: "Log Meeting" }));
+    fireEvent.click(screen.getByRole("button", { name: "Log meeting" }));
     expect((await screen.findByTestId("log-modal")).textContent).toBe("meeting");
   });
 
@@ -143,12 +143,12 @@ describe("Notes tab", () => {
 });
 
 describe("other tabs are unchanged", () => {
-  it("Emails keeps its own buttons and never shows Log Call / Log Meeting", async () => {
+  it("Emails keeps its own buttons and never shows Log call / Log meeting", async () => {
     renderPanel();
     fireEvent.click(await screen.findByRole("button", { name: "Emails" }));
     expect(await screen.findByRole("button", { name: "Log past email" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Log Call" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Log Meeting" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Log call" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Log meeting" })).toBeNull();
   });
 
   it("the Activity tab still shows the calls and meetings in its unified timeline", async () => {
@@ -167,23 +167,23 @@ describe("other industries keep exactly what they have today", () => {
     expect(tabNames()).toEqual(["Activity", "Notes", "Emails", "Calls", "Tasks", "Meetings", "Subscribed"]);
   });
 
-  it("the Notes tab has typed notes only, no Log Call / Log Meeting buttons, and the count is just the notes", async () => {
+  it("the Notes tab has typed notes only, no Log call / Log meeting buttons, and the count is just the notes", async () => {
     renderPanel(itAgency);
     fireEvent.click(await screen.findByRole("button", { name: /^Notes/ }));
     await screen.findByText("Second note");
-    expect(screen.queryByRole("button", { name: "Log Call" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Log Meeting" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Log call" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Log meeting" })).toBeNull();
     expect(document.body.textContent).not.toContain("Counselling meeting");
     expect(within(screen.getByRole("button", { name: /^Notes/ })).getByText("2")).toBeInTheDocument();
   });
 
-  it("the Calls tab still lists the calls with its own Log Call button, and Meetings likewise", async () => {
+  it("the Calls tab still lists the calls with its own Log call button, and Meetings likewise", async () => {
     renderPanel(itAgency);
     fireEvent.click(await screen.findByRole("button", { name: "Calls" }));
-    expect(await screen.findByRole("button", { name: "Log Call" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Log call" })).toBeInTheDocument();
     expect(await screen.findByText("Call · Connected")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Meetings" }));
-    expect(await screen.findByRole("button", { name: "Log Meeting" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Log meeting" })).toBeInTheDocument();
     expect(await screen.findByText("Counselling meeting")).toBeInTheDocument();
   });
 });

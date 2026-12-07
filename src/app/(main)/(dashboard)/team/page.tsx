@@ -10,7 +10,6 @@ export default async function TeamPage() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-lg font-bold">Org Structure</h1>
       <OrgStructureContent
         role={tenantData.role}
         tenantId={tenantData.tenant.id}

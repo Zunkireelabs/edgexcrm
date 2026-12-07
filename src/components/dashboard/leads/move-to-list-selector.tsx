@@ -181,7 +181,7 @@ export function MoveToListSelector({
           </div>
         ) : (
           <>
-            <p className="text-[10px] font-medium text-gray-400 px-2 py-1 uppercase tracking-wide">
+            <p className="text-[10px] font-medium text-gray-400 px-2 py-1">
               Move to
             </p>
             {lists.map((list) => (

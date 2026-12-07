@@ -18,6 +18,7 @@ import { NeedsChip, NotChanged, OrcaChip, OrcaWhy, TurnsOnLine } from "./orca";
 import { skippedLines } from "../lib/improver/screens";
 import { Crumb, MiniLabel, PAGE, VChip, suggestedBy } from "./parts";
 import { useProcessesFetch } from "./use-processes";
+import { PageTitle } from "@/components/ui/page-title";
 
 /** S2: review a person's draft. P3's layout with the person as the author: tick, edit, approve or reject. */
 
@@ -69,7 +70,7 @@ function ReviewBody({ view, processKey, reload }: { view: DraftView; processKey:
     return (
       <>
         <Crumb items={crumb} />
-        <h1 className="text-[26px] font-semibold leading-tight tracking-[-0.02em] text-ds-ink">No draft to review</h1>
+        <PageTitle>No draft to review</PageTitle>
         <p className="mt-1 text-[13.5px] text-ds-muted">
           {draft?.isBaseline ? "This process has only its baseline draft, which is approved from the process page." : "Nobody has suggested a change yet. A suggestion opens a draft here."}
         </p>

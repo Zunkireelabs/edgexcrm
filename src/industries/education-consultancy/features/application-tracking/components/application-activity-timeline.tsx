@@ -1,6 +1,7 @@
 "use client";
 
 import type { LeadActivity } from "@/lib/supabase/queries";
+import { formatDateTime } from "@/lib/date";
 
 interface ApplicationActivityTimelineProps {
   timeline: LeadActivity[];
@@ -60,15 +61,7 @@ const FIELD_LABELS: Record<string, string> = {
 };
 
 export function formatTime(dateString: string): string {
-  const date = new Date(dateString);
-  const isCurrentYear = date.getFullYear() === new Date().getFullYear();
-  return date.toLocaleString("en-US", {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-    ...(isCurrentYear ? {} : { year: "numeric" }),
-  });
+  return formatDateTime(dateString);
 }
 
 export function ApplicationActivityTimeline({

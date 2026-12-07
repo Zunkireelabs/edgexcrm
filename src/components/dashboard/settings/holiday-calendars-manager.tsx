@@ -20,6 +20,7 @@ import {
 import { CalendarDotsIcon, PlusIcon, TrashIcon } from "@/components/icons";
 import { toast } from "sonner";
 import type { Branch } from "@/types/database";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 
 interface Holiday {
   id: string;
@@ -31,6 +32,7 @@ interface Holiday {
 const TENANT_DEFAULT = "__tenant_default__";
 
 export function HolidayCalendarsManager() {
+  const { confirm, confirmDialog } = useConfirm();
   const [branches, setBranches] = useState<Branch[]>([]);
   const [selectedCalendar, setSelectedCalendar] = useState(TENANT_DEFAULT);
   const [holidays, setHolidays] = useState<Holiday[]>([]);
@@ -50,7 +52,7 @@ export function HolidayCalendarsManager() {
         setHolidays(d.data ?? []);
       }
     } catch {
-      toast.error("Failed to load holidays");
+      toast.error("Couldn't load holidays. Try again.");
     } finally {
       setLoading(false);
     }
@@ -82,28 +84,28 @@ export function HolidayCalendarsManager() {
         }),
       });
       const d = await res.json();
-      if (!res.ok) throw new Error(d.error?.message ?? "Failed to add holiday");
+      if (!res.ok) throw new Error(d.error?.message ?? "Couldn't add holiday. Try again.");
       setHolidays((prev) => [...prev, d.data].sort((a, b) => a.holiday_date.localeCompare(b.holiday_date)));
       setCreateName("");
       setCreateDate("");
       toast.success(`Holiday "${name}" added`);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to add holiday");
+      toast.error(err instanceof Error ? err.message : "Couldn't add holiday. Try again.");
     } finally {
       setCreating(false);
     }
   }
 
   async function deleteHoliday(id: string, name: string) {
-    if (!confirm(`Remove holiday "${name}"?`)) return;
+    if (!(await confirm({ title: `Remove holiday "${name}"?`, confirmLabel: "Remove" }))) return;
     try {
       const res = await fetch(`/api/v1/leave/holidays/${id}`, { method: "DELETE" });
       const d = await res.json();
-      if (!res.ok) throw new Error(d.error?.message ?? "Failed to remove holiday");
+      if (!res.ok) throw new Error(d.error?.message ?? "Couldn't remove holiday. Try again.");
       setHolidays((prev) => prev.filter((h) => h.id !== id));
       toast.success(`Holiday "${name}" removed`);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to remove holiday");
+      toast.error(err instanceof Error ? err.message : "Couldn't remove holiday. Try again.");
     }
   }
 
@@ -170,7 +172,7 @@ export function HolidayCalendarsManager() {
               <div key={h.id} className="flex items-center gap-2 py-2 border-b last:border-0 opacity-60">
                 <span className="text-sm flex-1">{h.name}</span>
                 <span className="text-xs text-muted-foreground w-28">{h.holiday_date}</span>
-                <span className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                <span className="text-[10px] text-muted-foreground">
                   Tenant default
                 </span>
               </div>
@@ -197,6 +199,7 @@ export function HolidayCalendarsManager() {
           </Button>
         </div>
       </CardContent>
+      {confirmDialog}
     </Card>
   );
 }

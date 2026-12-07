@@ -1,6 +1,7 @@
 "use client";
 
 import { UserIcon, RobotIcon } from "@/components/icons";
+import { SectionHeading } from "@/components/ui/section-heading";
 import { cn } from "@/lib/utils";
 import type { OrgLayer, ViewMode } from "./types";
 
@@ -16,16 +17,16 @@ export function OrgHierarchy({ layers, mode }: OrgHierarchyProps) {
 
   return (
     <div className="space-y-4">
-      <h3 className="text-xs font-semibold uppercase tracking-wider text-gray-500">
-        Organization Structure
-      </h3>
+      <SectionHeading>
+        Organization structure
+      </SectionHeading>
 
       <div className="bg-white rounded-xl border border-gray-200 p-6">
         <div className="space-y-8">
           {visibleLayers.map((layer, layerIndex) => (
             <div key={layer.label} className="space-y-3">
               {/* Layer Label */}
-              <p className="text-xs font-semibold uppercase tracking-wider text-center text-gray-400">
+              <p className="text-xs font-semibold text-center text-gray-400">
                 {layer.label}
               </p>
 

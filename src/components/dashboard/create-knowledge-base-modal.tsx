@@ -38,13 +38,13 @@ export function CreateKnowledgeBaseModal({ open, onClose }: CreateKnowledgeBaseM
         body: JSON.stringify({ name: name.trim(), description: description.trim() || undefined }),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error?.message || "Failed to create knowledge base");
+      if (!res.ok) throw new Error(json.error?.message || "Couldn't create knowledge base. Try again.");
       toast.success(`"${name}" created`);
       setName("");
       setDescription("");
       onClose(json.data?.id);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to create knowledge base");
+      toast.error(err instanceof Error ? err.message : "Couldn't create knowledge base. Try again.");
     } finally {
       setIsSubmitting(false);
     }
@@ -60,7 +60,7 @@ export function CreateKnowledgeBaseModal({ open, onClose }: CreateKnowledgeBaseM
     <Dialog open={open} onOpenChange={(o) => !o && handleClose()}>
       <DialogContent className="sm:max-w-[425px]">
         <DialogHeader>
-          <DialogTitle>New Knowledge Base</DialogTitle>
+          <DialogTitle>New knowledge base</DialogTitle>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4 py-4">
           <div className="space-y-2">

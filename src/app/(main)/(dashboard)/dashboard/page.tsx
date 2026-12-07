@@ -8,6 +8,7 @@ import { canAccessList, canSeeNav, canSeeWidget, leadQueryScope, resolveEffectiv
 import { CapitalRaiseDashboard } from "@/industries/real-estate/features/capital-raise/capital-raise-dashboard";
 import { getFeatureAccess } from "@/industries/_loader";
 import { FEATURES } from "@/industries/_registry";
+import { PageTitle } from "@/components/ui/page-title";
 
 export default async function DashboardPage() {
   const tenantData = await getCurrentUserTenant();
@@ -79,7 +80,7 @@ export default async function DashboardPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <h1 className="text-lg font-bold">Dashboard</h1>
+      <PageTitle>Dashboard</PageTitle>
 
       {/* Stats Cards */}
       {canSeeWidget(permissions, "stats") && (

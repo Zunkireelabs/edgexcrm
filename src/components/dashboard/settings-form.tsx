@@ -176,7 +176,7 @@ export function SettingsForm({ tenant, formConfigs = [] }: SettingsFormProps) {
         setSlugStatus("taken");
         setSlugError("This slug is already taken");
       } else {
-        toast.error("Failed to save tenant settings");
+        toast.error("Couldn't save tenant settings. Try again.");
       }
       setSaving(false);
       return;
@@ -267,7 +267,7 @@ export function SettingsForm({ tenant, formConfigs = [] }: SettingsFormProps) {
             </div>
           </div>
           <Button onClick={handleSave} disabled={saving || !canSave}>
-            {saving ? "Saving..." : "Save Settings"}
+            {saving ? "Saving..." : "Save settings"}
           </Button>
         </CardContent>
       </Card>

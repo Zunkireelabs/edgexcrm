@@ -17,6 +17,7 @@ import { documentTypeLabel } from "../../applicant-documents/labels";
 import { NOTE_ATTACHMENT_TYPES, defaultAttachmentType, formatFileSize, type PendingAttachment } from "./note-attachments";
 import { uploadApplicantDocument } from "../../applicant-documents/upload-document";
 import type { DocumentType } from "@/lib/documents/constants";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 
 const ACCEPT = "application/pdf,image/jpeg,image/png,image/webp,.docx";
 
@@ -133,6 +134,7 @@ export function DocumentChip({
   canDelete: boolean;
   onChanged: () => void;
 }) {
+  const { confirm, confirmDialog } = useConfirm();
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState(doc.name);
   const [busy, setBusy] = useState(false);
@@ -142,12 +144,12 @@ export function DocumentChip({
       const res = await fetch(`/api/v1/documents/${doc.id}/download-url`);
       const json = await res.json();
       if (!res.ok) {
-        toast.error(json?.error?.message ?? "Failed to open document");
+        toast.error(json?.error?.message ?? "Couldn't open document. Try again.");
         return;
       }
       window.open(json.data.url as string, "_blank", "noopener,noreferrer");
     } catch {
-      toast.error("Failed to open document");
+      toast.error("Couldn't open document. Try again.");
     }
   }
 
@@ -173,33 +175,33 @@ export function DocumentChip({
       });
       if (!res.ok) {
         const j = await res.json().catch(() => null);
-        toast.error(j?.error?.message ?? "Failed to rename document");
+        toast.error(j?.error?.message ?? "Couldn't rename document. Try again.");
         return;
       }
       toast.success("Document renamed");
       setRenaming(false);
       onChanged();
     } catch {
-      toast.error("Failed to rename document");
+      toast.error("Couldn't rename document. Try again.");
     } finally {
       setBusy(false);
     }
   }
 
   async function remove() {
-    if (!confirm(`Delete "${doc.name}"? This cannot be undone.`)) return;
+    if (!(await confirm({ title: `Delete "${doc.name}"?`, description: "This cannot be undone.", confirmLabel: "Delete" }))) return;
     setBusy(true);
     try {
       const res = await fetch(`/api/v1/documents/${doc.id}`, { method: "DELETE" });
       if (!res.ok) {
         const j = await res.json().catch(() => null);
-        toast.error(j?.error?.message ?? "Failed to delete document");
+        toast.error(j?.error?.message ?? "Couldn't delete document. Try again.");
         return;
       }
       toast.success("Document deleted");
       onChanged();
     } catch {
-      toast.error("Failed to delete document");
+      toast.error("Couldn't delete document. Try again.");
     } finally {
       setBusy(false);
     }
@@ -251,6 +253,7 @@ export function DocumentChip({
           <TrashIcon className="h-3 w-3" />
         </button>
       )}
+      {confirmDialog}
     </div>
   );
 }

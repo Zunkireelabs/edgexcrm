@@ -18,6 +18,7 @@ import { canOpenNamedList, masterViewExcludeIds } from "@/lib/leads/master-exclu
 import { decodeFilterTree } from "@/lib/filters/serialize";
 import { isOffFunnelLeadList } from "@/lib/leads/list-funnel";
 import type { TenantEntity, Industry, LeadList, PipelineWithCounts, Lead, PipelineLead, TenantConfig } from "@/types/database";
+import { PageTitle } from "@/components/ui/page-title";
 
 const FUNNEL_LABELS: Record<string, string> = {
   lead_processing: "Lead Processing",
@@ -341,7 +342,7 @@ export default async function LeadsPage({
 
     return (
       <div className="flex flex-col h-full min-h-0">
-        <h1 className="shrink-0 text-base font-bold pl-4 pt-4 mb-2 pr-4">{pageHeading}</h1>
+        <PageTitle className="shrink-0 pl-4 pt-4 mb-2 pr-4">{pageHeading}</PageTitle>
         <ListKanbanView
           listSlug={activeList.slug}
           pipeline={pipeline}
@@ -369,7 +370,7 @@ export default async function LeadsPage({
   if (canShowFunnelKanban) {
     return (
       <div className="flex flex-col h-full min-h-0">
-        <h1 className="shrink-0 text-base font-bold pl-4 pt-4 mb-2 pr-4">{pageHeading}</h1>
+        <PageTitle className="shrink-0 pl-4 pt-4 mb-2 pr-4">{pageHeading}</PageTitle>
         <FunnelKanbanBoard
           lists={activeFunnelLists}
           initialColumns={kanbanColumnsForBoards}
@@ -400,7 +401,7 @@ export default async function LeadsPage({
     <div className="flex flex-col h-full min-h-0">
       <LeadsTable
         pageHeading={pageHeading}
-        pageHeadingClassName="shrink-0 text-base font-bold pl-4 pt-4 mb-4 pr-4"
+        pageHeadingClassName="shrink-0 pl-4 pt-4 mb-4 pr-4"
         leads={leads}
         serverPaginated
         initialTotal={leadsTotal}

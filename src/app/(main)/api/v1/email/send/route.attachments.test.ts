@@ -137,8 +137,8 @@ describe("POST /api/v1/email/send — attachments", () => {
     expect(sendMessageMock).not.toHaveBeenCalled();
   });
 
-  it("over 5 files is rejected", async () => {
-    const ids = Array.from({ length: 6 }, (_, i) => `aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaab${i}`);
+  it("over 10 files is rejected", async () => {
+    const ids = Array.from({ length: 11 }, (_, i) => `aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa${String(i).padStart(2, "0")}`);
     const { res, json } = await post({ ...base, attachment_document_ids: ids });
     expect(res.status).toBe(400);
     expect(json.error.code).toBe("TOO_MANY_ATTACHMENTS");
@@ -198,13 +198,13 @@ describe("POST /api/v1/email/send — attachments", () => {
     expect(getFeatureAccessMock.mock.calls.some((c) => c[1] === "applicant-documents")).toBe(false);
   });
 
-  it("company sender + attachments is a clear 4xx and the company path never runs", async () => {
-    const { res, json } = await post({ ...base, from_account_id: "company", attachment_document_ids: [D1] });
-    expect(res.status).toBe(400);
-    expect(json.error.message).toBe("Attachments are not supported for the company sender yet");
-    expect(handleCompanySendMock).not.toHaveBeenCalled();
+  it("company sender + attachments is handed to the company path with the body (EDGEX-202: no longer refused)", async () => {
+    const { res } = await post({ ...base, from_account_id: "company", attachment_document_ids: [D1] });
+    expect(res.status).toBe(200);
+    expect(handleCompanySendMock).toHaveBeenCalledTimes(1);
     const noReply = await post({ ...base, from_account_id: "no-reply", attachment_document_ids: [D1] });
-    expect(noReply.res.status).toBe(400);
+    expect(noReply.res.status).toBe(200);
+    expect(handleCompanySendMock).toHaveBeenCalledTimes(2);
   });
 
   it("company sender WITHOUT attachments still goes to the company path", async () => {

@@ -29,6 +29,7 @@ import {
 } from "@/components/icons";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
+import { formatDate } from "@/lib/date";
 
 interface InboxChannel {
   id: string;
@@ -149,7 +150,7 @@ export function ChannelsCard() {
       });
       const json = await res.json() as { message?: string; error?: string };
       if (!res.ok) {
-        toast.error(json.message ?? json.error ?? "Failed to update token");
+        toast.error(json.message ?? json.error ?? "Couldn't update token. Try again.");
         return;
       }
       toast.success(`${tokenTarget.display_name} token updated`);
@@ -171,7 +172,7 @@ export function ChannelsCard() {
       await load();
       router.refresh();
     } else {
-      toast.error("Failed to disconnect channel");
+      toast.error("Couldn't disconnect channel. Try again.");
     }
   }
 
@@ -226,7 +227,7 @@ export function ChannelsCard() {
                     <p className="text-xs text-muted-foreground">
                       {ch.provider} · ID: {ch.external_account_id} · Token:{" "}
                       {ch.access_token_set
-                        ? `set · updated ${new Date(ch.updated_at).toLocaleDateString()}`
+                        ? `set · updated ${formatDate(ch.updated_at)}`
                         : "not set"}
                     </p>
                   </div>

@@ -5,9 +5,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { TodayWorklist } from "./today-worklist";
 import { SequencesManager } from "./sequences-manager";
 import { EnrollmentsTable } from "./enrollments-table";
-import { Button } from "@/components/ui/button";
+import { ViewSwitch } from "@/components/ui/view-switch";
 import { OUTREACH_CHANNELS, CHANNEL_LABEL, type OutreachChannel } from "../lib/channel";
 import type { UserRole } from "@/types/database";
+import { PageTitle } from "@/components/ui/page-title";
 
 interface OutreachCockpitProps {
   role: UserRole;
@@ -22,30 +23,22 @@ export function OutreachCockpit({ role, currentUserId, industryId }: OutreachCoc
 
   return (
     <div className="flex flex-col h-[calc(100vh-90px)] gap-4">
-      <div>
-        <h1 className="text-xl font-bold">Outreach</h1>
-        <p className="text-sm text-muted-foreground">
-          Sequenced follow-ups — reviewed and sent by your team, or sent automatically via EdgeX.
-        </p>
-      </div>
-
-      <div className="flex gap-1 rounded-lg bg-muted p-1 w-fit" role="group" aria-label="Channel">
-        {OUTREACH_CHANNELS.map((c) => (
-          <Button
-            key={c}
-            type="button"
-            size="sm"
-            variant={channel === c ? "default" : "ghost"}
-            aria-pressed={channel === c}
-            onClick={() => setChannel(c)}
-          >
-            {CHANNEL_LABEL[c]}
-          </Button>
-        ))}
-      </div>
+      <PageTitle
+        description="Sequenced follow-ups — reviewed and sent by your team, or sent automatically via EdgeX."
+        actions={
+          <ViewSwitch
+            aria-label="Channel"
+            value={channel}
+            onValueChange={(v) => setChannel(v as OutreachChannel)}
+            items={OUTREACH_CHANNELS.map((c) => ({ value: c, label: CHANNEL_LABEL[c] }))}
+          />
+        }
+      >
+        Outreach
+      </PageTitle>
 
       <Tabs defaultValue="today" className="flex-1 min-h-0">
-        <TabsList>
+        <TabsList variant="section">
           <TabsTrigger value="today">Today</TabsTrigger>
           <TabsTrigger value="sequences">Sequences</TabsTrigger>
           <TabsTrigger value="enrollments">Enrollments</TabsTrigger>

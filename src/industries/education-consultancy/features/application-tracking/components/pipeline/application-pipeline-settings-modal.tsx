@@ -82,7 +82,7 @@ function StageRow({
 
       <button
         type="button"
-        aria-label="Stage colour"
+        aria-label="Stage color"
         onClick={() => setPaletteOpen((o) => !o)}
         className="inline-flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-[6px] hover:bg-black/[.06]"
       >
@@ -331,11 +331,11 @@ export function ApplicationPipelineSettingsModal({
     setDeletePipelineAsk(false);
     try {
       const res = await request("DELETE", base);
-      if (!res.ok) throw new Error((res.json as { error?: { message?: string } } | null)?.error?.message || "Failed to delete");
+      if (!res.ok) throw new Error((res.json as { error?: { message?: string } } | null)?.error?.message || "Couldn't delete. Try again.");
       toast.success("Pipeline deleted");
       onClose();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to delete pipeline");
+      toast.error(e instanceof Error ? e.message : "Couldn't delete pipeline. Try again.");
     }
   };
 

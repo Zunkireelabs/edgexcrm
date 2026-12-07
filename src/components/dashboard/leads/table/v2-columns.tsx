@@ -44,6 +44,7 @@ import {
   type LeadColumnV2,
 } from "../columns-registry";
 import { formatAgo } from "./format-ago";
+import { formatDateTime } from "@/lib/date";
 
 /** Default visible columns, in order (Name is always first and is not listed). */
 export const V2_DEFAULT_KEYS = ["lead_type", "assigned", "email", "location", "display_id", "last_activity"];
@@ -72,7 +73,7 @@ export function rowSignal(lead: Lead, ctx: Pick<LeadColumnCtx, "industryId" | "f
 function fullDate(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
-  return d.toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
+  return formatDateTime(d);
 }
 
 function LastActivityCell({ lead, ctx }: { lead: Lead; ctx: LeadColumnCtx }) {
@@ -316,10 +317,14 @@ const V2: Record<string, LeadColumnV2> = {
   updated_at: { width: 170, icon: ClockIcon, sort: "updated", filterFieldKey: "updated_at" },
   tags: { width: 110, icon: TagIcon, filterFieldKey: "tags" },
   status: { width: 150, icon: CheckCircleIcon, filterFieldKey: "status" },
-  source: { width: 150, icon: SignInIcon, filterFieldKey: "source" },
+  source: { width: 190, icon: SignInIcon, sort: "source", filterFieldKey: "source" },
   destinations: { width: 190, icon: GlobeIcon, filterFieldKey: "destinations" },
   ref_code: { width: 140, icon: HashIcon },
-  form_source: { width: 160, icon: LinkIcon },
+  // EDGEX-204: the four profile Source fields (education). `source` above is the category.
+  source_channel: { width: 190, icon: SignInIcon, sort: "medium", filterFieldKey: "source_channel" },
+  source_account: { width: 240, icon: LinkIcon, sort: "account", filterFieldKey: "source_account" },
+  campaign: { width: 150, icon: TagIcon, sort: "campaign", filterFieldKey: "source_campaign" },
+  form: { width: 170, icon: LinkIcon, filterFieldKey: "form" },
   branch: { width: 150, icon: BuildingsIcon },
 };
 

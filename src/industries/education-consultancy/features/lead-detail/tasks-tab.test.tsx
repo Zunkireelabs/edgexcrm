@@ -4,6 +4,9 @@ import { render, screen, cleanup, fireEvent } from "@testing-library/react";
 import { createRef } from "react";
 import { mergeTasks } from "./lib/tasks-merge";
 import { TasksTab } from "./tasks-tab";
+import { pinClock } from "@/lib/test-support/pin-clock";
+
+pinClock();
 
 afterEach(cleanup);
 
@@ -53,7 +56,7 @@ describe("TasksTab", () => {
 
   it("open rows read 'date · assignee' (overdue amber)", () => {
     setup();
-    const meta = screen.getByText("Jan 1 · Farhan");
+    const meta = screen.getByText("Jan 1, 2020 · Farhan");
     expect(meta.className).toContain("text-[#b25e09]");
   });
 

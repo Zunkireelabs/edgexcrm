@@ -180,7 +180,7 @@ export function PipelineSettingsModal({
         setStages(json.data.stages || []);
       }
     } catch {
-      toast.error("Failed to load pipeline details");
+      toast.error("Couldn't load pipeline details. Try again.");
     } finally {
       setIsLoading(false);
     }
@@ -213,10 +213,10 @@ export function PipelineSettingsModal({
       });
 
       if (!res.ok) {
-        throw new Error("Failed to reorder");
+        throw new Error("Couldn't reorder. Try again.");
       }
     } catch {
-      toast.error("Failed to save stage order");
+      toast.error("Couldn't save stage order. Try again.");
       // Revert on error
       fetchPipelineDetails();
     }
@@ -241,13 +241,13 @@ export function PipelineSettingsModal({
 
       const json = await res.json();
       if (!res.ok) {
-        throw new Error(json.error?.message || "Failed to save");
+        throw new Error(json.error?.message || "Couldn't save. Try again.");
       }
 
       toast.success("Pipeline updated");
       onClose();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Failed to save pipeline");
+      toast.error(error instanceof Error ? error.message : "Couldn't save pipeline. Try again.");
     } finally {
       setIsSaving(false);
     }
@@ -271,13 +271,13 @@ export function PipelineSettingsModal({
 
       if (!res.ok) {
         const json = await res.json();
-        throw new Error(json.error?.message || "Failed to delete");
+        throw new Error(json.error?.message || "Couldn't delete. Try again.");
       }
 
       toast.success("Pipeline deleted");
       onClose();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Failed to delete pipeline");
+      toast.error(error instanceof Error ? error.message : "Couldn't delete pipeline. Try again.");
     }
   };
 
@@ -302,14 +302,14 @@ export function PipelineSettingsModal({
 
       if (!res.ok) {
         const json = await res.json();
-        throw new Error(json.error?.message || "Failed to update stage");
+        throw new Error(json.error?.message || "Couldn't update stage. Try again.");
       }
 
       toast.success(`${stageWord} updated`);
       setEditingStage(null);
       fetchPipelineDetails();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Failed to update stage");
+      toast.error(error instanceof Error ? error.message : "Couldn't update stage. Try again.");
     }
   };
 
@@ -329,14 +329,14 @@ export function PipelineSettingsModal({
 
       if (!res.ok) {
         const json = await res.json();
-        throw new Error(json.error?.message || "Failed to add stage");
+        throw new Error(json.error?.message || "Couldn't add stage. Try again.");
       }
 
       toast.success(`${stageWord} added`);
       setIsAddingStage(false);
       fetchPipelineDetails();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Failed to add stage");
+      toast.error(error instanceof Error ? error.message : "Couldn't add stage. Try again.");
     }
   };
 
@@ -349,14 +349,14 @@ export function PipelineSettingsModal({
 
       if (!res.ok) {
         const json = await res.json();
-        throw new Error(json.error?.message || "Failed to delete stage");
+        throw new Error(json.error?.message || "Couldn't delete stage. Try again.");
       }
 
       toast.success(`${stageWord} deleted`);
       setDeleteConfirm(null);
       fetchPipelineDetails();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Failed to delete stage");
+      toast.error(error instanceof Error ? error.message : "Couldn't delete stage. Try again.");
     }
   };
 
@@ -473,7 +473,7 @@ export function PipelineSettingsModal({
                 disabled={pipeline.is_default || pipeline.lead_count > 0}
                 className="sm:mr-auto"
               >
-                Delete Pipeline
+                Delete pipeline
               </Button>
             )}
             <Button type="button" variant="outline" onClick={onClose}>

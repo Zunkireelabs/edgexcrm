@@ -1,3 +1,4 @@
+import type { StatusDotTone } from "@/components/ui/status-dot";
 export type DayStatus =
   | "on_leave"
   | "holiday"
@@ -46,13 +47,13 @@ export const STATUS_LABEL: Record<string, string> = {
   not_marked: "Not marked",
 };
 
-export const STATUS_VARIANT: Record<string, "default" | "secondary" | "destructive" | "outline"> = {
-  on_leave: "secondary",
-  holiday: "outline",
-  weekend: "outline",
-  present: "default",
-  remote: "default",
-  half_day: "secondary",
-  absent: "destructive",
-  not_marked: "outline",
+export const STATUS_TONE: Record<string, StatusDotTone> = {
+  on_leave: "info",
+  holiday: "neutral",
+  weekend: "neutral",
+  present: "success",
+  remote: "success",
+  half_day: "warning",
+  absent: "danger",
+  not_marked: "neutral",
 };

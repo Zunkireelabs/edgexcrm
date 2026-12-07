@@ -23,6 +23,7 @@ import { getFeatureAccess } from "@/industries/_loader";
 import { FEATURES } from "@/industries/_registry";
 import { isOffFunnelLeadList } from "@/lib/leads/list-funnel";
 import type { UserRole, TenantEntity, Industry, LeadList, PipelineLead } from "@/types/database";
+import { PageTitle } from "@/components/ui/page-title";
 
 // SSR-seeded page 1 (20 cards) + true count per column, keyed by stage.id — same
 // shape as ListKanbanView's initialColumns (KANBAN-PAGINATION-BRIEF §3.1), computed
@@ -119,7 +120,7 @@ export default async function PipelinePage({ searchParams }: PipelinePageProps) 
     return (
       <div className="flex flex-col h-[calc(100vh-90px)]">
         <div className="flex items-center justify-between shrink-0 mb-4">
-          <h1 className="text-lg font-bold">Pipeline</h1>
+          <PageTitle>Pipeline</PageTitle>
           {canToggleView && <PipelineViewToggle activeView="funnel" />}
         </div>
         <ListFunnelBoard
@@ -150,7 +151,7 @@ export default async function PipelinePage({ searchParams }: PipelinePageProps) 
     return (
       <div className="flex flex-col h-[calc(100vh-90px)]">
         <div className="flex items-center gap-3 shrink-0 mb-4">
-          <h1 className="text-lg font-bold">Pipeline</h1>
+          <PageTitle>Pipeline</PageTitle>
           {canToggleView && <PipelineViewToggle activeView="pipeline" />}
         </div>
         <div className="flex-1 flex items-center justify-center text-muted-foreground">
@@ -245,7 +246,7 @@ export default async function PipelinePage({ searchParams }: PipelinePageProps) 
     <div className="flex flex-col h-[calc(100vh-90px)]">
       {/* Header with Pipeline Selector */}
       <div className="flex items-center justify-between shrink-0 mb-4">
-        <h1 className="text-lg font-bold">Pipeline</h1>
+        <PageTitle>Pipeline</PageTitle>
         <div className="flex items-center gap-3">
           {canToggleView && <PipelineViewToggle activeView="pipeline" />}
           <PipelineSelector

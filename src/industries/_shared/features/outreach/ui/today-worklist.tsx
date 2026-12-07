@@ -17,6 +17,7 @@ import type { OutreachChannel } from "../lib/channel";
 import { BulkDraftDialog, type BulkDraftAction, type BulkDraftSelection } from "./bulk-draft-dialog";
 import { formatRelativeDay } from "../lib/format-due";
 import { formatDateTime12 } from "../lib/time-format";
+import { EmptyState } from "@/components/ui/empty-state";
 
 export interface Draft {
   id: string;
@@ -227,12 +228,7 @@ export function TodayWorklist({ isAdmin, channel }: TodayWorklistProps) {
           <CardContent className="p-8 text-center text-muted-foreground">Loading drafts...</CardContent>
         </Card>
       ) : drafts.length === 0 ? (
-        <Card className="shadow-none rounded-lg py-0">
-          <CardContent className="p-8 text-center">
-            <TrayIcon className="h-8 w-8 text-muted-foreground mx-auto mb-2" />
-            <p className="text-muted-foreground">No drafts due. You&apos;re all caught up.</p>
-          </CardContent>
-        </Card>
+        <EmptyState icon={<TrayIcon />} title="No drafts due." line="You're all caught up." />
       ) : (
         <div className="divide-y rounded-lg border">
           <div className="flex items-center gap-3 bg-muted/20 px-4 py-2">

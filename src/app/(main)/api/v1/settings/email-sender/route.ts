@@ -10,6 +10,7 @@ import {
   apiServiceUnavailable,
 } from "@/lib/api/response";
 import { createRequestLogger } from "@/lib/logger";
+import { FOOTER_LINK_KEYS, MAX_LINK_LENGTH, cleanFooterUrl, type FooterLinks } from "@/lib/email/template/footer-links";
 
 function isValidEmail(addr: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(addr);
@@ -17,7 +18,7 @@ function isValidEmail(addr: string): boolean {
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
 const domainOf = (addr: string) => addr.slice(addr.lastIndexOf("@") + 1).toLowerCase();
 
-const SELECT = "from_name, from_address, reply_to, domain_verified, no_reply_address, template_color, template_accent, template_logo_url, updated_at";
+const SELECT = "from_name, from_address, reply_to, domain_verified, no_reply_address, template_color, template_accent, template_logo_url, footer_links, updated_at";
 
 // GET /api/v1/settings/email-sender — return tenant's email sender config
 export async function GET() {
@@ -39,6 +40,7 @@ export async function GET() {
       template_color: null,
       template_accent: null,
       template_logo_url: null,
+      footer_links: null,
       updated_at: null,
     }
   );
@@ -76,7 +78,7 @@ export async function PUT(request: NextRequest) {
     errors.reply_to = ["Must be a valid email address"];
   }
 
-  // The no-reply address and the template colours are optional and only touched when the request carries them, so a client that
+  // The no-reply address and the template colors are optional and only touched when the request carries them, so a client that
   // only knows the original three fields can never wipe them. An empty string clears one.
   const optional = (v: unknown): string | null | undefined => (v === undefined ? undefined : typeof v === "string" ? v.trim() || null : null);
   const noReplyAddress = optional(body.no_reply_address);
@@ -95,8 +97,8 @@ export async function PUT(request: NextRequest) {
       errors.no_reply_address = ["Must be a different address from the From address"];
     }
   }
-  if (templateColor && !HEX_COLOR.test(templateColor)) errors.template_color = ["Use a colour like #0D1282"];
-  if (templateAccent && !HEX_COLOR.test(templateAccent)) errors.template_accent = ["Use a colour like #FDED22"];
+  if (templateColor && !HEX_COLOR.test(templateColor)) errors.template_color = ["Use a color like #0D1282"];
+  if (templateAccent && !HEX_COLOR.test(templateAccent)) errors.template_accent = ["Use a color like #FDED22"];
 
   if (templateLogoUrl) {
     // The email can only show an image from a public https link. .webp is refused because Outlook does not display it.
@@ -110,6 +112,30 @@ export async function PUT(request: NextRequest) {
       errors.template_logo_url = ["Use a public https link to a PNG or JPG image"];
     } else if (/\.webp$/i.test(parsed.pathname)) {
       errors.template_logo_url = ["Use a PNG or JPG: Outlook does not show .webp images"];
+    }
+  }
+
+  // Footer links (migration 302): only touched when the request carries `footer_links`. Unknown keys are dropped, an empty string
+  // removes a link, anything else must be a public https URL of at most 500 characters (http is refused, not upgraded).
+  let footerLinks: FooterLinks | null | undefined;
+  if (body.footer_links !== undefined) {
+    const raw = body.footer_links;
+    if (raw === null) footerLinks = null;
+    else if (typeof raw !== "object" || Array.isArray(raw)) errors.footer_links = ["Must be an object of links"];
+    else {
+      const cleaned: FooterLinks = {};
+      for (const key of FOOTER_LINK_KEYS) {
+        const v = (raw as Record<string, unknown>)[key];
+        if (v === undefined || v === null || (typeof v === "string" && !v.trim())) continue;
+        if (typeof v !== "string") errors[`footer_links.${key}`] = ["Use a link starting with https://"];
+        else if (v.trim().length > MAX_LINK_LENGTH) errors[`footer_links.${key}`] = [`Use a link of at most ${MAX_LINK_LENGTH} characters`];
+        else {
+          const url = cleanFooterUrl(v);
+          if (url) cleaned[key] = url;
+          else errors[`footer_links.${key}`] = ["Use a link starting with https://"];
+        }
+      }
+      footerLinks = Object.keys(cleaned).length ? cleaned : null;
     }
   }
 
@@ -131,6 +157,7 @@ export async function PUT(request: NextRequest) {
         ...(templateColor !== undefined ? { template_color: templateColor ? templateColor.toUpperCase() : null } : {}),
         ...(templateAccent !== undefined ? { template_accent: templateAccent ? templateAccent.toUpperCase() : null } : {}),
         ...(templateLogoUrl !== undefined ? { template_logo_url: templateLogoUrl } : {}),
+        ...(footerLinks !== undefined ? { footer_links: footerLinks } : {}),
         updated_at: new Date().toISOString(),
         updated_by: auth.userId,
       },

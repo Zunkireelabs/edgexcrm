@@ -1,4 +1,5 @@
 import { shortDate, type DateFmt } from "./readiness";
+import { formatDate } from "@/lib/date";
 
 const DAY = 86_400_000;
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -25,8 +26,7 @@ export function dueLabel(due: string | null | undefined, now: Date = new Date(),
   if (n === 1) return { text: "Tomorrow", overdue: false };
   const [y, m, d] = due.slice(0, 10).split("-").map(Number);
   const dt = new Date(Date.UTC(y, m - 1, d));
-  const mon = dt.toLocaleString("en-GB", { month: "short", timeZone: "UTC" });
-  const dm = fmt === "md" ? `${mon} ${d}` : `${d} ${mon}`;
+  const dm = formatDate(due.slice(0, 10)); // "Nov 14" (EDGEX-211 step 3: day-first is gone)
   return { text: n <= 7 ? `${WEEKDAYS[dt.getUTCDay()]} ${dm}` : dm, overdue: false };
 }
 

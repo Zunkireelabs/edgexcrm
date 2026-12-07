@@ -400,7 +400,7 @@ export function SubmissionsTab({ formConfigId, active, onTotalChange }: Submissi
 function DetailField({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="px-4 py-1.5">
-      <p className="text-[11px] uppercase tracking-wide text-muted-foreground">{label}</p>
+      <p className="text-[11px] text-muted-foreground">{label}</p>
       <p className="text-sm break-words">{value ?? "—"}</p>
     </div>
   );
@@ -436,7 +436,7 @@ function SubmissionDetail({ row }: { row: SubmissionRow }) {
 
       {customFieldEntries.length > 0 && (
         <div className="px-4 pt-2">
-          <p className="text-[11px] uppercase tracking-wide text-muted-foreground mb-1">Custom fields</p>
+          <p className="mb-1 text-[14px] font-medium leading-5 text-black/[.63]">Custom fields</p>
           <div className="border rounded-md divide-y">
             {customFieldEntries.map(([key, value]) => (
               <div key={key} className="px-3 py-1.5 flex justify-between gap-3 text-sm">
@@ -450,7 +450,7 @@ function SubmissionDetail({ row }: { row: SubmissionRow }) {
 
       {fileUrlEntries.length > 0 && (
         <div className="px-4 pt-2">
-          <p className="text-[11px] uppercase tracking-wide text-muted-foreground mb-1">Files</p>
+          <p className="mb-1 text-[14px] font-medium leading-5 text-black/[.63]">Files</p>
           <div className="space-y-1">
             {fileUrlEntries.map(([key, value]) => (
               <a

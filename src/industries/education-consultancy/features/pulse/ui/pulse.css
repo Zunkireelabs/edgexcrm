@@ -12,14 +12,14 @@
   --ai:var(--ds-ai); --ai-soft:var(--ds-ai-soft); --ai-line:var(--ds-ai-line);
   --r-sm:var(--ds-r-sm); --r-md:var(--ds-r-md); --r-lg:var(--ds-r-lg); --ai-grad:var(--ds-ai-grad);}
 /* v2 primitives (data-look="v2") carry their own Tailwind spacing/colour; Pulse's unlayered resets must not override them. */
-.pulse *:where(:not([data-look="v2"])){margin:0;padding:0}
+.pulse *:where(:not([data-look="v2"], [data-look="v2"] *)){margin:0;padding:0}
 .pulse svg.i{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
 .pulse svg.s{width:14px;height:14px}
 .pulse .h1{font-size:26px;font-weight:600;color:var(--ink);letter-spacing:-.02em}
 .pulse .lede{color:var(--muted);font-size:14px;margin-top:4px}
 .pulse .lede b{color:var(--ink);font-weight:500}
 .pulse .h2{font-size:15px;font-weight:600;color:var(--ink)}
-.pulse .cap{font-size:11px;font-weight:500;letter-spacing:.06em;color:var(--faint);text-transform:uppercase}
+.pulse .cap{font-size:11px;font-weight:500;color:var(--faint)}
 .pulse .meta{color:var(--muted);font-size:12.5px}
 .pulse .row{display:flex;align-items:center}
 /* .btn now styles only the two <input type="date"> controls; real buttons use <Button look="v2"> */
@@ -61,11 +61,11 @@
 .pulse .exp .imp{color:var(--good);font-weight:500;font-size:12.5px;margin-top:6px}
 .pulse .exp .links{display:flex;gap:18px;margin-top:8px}
 .pulse .sb{margin-top:34px}
-.pulse table:where(:not([data-look="v2"])){border-collapse:separate;border-spacing:0;width:100%}
-.pulse th:where(:not([data-look="v2"])),
-.pulse td:where(:not([data-look="v2"])){white-space:nowrap}
-.pulse thead th:where(:not([data-look="v2"])){background:var(--sunken);font-weight:500;color:var(--muted);font-size:12px;text-align:right;padding:0 6px;height:34px;border-bottom:1px solid var(--border)}
-.pulse td:where(:not([data-look="v2"])){padding:8px 6px;height:50px;border-bottom:1px solid var(--divider);text-align:right;color:var(--ink);font-size:13.5px}
+.pulse table:where(:not([data-look="v2"], [data-look="v2"] *)){border-collapse:separate;border-spacing:0;width:100%}
+.pulse th:where(:not([data-look="v2"], [data-look="v2"] *)),
+.pulse td:where(:not([data-look="v2"], [data-look="v2"] *)){white-space:nowrap}
+.pulse thead th:where(:not([data-look="v2"], [data-look="v2"] *)){background:var(--sunken);font-weight:500;color:var(--muted);font-size:12px;text-align:right;padding:0 6px;height:34px;border-bottom:1px solid var(--border)}
+.pulse td:where(:not([data-look="v2"], [data-look="v2"] *)){padding:8px 6px;height:50px;border-bottom:1px solid var(--divider);text-align:right;color:var(--ink);font-size:13.5px}
 .pulse .who{display:flex;align-items:center;gap:10px;min-width:220px;max-width:280px}
 .pulse .who .two{display:flex;flex-direction:column;line-height:1.3;align-items:flex-start;min-width:0}
 /* note text: a real ellipsis needs its own block-level box (a bare text node in a flex pill cannot ellipsize) */
@@ -114,15 +114,15 @@
 .pulse .read p{font-size:14.5px;line-height:1.55;color:var(--ink);max-width:980px}
 
 /* ---- additions for the live page ---- */
-.pulse button:where(:not([data-look="v2"])){font-family:inherit;cursor:pointer;background:none;border:0;color:inherit;padding:0;text-align:inherit}
-.pulse button:disabled:where(:not([data-look="v2"])){cursor:default}
+.pulse button:where(:not([data-look="v2"], [data-look="v2"] *)){font-family:inherit;cursor:pointer;background:none;border:0;color:inherit;padding:0;text-align:inherit}
+.pulse button:disabled:where(:not([data-look="v2"], [data-look="v2"] *)){cursor:default}
 .pulse [data-look="v2"]:where(button,a,[role=radio]){cursor:pointer}
 .pulse select{font-family:inherit;font-size:12.5px;color:var(--ink);appearance:none;background:transparent;border:0;outline:0;cursor:pointer}
 .pulse .selwrap{position:relative;display:inline-flex;align-items:center;height:30px;border:1px solid var(--border);border-radius:var(--ds-r-sm);background:var(--surface);padding:0 28px 0 12px;font-weight:500}
 .pulse .selwrap svg{position:absolute;right:9px;pointer-events:none;color:var(--muted)}
-.pulse a:where(:not([data-look="v2"])){text-decoration:none;color:inherit}
+.pulse a:where(:not([data-look="v2"], [data-look="v2"] *)){text-decoration:none;color:inherit}
 .pulse .body{padding:0 0 24px;max-width:1360px}
-.pulse thead th:where(:not([data-look="v2"])){position:sticky;top:0;z-index:2}
+.pulse thead th:where(:not([data-look="v2"], [data-look="v2"] *)){position:sticky;top:0;z-index:2}
 .pulse .tip{display:none;position:absolute;z-index:20;right:0;top:100%;margin-top:2px;min-width:170px;padding:9px 11px;border-radius:var(--ds-r-sm);background:var(--ink);color:#fff;font-size:12px;font-weight:400;text-align:left;box-shadow:0 8px 24px rgba(0,0,0,.18)}
 .pulse .tip b{color:#fff;font-weight:600}.pulse .tip div{display:flex;justify-content:space-between;gap:16px}.pulse .tip span{color:#c9c9c4}
 .pulse .cell{position:relative;display:inline-block}

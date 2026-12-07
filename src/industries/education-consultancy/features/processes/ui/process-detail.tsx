@@ -18,6 +18,7 @@ import { StepBar } from "./step-bar";
 import { SuggestSheet } from "./suggest-sheet";
 import { UnderlineTabs } from "./underline-tabs";
 import { useProcessesFetch } from "./use-processes";
+import { PageTitle } from "@/components/ui/page-title";
 
 type VersionListRow = Omit<VersionRow, "spec" | "process_id">;
 interface DetailResponse {
@@ -81,7 +82,7 @@ export function ProcessDetail({ processKey, tenantName }: { processKey: string; 
           <div className="mt-3 flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
             <div>
               <div className="flex flex-wrap items-center gap-3">
-                <h1 className="text-[26px] font-semibold leading-tight tracking-[-0.02em] text-ds-ink">{p.name}</h1>
+                <PageTitle>{p.name}</PageTitle>
                 {p.shown ? (
                   <VChip tone={p.shown.status === "draft" ? "warn" : "live"}>
                     v{p.shown.version} {p.shown.status === "draft" ? "draft" : STATUS_LABEL[p.shown.status].toLowerCase()}
@@ -245,7 +246,7 @@ function Circle({ n, status }: { n: number; status?: StepStatus }) {
   );
 }
 
-const Label = ({ children }: { children: React.ReactNode }) => <span className="text-[11px] font-semibold uppercase tracking-[.05em] text-ds-muted">{children}</span>;
+const Label = ({ children }: { children: React.ReactNode }) => <span className="text-[11px] font-semibold text-ds-muted">{children}</span>;
 
 const ARROW =
   "lg:after:absolute lg:after:-right-[7px] lg:after:top-[22px] lg:after:z-10 lg:after:size-3 lg:after:rotate-45 lg:after:border-r lg:after:border-t lg:after:border-ds-divider lg:after:bg-ds-surface lg:after:content-['']";
@@ -275,7 +276,7 @@ function ProcessMap({ p, spec, days }: { p: ProcessView; spec: NonNullable<Proce
         ) : null}
         {p.trigger ? (
           <>
-            <div className="mt-1.5 text-[20px] font-semibold tabular-nums tracking-[-.01em] text-ds-ink">
+            <div className="mt-1.5 text-[20px] font-semibold tabular-nums text-ds-ink">
               {p.trigger.value ?? "No data"}
               <small className="ml-1 text-[12px] font-medium tracking-normal text-ds-muted">in {days} days</small>
             </div>
@@ -304,7 +305,7 @@ function ProcessMap({ p, spec, days }: { p: ProcessView; spec: NonNullable<Proce
             <div className="mt-2.5 text-[12px] text-ds-muted">
               Target <b className="font-medium text-ds-ink">{s.targetWords ?? fmtTarget(s.target.op, s.target.value, s.target.unit)}</b>
             </div>
-            <div title={s.note ?? undefined} className={`mt-1.5 text-[20px] font-semibold tabular-nums tracking-[-.01em] ${tone.text}`}>
+            <div title={s.note ?? undefined} className={`mt-1.5 text-[20px] font-semibold tabular-nums ${tone.text}`}>
               {s.big}
               {s.small ? <small className="ml-1 text-[12px] font-medium tracking-normal text-ds-muted">{s.small}</small> : null}
             </div>

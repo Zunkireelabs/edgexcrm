@@ -43,7 +43,7 @@ export const TaskComposer = forwardRef<TaskComposerRef, TaskComposerProps>(funct
   currentUserId,
   context,
   onCreated,
-  triggerLabel = "New Task",
+  triggerLabel = "New task",
   initialTitle = "",
   initialDescription = "",
   defaultExpanded = false,

@@ -57,6 +57,7 @@ import {
 import { toast } from "sonner";
 import { isOffFunnelLeadList } from "@/lib/leads/list-funnel";
 import { useSettingsModal } from "@/contexts/settings-modal-context";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 
 type FunnelSectionKey = "lead_processing" | "sales_leads" | "unassigned";
 
@@ -288,7 +289,7 @@ function FunnelSection({
     <div>
       {title && (
         <div className="flex items-center justify-between pt-3 pb-1">
-          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
+          <p className="text-[14px] font-medium leading-5 text-black/[.63]">
             {title}
           </p>
           {onAddStage && (
@@ -320,6 +321,7 @@ function FunnelSection({
 }
 
 export function LeadListsManager() {
+  const { confirm, confirmDialog } = useConfirm();
   const router = useRouter();
   const { industryId } = useSettingsModal();
   const isItAgency = industryId === "it_agency";
@@ -369,7 +371,7 @@ export function LeadListsManager() {
         setPositions(json.data ?? []);
       }
     } catch {
-      toast.error("Failed to load lead lists");
+      toast.error("Couldn't load lead lists. Try again.");
     } finally {
       setLoading(false);
     }
@@ -426,31 +428,31 @@ export function LeadListsManager() {
 
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error?.message || "Failed to save list");
+        throw new Error(err.error?.message || "Couldn't save list. Try again.");
       }
 
       toast.success(editingList ? "List updated" : "List created");
       setDialogOpen(false);
       fetchData();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to save list");
+      toast.error(err instanceof Error ? err.message : "Couldn't save list. Try again.");
     } finally {
       setSaving(false);
     }
   }
 
   async function handleDelete(list: LeadListRow) {
-    if (!confirm(`Delete list "${list.name}"? Any leads in this list must be moved first.`)) return;
+    if (!(await confirm({ title: `Delete list "${list.name}"?`, description: "Any leads in this list must be moved first.", confirmLabel: "Delete" }))) return;
     try {
       const res = await fetch(`/api/v1/lead-lists/${list.id}`, { method: "DELETE" });
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error?.message || "Failed to delete list");
+        throw new Error(err.error?.message || "Couldn't delete list. Try again.");
       }
       toast.success("List deleted");
       fetchData();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to delete");
+      toast.error(err instanceof Error ? err.message : "Couldn't delete. Try again.");
     }
   }
 
@@ -465,13 +467,13 @@ export function LeadListsManager() {
       });
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error?.message || "Failed to reorder");
+        throw new Error(err.error?.message || "Couldn't reorder. Try again.");
       }
       toast.success("List order saved");
       router.refresh();
     } catch (err) {
       setLists(previous);
-      toast.error(err instanceof Error ? err.message : "Failed to reorder");
+      toast.error(err instanceof Error ? err.message : "Couldn't reorder. Try again.");
     }
   }
 
@@ -567,7 +569,7 @@ export function LeadListsManager() {
           </div>
           <Button size="sm" onClick={() => openCreate(isItAgency ? "lead_processing" : null)}>
             <PlusIcon className="h-4 w-4 mr-1" />
-            Add List
+            Add list
           </Button>
         </CardHeader>
         <CardContent>
@@ -780,6 +782,7 @@ export function LeadListsManager() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {confirmDialog}
     </>
   );
 }

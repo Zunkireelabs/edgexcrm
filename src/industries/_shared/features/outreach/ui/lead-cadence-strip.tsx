@@ -192,7 +192,7 @@ function ChannelCadenceStrip({
       if (!res.ok) {
         if (res.status === 409) toast.error(`Lead is already in ${isSms ? "an SMS" : "an email"} sequence`);
         else if (res.status === 404) toast.error(json?.error?.message ?? "Lead or sequence not found");
-        else toast.error(json?.error?.message ?? "Failed to enroll lead");
+        else toast.error(json?.error?.message ?? "Couldn't enroll lead. Try again.");
         return;
       }
       toast.success("Lead enrolled");
@@ -214,7 +214,7 @@ function ChannelCadenceStrip({
       });
       if (!res.ok) {
         const json = await res.json().catch(() => null);
-        toast.error(json?.error?.message ?? "Failed to update enrollment");
+        toast.error(json?.error?.message ?? "Couldn't update enrollment. Try again.");
         return;
       }
       toast.success(
@@ -246,7 +246,7 @@ function ChannelCadenceStrip({
       });
       if (!res.ok) {
         const json = await res.json().catch(() => null);
-        toast.error(json?.error?.message ?? "Failed to update auto-enroll for this lead");
+        toast.error(json?.error?.message ?? "Couldn't update auto-enroll for this lead. Try again.");
         return;
       }
       setAutoEnrollOff(mode === "off");

@@ -8,11 +8,15 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { BlastContentPreviewDialog } from "./blast-content-preview-dialog";
 import { emailBlastGet, emailBlastSend, EmailBlastApiError } from "../lib/api-client";
 import type { EmailBlastRecipientRow, EmailBlastRow, EmailBlastStatus } from "../lib/types";
+import { PageTitle } from "@/components/ui/page-title";
+import { StatusDot, type StatusDotTone } from "@/components/ui/status-dot";
+import { formatDateTime } from "@/lib/date";
+import { StatTile, StatTileRow } from "@/components/ui/stat-tile";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 interface BlastDetailProps {
   blast: EmailBlastRow;
@@ -20,16 +24,16 @@ interface BlastDetailProps {
   onRefresh: () => void;
 }
 
-const STATUS_BADGE: Record<EmailBlastStatus, "default" | "secondary" | "outline" | "destructive"> = {
-  draft: "outline",
-  scheduled: "secondary",
-  queued: "secondary",
-  sending: "default",
-  throttled: "secondary",
-  sent: "default",
-  partially_failed: "destructive",
-  failed: "destructive",
-  cancelled: "outline",
+const STATUS_TONE: Record<EmailBlastStatus, StatusDotTone> = {
+  draft: "neutral",
+  scheduled: "info",
+  queued: "info",
+  sending: "warning",
+  throttled: "warning",
+  sent: "success",
+  partially_failed: "danger",
+  failed: "danger",
+  cancelled: "danger",
 };
 
 const POLLING_STATUSES = new Set<EmailBlastStatus>(["queued", "sending", "scheduled", "throttled"]);
@@ -37,16 +41,16 @@ const CANCELLABLE_STATUSES = new Set<EmailBlastStatus>(["scheduled", "queued", "
 const POLL_INTERVAL_MS = 4000;
 const RECIPIENTS_PAGE_SIZE = 50;
 
-const RECIPIENT_STATUS_BADGE: Record<string, "default" | "secondary" | "outline" | "destructive"> = {
-  queued: "outline",
-  sending: "secondary",
-  sent: "secondary",
-  delivered: "default",
-  failed: "destructive",
-  bounced: "destructive",
-  complained: "destructive",
-  suppressed: "outline",
-  cancelled: "outline",
+const RECIPIENT_STATUS_TONE: Record<string, StatusDotTone> = {
+  queued: "neutral",
+  sending: "warning",
+  sent: "info",
+  bounced: "danger",
+  complained: "danger",
+  delivered: "success",
+  failed: "danger",
+  suppressed: "neutral",
+  cancelled: "danger",
 };
 
 export function BlastDetail({ blast, canSendEmail, onRefresh }: BlastDetailProps) {
@@ -69,7 +73,7 @@ export function BlastDetail({ blast, canSendEmail, onRefresh }: BlastDetailProps
         setRecipients(data);
         setRecipientsTotalPages(meta?.totalPages ?? 1);
       } catch (e) {
-        toast.error(e instanceof EmailBlastApiError ? e.message : "Failed to load recipients.");
+        toast.error(e instanceof EmailBlastApiError ? e.message : "Couldn't load recipients. Try again.");
       } finally {
         setRecipientsLoading(false);
       }
@@ -101,10 +105,10 @@ export function BlastDetail({ blast, canSendEmail, onRefresh }: BlastDetailProps
     setCancelling(true);
     try {
       await emailBlastSend(`/api/v1/email-blasts/${blast.id}/cancel`, "POST");
-      toast.success("Blast cancelled.");
+      toast.success("Blast canceled.");
       onRefresh();
     } catch (e) {
-      toast.error(e instanceof EmailBlastApiError ? e.message : "Failed to cancel blast.");
+      toast.error(e instanceof EmailBlastApiError ? e.message : "Couldn't cancel blast. Try again.");
     } finally {
       setCancelling(false);
     }
@@ -115,8 +119,8 @@ export function BlastDetail({ blast, canSendEmail, onRefresh }: BlastDetailProps
       <div className="flex items-start justify-between">
         <div>
           <div className="flex items-center gap-2">
-            <h1 className="text-xl font-semibold">{blast.name}</h1>
-            <Badge variant={STATUS_BADGE[blast.status]}>{blast.status.replace(/_/g, " ")}</Badge>
+            <PageTitle>{blast.name}</PageTitle>
+            <StatusDot tone={STATUS_TONE[blast.status]}>{blast.status.replace(/_/g, " ")}</StatusDot>
           </div>
           <div className="mt-1 flex items-center gap-2">
             <p className="max-w-xl truncate text-sm text-muted-foreground">{blast.subject_template}</p>
@@ -145,24 +149,12 @@ export function BlastDetail({ blast, canSendEmail, onRefresh }: BlastDetailProps
         </div>
       )}
 
-      <div className="grid grid-cols-4 gap-3">
-        <div className="rounded-md border p-3">
-          <p className="text-xs text-muted-foreground">Total</p>
-          <p className="text-lg font-semibold tabular-nums">{blast.recipients_total}</p>
-        </div>
-        <div className="rounded-md border p-3">
-          <p className="text-xs text-muted-foreground">Sent</p>
-          <p className="text-lg font-semibold tabular-nums">{blast.recipients_sent}</p>
-        </div>
-        <div className="rounded-md border p-3">
-          <p className="text-xs text-muted-foreground">Failed</p>
-          <p className="text-lg font-semibold tabular-nums">{blast.recipients_failed}</p>
-        </div>
-        <div className="rounded-md border p-3">
-          <p className="text-xs text-muted-foreground">Suppressed</p>
-          <p className="text-lg font-semibold tabular-nums">{blast.recipients_suppressed}</p>
-        </div>
-      </div>
+      <StatTileRow>
+        <StatTile label="Total" value={blast.recipients_total} />
+        <StatTile label="Sent" value={blast.recipients_sent} />
+        <StatTile label="Failed" value={blast.recipients_failed} />
+        <StatTile label="Suppressed" value={blast.recipients_suppressed} />
+      </StatTileRow>
 
       <div>
         <div className="flex items-center justify-between mb-2">
@@ -197,30 +189,28 @@ export function BlastDetail({ blast, canSendEmail, onRefresh }: BlastDetailProps
         ) : recipients.length === 0 ? (
           <p className="text-sm text-muted-foreground py-6 text-center">No recipients materialized for this blast yet.</p>
         ) : (
-          <div className="rounded-md border overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b bg-muted/50 text-left text-xs text-muted-foreground">
-                  <th className="px-3 py-2 font-medium">Email</th>
-                  <th className="px-3 py-2 font-medium">Status</th>
-                  <th className="px-3 py-2 font-medium">Reason</th>
-                  <th className="px-3 py-2 font-medium">Sent at</th>
-                </tr>
-              </thead>
-              <tbody>
-                {recipients.map((r) => (
-                  <tr key={r.id} className="border-b last:border-0">
-                    <td className="px-3 py-2">{r.to_email}</td>
-                    <td className="px-3 py-2">
-                      <Badge variant={RECIPIENT_STATUS_BADGE[r.status] ?? "outline"}>{r.status.replace(/_/g, " ")}</Badge>
-                    </td>
-                    <td className="px-3 py-2 text-muted-foreground">{r.error_message ?? r.error_code ?? "—"}</td>
-                    <td className="px-3 py-2 text-muted-foreground">{r.sent_at ? new Date(r.sent_at).toLocaleString() : "—"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <Table look="v2">
+            <TableHeader>
+              <TableRow>
+                <TableHead>Email</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead>Reason</TableHead>
+                <TableHead>Sent at</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {recipients.map((r) => (
+                <TableRow key={r.id}>
+                  <TableCell>{r.to_email}</TableCell>
+                  <TableCell>
+                    <StatusDot tone={RECIPIENT_STATUS_TONE[r.status] ?? "neutral"}>{r.status.replace(/_/g, " ")}</StatusDot>
+                  </TableCell>
+                  <TableCell className="text-muted-foreground">{r.error_message ?? r.error_code ?? "—"}</TableCell>
+                  <TableCell className="text-muted-foreground">{r.sent_at ? formatDateTime(r.sent_at) : "—"}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
         )}
       </div>
     </div>

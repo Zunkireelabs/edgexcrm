@@ -10,6 +10,7 @@ import {
   InfoIcon,
   MagnifyingGlassIcon,
 } from "@/components/icons";
+import { Button } from "@/components/ui/button";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ApplicationsToolbar } from "../components/applications-toolbar";
 import {
@@ -19,7 +20,7 @@ import {
 import { ApplicationsList, LIST_POPOVER_COLUMNS, type ListPage } from "../components/applications-list";
 import { ColumnsPopover } from "@/components/dashboard/leads/table/columns-popover";
 import type { ColumnLayout } from "@/components/dashboard/leads/table/grid-layout";
-import { AddApplicationSheet } from "../components/add-application-sheet";
+import { AddApplicationDialog } from "../components/add-application-dialog";
 import { ApplicationPipelineSelector } from "../components/pipeline/application-pipeline-selector";
 import { ApplicationPipelineSettingsModal } from "../components/pipeline/application-pipeline-settings-modal";
 import { CreateApplicationPipelineModal } from "../components/pipeline/create-application-pipeline-modal";
@@ -42,6 +43,7 @@ import { countSuffix, sortByCountDesc } from "@/lib/leads/facet-labels";
 import type { FilterOption } from "@/components/ui/filter-dropdown";
 import type { FieldDef, FilterTree } from "@/lib/filters/types";
 import type { Application, ApplicationStage, ApplicationPipelineWithCounts, UserRole } from "@/types/database";
+import { PageTitle } from "@/components/ui/page-title";
 
 interface ApplicationsWorkspaceTeamMember {
   user_id: string;
@@ -368,7 +370,7 @@ export function ApplicationsWorkspace({
     <div className="flex flex-col flex-1 min-h-0 gap-3 max-md:gap-0">
       {/* Header (phone: title, pipeline button, 32px ink "+"; count pill and gear hidden) */}
       <div className="flex items-center gap-2.5 shrink-0 max-md:h-8 max-md:gap-2">
-        <h1 className="text-[20px] font-semibold tracking-[-0.02em] text-[#101112]">Applications</h1>
+        <PageTitle>Applications</PageTitle>
         <span
           data-testid="header-count"
           className="rounded-full bg-[#f6f7f9] px-2 py-0.5 text-[12px] text-[#6b6f76] tabular-nums max-md:hidden"
@@ -406,17 +408,19 @@ export function ApplicationsWorkspace({
             </button>
           )}
           {canManageApplications && (
-            <button
+            <Button
               type="button"
+              variant="create"
+              size="create"
               aria-label="Add application"
               title="Add application"
               data-testid="header-add"
               onClick={() => openAdd(null)}
-              className="inline-flex h-[30px] items-center gap-1.5 rounded-[8px] bg-[#0f0f10] px-2.5 text-[13px] font-medium text-white transition-colors hover:bg-[#0f0f10]/90 max-md:size-8 max-md:shrink-0 max-md:justify-center max-md:gap-0 max-md:px-0 max-md:text-[0px]"
+              className="max-md:size-8 max-md:shrink-0 max-md:justify-center max-md:gap-0 max-md:px-0 max-md:text-[0px]"
             >
-              <PlusIcon className="h-3 w-3 shrink-0 max-md:size-[15px]" />
+              <PlusIcon className="shrink-0 max-md:size-[15px]" />
               Add application
-            </button>
+            </Button>
           )}
         </div>
       </div>
@@ -622,12 +626,12 @@ export function ApplicationsWorkspace({
         </div>
       )}
 
-      <AddApplicationSheet
+      <AddApplicationDialog
         open={addOpen}
         onOpenChange={setAddOpen}
         stages={stages}
         canManageApplications={canManageApplications}
-        onSuccess={handleCreated}
+        onSaved={handleCreated}
         initialStageId={addStageId}
         isOwner={role === "owner"}
       />

@@ -1,6 +1,5 @@
 "use client";
 
-import { useLayoutEffect, useRef } from "react";
 import type { Icon } from "@/components/icons";
 import {
   UsersIcon,
@@ -10,186 +9,37 @@ import {
   XCircleIcon,
   GraduationCapIcon,
   PhoneIcon,
-  TrendUpIcon,
-  TrendDownIcon,
-  MinusIcon,
   UserMinusIcon,
   GlobeIcon,
   PercentIcon,
 } from "@/components/icons";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { PipelineStage } from "@/types/database";
 import type { LeadAggregates, WeekBucketCounts } from "@/lib/leads/aggregates";
+import { StatTile, StatTileRow } from "@/components/ui/stat-tile";
 
-// Normalizes every stroke shape inside the icon to pathLength=1 so the single
-// `icon-draw-in` keyframe (globals.css) can trace it regardless of the icon's
-// real path length — mirrors the stroke-dashoffset draw-in used by 21st.dev's
-// animated icons. `delayMs` staggers the reveal across a row of cards.
-function useDrawInIcon(delayMs: number) {
-  const ref = useRef<SVGSVGElement>(null);
-
-  useLayoutEffect(() => {
-    const svg = ref.current;
-    if (!svg) return;
-    const shapes = svg.querySelectorAll("path, circle, ellipse, line, polyline, polygon, rect");
-    shapes.forEach((shape) => {
-      shape.setAttribute("pathLength", "1");
-      shape.classList.add("icon-draw-in");
-      (shape as SVGElement).style.setProperty("--icon-draw-delay", `${delayMs}ms`);
-    });
-  }, [delayMs]);
-
-  return ref;
-}
-
-/** Decorative semicircle arc for the tall Total Leads tile — echoes the reference dashboard's
- * gauge visual. `fillPct` (0-100) is the fraction filled; no charting library, just an SVG
- * arc drawn twice (a muted track + a colored fill on top, using `pathLength` so the
- * dasharray/dashoffset math is plain percentages regardless of the path's real length). */
-function GaugeArc({ fillPct }: { fillPct: number }) {
-  const clamped = Math.max(0, Math.min(100, fillPct));
-  const arcPath = "M 8 50 A 42 42 0 0 1 92 50";
-
-  return (
-    <svg viewBox="0 0 100 54" className="mx-auto mb-2 h-16 w-full" aria-hidden="true">
-      <path
-        d={arcPath}
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="8"
-        strokeLinecap="round"
-        pathLength={100}
-        className="text-border"
-      />
-      <path
-        d={arcPath}
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="8"
-        strokeLinecap="round"
-        pathLength={100}
-        strokeDasharray={100}
-        strokeDashoffset={100 - clamped}
-        className="text-sidebar-primary transition-[stroke-dashoffset] duration-500"
-      />
-    </svg>
-  );
-}
-
-interface StatCardProps {
-  label: string;
-  count: number;
-  thisWeek: number;
-  lastWeek: number;
-  Icon: Icon;
-  iconDelayMs: number;
-  highlighted: boolean;
-  isActive: boolean;
-  clickable: boolean;
-  onClick: () => void;
-  /** "lg" is the tall headline tile (Total Leads) that sits beside the grid — stretches to
-   * match the grid's full height via the parent flex row's `items-stretch`. */
-  size?: "default" | "lg";
-  /** Appended after `count` — used for the Conversion Rate tile's "%". */
-  suffix?: string;
-  /** Clean, short tile: label + number + trend badge only — no icon, no "vs last week"
-   * footer. Used for the 8-tile grid so it reads as a tight row, not a stack of full cards. */
-  compact?: boolean;
-  /** Suppresses the "vs last week" trend badge/footer. The RPC's this-week/last-week
-   * buckets are fixed now-7d/now-14d windows that don't respect a custom date filter
-   * (see AggregateScope.createdAfter) — showing them against a filtered range would
-   * read as a real comparison it isn't. */
-  hideTrend?: boolean;
-}
-
-export function StatCard({ label, count, thisWeek, lastWeek, Icon, iconDelayMs, highlighted, isActive, clickable, onClick, size = "default", suffix = "", compact = false, hideTrend = false }: StatCardProps) {
-  const trend = thisWeek > lastWeek ? "up" : thisWeek < lastWeek ? "down" : "neutral";
+/** The small coloured week-on-week change shown top-right of a tile (same as the Pulse tiles). */
+function TrendPct({ thisWeek, lastWeek }: { thisWeek: number; lastWeek: number }) {
+  const up = thisWeek > lastWeek, down = thisWeek < lastWeek;
   const pct = lastWeek === 0 ? (thisWeek === 0 ? 0 : 100) : Math.round(((thisWeek - lastWeek) / lastWeek) * 100);
-  const pctLabel = `${pct >= 0 ? "+" : ""}${pct}%`;
-  const iconRef = useDrawInIcon(iconDelayMs);
-  const isLg = size === "lg";
-
-  const trendBadge = (
-    <span
-      className={`inline-flex items-center gap-1 rounded-full bg-white px-2 py-0.5 text-xs font-medium ${
-        trend === "up" ? "text-emerald-600" : trend === "down" ? "text-red-600" : "text-muted-foreground"
-      }`}
-    >
-      {trend === "up" && <TrendUpIcon className="h-3 w-3" />}
-      {trend === "down" && <TrendDownIcon className="h-3 w-3" />}
-      {trend === "neutral" && <MinusIcon className="h-3 w-3" />}
-      {pctLabel}
-    </span>
-  );
-
-  if (compact) {
-    return (
-      <Card
-        className={`flex h-full flex-col gap-1 border-0 pt-3 pb-3 shadow-sm transition-colors overflow-hidden ${highlighted ? "bg-sidebar-primary/10" : "bg-sidebar-bg"} ${isActive ? "ring-2 ring-primary ring-offset-2" : ""} ${clickable ? "cursor-pointer" : ""}`}
-        onClick={onClick}
-      >
-        <div className="flex items-center justify-between px-4">
-          <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">{label}</span>
-          <Icon ref={iconRef} className="h-4 w-4 text-foreground/70" />
-        </div>
-        <div className="flex flex-1 items-end justify-between px-4">
-          <span className="text-2xl font-bold tracking-tight">
-            {count}
-            {suffix}
-          </span>
-          {!hideTrend && trendBadge}
-        </div>
-      </Card>
-    );
-  }
-
-  return (
-    <Card
-      className={`h-full flex flex-col border-0 shadow-sm transition-colors ${highlighted ? "bg-sidebar-primary/10" : "bg-white"} ${isActive ? "ring-2 ring-primary ring-offset-2" : ""} ${clickable ? "cursor-pointer" : ""}`}
-      onClick={onClick}
-    >
-      <CardHeader className="flex flex-row items-center justify-between pb-2">
-        <CardTitle className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
-          {label}
-        </CardTitle>
-        <Icon ref={iconRef} className="h-4 w-4 text-foreground/70" />
-      </CardHeader>
-      <CardContent className={isLg ? "flex flex-1 flex-col justify-center" : undefined}>
-        {isLg && <GaugeArc fillPct={count === 0 ? 0 : (thisWeek / count) * 100} />}
-        <div className="flex items-center gap-2">
-          <span className={`font-bold tracking-tight ${isLg ? "text-4xl" : "text-3xl"}`}>
-            {count}
-            {suffix}
-          </span>
-          {!hideTrend && trendBadge}
-        </div>
-        {!hideTrend && (
-          <div className="mt-3 border-t border-border pt-2 text-xs text-muted-foreground">
-            Vs last week: {lastWeek}
-            {suffix}
-          </div>
-        )}
-      </CardContent>
-    </Card>
-  );
+  return <span className={`text-[12px] font-medium ${up ? "text-emerald-600" : down ? "text-red-600" : "text-black/45"}`}>{`${pct >= 0 ? "+" : ""}${pct}%`}</span>;
 }
 
 // Legacy hardcoded stats (used when no stages are provided, e.g. education insights widget)
 const LEGACY_STATS = [
-  { key: "total", label: "TOTAL LEADS", Icon: UsersIcon },
-  { key: "new", label: "NEW", Icon: UserPlusIcon },
-  { key: "contacted", label: "CONTACTED", Icon: PhoneIcon },
-  { key: "enrolled", label: "ENROLLED", Icon: GraduationCapIcon },
-  { key: "rejected", label: "REJECTED", Icon: XCircleIcon },
+  { key: "total", label: "Total leads", Icon: UsersIcon },
+  { key: "new", label: "New", Icon: UserPlusIcon },
+  { key: "contacted", label: "Contacted", Icon: PhoneIcon },
+  { key: "enrolled", label: "Enrolled", Icon: GraduationCapIcon },
+  { key: "rejected", label: "Rejected", Icon: XCircleIcon },
 ];
 
 // Extra legacy-branch tiles that round out the grid to match the reference dashboard's
 // tall-tile + 8-tile-grid layout — see docs discussion on the dashboard-ui-refresh branch.
 const LEGACY_EXTRA_STATS = [
-  { key: "unassigned", label: "UNASSIGNED", Icon: UserMinusIcon },
-  { key: "active-sources", label: "ACTIVE SOURCES", Icon: GlobeIcon },
-  { key: "team-members", label: "TEAM MEMBERS", Icon: UsersIcon },
-  { key: "conversion-rate", label: "CONVERSION RATE", Icon: PercentIcon },
+  { key: "unassigned", label: "Unassigned", Icon: UserMinusIcon },
+  { key: "active-sources", label: "Active sources", Icon: GlobeIcon },
+  { key: "team-members", label: "Team members", Icon: UsersIcon },
+  { key: "conversion-rate", label: "Conversion rate", Icon: PercentIcon },
 ];
 
 function emptyBucket(): WeekBucketCounts {
@@ -311,20 +161,10 @@ export function KpiTile({ metricKey, aggregates, teamMemberCount, activeSourceCo
   if (!tile) return null;
 
   return (
-    <StatCard
+    <StatTile
       label={tile.label}
-      count={tile.count}
-      thisWeek={tile.thisWeek}
-      lastWeek={tile.lastWeek}
-      Icon={tile.Icon}
-      iconDelayMs={0}
-      highlighted={metricKey === "total"}
-      isActive={false}
-      clickable={false}
-      onClick={() => {}}
-      suffix={tile.suffix}
-      compact
-      hideTrend={hideTrend}
+      value={<>{tile.count}{tile.suffix}</>}
+      trailing={hideTrend ? undefined : <TrendPct thisWeek={tile.thisWeek} lastWeek={tile.lastWeek} />}
     />
   );
 }
@@ -360,85 +200,50 @@ export function StatsCards({ aggregates, stages, onFilterClick, activeFilter, te
     const lostBucket = sumBuckets(lostStages.map(stageBucket));
 
     const cards = [
-      { key: "total", label: "TOTAL LEADS", bucket: totalBucket, Icon: UsersIcon },
-      { key: "new", label: "NEW", bucket: newBucket, Icon: UserPlusIcon },
-      { key: "in-progress", label: "IN PROGRESS", bucket: inProgressBucket, Icon: PulseIcon },
-      { key: "won", label: wonLabel.toUpperCase(), bucket: wonBucket, Icon: CheckCircleIcon },
-      { key: "lost", label: lostLabel.toUpperCase(), bucket: lostBucket, Icon: XCircleIcon },
+      { key: "total", label: "Total leads", bucket: totalBucket, Icon: UsersIcon },
+      { key: "new", label: "New", bucket: newBucket, Icon: UserPlusIcon },
+      { key: "in-progress", label: "In progress", bucket: inProgressBucket, Icon: PulseIcon },
+      { key: "won", label: wonLabel, bucket: wonBucket, Icon: CheckCircleIcon },
+      { key: "lost", label: lostLabel, bucket: lostBucket, Icon: XCircleIcon },
     ];
 
     return (
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-        {cards.map(({ key, label, bucket, Icon }, index) => {
+      <StatTileRow columns={5}>
+        {cards.map(({ key, label, bucket }) => {
           const isActive = activeFilter === key || (key === "total" && activeFilter === null);
-
           return (
-            <StatCard
+            <StatTile
               key={key}
               label={label}
-              count={bucket.all}
-              thisWeek={bucket.thisWeek}
-              lastWeek={bucket.lastWeek}
-              Icon={Icon}
-              iconDelayMs={index * 60}
-              highlighted={key === "total"}
-              isActive={isActive}
-              clickable={!!onFilterClick}
-              onClick={() => handleClick(key)}
-              hideTrend={hideTrend}
+              value={bucket.all}
+              trailing={hideTrend ? undefined : <TrendPct thisWeek={bucket.thisWeek} lastWeek={bucket.lastWeek} />}
+              onClick={onFilterClick ? () => handleClick(key) : undefined}
+              className={isActive && onFilterClick ? "ring-2 ring-inset ring-primary" : undefined}
             />
           );
         })}
-      </div>
+      </StatTileRow>
     );
   }
 
   // Legacy fallback (hardcoded statuses) — used by the Insights "Stats cards" widget
   const tiles = computeLegacyKpiStats(aggregates, teamMemberCount, activeSourceCount);
-  const [totalStat, ...gridStats] = [...LEGACY_STATS, ...LEGACY_EXTRA_STATS];
-
   return (
-    <div className="flex flex-col gap-4 md:flex-row md:items-stretch">
-      <div className="md:w-56 md:flex-shrink-0">
-        <StatCard
-          label={totalStat.label}
-          count={tiles[totalStat.key].count}
-          thisWeek={tiles[totalStat.key].thisWeek}
-          lastWeek={tiles[totalStat.key].lastWeek}
-          Icon={totalStat.Icon}
-          iconDelayMs={0}
-          highlighted
-          isActive={activeFilter === null}
-          clickable={!!onFilterClick}
-          onClick={() => handleClick(totalStat.key)}
-          size="lg"
-          hideTrend={hideTrend}
-        />
-      </div>
-      <div className="grid flex-1 grid-cols-2 gap-4 md:grid-cols-4 px-4">
-        {gridStats.map(({ key, label, Icon }, index) => {
-          const isActive = activeFilter === key;
-
-          return (
-            <StatCard
-              key={key}
-              label={label}
-              count={tiles[key].count}
-              thisWeek={tiles[key].thisWeek}
-              lastWeek={tiles[key].lastWeek}
-              Icon={Icon}
-              iconDelayMs={(index + 1) * 60}
-              highlighted={false}
-              isActive={isActive}
-              clickable={!!onFilterClick}
-              onClick={() => handleClick(key)}
-              suffix={tiles[key].suffix}
-              compact
-              hideTrend={hideTrend}
-            />
-          );
-        })}
-      </div>
-    </div>
+    <StatTileRow columns={3}>
+      {[...LEGACY_STATS, ...LEGACY_EXTRA_STATS].map(({ key, label }) => {
+        const t = tiles[key];
+        const isActive = key === "total" ? activeFilter === null : activeFilter === key;
+        return (
+          <StatTile
+            key={key}
+            label={label}
+            value={<>{t.count}{t.suffix}</>}
+            trailing={hideTrend ? undefined : <TrendPct thisWeek={t.thisWeek} lastWeek={t.lastWeek} />}
+            onClick={onFilterClick ? () => handleClick(key) : undefined}
+            className={isActive && onFilterClick ? "ring-2 ring-inset ring-primary" : undefined}
+          />
+        );
+      })}
+    </StatTileRow>
   );
 }

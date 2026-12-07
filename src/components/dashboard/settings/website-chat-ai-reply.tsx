@@ -45,11 +45,11 @@ export function WebsiteChatAiReply({ initial }: { initial?: AiReplyInitial }) {
       const json = await res.json().catch(() => null);
       if (!res.ok) {
         const detail = Object.values(json?.error?.details ?? {}).flat()[0] as string | undefined;
-        throw new Error(detail ?? json?.error?.message ?? "Could not save AI replies");
+        throw new Error(detail ?? json?.error?.message ?? "Couldn't save AI replies. Try again.");
       }
       toast.success("AI replies saved");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not save AI replies");
+      toast.error(err instanceof Error ? err.message : "Couldn't save AI replies. Try again.");
     } finally {
       setBusy(false);
     }

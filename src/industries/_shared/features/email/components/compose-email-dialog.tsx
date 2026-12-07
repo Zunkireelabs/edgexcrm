@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { CircleNotchIcon } from "@/components/icons";
 import {
   Dialog,
@@ -25,7 +25,7 @@ import { useConnectedInboxes } from "../hooks/use-connected-inboxes";
 import { useCompanySender } from "../hooks/use-company-sender";
 import { COMPANY_SENDER_ID, NO_REPLY_SENDER_ID } from "@/lib/email/company-sender-id";
 import { brandedFooterHtml, brandedHeaderHtml, brandedReplyHeaderHtml, brandedReplyTailHtml, renderBrandedMessage, renderBrandedReply } from "@/lib/email/template/branded-message";
-import { AttachDocumentsPicker, AttachmentChips, attachmentSummary, type AttachableDocument } from "./attach-documents-picker";
+import { AttachDocumentsPicker, AttachmentChips, attachmentSummary, deviceFileKey, type AttachableDocument } from "./attach-documents-picker";
 import { ComposeEmailPreviewDialog } from "./compose-email-preview-dialog";
 import { getFeatureAccess } from "@/industries/_loader";
 import { FEATURES } from "@/industries/_registry";
@@ -34,7 +34,7 @@ import { TemplateMarketplace } from "@/industries/education-consultancy/features
 import { TemplateComposeBody } from "@/industries/education-consultancy/features/email-templates/components/template-compose-body";
 import { useTemplateValues } from "@/industries/education-consultancy/features/email-templates/hooks/use-template-values";
 import { initialTemplateState, renderInputOf, type TemplateState } from "@/industries/education-consultancy/features/email-templates/lib/state";
-import { fillInsIn, fillPlaceholders, renderTemplateEmail, unresolvedIn, type TemplateBrand } from "@/industries/education-consultancy/features/email-templates/lib/render";
+import { fillInsByPart, fillPlaceholders, missingByPart, renderTemplateEmail, type TemplateBrand } from "@/industries/education-consultancy/features/email-templates/lib/render";
 import { cn } from "@/lib/utils";
 import { readyEmail, DESIGNS } from "@/industries/education-consultancy/features/email-templates/lib/templates";
 import type { EmailThread, Email } from "../hooks/use-email-threads";
@@ -94,6 +94,14 @@ export function replyFromAccountId(thread: EmailThread): string {
   return startedFromCompany ? COMPANY_SENDER_ID : "";
 }
 
+/** The send request when files were picked from the computer: the usual JSON in a "payload" field, plus each file as "files". */
+function buildSendForm(payload: Record<string, unknown>, files: File[]): FormData {
+  const form = new FormData();
+  form.append("payload", JSON.stringify(payload));
+  for (const f of files) form.append("files", f, f.name);
+  return form;
+}
+
 export function ComposeEmailDialog({
   open,
   onOpenChange,
@@ -139,12 +147,13 @@ export function ComposeEmailDialog({
 
   const isReply = !!replyContext;
 
-  // EDGEX-183: the lead's saved documents can be attached (Gmail sender only). Ids are sent, never bytes.
+  // EDGEX-183 / EDGEX-202: files can be attached from EdgeX (the lead's saved documents: ids are sent, never bytes) and from the
+  // computer (the files themselves go with this send only and are NOT saved in EdgeX). Both work for every sender, company included.
   const [attached, setAttached] = useState<AttachableDocument[]>([]);
+  const [deviceFiles, setDeviceFiles] = useState<File[]>([]);
   const attachLeadId = (isReply ? replyContext.thread.lead_id ?? leadId : leadId) ?? undefined;
-  const isCompanyFrom = fromAccountId === COMPANY_SENDER_ID || fromAccountId === NO_REPLY_SENDER_ID;
-  const attachSummary = attachmentSummary(attached);
-  const attachBlocked = attached.length > 0 && (isCompanyFrom || attachSummary.tooMany || attachSummary.tooBig);
+  const attachSummary = attachmentSummary([...attached.map((d) => ({ file_size: d.file_size })), ...deviceFiles.map((f) => ({ file_size: f.size }))]);
+  const attachBlocked = attachSummary.tooMany || attachSummary.tooBig;
 
   // Sync fields when dialog opens (fresh compose) or replyContext changes
   useEffect(() => {
@@ -155,12 +164,14 @@ export function ComposeEmailDialog({
         setSubject(buildReplySubject(replyContext.lastMessage.subject));
         setBodyHtml("");
         setAttached([]);
+        setDeviceFiles([]);
         setPlainReply(false);
       } else {
         setTo(defaultTo ?? "");
         setSubject(defaultSubject ?? "");
         setBodyHtml("");
         setAttached([]);
+        setDeviceFiles([]);
         setTpl(initialTemplateState());
         // Read the width at the moment the pop-up opens (not a render-time copy), so the initial state is always right.
         setMarketOpen(typeof window !== "undefined" && typeof window.matchMedia === "function" ? window.matchMedia("(min-width: 1400px)").matches : true);
@@ -195,7 +206,13 @@ export function ComposeEmailDialog({
   // Replies (Gmail and company address, education only) get a light branded look instead: logo, the message, signature, thin footer.
   const replyLookAvailable = isReply && templatesFeature;
   const [tpl, setTpl] = useState<TemplateState>(initialTemplateState);
-  const tplData = useTemplateValues(isReply ? attachLeadId : leadId, galleryOn || replyLookAvailable);
+  // EDGEX-214: the owner may sign as another team member, only from the company / no-reply address (new email or company reply).
+  // The server decides who may (it sends the options only to the owner); a personal Gmail never has it and resets the pick to "Me".
+  const signAsSenderOk = isNoReply || isCompanyOwn || (isReply && fromAccountId === COMPANY_SENDER_ID);
+  const [signAs, setSignAs] = useState("");
+  useEffect(() => { if (!signAsSenderOk && signAs) setSignAs(""); }, [signAsSenderOk, signAs]);
+  const tplData = useTemplateValues(isReply ? attachLeadId : leadId, galleryOn || replyLookAvailable, signAsSenderOk ? signAs : "");
+  const signAsOptions = signAsSenderOk && (galleryOn || replyLookAvailable) ? tplData?.sign_as_options ?? null : null;
   const serverBrand = tplData?.brand ?? null;
   // Who the designed email is "from": its address, name, look and footer address.
   const tplSenderInfo = isNoReply && noReply
@@ -220,21 +237,34 @@ export function ComposeEmailDialog({
     ? {
         name: tplSenderInfo.brand.name, logoUrl: tplSenderInfo.brand.logoUrl, color: tplSenderInfo.brand.color, accent: tplSenderInfo.brand.accent,
         helpEmail: tplSenderInfo.brand.helpEmail, mailingAddress: tplSenderInfo.mailing_address,
+        links: tplSenderInfo.brand.links ?? null, iconBase: tplSenderInfo.brand.iconBase ?? null,
         assetBase: typeof window !== "undefined" ? window.location.origin : null,
       }
     : null;
   // The signature is always the person who is sending, never the company.
   const tplSender = tplData?.sender?.name ?? null;
-  const tplMissing = useMemo(
+  // Where each missing {{token}} still sits (Subject, Heading, …), so the warning can say so.
+  const tplMissingParts = useMemo(
     () => (galleryOn
-      ? unresolvedIn([subject, tpl.eyebrow, tpl.heading, tpl.bodyHtml, tpl.ctaLabel, tpl.signoff].join(" "), tplValues)
+      ? missingByPart({ subject, eyebrow: tpl.eyebrow, heading: tpl.heading, body: tpl.bodyHtml, cta: tpl.ctaLabel, signoff: tpl.signoff }, tplValues)
       : []),
     [galleryOn, subject, tpl, tplValues],
   );
-  const tplFillIns = useMemo(
-    () => (galleryOn ? fillInsIn([subject, tpl.eyebrow, tpl.heading, tpl.bodyHtml, tpl.ctaLabel, tpl.signoff].join(" ")) : []),
+  const tplMissing = useMemo(() => tplMissingParts.map((m) => m.name), [tplMissingParts]);
+  const subjectMissing = useMemo(() => tplMissingParts.filter((m) => m.keys.includes("subject")).map((m) => m.name), [tplMissingParts]);
+  const subjectRef = useRef<HTMLInputElement>(null);
+  /** "Show": the subject box, or the matching part of the email (scrolled into view and focused). */
+  const showPart = (key: string) => {
+    if (key === "subject") { subjectRef.current?.focus(); subjectRef.current?.scrollIntoView?.({ block: "center" }); return; }
+    const el = document.querySelector<HTMLElement>(`[data-edit="${key === "body" ? "body" : key}"]`);
+    el?.scrollIntoView?.({ block: "center" });
+    el?.focus();
+  };
+  const tplFillInParts = useMemo(
+    () => (galleryOn ? fillInsByPart({ subject, eyebrow: tpl.eyebrow, heading: tpl.heading, body: tpl.bodyHtml, cta: tpl.ctaLabel, signoff: tpl.signoff }) : []),
     [galleryOn, subject, tpl],
   );
+  const tplFillIns = useMemo(() => tplFillInParts.map((f) => f.name), [tplFillInParts]);
   // The light look is shown (and sent) only once the server's brand has arrived; until then / if that fails, the reply is plain.
   const brandedReplyOn = replyLookAvailable && !plainReply && !!serverBrand;
   const replySenderName = tplData?.sender?.name ?? null;
@@ -281,6 +311,7 @@ export function ComposeEmailDialog({
           : {}),
         // Replies (education): the light branded look unless "Plain reply" is on; the brand itself is resolved by the server.
         ...(replyLookAvailable ? { reply_style: brandedReplyOn ? "branded" : "plain" } : {}),
+        ...(signAsOptions && signAs && (galleryOn || replyLookAvailable) ? { sign_as_user_id: signAs } : {}),
         lead_id: isReply ? (replyContext.thread.lead_id ?? leadId) : leadId,
         contact_id: isReply ? (replyContext.thread.contact_id ?? contactId) : contactId,
       };
@@ -295,11 +326,15 @@ export function ComposeEmailDialog({
         };
       }
 
-      const res = await fetch("/api/v1/email/send", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
+      // With files from the computer the request is multipart/form-data: the same JSON in a "payload" field plus the files. Without
+      // any it is the plain JSON request it always was.
+      const res = deviceFiles.length > 0
+        ? await fetch("/api/v1/email/send", { method: "POST", body: buildSendForm(payload, deviceFiles) })
+        : await fetch("/api/v1/email/send", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
 
       const json = await res.json();
 
@@ -333,6 +368,12 @@ export function ComposeEmailDialog({
         rfc_references: replyReferences,
         rfc_message_id: null, // server-generated; not available optimistically
         gmail_message_id: "",  // not available optimistically
+        ...(attached.length + deviceFiles.length > 0
+          ? { attachments: [
+              ...attached.map((d) => ({ filename: d.name, size: d.file_size, source: "edgex" as const })),
+              ...deviceFiles.map((f) => ({ filename: f.name, size: f.size, source: "computer" as const })),
+            ] }
+          : {}),
       };
 
       toast.success(`Email sent to ${parseEmails(to).join(", ")}`);
@@ -369,6 +410,7 @@ export function ComposeEmailDialog({
     setBodyHtml("");
     setShowCcBcc(false);
     setAttached([]);
+    setDeviceFiles([]);
     setTpl(initialTemplateState());
     setPlainReply(false);
   };
@@ -456,6 +498,22 @@ export function ComposeEmailDialog({
             )}
           </div>
 
+          {signAsOptions && signAsOptions.length > 0 && (
+            <div className="space-y-1.5" data-testid="sign-as">
+              <Label className="text-xs text-muted-foreground">Sign as</Label>
+              <Select value={signAs || "me"} onValueChange={(v) => setSignAs(v === "me" ? "" : v)}>
+                <SelectTrigger aria-label="Sign as"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="me">Me{currentUserId && signAsOptions.find((o) => o.user_id === currentUserId) ? ` (${signAsOptions.find((o) => o.user_id === currentUserId)!.name})` : ""}</SelectItem>
+                  {signAsOptions.filter((o) => o.user_id !== currentUserId).map((o) => (
+                    <SelectItem key={o.user_id} value={o.user_id}>{o.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">Only the name in the signature changes. The email still goes from the company address.</p>
+            </div>
+          )}
+
           {/* To */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
@@ -505,15 +563,26 @@ export function ComposeEmailDialog({
           <div className="space-y-1.5">
             <Label className="text-xs text-muted-foreground">Subject</Label>
             <Input
+              ref={subjectRef}
               placeholder="Subject"
               value={subject}
               onChange={(e) => setSubject(e.target.value)}
               readOnly={isReply}
-              className={isReply ? "bg-muted/50 cursor-default" : ""}
+              className={cn(isReply && "bg-muted/50 cursor-default", galleryOn && subjectMissing.length > 0 && "border-amber-500 focus-visible:border-amber-500")}
+              data-missing={galleryOn && subjectMissing.length > 0 ? "true" : undefined}
             />
             {galleryOn && subject.trim() !== "" && (
               <p className="text-xs text-muted-foreground" data-testid="student-sees">
-                Student sees: <span className="text-foreground">{fillPlaceholders(subject, tplValues)}</span>
+                Student sees:{" "}
+                <span className="text-foreground">
+                  {subject.split(/(\{\{\s*\w+\s*\}\})/g).map((seg, i) => {
+                    const m = /^\{\{\s*(\w+)\s*\}\}$/.exec(seg);
+                    if (m && subjectMissing.includes(m[1])) {
+                      return <span key={i} data-testid="subject-missing-chip" className="rounded border border-dashed border-amber-400 bg-amber-50 px-1 font-semibold text-amber-700">{m[1].replace(/_/g, " ")} missing</span>;
+                    }
+                    return <span key={i}>{fillPlaceholders(seg, tplValues)}</span>;
+                  })}
+                </span>
               </p>
             )}
           </div>
@@ -584,28 +653,57 @@ export function ComposeEmailDialog({
 
           )}
 
-          {tplFillIns.length > 0 && (
-            <p role="alert" data-testid="template-fill-ins" className="shrink-0 text-xs text-destructive">
-              Fill in: {tplFillIns.join(", ")}. Replace the highlighted words before sending.
-            </p>
+          {tplFillInParts.length > 0 && (
+            <div role="alert" data-testid="template-fill-ins" className="shrink-0 space-y-0.5 text-xs text-destructive">
+              {tplFillInParts.map((f) => (
+                <p key={f.name} data-testid={`fill-in-${f.name}`}>
+                  Fill in: {f.name} (in {f.where.join(", ")}). Replace the highlighted words before sending.{" "}
+                  {f.keys.map((k, n) => (
+                    <button key={k} type="button" onClick={() => showPart(k)} className="mr-2 font-medium underline underline-offset-2" data-testid={`show-fill-${f.name}-${k}`}>
+                      Show{f.keys.length > 1 ? ` ${f.where[n]}` : ""}
+                    </button>
+                  ))}
+                </p>
+              ))}
+            </div>
           )}
 
           {tplMissing.length > 0 && (
             <p role="alert" data-testid="template-missing" className="shrink-0 text-xs text-destructive">
-              {tplMissing.includes("counselor") && <>Assign a counsellor to this lead first ({"{{counselor}}"}). </>}
-              {tplMissing.some((m) => m !== "counselor") && <>This lead has no value for {tplMissing.filter((m) => m !== "counselor").map((m) => `{{${m}}}`).join(", ")}. Edit the message, or add the missing detail (for example an application).</>}
+              {tplMissingParts.filter((m) => m.name === "counselor").map((m) => (
+                <span key="counselor" data-testid="missing-counselor" className="block">
+                  Assign a counsellor to this lead first, or delete {"{{counselor}}"} from: {m.where.join(", ")}.{" "}
+                  {m.keys.map((k, i) => (
+                    <button key={k} type="button" onClick={() => showPart(k)} className="mr-2 font-medium underline underline-offset-2" data-testid={`show-counselor-${k}`}>
+                      Show{m.keys.length > 1 ? ` ${m.where[i]}` : ""}
+                    </button>
+                  ))}
+                </span>
+              ))}
+              {tplMissingParts.filter((m) => m.name !== "counselor").map((m) => (
+                <span key={m.name} data-testid={`missing-${m.name}`} className="block">
+                  {`{{${m.name}}}`} is still in: {m.where.join(", ")}. Delete it there or type the real words.{" "}
+                  {m.keys.map((k, i) => (
+                    <button key={k} type="button" onClick={() => showPart(k)} className="mr-2 font-medium underline underline-offset-2" data-testid={`show-${m.name}-${k}`}>
+                      Show{m.keys.length > 1 ? ` ${m.where[i]}` : ""}
+                    </button>
+                  ))}
+                </span>
+              ))}
             </p>
           )}
 
-          {attachLeadId && !isCompanyFrom && !brandedReplyOn && (
-            <AttachDocumentsPicker leadId={attachLeadId} selected={attached} onChange={setAttached} disabled={sending} />
+          {!brandedReplyOn && (
+            <AttachDocumentsPicker
+              leadId={attachLeadId} selected={attached} onChange={setAttached}
+              deviceFiles={deviceFiles} onDeviceFilesChange={setDeviceFiles} disabled={sending}
+            />
           )}
-          <AttachmentChips items={attached} onRemove={(id) => setAttached((cur) => cur.filter((d) => d.id !== id))} />
-          {attached.length > 0 && isCompanyFrom && (
-            <p role="alert" className="text-xs text-destructive">
-              Attachments are not supported for the company address yet. Remove them or send from your Gmail.
-            </p>
-          )}
+          <AttachmentChips
+            items={attached} deviceFiles={deviceFiles}
+            onRemove={(id) => setAttached((cur) => cur.filter((d) => d.id !== id))}
+            onRemoveDevice={(key) => setDeviceFiles((cur) => cur.filter((f) => deviceFileKey(f) !== key))}
+          />
 
           {isNoReply && !galleryOn && (
             <p className="text-xs text-muted-foreground">
@@ -632,9 +730,14 @@ export function ComposeEmailDialog({
               </span>
             </div>
           )}
-          {brandedReplyOn && attachLeadId && !isCompanyFrom && (
+          {brandedReplyOn && (
             // Attach lives in the footer bar so the email area keeps its height.
-            <div className="mr-auto"><AttachDocumentsPicker leadId={attachLeadId} selected={attached} onChange={setAttached} disabled={sending} /></div>
+            <div className="mr-auto">
+              <AttachDocumentsPicker
+                leadId={attachLeadId} selected={attached} onChange={setAttached}
+                deviceFiles={deviceFiles} onDeviceFilesChange={setDeviceFiles} disabled={sending}
+              />
+            </div>
           )}
           {(isNoReply || galleryOn || brandedReplyOn) && (
             <Button variant="outline" onClick={() => setPreviewOpen(true)}>

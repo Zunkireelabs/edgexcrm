@@ -3,7 +3,6 @@
 import { useState } from "react";
 import Link from "next/link";
 import { FileXIcon, GraduationCapIcon, PencilSimpleIcon, TrendUpIcon, UserPlusIcon, UserSwitchIcon, type Icon } from "@/components/icons";
-import { SegmentedControl } from "@/components/ui/segmented-control";
 import { DEFAULT_WINDOW_DAYS, type HeadlineStyle, type ProcessKey } from "../lib/keys";
 import { fmtValue, STATUS_TONE } from "../lib/format";
 import { fmtN } from "../lib/metrics";
@@ -15,6 +14,9 @@ import { DraftsWaitingRow, OrcaChip, OrcaFollowsCard, OrcaLogIcon } from "./orca
 import { LogIcon, PAGE, VChip } from "./parts";
 import { StepBar } from "./step-bar";
 import { useProcessesFetch } from "./use-processes";
+import { PageTitle } from "@/components/ui/page-title";
+import { formatDate } from "@/lib/date";
+import { FilterChips } from "@/components/ui/filter-chips";
 
 interface ListResponse {
   windowDays: number;
@@ -23,7 +25,7 @@ interface ListResponse {
   improvements: LogEvent[];
 }
 
-export const when = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+export const when = (iso: string) => formatDate(iso);
 const dayWord = (iso: string) => (new Date(iso).toDateString() === new Date().toDateString() ? "Today" : when(iso));
 
 const ICONS: Record<ProcessKey, Icon> = {
@@ -131,14 +133,11 @@ export function ProcessesPage({ tenantName = "" }: { tenantName?: string }) {
 
   return (
     <div className={PAGE}>
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-[26px] font-semibold leading-tight tracking-[-0.02em] text-ds-ink">Processes</h1>
-          <p className="mt-1 text-[13.5px] text-ds-muted">
-            How {team} works, written down, measured from your data, and improved with you. <strong className="font-semibold text-ds-ink">Only owners and admins see this page.</strong>
-          </p>
-        </div>
-      </div>
+      <PageTitle
+        description={<>How {team} works, written down, measured from your data, and improved with you. <strong className="font-semibold text-ds-ink">Only owners and admins see this page.</strong></>}
+      >
+        Processes
+      </PageTitle>
 
       {error ? (
         <div className="mt-6 rounded-ds-lg border border-ds-border bg-ds-surface p-4 text-[13px] text-ds-bad">
@@ -153,9 +152,8 @@ export function ProcessesPage({ tenantName = "" }: { tenantName?: string }) {
               <h2 className="flex items-center gap-2 text-[16px] font-semibold text-ds-ink">
                 Your processes <span className="rounded-ds-full bg-ds-sunken px-2 py-0.5 text-[12px] font-medium text-ds-muted">{counts.all}</span>
               </h2>
-              <SegmentedControl
+              <FilterChips
                 aria-label="Filter processes"
-                variant="pills"
                 value={filter}
                 onValueChange={(v) => setFilter(v as Filter)}
                 items={[

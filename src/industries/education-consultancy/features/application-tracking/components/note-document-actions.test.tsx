@@ -2,6 +2,7 @@
 //
 // A file attached to a note can be opened, renamed and removed — but only by the people the server allows:
 // anyone who can add notes may rename; only an owner/admin or the uploader may delete (the server's own rule).
+import { answerConfirm } from "@/components/ui/confirm-test-utils";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor, fireEvent, cleanup } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
@@ -22,7 +23,6 @@ beforeEach(() => {
   toastError.mockReset();
   fetchMock = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ data: { url: "https://signed.test/file" } }) }));
   vi.stubGlobal("fetch", fetchMock);
-  vi.stubGlobal("confirm", vi.fn(() => true));
   vi.stubGlobal("open", vi.fn());
 });
 afterEach(() => {
@@ -74,16 +74,17 @@ describe("delete", () => {
   it("asks first, then deletes and refreshes", async () => {
     const { onChanged } = renderList({ isAdmin: true });
     fireEvent.click(screen.getByRole("button", { name: "Delete Arden offer" }));
+    const dialog = await answerConfirm("confirm");
+    expect(dialog.textContent).toContain("Arden offer");
     await waitFor(() => expect(onChanged).toHaveBeenCalled());
-    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("Arden offer"));
     expect(fetchMock).toHaveBeenCalledWith("/api/v1/documents/d1", { method: "DELETE" });
     expect(toastSuccess).toHaveBeenCalledWith("Document deleted");
   });
 
-  it("does nothing when the confirmation is declined", () => {
-    vi.stubGlobal("confirm", vi.fn(() => false));
+  it("does nothing when the confirmation is declined", async () => {
     const { onChanged } = renderList({ isAdmin: true });
     fireEvent.click(screen.getByRole("button", { name: "Delete Arden offer" }));
+    await answerConfirm("cancel");
     expect(fetchMock).not.toHaveBeenCalled();
     expect(onChanged).not.toHaveBeenCalled();
   });
@@ -92,6 +93,7 @@ describe("delete", () => {
     fetchMock.mockResolvedValue({ ok: false, status: 403, json: async () => ({ error: { message: "Forbidden" } }) });
     const { onChanged } = renderList({ isAdmin: true });
     fireEvent.click(screen.getByRole("button", { name: "Delete Arden offer" }));
+    await answerConfirm("confirm");
     await waitFor(() => expect(toastError).toHaveBeenCalledWith("Forbidden"));
     expect(onChanged).not.toHaveBeenCalled();
   });

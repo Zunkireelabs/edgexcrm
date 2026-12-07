@@ -61,7 +61,7 @@ describe("InPersonConsentDialog — start session", () => {
     renderOpen(onOpenChange);
 
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
-    expect(toastError).toHaveBeenCalledWith("Failed to start signing session");
+    expect(toastError).toHaveBeenCalledWith("Couldn't start signing session. Try again.");
     expect(toastInfo).not.toHaveBeenCalled();
   });
 
@@ -72,7 +72,7 @@ describe("InPersonConsentDialog — start session", () => {
     renderOpen(onOpenChange);
 
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
-    expect(toastError).toHaveBeenCalledWith("Failed to start signing session");
+    expect(toastError).toHaveBeenCalledWith("Couldn't start signing session. Try again.");
     expect(toastInfo).not.toHaveBeenCalled();
   });
 });

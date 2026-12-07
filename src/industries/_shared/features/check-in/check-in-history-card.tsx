@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { useLeadCheckIns, type CheckInsApi } from "./lead-check-in";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { formatDate as sharedFormatDate, formatTime as sharedFormatTime } from "@/lib/date";
 
 interface CheckInHistoryCardProps {
   leadId: string;
@@ -38,9 +39,9 @@ export function CheckInHistoryCard({ leadId, teamMemberNames, teamMemberEmails, 
         <div className="flex items-center justify-between">
           <span className={`${SECTION_TITLE_CLASS} flex items-center gap-2`}>
             <ClockIcon className="h-3.5 w-3.5" />
-            Check-In History
+            Check-in history
             {!loading && (
-              <Badge variant="secondary" className="h-5 px-1.5 text-xs normal-case">
+              <Badge variant="secondary" className="h-5 rounded-full px-1.5 text-xs normal-case">
                 {records.length}
               </Badge>
             )}
@@ -118,9 +119,5 @@ export function CheckInHistoryCard({ leadId, teamMemberNames, teamMemberEmails, 
 }
 
 function formatDateTime(iso: string): { date: string; time: string } {
-  const d = new Date(iso);
-  return {
-    date: d.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" }),
-    time: d.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" }),
-  };
+  return { date: sharedFormatDate(iso), time: sharedFormatTime(iso) };
 }

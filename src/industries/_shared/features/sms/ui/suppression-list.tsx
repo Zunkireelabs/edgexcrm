@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { TrashIcon } from "@/components/icons";
 import { smsGet, smsSend, SmsApiError } from "../lib/api-client";
 import type { SmsSuppressionRow } from "../lib/types";
+import { formatDate } from "@/lib/date";
 
 const REASON_BADGE: Record<SmsSuppressionRow["reason"], "default" | "secondary" | "outline" | "destructive"> = {
   opt_out: "secondary",
@@ -48,7 +49,7 @@ export function SuppressionList({ canManage }: SuppressionListProps) {
       toast.success("Added to suppression list.");
       load();
     } catch (e) {
-      toast.error(e instanceof SmsApiError ? e.message : "Failed to add suppression.");
+      toast.error(e instanceof SmsApiError ? e.message : "Couldn't add suppression. Try again.");
     } finally {
       setAdding(false);
     }
@@ -60,7 +61,7 @@ export function SuppressionList({ canManage }: SuppressionListProps) {
       setRows((r) => r.filter((row) => row.id !== id));
       toast.success("Removed from suppression list.");
     } catch (e) {
-      toast.error(e instanceof SmsApiError ? e.message : "Failed to remove suppression.");
+      toast.error(e instanceof SmsApiError ? e.message : "Couldn't remove suppression. Try again.");
     }
   }
 
@@ -109,7 +110,7 @@ export function SuppressionList({ canManage }: SuppressionListProps) {
                       </Badge>
                     </TableCell>
                     <TableCell className="text-xs text-muted-foreground">{row.note ?? "—"}</TableCell>
-                    <TableCell className="text-xs text-muted-foreground">{new Date(row.created_at).toLocaleDateString()}</TableCell>
+                    <TableCell className="text-xs text-muted-foreground">{formatDate(row.created_at)}</TableCell>
                     {canManage && (
                       <TableCell>
                         <Button variant="ghost" size="icon-sm" onClick={() => handleRemove(row.id)} aria-label="Remove suppression">

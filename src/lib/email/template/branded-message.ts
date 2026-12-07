@@ -8,6 +8,7 @@
 
 import { DEFAULT_COLOR, FONT, escapeHtml, safeLogoUrl } from "../notify/base-layout";
 import { toPlain } from "./to-plain";
+import { SOCIAL_KEYS, SOCIAL_LABELS, cleanFooterLinks, hostOf, type FooterLinks } from "./footer-links";
 
 export interface BrandedBrand {
   /** Company name: footer line 1, logo alt text, and the plain wordmark when there is no logo. */
@@ -20,6 +21,10 @@ export interface BrandedBrand {
   accent: string | null;
   /** The address in "Need help? Write to …". The line is left out when this is empty or not an email. */
   helpEmail: string | null;
+  /** Footer links (EDGEX-212): website, social profiles, Privacy, Terms. Cleaned again here (https only). None = today's footer. */
+  links?: FooterLinks | null;
+  /** Base URL of the hosted social icons (https only, e.g. https://app/email/social). null/absent = text links instead of icons. */
+  iconBase?: string | null;
 }
 
 const TEXT_COLOR = "#1A1A2E";
@@ -73,6 +78,54 @@ export function brandedHeaderRows(brand: BrandedBrand): string {
   );
 }
 
+/**
+ * The footer's link block (EDGEX-212), only what is filled in: a row of social icons (each an <a> around a 24px PNG, in a table:
+ * no flexbox, SVG or background-image), the website as text, then "Privacy Policy | Terms of Service". Without a hosted https icon
+ * base the networks are plain text links. Returns "" when there is nothing to show, so an empty setup is byte-for-byte today's footer.
+ */
+export function footerLinksBlock(brand: Pick<BrandedBrand, "links" | "iconBase">, on: { muted: string; light: boolean }, link: string, align: "left" | "center" = "left"): string {
+  const links = cleanFooterLinks(brand.links);
+  if (!links) return "";
+  const base = brand.iconBase && /^https:\/\/[^\s"'<>]+$/i.test(brand.iconBase) ? brand.iconBase.replace(/\/+$/, "") : null;
+  const socials = SOCIAL_KEYS.filter((k) => links[k]);
+  const center = align === "center";
+  const ta = center ? ";text-align:center" : "";
+  let out = "";
+  if (socials.length) {
+    if (base) {
+      const file = (k: string) => `${base}/${k}${on.light ? "-dark" : ""}.png`;
+      out += `<table role="presentation" cellpadding="0" cellspacing="0" border="0"${center ? ' align="center"' : ""} style="margin-top:14px${center ? ";margin-left:auto;margin-right:auto" : ""}"><tr>${socials
+        .map((k, i) => `<td style="padding-right:${i === socials.length - 1 ? 0 : 10}px"><a href="${escapeHtml(links[k]!)}" style="text-decoration:none"><img src="${escapeHtml(file(k))}" width="24" height="24" alt="${SOCIAL_LABELS[k]}" style="display:block;border:0;outline:none;text-decoration:none;width:24px;height:24px"></a></td>`)
+        .join("")}</tr></table>`;
+    } else {
+      out += `<div style="margin-top:12px;font-size:13px;line-height:19px;color:${on.muted}${ta}">${socials
+        .map((k) => `<a href="${escapeHtml(links[k]!)}" style="color:${link};text-decoration:underline">${SOCIAL_LABELS[k]}</a>`)
+        .join(" &nbsp;&middot;&nbsp; ")}</div>`;
+    }
+  }
+  if (links.website) {
+    out += `<div style="margin-top:12px;font-size:13px;line-height:19px${ta}"><a href="${escapeHtml(links.website)}" style="color:${link};text-decoration:underline">${escapeHtml(hostOf(links.website))}</a></div>`;
+  }
+  const legal = [
+    links.privacy ? `<a href="${escapeHtml(links.privacy)}" style="color:${on.muted};text-decoration:underline">Privacy Policy</a>` : "",
+    links.terms ? `<a href="${escapeHtml(links.terms)}" style="color:${on.muted};text-decoration:underline">Terms of Service</a>` : "",
+  ].filter(Boolean);
+  if (legal.length) out += `<div style="margin-top:12px;font-size:12px;line-height:18px;color:${on.muted}${ta}">${legal.join(" &nbsp;|&nbsp; ")}</div>`;
+  return out;
+}
+
+/** The footer links as plain-text lines (for a text/plain part). Empty when none. */
+export function brandedFooterLinksText(brand: { name?: string; links?: FooterLinks | null }): string[] {
+  const links = cleanFooterLinks(brand.links);
+  if (!links) return [];
+  const lines: string[] = [];
+  for (const k of SOCIAL_KEYS) if (links[k]) lines.push(`${SOCIAL_LABELS[k]}: ${links[k]}`);
+  if (links.website) lines.push(`Website: ${links.website}`);
+  if (links.privacy) lines.push(`Privacy Policy: ${links.privacy}`);
+  if (links.terms) lines.push(`Terms of Service: ${links.terms}`);
+  return lines;
+}
+
 /** The two-line footer, as one table row: the company name, and "Need help? Write to <address>" when there is one. */
 export function brandedFooterRows(brand: BrandedBrand): string {
   const { color, accent } = colors(brand);
@@ -85,8 +138,8 @@ export function brandedFooterRows(brand: BrandedBrand): string {
     ? `<div style="margin-top:3px;font-size:13px;line-height:19px;color:${on.muted}">Need help? Write to <a href="mailto:${escapeHtml(help)}" style="color:${link};text-decoration:underline">${escapeHtml(help)}</a></div>`
     : "";
   return (
-    `<tr><td class="pad" bgcolor="${color}" style="padding:22px 32px;background:${color};font-family:${FONT}">` +
-    `<div style="font-size:14.5px;line-height:20px;font-weight:700;color:${on.text}">${name}</div>${helpLine}</td></tr>`
+    `<tr><td class="pad" align="center" bgcolor="${color}" style="padding:22px 32px;background:${color};font-family:${FONT};text-align:center">` +
+    `<div style="font-size:14.5px;line-height:20px;font-weight:700;color:${on.text}">${name}</div>${helpLine}${footerLinksBlock(brand, on, link, "center")}</td></tr>`
   );
 }
 

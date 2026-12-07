@@ -19,7 +19,7 @@ export const DESIGNS: DesignInfo[] = [
   { id: "celebrate", name: "Celebration", desc: "Big navy banner with a gold icon for good news.", best: "Visa, offers" },
   { id: "card", name: "Centered card", desc: "Everything centered on a soft background, gold top edge.", best: "Updates, welcomes" },
   { id: "note", name: "Personal note", desc: "Looks like the counsellor wrote it. Light branding.", best: "Follow-ups, reminders" },
-  { id: "letter", name: "Letterhead", desc: "Logo, colour bar, dark footer (today's design).", best: "Formal notices" },
+  { id: "letter", name: "Letterhead", desc: "Logo, color bar, dark footer (today's design).", best: "Formal notices" },
 ];
 
 export type EmailCategory = "Visa" | "Applications" | "Documents" | "Reminders" | "General";

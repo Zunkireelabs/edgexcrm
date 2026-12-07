@@ -35,6 +35,7 @@ import {
   ToggleRightIcon,
 } from "@/components/icons";
 import { toast } from "sonner";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 
 interface ProgramRow {
   id: string;
@@ -58,6 +59,7 @@ function buildDefaultForm(universityId = ""): ProgramFormState {
 }
 
 export function ProgramsManager() {
+  const { confirm, confirmDialog } = useConfirm();
   const [programs, setPrograms] = useState<ProgramRow[]>([]);
   const [universities, setUniversities] = useState<University[]>([]);
   const [loading, setLoading] = useState(true);
@@ -75,7 +77,7 @@ export function ProgramsManager() {
         setPrograms(json.data ?? []);
       }
     } catch {
-      toast.error("Failed to load programs");
+      toast.error("Couldn't load programs. Try again.");
     } finally {
       setLoading(false);
     }
@@ -139,31 +141,31 @@ export function ProgramsManager() {
 
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error?.message || "Failed to save program");
+        throw new Error(err.error?.message || "Couldn't save program. Try again.");
       }
 
       toast.success(editingProgram ? "Program updated" : "Program added");
       setDialogOpen(false);
       fetchPrograms();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to save program");
+      toast.error(err instanceof Error ? err.message : "Couldn't save program. Try again.");
     } finally {
       setSaving(false);
     }
   }
 
   async function handleDelete(program: ProgramRow) {
-    if (!confirm(`Delete "${program.name}"?`)) return;
+    if (!(await confirm({ title: `Delete "${program.name}"?`, confirmLabel: "Delete" }))) return;
     try {
       const res = await fetch(`/api/v1/study-programs/${program.id}`, { method: "DELETE" });
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error?.message || "Failed to delete program");
+        throw new Error(err.error?.message || "Couldn't delete program. Try again.");
       }
       toast.success("Program deleted");
       fetchPrograms();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to delete");
+      toast.error(err instanceof Error ? err.message : "Couldn't delete. Try again.");
     }
   }
 
@@ -174,10 +176,10 @@ export function ProgramsManager() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ is_active: !program.is_active }),
       });
-      if (!res.ok) throw new Error("Failed to update program");
+      if (!res.ok) throw new Error("Couldn't update program. Try again.");
       fetchPrograms();
     } catch {
-      toast.error("Failed to update program");
+      toast.error("Couldn't update program. Try again.");
     }
   }
 
@@ -209,20 +211,20 @@ export function ProgramsManager() {
               Programs
             </CardTitle>
             <CardDescription>
-              Manage programs tied to a partner college, used in Add Application.{" "}
+              Manage programs tied to a partner college, used in Add application.{" "}
               {activeCount} active, {programs.length} total
             </CardDescription>
           </div>
           <Button size="sm" onClick={openCreate} disabled={universities.length === 0}>
             <PlusIcon className="h-4 w-4 mr-1" />
-            Add Program
+            Add program
           </Button>
         </CardHeader>
         <CardContent>
           <div className="space-y-4">
             {grouped.map(([universityId, rows]) => (
               <div key={universityId}>
-                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">
+                <p className="mb-1 text-[14px] font-medium leading-5 text-black/[.63]">
                   {universityName(universityId)}
                 </p>
                 <div className="space-y-2">
@@ -276,7 +278,7 @@ export function ProgramsManager() {
             ))}
             {programs.length === 0 && (
               <p className="text-sm text-muted-foreground text-center py-4">
-                No programs yet. Programs are also created inline from Add Application.
+                No programs yet. Programs are also created inline from Add application.
               </p>
             )}
           </div>
@@ -287,7 +289,7 @@ export function ProgramsManager() {
         <DialogContent className="max-w-sm">
           <DialogHeader>
             <DialogTitle>
-              {editingProgram ? `Edit "${editingProgram.name}"` : "Add Program"}
+              {editingProgram ? `Edit "${editingProgram.name}"` : "Add program"}
             </DialogTitle>
           </DialogHeader>
 
@@ -325,11 +327,12 @@ export function ProgramsManager() {
           <DialogFooter className="pt-2">
             <Button variant="outline" onClick={() => setDialogOpen(false)}>Cancel</Button>
             <Button onClick={handleSave} disabled={saving}>
-              {saving ? "Saving…" : editingProgram ? "Save changes" : "Add Program"}
+              {saving ? "Saving…" : editingProgram ? "Save changes" : "Add program"}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {confirmDialog}
     </>
   );
 }

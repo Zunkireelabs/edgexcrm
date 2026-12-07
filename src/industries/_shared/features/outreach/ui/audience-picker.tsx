@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { AdvancedFilterBar } from "@/components/filters/advanced-filter-bar";
 import type { FilterOption } from "@/components/filters/types";
-import { leadFields, withoutCollaboratorExclusion } from "@/lib/filters/registry/leads";
+import { leadFields, forAudienceBuilder } from "@/lib/filters/registry/leads";
 import { conditionSchema } from "@/lib/filters/schema";
 import { EMPTY_TREE, type CompileCtx, type FilterCondition, type FilterTree } from "@/lib/filters/types";
 import { useEduTaxonomy } from "@/hooks/use-edu-taxonomy";
@@ -44,7 +44,7 @@ export function AudienceFilterPicker({ industryId, isAdmin, onChange }: Audience
 
   const fields = useMemo(
     () =>
-      withoutCollaboratorExclusion(
+      forAudienceBuilder(
         Object.values(
           leadFields({
             tz: "UTC",

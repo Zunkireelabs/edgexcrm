@@ -16,6 +16,39 @@ A `commit-msg` hook (`.git/hooks/commit-msg`) replaces the default Anthropic co-
 
 ---
 
+## Task Management — Plane is the single source of truth
+
+All development work is tracked in **Plane** (project **EdgeX CRM**, key `EDGEX`, workspace `zunkireelabs`),
+via the `plane` MCP server. If the `plane` tools are missing, run `/mcp` → plane → authenticate (or see the
+onboarding SOP).
+
+- Project id: `39af7c40-d158-4870-bddf-fd6d85ed8c86` (use with `mcp__plane__*` tools). State, label, epic and member ids: `tasks/plane.md`.
+- No work without a ticket. Search Plane first; create one only if none exists.
+- Ticket id goes in the branch name and PR title: `feature/EDGEX-123-short-name`, `EDGEX-123: ...`
+- Move the ticket as the work moves:
+  `Backlog → Todo → In Progress → In Review (PR open) → On Stage (merged to stage) → Done (live on main)`
+- Done means live in production, not merged to staging.
+- Anything you can't verify gets the `needs-verification` label; never state it as fact.
+- Two skills, two jobs: **`/project-pm`** (org skill, installed on every Mac) finds/creates the ticket and syncs the tracker. **`/crm-pm`** (this repo) orchestrates the dev work itself.
+
+**HARD RULE — every developer, every session (human or Claude), no exceptions:**
+1. **Your work is in Plane before you start it.** Every fix, feature, migration, data fix, hotfix, investigation
+   or follow-up has an `EDGEX` ticket with an assignee. Untracked work is not allowed, however small.
+2. **One ticket per piece of work — no duplicates.** Search Plane before creating. If someone else's ticket
+   already covers it, comment on that ticket or link a child; never open a second one.
+3. **`tasks/TRACKER.md` is the one to-do file in this repo**, for the whole team. It is **generated from Plane**
+   by `/project-pm sync`. **Never hand-edit it, and never push its content back into Plane.** A git conflict in
+   it → take either side and re-run sync. **Use `/project-pm` for all of this:** "status", "what's mine?",
+   "start EDGEX-n", "sync".
+4. **No other to-do lists.** Not in `todo.md`, handoffs, briefs, PR descriptions or session logs.
+5. **Claim your migration number in Plane** (in the ticket description) after checking `supabase/migrations/` on
+   `stage` and open PRs. Two PRs must never use the same number.
+6. **Keep the state honest** as the work moves. A PR without an `EDGEX` id in its title doesn't get merged.
+
+**Per-project choices:** staging branch `stage`, production branch `main`. Feature PRs target `stage` only; only `promote/*` stage→main PRs target `main`. Migrations are `supabase/migrations/NNN_name.sql`.
+
+---
+
 ## Industry Scoping Rules
 
 **IMPORTANT: Current development focus is `education_consultancy` ONLY.** ALL new features default to education_consultancy unless the user explicitly says otherwise. If unsure whether a feature is universal or industry-specific, ASK — don't assume. Every new feature MUST have its own folder at `src/industries/education-consultancy/features/<feature-name>/`. When modifying universal components, gate education-only UI with `industryId === "education_consultancy"`.

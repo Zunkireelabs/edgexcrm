@@ -1,3 +1,4 @@
+import { formatDate as sharedFormatDate } from "@/lib/date";
 /** Relative day label for a due/started timestamp, e.g. "due today", "in 2d", "3d ago". */
 export function formatRelativeDay(iso: string): string {
   const target = new Date(iso);
@@ -15,5 +16,5 @@ export function formatRelativeDay(iso: string): string {
 }
 
 export function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+  return sharedFormatDate(iso);
 }

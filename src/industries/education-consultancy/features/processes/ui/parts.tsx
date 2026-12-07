@@ -3,7 +3,7 @@ import { CaretRightIcon, CheckIcon, ClockIcon, PencilSimpleIcon, TrendUpIcon, Tr
 import type { LogKind } from "../lib/improvements-log";
 
 /** The mockup's `.pg`: max-width 1160, 32px side padding. Every Processes page uses it. */
-export const PAGE = "mx-auto max-w-[1160px] px-4 py-7 sm:px-8";
+export const PAGE = "max-w-[1160px]";
 
 /** Breadcrumb: the tree icon, then each part; the last is the current page (ink, 500). */
 export function Crumb({ items }: { items: Array<{ label: string; href?: string }> }) {
@@ -55,8 +55,8 @@ export function SmallChip({ tone = "plain", children }: { tone?: "plain" | "good
   return <span className={`inline-flex h-5 items-center gap-1 whitespace-nowrap rounded-[6px] border px-[7px] text-[11.5px] font-medium ${t}`}>{children}</span>;
 }
 
-/** A section label: 10.5px uppercase, as the old/new boxes use. */
-export const MiniLabel = ({ children }: { children: React.ReactNode }) => <span className="mb-0.5 block text-[10.5px] font-semibold uppercase tracking-[.05em] text-ds-muted">{children}</span>;
+/** A section label: 10.5px, as the old/new boxes use. */
+export const MiniLabel = ({ children }: { children: React.ReactNode }) => <span className="mb-0.5 block text-[10.5px] font-semibold text-ds-muted">{children}</span>;
 
 /** "Suggested by Manish" / "Manish and 1 other". */
 export function suggestedBy(names: Array<string | null>): string {

@@ -11,6 +11,7 @@ import { changeTone } from "./versions-page";
 import { OrcaLogIcon } from "./orca";
 import { Crumb, LogIcon, PAGE, SmallChip } from "./parts";
 import { useProcessesFetch } from "./use-processes";
+import { PageTitle } from "@/components/ui/page-title";
 
 /** S4: every real improvement event, newest first, grouped by day. Filter by process; "30 days on" results as coloured chips. */
 
@@ -38,7 +39,7 @@ export function ImprovementsPage() {
       <Crumb items={[{ label: "Processes", href: "/processes" }, { label: "EdgeX improvements" }]} />
       <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
         <div className="min-w-0 md:flex-1">
-          <h1 className="text-[26px] font-semibold leading-tight tracking-[-0.02em] text-ds-ink">EdgeX improvements</h1>
+          <PageTitle>EdgeX improvements</PageTitle>
           <p className="mt-1 text-[13.5px] text-ds-muted">
             Every change to how your team works: who suggested it, who approved it, and what it did. <strong className="font-semibold text-ds-ink">Only real events, newest first.</strong>
           </p>

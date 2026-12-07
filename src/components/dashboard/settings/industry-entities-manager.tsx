@@ -4,7 +4,6 @@ import { useState, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -40,6 +39,8 @@ import {
   CircleNotchIcon,
 } from "@/components/icons";
 import type { TenantEntity, Industry } from "@/types/database";
+import { useConfirm } from "@/components/ui/confirm-dialog";
+import { StatusDot } from "@/components/ui/status-dot";
 
 interface IndustryEntitiesManagerProps {
   industry: Industry;
@@ -50,6 +51,7 @@ export function IndustryEntitiesManager({
   industry,
   initialEntities,
 }: IndustryEntitiesManagerProps) {
+  const { confirm, confirmDialog } = useConfirm();
   const [entities, setEntities] = useState<TenantEntity[]>(initialEntities);
   const [createOpen, setCreateOpen] = useState(false);
   const [editEntity, setEditEntity] = useState<TenantEntity | null>(null);
@@ -141,13 +143,7 @@ export function IndustryEntitiesManager({
   }
 
   async function handleDelete(entity: TenantEntity) {
-    if (
-      !confirm(
-        `Delete "${entity.name}"? This cannot be undone. Leads associated with this ${industry.entity_type_singular.toLowerCase()} will have their association removed.`
-      )
-    ) {
-      return;
-    }
+    if (!(await confirm({ title: `Delete "${entity.name}"?`, description: `This cannot be undone. Leads associated with this ${industry.entity_type_singular.toLowerCase()} will have their association removed.`, confirmLabel: "Delete" }))) return;
 
     setDeletingId(entity.id);
     try {
@@ -160,7 +156,7 @@ export function IndustryEntitiesManager({
         await refreshEntities();
       } else {
         const json = await res.json();
-        toast.error(json.error?.message || "Failed to delete");
+        toast.error(json.error?.message || "Couldn't delete. Try again.");
       }
     } catch {
       toast.error("Network error");
@@ -184,7 +180,7 @@ export function IndustryEntitiesManager({
         await refreshEntities();
       } else {
         const json = await res.json();
-        toast.error(json.error?.message || "Failed to update");
+        toast.error(json.error?.message || "Couldn't update. Try again.");
       }
     } catch {
       toast.error("Network error");
@@ -316,16 +312,9 @@ export function IndustryEntitiesManager({
                       {entity.description || "—"}
                     </TableCell>
                     <TableCell>
-                      <Badge
-                        variant="outline"
-                        className={
-                          entity.is_active
-                            ? "border-green-300 text-green-700 dark:border-green-800 dark:text-green-400"
-                            : "text-muted-foreground"
-                        }
-                      >
+                      <StatusDot tone={entity.is_active ? "success" : "neutral"}>
                         {entity.is_active ? "Active" : "Inactive"}
-                      </Badge>
+                      </StatusDot>
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="flex items-center justify-end gap-1">
@@ -365,6 +354,7 @@ export function IndustryEntitiesManager({
           </div>
         )}
       </CardContent>
+      {confirmDialog}
     </Card>
   );
 }

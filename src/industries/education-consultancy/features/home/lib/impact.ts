@@ -1,4 +1,5 @@
 import type { Tone } from "./types";
+import { formatDate } from "@/lib/date";
 
 /** "Is the new Home helping?": compare up to the last 3 weeks with the 4 weeks before go-live, once a week of data exists. */
 export const AFTER_DAYS = 21;
@@ -81,8 +82,7 @@ export function impactRows(before: ImpactRaw, after: ImpactRaw, afterDays: numbe
 }
 
 export function measuringSince(since: string, tz: string): string {
-  const d = new Date(since);
-  return d.toLocaleDateString("en-GB", { timeZone: tz, day: "numeric", month: "short" });
+  return formatDate(since, tz);
 }
 
 export interface OrcaDraftCounts {

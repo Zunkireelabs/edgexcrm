@@ -82,12 +82,12 @@ export function UtmLinkBuilder({ tenantSlug, forms, onSaved }: UtmLinkBuilderPro
       });
       const json = await res.json();
       if (!res.ok) {
-        throw new Error(json?.error?.message || "Failed to save link");
+        throw new Error(json?.error?.message || "Couldn't save link. Try again.");
       }
       toast.success("Link saved");
       onSaved?.(json.data as UtmLink);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to save link");
+      toast.error(err instanceof Error ? err.message : "Couldn't save link. Try again.");
     } finally {
       setSaving(false);
     }
@@ -218,7 +218,7 @@ export function UtmLinkBuilder({ tenantSlug, forms, onSaved }: UtmLinkBuilderPro
 
         {/* Output */}
         <div className="space-y-2 pt-2 border-t">
-          <Label className="text-xs uppercase tracking-wide text-muted-foreground">
+          <Label className="text-xs text-muted-foreground">
             Your tracking link
           </Label>
           <div className="flex items-start gap-2 rounded-md border bg-muted/50 px-3 py-2.5">

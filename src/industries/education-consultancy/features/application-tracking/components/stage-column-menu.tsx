@@ -136,7 +136,7 @@ export function StageColumnMenu({
           <button type="button" role="menuitem" onClick={act(onEditStages)} className={ITEM}>
             <SlidersHorizontalIcon className="h-[15px] w-[15px] text-[#6b6f76]" />
             Edit stages…
-            <span className="ml-auto text-[12px] text-[#9a9ea5]">colour, order</span>
+            <span className="ml-auto text-[12px] text-[#9a9ea5]">color, order</span>
           </button>
           <div className="my-1 border-t border-[#f0f1f2]" />
           <button type="button" role="menuitem" onClick={act(onDelete)} className={`${ITEM} !text-[#b42318]`}>

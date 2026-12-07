@@ -36,6 +36,7 @@ import {
   UsersIcon,
 } from "@/components/icons";
 import { toast } from "sonner";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 
 interface NavItem {
   key: string;
@@ -172,6 +173,7 @@ function formFromPosition(position: Position, navCatalog: NavItem[], widgetCatal
 }
 
 export function PositionsManager({ navCatalog, widgetCatalog }: PositionsManagerProps) {
+  const { confirm, confirmDialog } = useConfirm();
   const [positions, setPositions] = useState<Position[]>([]);
   const [pipelines, setPipelines] = useState<Pipeline[]>([]);
   const [leadLists, setLeadLists] = useState<LeadList[]>([]);
@@ -202,7 +204,7 @@ export function PositionsManager({ navCatalog, widgetCatalog }: PositionsManager
         setLeadLists(json.data ?? []);
       }
     } catch {
-      toast.error("Failed to load positions");
+      toast.error("Couldn't load positions. Try again.");
     } finally {
       setLoading(false);
     }
@@ -252,31 +254,31 @@ export function PositionsManager({ navCatalog, widgetCatalog }: PositionsManager
 
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error?.message || "Failed to save position");
+        throw new Error(err.error?.message || "Couldn't save position. Try again.");
       }
 
       toast.success(editingPosition ? "Role updated" : "Role created");
       setDialogOpen(false);
       fetchData();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to save position");
+      toast.error(err instanceof Error ? err.message : "Couldn't save position. Try again.");
     } finally {
       setSaving(false);
     }
   }
 
   async function handleDelete(pos: Position) {
-    if (!confirm(`Delete position "${pos.name}"?`)) return;
+    if (!(await confirm({ title: `Delete position "${pos.name}"?`, confirmLabel: "Delete" }))) return;
     try {
       const res = await fetch(`/api/v1/positions/${pos.id}`, { method: "DELETE" });
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error?.message || "Failed to delete position");
+        throw new Error(err.error?.message || "Couldn't delete position. Try again.");
       }
       toast.success("Role deleted");
       fetchData();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to delete");
+      toast.error(err instanceof Error ? err.message : "Couldn't delete. Try again.");
     }
   }
 
@@ -347,7 +349,7 @@ export function PositionsManager({ navCatalog, widgetCatalog }: PositionsManager
           </div>
           <Button size="sm" onClick={openCreate}>
             <PlusIcon className="h-4 w-4 mr-1" />
-            New Role
+            New role
           </Button>
         </CardHeader>
         <CardContent>
@@ -409,7 +411,7 @@ export function PositionsManager({ navCatalog, widgetCatalog }: PositionsManager
         <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>
-              {editingPosition ? `Edit "${editingPosition.name}"` : "New Role"}
+              {editingPosition ? `Edit "${editingPosition.name}"` : "New role"}
             </DialogTitle>
           </DialogHeader>
 
@@ -735,6 +737,7 @@ export function PositionsManager({ navCatalog, widgetCatalog }: PositionsManager
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {confirmDialog}
     </>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { FOOTER_LINK_KEYS, cleanFooterUrl, type FooterLinkKey } from "@/lib/email/template/footer-links";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -17,12 +18,13 @@ interface EmailSenderSettings {
   template_color: string | null;
   template_accent: string | null;
   template_logo_url: string | null;
+  footer_links?: Partial<Record<FooterLinkKey, string>> | null;
   updated_at: string | null;
 }
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
 
-/** A small swatch next to a colour box: the colour when it is valid, an empty outline otherwise. */
+/** A small swatch next to a color box: the color when it is valid, an empty outline otherwise. */
 function Swatch({ value }: { value: string }) {
   const ok = HEX.test(value.trim());
   return (
@@ -33,6 +35,21 @@ function Swatch({ value }: { value: string }) {
     />
   );
 }
+
+/** The footer link fields, in the order they are shown. */
+const FOOTER_FIELDS: { key: FooterLinkKey; label: string }[] = [
+  { key: "website", label: "Website" },
+  { key: "facebook", label: "Facebook" },
+  { key: "instagram", label: "Instagram" },
+  { key: "linkedin", label: "LinkedIn" },
+  { key: "youtube", label: "YouTube" },
+  { key: "tiktok", label: "TikTok" },
+  { key: "x", label: "X" },
+  { key: "privacy", label: "Privacy policy" },
+  { key: "terms", label: "Terms of service" },
+];
+const EMPTY_LINKS = Object.fromEntries(FOOTER_LINK_KEYS.map((k) => [k, ""])) as Record<FooterLinkKey, string>;
+const BAD_LINK = "Use a link starting with https://";
 
 export function EmailSenderCard() {
   const [settings, setSettings] = useState<EmailSenderSettings>({
@@ -55,6 +72,8 @@ export function EmailSenderCard() {
     template_accent: "",
     template_logo_url: "",
   });
+  const [links, setLinks] = useState<Record<FooterLinkKey, string>>(EMPTY_LINKS);
+  const [linkErrors, setLinkErrors] = useState<Partial<Record<FooterLinkKey, string>>>({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
@@ -73,12 +92,18 @@ export function EmailSenderCard() {
           template_accent: d.template_accent ?? "",
           template_logo_url: d.template_logo_url ?? "",
         });
+        setLinks({ ...EMPTY_LINKS, ...(d.footer_links ?? {}) });
       })
-      .catch(() => toast.error("Failed to load email sender settings"))
+      .catch(() => toast.error("Couldn't load email sender settings. Try again."))
       .finally(() => setLoading(false));
   }, []);
 
   async function handleSave() {
+    // A bad link is shown under its own field and nothing is sent.
+    const bad: Partial<Record<FooterLinkKey, string>> = {};
+    for (const k of FOOTER_LINK_KEYS) if (links[k].trim() && !cleanFooterUrl(links[k])) bad[k] = BAD_LINK;
+    setLinkErrors(bad);
+    if (Object.keys(bad).length) return;
     setSaving(true);
     try {
       const res = await fetch("/api/v1/settings/email-sender", {
@@ -92,18 +117,24 @@ export function EmailSenderCard() {
           template_color: form.template_color || null,
           template_accent: form.template_accent || null,
           template_logo_url: form.template_logo_url || null,
+          footer_links: Object.fromEntries(FOOTER_LINK_KEYS.map((k) => [k, links[k].trim()])),
         }),
       });
       const json = await res.json();
       if (!res.ok) {
+        const details = (json.error?.details ?? {}) as Record<string, string[]>;
+        const fromServer: Partial<Record<FooterLinkKey, string>> = {};
+        for (const k of FOOTER_LINK_KEYS) if (details[`footer_links.${k}`]?.[0]) fromServer[k] = details[`footer_links.${k}`][0];
+        if (Object.keys(fromServer).length) setLinkErrors(fromServer);
         const firstError = Object.values(json.error?.details ?? json.errors ?? {}).flat()[0] as string | undefined;
-        toast.error(firstError ?? "Failed to save settings");
+        toast.error(firstError ?? "Couldn't save settings. Try again.");
         return;
       }
       setSettings(json.data);
+      setLinks({ ...EMPTY_LINKS, ...(json.data?.footer_links ?? {}) });
       toast.success("Email sender settings saved");
     } catch {
-      toast.error("Failed to save settings");
+      toast.error("Couldn't save settings. Try again.");
     } finally {
       setSaving(false);
     }
@@ -174,7 +205,7 @@ export function EmailSenderCard() {
           />
           <p className="text-xs text-muted-foreground">
             A second sender for information emails. It must be on the same domain as the From address. Emails sent from it
-            use the company layout (logo, colour bar and footer), and the pop-up has a Preview button.
+            use the company layout (logo, color bar and footer), and the pop-up has a Preview button.
           </p>
           {form.no_reply_address.trim() && !settings.domain_verified && (
             <p role="status" className="text-xs font-medium text-amber-600">
@@ -185,7 +216,7 @@ export function EmailSenderCard() {
 
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
-            <Label htmlFor="email-template-color">Layout colour</Label>
+            <Label htmlFor="email-template-color">Layout color</Label>
             <div className="flex items-center gap-2">
               <Input
                 id="email-template-color"
@@ -195,10 +226,10 @@ export function EmailSenderCard() {
               />
               <Swatch value={form.template_color} />
             </div>
-            <p className="text-xs text-muted-foreground">Colour bar and footer. Empty uses the company brand colour.</p>
+            <p className="text-xs text-muted-foreground">Color bar and footer. Empty uses the company brand color.</p>
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="email-template-accent">Accent colour</Label>
+            <Label htmlFor="email-template-accent">Accent color</Label>
             <div className="flex items-center gap-2">
               <Input
                 id="email-template-accent"
@@ -208,7 +239,7 @@ export function EmailSenderCard() {
               />
               <Swatch value={form.template_accent} />
             </div>
-            <p className="text-xs text-muted-foreground">A short tab in the colour bar and the footer link. Optional.</p>
+            <p className="text-xs text-muted-foreground">A short tab in the color bar and the footer link. Optional.</p>
           </div>
         </div>
         <div className="space-y-1.5">
@@ -230,6 +261,34 @@ export function EmailSenderCard() {
             Shown at the top of the layout. Use a PNG or JPG: Outlook does not show .webp. Empty uses the company logo, then the
             company name.
           </p>
+        </div>
+      </div>
+
+      <div className="space-y-3 border-t pt-4">
+        <div>
+          <h3 className="text-sm font-medium">Footer links</h3>
+          <p className="text-xs text-muted-foreground">
+            Shown at the bottom of designed emails: social icons, then the website, then Privacy and Terms. Leave a box empty to hide it.
+          </p>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {FOOTER_FIELDS.map(({ key, label }) => (
+            <div key={key} className="space-y-1.5">
+              <Label htmlFor={`email-footer-${key}`}>{label}</Label>
+              <Input
+                id={`email-footer-${key}`}
+                type="url"
+                placeholder="https://…"
+                value={links[key]}
+                aria-invalid={linkErrors[key] ? true : undefined}
+                onChange={(e) => {
+                  setLinks((l) => ({ ...l, [key]: e.target.value }));
+                  setLinkErrors((er) => ({ ...er, [key]: undefined }));
+                }}
+              />
+              {linkErrors[key] && <p role="alert" className="text-xs text-destructive">{linkErrors[key]}</p>}
+            </div>
+          ))}
         </div>
       </div>
 

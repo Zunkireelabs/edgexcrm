@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { formatRelativeTime } from "@/lib/format-relative-time";
 import { useConnectedInboxes } from "../hooks/use-connected-inboxes";
+import { formatDate } from "@/lib/date";
 
 export function InboxConnector() {
   const { inboxes, loading, refresh: fetchInboxes } = useConnectedInboxes();
@@ -28,7 +29,7 @@ export function InboxConnector() {
       url.searchParams.delete("connected");
       router.replace(url.pathname + url.search + "#connected-inboxes");
     } else if (error) {
-      toast.error(`Failed to connect inbox: ${error}`);
+      toast.error(`Couldn't connect inbox: ${error}. Try again.`);
       const url = new URL(window.location.href);
       url.searchParams.delete("error");
       router.replace(url.pathname + url.search + "#connected-inboxes");
@@ -44,13 +45,13 @@ export function InboxConnector() {
         body: loginHint ? JSON.stringify({ login_hint: loginHint }) : undefined,
       });
       if (!res.ok) {
-        toast.error("Could not start Gmail connection");
+        toast.error("Couldn't start Gmail connection. Try again.");
         return;
       }
       const { data } = await res.json();
       window.location.href = data.url;
     } catch {
-      toast.error("Could not start Gmail connection");
+      toast.error("Couldn't start Gmail connection. Try again.");
     } finally {
       setConnecting(false);
     }
@@ -64,10 +65,10 @@ export function InboxConnector() {
         fetchInboxes();
         toast.success("Inbox disconnected");
       } else {
-        toast.error("Could not disconnect inbox");
+        toast.error("Couldn't disconnect inbox. Try again.");
       }
     } catch {
-      toast.error("Could not disconnect inbox");
+      toast.error("Couldn't disconnect inbox. Try again.");
     } finally {
       setDisconnecting(null);
     }
@@ -138,7 +139,7 @@ export function InboxConnector() {
                     <p className="text-xs text-muted-foreground">
                       {broken
                         ? "Connection broken — reconnect this Gmail account to resume sending and receiving replies."
-                        : `${inbox.provider} · Connected ${new Date(inbox.created_at).toLocaleDateString()}`}
+                        : `${inbox.provider} · Connected ${formatDate(inbox.created_at)}`}
                     </p>
                     {broken && inbox.last_error && (
                       <p className="text-xs text-amber-700/80 font-mono truncate mt-0.5" title={inbox.last_error}>

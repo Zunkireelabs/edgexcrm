@@ -1,5 +1,6 @@
 "use client";
 
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,6 +17,7 @@ import { toast } from "sonner";
 import { DEFAULT_CONSENT_TEMPLATE } from "@/lib/consent/default-template";
 import { CONSENT_MERGE_FIELDS, findUnknownPlaceholders } from "@/lib/consent/merge";
 import { consentRequirementGroups } from "@/lib/consent/readiness";
+import { StatusDot } from "@/components/ui/status-dot";
 
 interface ConsentTemplate {
   id: string;
@@ -38,6 +40,7 @@ function buildDefault(): Omit<ConsentTemplate, "id" | "version"> {
 }
 
 export function ConsentManager() {
+  const { confirm, confirmDialog } = useConfirm();
   const [template, setTemplate] = useState<ConsentTemplate | null>(null);
   const [form, setForm] = useState(buildDefault());
   const unknownPlaceholders = useMemo(() => findUnknownPlaceholders(form.body), [form.body]);
@@ -63,7 +66,7 @@ export function ConsentManager() {
         }
       }
     } catch {
-      toast.error("Failed to load consent template");
+      toast.error("Couldn't load consent template. Try again.");
     } finally {
       setLoading(false);
     }
@@ -84,14 +87,14 @@ export function ConsentManager() {
       });
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error?.message || "Failed to save");
+        throw new Error(err.error?.message || "Couldn't save. Try again.");
       }
       const json = await res.json();
       const saved = json.data as ConsentTemplate;
       setTemplate(saved);
       toast.success(`Consent template saved (v${saved.version})`);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to save template");
+      toast.error(err instanceof Error ? err.message : "Couldn't save template. Try again.");
     } finally {
       setSaving(false);
     }
@@ -110,11 +113,11 @@ export function ConsentManager() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...form, is_active: newActive }),
       });
-      if (!res.ok) throw new Error("Failed to update");
+      if (!res.ok) throw new Error("Couldn't update. Try again.");
       setForm((f) => ({ ...f, is_active: newActive }));
       toast.success(newActive ? "Consent gate activated" : "Consent gate deactivated");
     } catch {
-      toast.error("Failed to update consent gate");
+      toast.error("Couldn't update consent gate. Try again.");
     } finally {
       setSaving(false);
     }
@@ -150,9 +153,9 @@ export function ConsentManager() {
           </CardDescription>
         </div>
         <div className="flex items-center gap-2 shrink-0">
-          <span className="text-xs text-muted-foreground">
-            {form.is_active ? "Gate ON" : "Gate OFF"}
-          </span>
+          <StatusDot tone={form.is_active ? "success" : "neutral"}>
+            {form.is_active ? "Gate on" : "Gate off"}
+          </StatusDot>
           <button
             type="button"
             onClick={handleToggleActive}
@@ -184,10 +187,15 @@ export function ConsentManager() {
             <button
               type="button"
               className="text-xs font-medium text-primary hover:underline"
-              onClick={() => {
+              onClick={async () => {
                 if (
                   form.body.trim() &&
-                  !window.confirm("Replace the current consent text with the default template?")
+                  !(await confirm({
+                    title: "Replace the consent text?",
+                    description: "Replace the current consent text with the default template?",
+                    confirmLabel: "Replace",
+                    tone: "default",
+                  }))
                 ) {
                   return;
                 }
@@ -271,6 +279,7 @@ export function ConsentManager() {
           </Button>
         </div>
       </CardContent>
+      {confirmDialog}
     </Card>
   );
 }

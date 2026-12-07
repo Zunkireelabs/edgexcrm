@@ -26,7 +26,7 @@ export function StatsCards({ stats, mode }: StatsCardsProps) {
     <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
       {/* Agent Handled Tasks */}
       <div className="bg-white rounded-xl border border-gray-200 p-5">
-        <p className="text-xs font-semibold uppercase tracking-wider text-gray-500 mb-3">
+        <p className="text-xs font-semibold text-gray-500 mb-3">
           Agent Handled Tasks
         </p>
         <div className="flex items-baseline gap-1">
@@ -48,7 +48,7 @@ export function StatsCards({ stats, mode }: StatsCardsProps) {
 
       {/* Human's Week */}
       <div className="bg-white rounded-xl border border-gray-200 p-5">
-        <p className="text-xs font-semibold uppercase tracking-wider text-gray-500 mb-3">
+        <p className="text-xs font-semibold text-gray-500 mb-3">
           Human&apos;s Week
         </p>
         <div className="flex items-baseline gap-1">
@@ -63,7 +63,7 @@ export function StatsCards({ stats, mode }: StatsCardsProps) {
 
       {/* Human's Role */}
       <div className="bg-white rounded-xl border border-gray-200 p-5">
-        <p className="text-xs font-semibold uppercase tracking-wider text-gray-500 mb-3">
+        <p className="text-xs font-semibold text-gray-500 mb-3">
           Human&apos;s Role
         </p>
         <div className="flex items-baseline gap-1">

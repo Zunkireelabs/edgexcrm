@@ -119,7 +119,7 @@ async function fetchReferenceData(): Promise<{ data: ReferenceData; failed: stri
   if (!monthsRes) failed.push("intake months");
   if (!yearsRes) failed.push("intake years");
   if (failed.length > 0) {
-    toast.error(`Failed to load ${failed.join(", ")} — try again shortly`);
+    toast.error(`Couldn't load ${failed.join(", ")}. Try again shortly.`);
   }
 
   return {
@@ -188,7 +188,7 @@ function loadPrograms(universityId: string): Promise<ProgramOption[]> {
   return promise;
 }
 
-// `enabled` lets sheets that only fetch while open (add-application-sheet.tsx,
+// `enabled` lets sheets that only fetch while open (add-application-dialog.tsx,
 // add-application-to-lead-sheet.tsx) pass `open` here instead of fetching the
 // moment they mount off-screen. The always-visible detail page passes `true`.
 export function useApplicationReferenceData(enabled: boolean = true) {
@@ -269,7 +269,7 @@ export function useApplicationReferenceData(enabled: boolean = true) {
       });
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error?.message ?? "Failed to create college");
+        throw new Error(err.error?.message ?? "Couldn't create college. Try again.");
       }
       const json = await res.json();
       const created = json.data as { id: string; name: string; country: string | null };
@@ -277,7 +277,7 @@ export function useApplicationReferenceData(enabled: boolean = true) {
       toast.success(`"${name}" added to partner colleges${country ? ` (${country})` : ""}`);
       return { id: created.id, name: created.name, country: created.country };
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to create college");
+      toast.error(err instanceof Error ? err.message : "Couldn't create college. Try again.");
       return null;
     }
   }
@@ -323,7 +323,7 @@ export function useApplicationReferenceData(enabled: boolean = true) {
       });
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error?.message ?? "Failed to create program");
+        throw new Error(err.error?.message ?? "Couldn't create program. Try again.");
       }
       const json = await res.json();
       const created = json.data as ProgramOption;
@@ -334,7 +334,7 @@ export function useApplicationReferenceData(enabled: boolean = true) {
       toast.success(`"${name}" added to programs`);
       return created;
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to create program");
+      toast.error(err instanceof Error ? err.message : "Couldn't create program. Try again.");
       return null;
     }
   }

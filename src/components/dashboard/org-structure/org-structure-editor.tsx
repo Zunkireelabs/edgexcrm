@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { toast } from "sonner";
 import {
   PlusIcon,
   DotsSixVerticalIcon,
@@ -15,6 +16,7 @@ import { cn } from "@/lib/utils";
 import { PositionCard } from "./position-card";
 import { UnassignedMembersTray } from "./unassigned-members-tray";
 import type { OrgLayerWithPositions, OrgMember } from "./types";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 
 interface OrgStructureEditorProps {
   layers: OrgLayerWithPositions[];
@@ -30,6 +32,7 @@ interface EditState {
 }
 
 export function OrgStructureEditor({ layers, isAdmin, onRefetch, unassignedMembers }: OrgStructureEditorProps) {
+  const { confirm, confirmDialog } = useConfirm();
   const [editState, setEditState] = useState<EditState | null>(null);
   const [addRoleLayerId, setAddRoleLayerId] = useState<string | null>(null);
   const [newRoleName, setNewRoleName] = useState("");
@@ -59,7 +62,7 @@ export function OrgStructureEditor({ layers, isAdmin, onRefetch, unassignedMembe
       await apiCall("/api/v1/org-layers", "POST", { name: "New Layer" });
       onRefetch();
     } catch (e) {
-      alert((e as Error).message);
+      toast.error((e as Error).message || "Couldn't add the layer. Try again.");
     } finally {
       setLoading(false);
     }
@@ -76,7 +79,7 @@ export function OrgStructureEditor({ layers, isAdmin, onRefetch, unassignedMembe
       setEditState(null);
       onRefetch();
     } catch (e) {
-      alert((e as Error).message);
+      toast.error((e as Error).message || "Couldn't save the layer. Try again.");
     } finally {
       setLoading(false);
     }
@@ -97,7 +100,7 @@ export function OrgStructureEditor({ layers, isAdmin, onRefetch, unassignedMembe
       });
       onRefetch();
     } catch (e) {
-      alert((e as Error).message);
+      toast.error((e as Error).message || "Couldn't move the layer. Try again.");
     } finally {
       setLoading(false);
     }
@@ -111,7 +114,7 @@ export function OrgStructureEditor({ layers, isAdmin, onRefetch, unassignedMembe
       await apiCall(`/api/v1/org-layers/${layerId}`, "DELETE");
       onRefetch();
     } catch (e) {
-      alert((e as Error).message);
+      toast.error((e as Error).message || "Couldn't delete the layer. Try again.");
     } finally {
       setLoading(false);
     }
@@ -138,7 +141,7 @@ export function OrgStructureEditor({ layers, isAdmin, onRefetch, unassignedMembe
       setNewRoleName("");
       onRefetch();
     } catch (e) {
-      alert((e as Error).message);
+      toast.error((e as Error).message || "Couldn't add the role. Try again.");
     } finally {
       setLoading(false);
     }
@@ -151,7 +154,7 @@ export function OrgStructureEditor({ layers, isAdmin, onRefetch, unassignedMembe
       await apiCall(`/api/v1/positions/${positionId}`, "DELETE");
       onRefetch();
     } catch (e) {
-      alert((e as Error).message);
+      toast.error((e as Error).message || "Couldn't delete the role. Try again.");
     } finally {
       setLoading(false);
     }
@@ -164,7 +167,7 @@ export function OrgStructureEditor({ layers, isAdmin, onRefetch, unassignedMembe
       await apiCall(`/api/v1/positions/${positionId}`, "PATCH", { layer_id: targetLayerId });
       onRefetch();
     } catch (e) {
-      alert((e as Error).message);
+      toast.error((e as Error).message || "Couldn't move the role. Try again.");
     } finally {
       setLoading(false);
     }
@@ -177,7 +180,7 @@ export function OrgStructureEditor({ layers, isAdmin, onRefetch, unassignedMembe
       await apiCall("/api/v1/team", "PATCH", { user_id: userId, position_id: positionId });
       onRefetch();
     } catch (e) {
-      alert((e as Error).message);
+      toast.error((e as Error).message || "Couldn't move the member. Try again.");
     } finally {
       setLoading(false);
     }
@@ -185,13 +188,13 @@ export function OrgStructureEditor({ layers, isAdmin, onRefetch, unassignedMembe
 
   async function handleRemoveMember(userId: string) {
     if (!isAdmin || loading) return;
-    if (!confirm("Remove this person from the team?")) return;
+    if (!(await confirm({ title: "Remove this person from the team?", confirmLabel: "Remove" }))) return;
     setLoading(true);
     try {
       await apiCall("/api/v1/team", "DELETE", { user_id: userId });
       onRefetch();
     } catch (e) {
-      alert((e as Error).message);
+      toast.error((e as Error).message || "Couldn't remove the member. Try again.");
     } finally {
       setLoading(false);
     }
@@ -241,7 +244,7 @@ export function OrgStructureEditor({ layers, isAdmin, onRefetch, unassignedMembe
                   </div>
                 ) : (
                   <div>
-                    <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">
+                    <p className="text-xs font-semibold text-gray-500">
                       Layer {layerIndex + 1}
                     </p>
                     <h3 className="text-sm font-semibold text-[#0f0f10]">{layer.name}</h3>
@@ -344,7 +347,7 @@ export function OrgStructureEditor({ layers, isAdmin, onRefetch, unassignedMembe
                   </div>
                 ))}
 
-                {/* Add Role dashed card (admin only) */}
+                {/* Add role dashed card (admin only) */}
                 {isAdmin && (
                   <>
                     {addRoleLayerId === layer.id ? (
@@ -383,7 +386,7 @@ export function OrgStructureEditor({ layers, isAdmin, onRefetch, unassignedMembe
                       >
                         <PlusIcon className="w-5 h-5 text-gray-400 group-hover:text-[#eb1600]" />
                         <span className="mt-1 text-xs text-gray-500 group-hover:text-[#eb1600]">
-                          Add Role
+                          Add role
                         </span>
                       </button>
                     )}
@@ -405,7 +408,7 @@ export function OrgStructureEditor({ layers, isAdmin, onRefetch, unassignedMembe
       {unassignedLayer && unassignedLayer.positions.length > 0 && (
         <div className="bg-white rounded-lg border border-dashed border-gray-300 overflow-hidden">
           <div className="px-5 py-3 bg-gray-50 border-b border-gray-200">
-            <p className="text-xs font-semibold uppercase tracking-wider text-gray-400">Unassigned</p>
+            <p className="text-[14px] font-medium leading-5 text-black/[.63]">Unassigned</p>
           </div>
           <div className="p-5">
             <div className="flex flex-wrap gap-3">
@@ -462,9 +465,10 @@ export function OrgStructureEditor({ layers, isAdmin, onRefetch, unassignedMembe
           )}
         >
           <PlusIcon className="w-4 h-4" />
-          {realLayers.length === 0 ? "Add First Layer" : "Add Layer Below"}
+          {realLayers.length === 0 ? "Add first layer" : "Add layer below"}
         </button>
       )}
+      {confirmDialog}
     </div>
   );
 }

@@ -8,7 +8,7 @@ export function WidgetCard({ title, children }: { title: string; children: React
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-sm font-medium uppercase tracking-wide text-muted-foreground">{title}</CardTitle>
+        <CardTitle className="text-[14px] font-medium leading-5 text-black/[.63]">{title}</CardTitle>
       </CardHeader>
       <CardContent>{children}</CardContent>
     </Card>

@@ -9,11 +9,11 @@ export async function openFeedDocument(documentId: string): Promise<void> {
     const res = await fetch(`/api/v1/documents/${documentId}/download-url`);
     const json = await res.json().catch(() => null);
     if (!res.ok || !json?.data?.url) {
-      toast.error(json?.error?.message ?? "Failed to open document");
+      toast.error(json?.error?.message ?? "Couldn't open document. Try again.");
       return;
     }
     window.open(json.data.url as string, "_blank", "noopener,noreferrer");
   } catch {
-    toast.error("Failed to open document");
+    toast.error("Couldn't open document. Try again.");
   }
 }

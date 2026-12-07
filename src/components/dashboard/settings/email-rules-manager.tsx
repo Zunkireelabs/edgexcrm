@@ -96,7 +96,7 @@ export function EmailRulesManager({ }: { tenantId: string }) {
       const json = await res.json();
       setRules(json.data || []);
     } catch {
-      toast.error("Failed to load email rules");
+      toast.error("Couldn't load email rules. Try again.");
     } finally {
       setIsLoading(false);
     }
@@ -168,14 +168,14 @@ export function EmailRulesManager({ }: { tenantId: string }) {
 
       if (!res.ok) {
         const json = await res.json();
-        throw new Error(json.error?.message || "Failed to save");
+        throw new Error(json.error?.message || "Couldn't save. Try again.");
       }
 
       toast.success(editingRule ? "Rule updated" : "Rule created");
       setDialogOpen(false);
       fetchRules();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Failed to save rule");
+      toast.error(error instanceof Error ? error.message : "Couldn't save rule. Try again.");
     } finally {
       setIsSubmitting(false);
     }
@@ -195,7 +195,7 @@ export function EmailRulesManager({ }: { tenantId: string }) {
         )
       );
     } catch {
-      toast.error("Failed to update rule");
+      toast.error("Couldn't update rule. Try again.");
     }
   };
 
@@ -209,7 +209,7 @@ export function EmailRulesManager({ }: { tenantId: string }) {
       setDeleteConfirm(null);
       fetchRules();
     } catch {
-      toast.error("Failed to delete rule");
+      toast.error("Couldn't delete rule. Try again.");
     }
   };
 
@@ -264,7 +264,7 @@ export function EmailRulesManager({ }: { tenantId: string }) {
           </div>
           <Button size="sm" onClick={openAddDialog}>
             <PlusIcon className="h-4 w-4 mr-1" />
-            Add Rule
+            Add rule
           </Button>
         </div>
 
@@ -277,7 +277,7 @@ export function EmailRulesManager({ }: { tenantId: string }) {
             </div>
           ) : rules.length === 0 ? (
             <div className="p-8 text-center text-sm text-muted-foreground">
-              No email rules configured yet. Click &quot;Add Rule&quot; to get started.
+              No email rules configured yet. Click &quot;Add rule&quot; to get started.
             </div>
           ) : (
             <div className="divide-y">

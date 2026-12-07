@@ -23,6 +23,7 @@ import type { Itinerary } from "@/industries/travel-agency/features/itinerary/ty
 import { PersonalDetailsDialog } from "@/industries/education-consultancy/features/student-record/components/personal-details-dialog";
 import { StudentDetailsSummaryCard } from "@/industries/education-consultancy/features/student-record/components/student-details-summary-card";
 import type { LeadSubmissionSnapshot } from "@/lib/leads/submission-history";
+import { formatDate } from "@/lib/date";
 interface LeadTabsProps {
   lead: Lead;
   notes: LeadNote[];
@@ -113,16 +114,16 @@ export const LeadTabs = forwardRef<LeadTabsRef, LeadTabsProps>(
     return (
       <>
       <Tabs value={activeTab} onValueChange={onTabChange}>
-        <TabsList className="mb-4">
+        <TabsList variant="section" className="mb-4">
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="activity" className="gap-2">
             Activity
             {activityUnreadCount > 0 ? (
-              <Badge variant="destructive" className="h-5 min-w-5 px-1.5 text-xs">
+              <Badge variant="destructive" className="h-5 min-w-5 rounded-full px-1.5 text-xs">
                 {activityUnreadCount > 9 ? "9+" : activityUnreadCount}
               </Badge>
             ) : activities.length > 0 ? (
-              <Badge variant="secondary" className="h-5 px-1.5 text-xs">{activities.length}</Badge>
+              <Badge variant="secondary" className="h-5 rounded-full px-1.5 text-xs">{activities.length}</Badge>
             ) : null}
           </TabsTrigger>
           <TabsTrigger value="ai-insights" className="gap-1.5">
@@ -303,9 +304,9 @@ export function PossibleDuplicatesCard({ lead, onMerged }: { lead: Lead; onMerge
         setSuggestions((prev) => prev.filter((s) => s.id !== suggestionId));
         toast.success("Suggestion dismissed");
       } else {
-        toast.error("Failed to dismiss");
+        toast.error("Couldn't dismiss. Try again.");
       }
-    } catch { toast.error("Failed to dismiss"); }
+    } catch { toast.error("Couldn't dismiss. Try again."); }
     finally { setDismissing(null); }
   }
 
@@ -456,7 +457,7 @@ export function PossibleDuplicatesCard({ lead, onMerged }: { lead: Lead; onMerge
           <CardTitle className="text-base flex items-center gap-2">
             <GitMergeIcon className="h-4 w-4 text-amber-600" />
             Possible duplicates
-            <Badge variant="secondary" className="h-5 px-1.5 text-xs bg-amber-100 text-amber-700">
+            <Badge variant="secondary" className="h-5 rounded-full px-1.5 text-xs bg-amber-100 text-amber-700">
               {suggestions.length}
             </Badge>
           </CardTitle>
@@ -535,8 +536,5 @@ function formatRelativeTime(dateString: string): string {
   if (diffDays === 1) return "Yesterday";
   if (diffDays < 7) return `${diffDays}d ago`;
 
-  return date.toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-  });
+  return formatDate(date);
 }

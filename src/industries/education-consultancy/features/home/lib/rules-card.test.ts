@@ -8,6 +8,9 @@ import { liveRules, measuredRules, rulesFooter } from "../../processes/lib/view"
 import { buildRulesCard } from "./rules-card";
 import { shortWait, unassignedRow } from "./needs-you";
 import { resolveFirstTouchPositions, type TenantDb } from "../server/assignment/settings";
+import { pinClock } from "@/lib/test-support/pin-clock";
+
+pinClock();
 
 const OH = { days: [0, 1, 2, 3, 4, 5], startMin: 540, endMin: 1080, source: "saved" as const };
 const v2Spec = () => {
@@ -25,7 +28,7 @@ describe("buildRulesCard (T2)", () => {
       { label: "First contact", value: "1 working hour" },
       { label: "Office hours", value: "Sun–Fri, 9–6" },
     ]);
-    expect(c.footer).toBe("From New lead → first call v2, approved by Manish on 7 Nov.");
+    expect(c.footer).toBe("From New lead → first call v2, approved by Manish on Nov 7.");
     expect(c.href).toBe("/processes/new_lead_first_call");
   });
   it("assignment mode words", () => {
@@ -42,10 +45,10 @@ describe("buildRulesCard (T2)", () => {
     expect(c.rows[1].value).toBe("1 hour");
   });
   it("the date is cut in the tenant zone, not the server's", () => {
-    // approved 7 Nov 20:00 UTC is already 8 Nov in Kathmandu.
+    // approved Nov 7 20:00 UTC is already Nov 8 in Kathmandu.
     const p = derivePolicy({ version: 2, approvedAt: "2026-11-07T20:00:00Z", ownerName: null, approvedByName: "Manish", spec: v2Spec() }, OH);
-    expect(buildRulesCard(p, "off", "Asia/Kathmandu").footer).toContain("on 8 Nov");
-    expect(buildRulesCard(p, "off", "America/New_York").footer).toContain("on 7 Nov");
+    expect(buildRulesCard(p, "off", "Asia/Kathmandu").footer).toContain("on Nov 8");
+    expect(buildRulesCard(p, "off", "America/New_York").footer).toContain("on Nov 7");
   });
 });
 

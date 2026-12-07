@@ -34,12 +34,14 @@ import {
 } from "@/lib/leads/dedup";
 import { reviveArchivedLead } from "@/lib/leads/revive-archived";
 import { canonicalizeDestinationsForTenant } from "@/lib/leads/destination-catalog";
+import { normalizeLegacyCategory, resolveSubmitAttribution } from "@/lib/leads/source-mapping";
 import { resolveLeadPipelineAndStage } from "@/lib/leads/pipeline-resolution";
 import { syncOriginMembership } from "@/lib/leads/branch-membership";
 import { processEmailForwardRules } from "@/lib/email/email-forward";
 import { processFormAutoresponder } from "@/lib/email/form-autoresponder";
 import { processFormSmsAutoresponder } from "@/lib/sms/form-autoresponder";
 import { dispatchNotificationEmail, newLeadEvent } from "@/lib/email/notify";
+import { buildLeadAnswerRows } from "@/lib/email/notify/events/new-lead-answers";
 import { assignDisplayIds } from "@/lib/leads/assign-display-ids";
 import {
   extractDestinationsFromCustomFields,
@@ -327,7 +329,9 @@ export async function POST(
         normalizedPhone,
         customFields: resolvedCustomFields,
         fileUrls: (body.file_urls as Record<string, unknown>) ?? {},
-        intakeSource: (body.intake_source as string) || (formConfig.attribution?.default_source ?? null),
+        intakeSource: tenant.industry_id === "education_consultancy"
+          ? normalizeLegacyCategory((body.intake_source as string) || (formConfig.attribution?.default_source ?? null))
+          : (body.intake_source as string) || (formConfig.attribution?.default_source ?? null),
         intakeMedium: (body.intake_medium as string) || (formConfig.attribution?.default_medium ?? null),
         intakeCampaign: (body.intake_campaign as string) || (formConfig.attribution?.default_campaign ?? null),
         entityId: (body.entity_id as string) || null,
@@ -479,6 +483,13 @@ export async function POST(
     .maybeSingle();
   const publicFormBranchId: string | null = defaultBranch?.id ?? null;
 
+  const submitAttribution = resolveSubmitAttribution({
+    body,
+    customFields: resolvedCustomFields as Record<string, unknown>,
+    attribution: formConfig.attribution,
+    isEducation: tenant.industry_id === "education_consultancy",
+  });
+
   const leadPayload = {
     tenant_id: tenant.id,
     pipeline_id: resolved.pipelineId,
@@ -499,16 +510,8 @@ export async function POST(
     custom_fields: resolvedCustomFields,
     file_urls: body.file_urls || {},
     entity_id: body.entity_id || null,
-    intake_source: body.intake_source
-      || (tenant.industry_id === "education_consultancy" ? formConfig.attribution?.default_source : null)
-      || "Website",
-    intake_medium: body.intake_medium
-      || (tenant.industry_id === "education_consultancy" ? formConfig.attribution?.default_medium : null)
-      || null,
-    intake_campaign: body.intake_campaign
-      || (tenant.industry_id === "education_consultancy" ? formConfig.attribution?.default_campaign : null)
-      || null,
-    intake_account: body.intake_account || null,
+    // EDGEX-204: the four profile Source fields (category / channel / page-account / campaign), one pure resolver.
+    ...submitAttribution,
     preferred_contact_method: body.preferred_contact_method || null,
     tags: Array.isArray(body.tags) ? body.tags : ["student"],
     branch_id: publicFormBranchId,
@@ -758,6 +761,16 @@ export async function POST(
     email: leadPayload.email as string | null,
     phone: leadPayload.phone as string | null,
     source: (formConfig as FormConfig).name || "Web form",
+    intakeSource: leadPayload.intake_source as string | null | undefined,
+    intakeMedium: leadPayload.intake_medium as string | null | undefined,
+    intakeCampaign: leadPayload.intake_campaign as string | null | undefined,
+    answers: (() => {
+      try {
+        return buildLeadAnswerRows(formConfig as FormConfig, leadPayload as Record<string, unknown>);
+      } catch {
+        return [];
+      }
+    })(),
     listId: routedListId,
     isFinal: true,
   }).catch(() => {});

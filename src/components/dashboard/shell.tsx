@@ -218,10 +218,11 @@ export function DashboardShell({
   // consistent with the (hidden) mode-switcher tab above.
   const isOrcaRoute = aiAssistantEnabled && (pathname === "/orca" || pathname.startsWith("/orca/"));
   const navMode = isOrcaRoute ? "orca" : "ops";
-  // /leads and the education lead detail (EDGEX-89, three scrolling columns) run edge to edge inside the main card.
+  // /leads, the education lead detail (EDGEX-89) and the education application detail (EDGEX-191, three scrolling
+  // columns each) run edge to edge inside the main card.
   const isLeadsFullBleed =
     pathname === "/leads" ||
-    (tenant.industry_id === "education_consultancy" && /^\/leads\/[0-9a-f-]{36}$/i.test(pathname));
+    (tenant.industry_id === "education_consultancy" && /^\/(leads|applications)\/[0-9a-f-]{36}$/i.test(pathname));
   const [mounted, setMounted] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -494,8 +495,8 @@ export function DashboardShell({
           return navAllowed("/pipeline") ? renderNavItem({ href: "/pipeline", label: "Pipeline", icon: shellIcon("Kanban") }) : null;
         case "slot:leads-organise":
           return stagingLists.length > 0 && navAllowed("/leads-organise") ? (
-            <Suspense key="leads-organise-nav" fallback={<NavFallback label="Organise" />}>
-              <LeadsOrganiseNavGroup lists={stagingLists} onNavigate={closeMobile} collapsed={rail} label="Organise" />
+            <Suspense key="leads-organise-nav" fallback={<NavFallback label="Organize" />}>
+              <LeadsOrganiseNavGroup lists={stagingLists} onNavigate={closeMobile} collapsed={rail} label="Organize" />
             </Suspense>
           ) : null;
         case "universal:/contacts":
@@ -527,7 +528,7 @@ export function DashboardShell({
     function renderLeadsOrganiseSlot(): React.ReactNode {
       if (!(stagingLists.length > 0 && navAllowed("/leads-organise"))) return null;
       return (
-        <Suspense fallback={<NavFallback label="Leads Organise" />}>
+        <Suspense fallback={<NavFallback label="Leads Organize" />}>
           <LeadsOrganiseNavGroup lists={stagingLists} onNavigate={closeMobile} collapsed={rail} />
         </Suspense>
       );
@@ -690,7 +691,7 @@ export function DashboardShell({
     return (
       <>
         {stagingLists.length > 0 && navAllowed("/leads-organise") && (
-          <Suspense key="leads-organise-nav" fallback={<NavFallback label="Leads Organise" />}>
+          <Suspense key="leads-organise-nav" fallback={<NavFallback label="Leads Organize" />}>
             <LeadsOrganiseNavGroup lists={stagingLists} onNavigate={closeMobile} collapsed={rail} />
           </Suspense>
         )}

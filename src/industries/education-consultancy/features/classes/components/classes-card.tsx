@@ -28,6 +28,8 @@ import {
 import { toast } from "sonner";
 import { failureMessage } from "@/lib/permission-denied";
 import { useLeadEnrollments, type Enrollment, type EnrollmentsApi } from "../hooks/use-lead-enrollments";
+import { useConfirm } from "@/components/ui/confirm-dialog";
+import { formatDate } from "@/lib/date";
 
 const STATUS_STYLES: Record<Enrollment["status"], string> = {
   active: "bg-green-50 text-green-700 border-green-200",
@@ -43,6 +45,7 @@ interface ClassesCardProps {
 }
 
 export function ClassesCard({ leadId, canManage, store }: ClassesCardProps) {
+  const { confirm, confirmDialog } = useConfirm();
   const own = useLeadEnrollments(leadId, { enabled: !store });
   const { enrollments, loading, loadError, fetchEnrollments, openAdd } = store ?? own;
   const [markPaidTarget, setMarkPaidTarget] = useState<Enrollment | null>(null);
@@ -64,13 +67,13 @@ export function ClassesCard({ leadId, canManage, store }: ClassesCardProps) {
         body: JSON.stringify({ fee_paid: false }),
       });
       if (!res.ok) {
-        toast.error(failureMessage(res, "Failed to update enrollment"));
+        toast.error(failureMessage(res, "Couldn't update enrollment. Try again."));
         return;
       }
       toast.success("Marked unpaid");
       fetchEnrollments();
     } catch {
-      toast.error("Failed to update enrollment");
+      toast.error("Couldn't update enrollment. Try again.");
     }
   }
 
@@ -86,14 +89,14 @@ export function ClassesCard({ leadId, canManage, store }: ClassesCardProps) {
         body: JSON.stringify(body),
       });
       if (!res.ok) {
-        toast.error(failureMessage(res, "Failed to update enrollment"));
+        toast.error(failureMessage(res, "Couldn't update enrollment. Try again."));
         return;
       }
       toast.success("Marked paid");
       setMarkPaidTarget(null);
       fetchEnrollments();
     } catch {
-      toast.error("Failed to update enrollment");
+      toast.error("Couldn't update enrollment. Try again.");
     } finally {
       setSubmitting(false);
     }
@@ -109,13 +112,13 @@ export function ClassesCard({ leadId, canManage, store }: ClassesCardProps) {
         body: JSON.stringify({ status }),
       });
       if (!res.ok) {
-        toast.error(failureMessage(res, "Failed to update status"));
+        toast.error(failureMessage(res, "Couldn't update status. Try again."));
         return;
       }
       toast.success("Status updated");
       fetchEnrollments();
     } catch {
-      toast.error("Failed to update status");
+      toast.error("Couldn't update status. Try again.");
     } finally {
       setStatusUpdatingId(null);
     }
@@ -123,17 +126,17 @@ export function ClassesCard({ leadId, canManage, store }: ClassesCardProps) {
 
   async function handleUnenroll(enrollment: Enrollment) {
     const className = enrollment.classes?.name ?? "this class";
-    if (!confirm(`Un-enroll from ${className}?`)) return;
+    if (!(await confirm({ title: `Un-enroll from ${className}?`, confirmLabel: "Un-enroll" }))) return;
     try {
       const res = await fetch(`/api/v1/class-enrollments/${enrollment.id}`, { method: "DELETE" });
       if (!res.ok) {
-        toast.error(failureMessage(res, "Failed to un-enroll"));
+        toast.error(failureMessage(res, "Couldn't un-enroll. Try again."));
         return;
       }
       toast.success("Un-enrolled");
       fetchEnrollments();
     } catch {
-      toast.error("Failed to un-enroll");
+      toast.error("Couldn't un-enroll. Try again.");
     }
   }
 
@@ -145,7 +148,7 @@ export function ClassesCard({ leadId, canManage, store }: ClassesCardProps) {
             <span className={`${SECTION_TITLE_CLASS} flex items-center gap-2`}>
               Classes
               {!loading && (
-                <Badge variant="secondary" className="h-5 px-1.5 text-xs normal-case">
+                <Badge variant="secondary" className="h-5 rounded-full px-1.5 text-xs normal-case">
                   {enrollments.length}
                 </Badge>
               )}
@@ -253,7 +256,7 @@ export function ClassesCard({ leadId, canManage, store }: ClassesCardProps) {
                       )}
                     </div>
                     <p className="text-xs text-muted-foreground mt-1">
-                      Started {new Date(enrollment.created_at).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}
+                      Started {formatDate(enrollment.created_at)}
                     </p>
                   </div>
                 );
@@ -293,6 +296,7 @@ export function ClassesCard({ leadId, canManage, store }: ClassesCardProps) {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {confirmDialog}
     </>
   );
 }

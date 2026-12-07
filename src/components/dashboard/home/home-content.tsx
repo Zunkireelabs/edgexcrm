@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useCallback, useMemo, useEffect } from "react";
+import { SectionHeading } from "@/components/ui/section-heading";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { GreetingHeader } from "./greeting-header";
@@ -178,7 +179,7 @@ export function HomeContent({
         <GreetingHeader userName={userName} />
 
         <Tabs value={activeTab} onValueChange={setActiveTab}>
-          <TabsList variant="line" className="border-b border-border w-full justify-start">
+          <TabsList variant="section">
             {HOME_TABS.map(({ value, label }) => (
               <TabsTrigger
                 key={value}
@@ -225,7 +226,7 @@ export function HomeContent({
             </div>
 
             <div>
-              <h2 className="text-xs font-medium uppercase tracking-wide text-muted-foreground mb-2">Leads &amp; Messages</h2>
+              <SectionHeading className="mb-2" as="h2">Leads &amp; messages</SectionHeading>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <MyLeadsCard leads={myLeads} />
                 <InboxSnapshotCard snapshot={inboxSnapshot} />

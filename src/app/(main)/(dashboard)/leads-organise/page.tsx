@@ -5,7 +5,9 @@ import { FEATURES } from "@/industries/_registry";
 import { canAccessList } from "@/lib/api/permissions";
 import { createServiceClient } from "@/lib/supabase/server";
 import type { LeadList } from "@/types/database";
-import Link from "next/link";
+import { PageTitle } from "@/components/ui/page-title";
+import { StatusDot } from "@/components/ui/status-dot";
+import { ListBox, ListRow } from "@/components/ui/list-row";
 
 export default async function LeadsOrganisePage() {
   const tenantData = await getCurrentUserTenant();
@@ -51,35 +53,20 @@ export default async function LeadsOrganisePage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-base font-bold">Leads Organise</h1>
-        <p className="text-sm text-muted-foreground mt-1">
-          Staging lists where imported leads land. Route chunks into the live pipeline.
-        </p>
-      </div>
+      <PageTitle description="Staging lists where imported leads land. Route chunks into the live pipeline.">Leads Organize</PageTitle>
 
-      <div className="grid gap-3">
+      <ListBox>
         {stagingLists.map((list) => (
-          <Link
+          <ListRow
             key={list.id}
             href={`/leads-organise/${list.slug}`}
             prefetch={false}
-            className="block border border-gray-200 rounded-lg p-4 bg-white hover:border-gray-300 hover:shadow-sm transition-all"
-          >
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="font-medium text-gray-900">{list.name}</p>
-                <p className="text-sm text-muted-foreground mt-0.5">
-                  Staging list · {countMap[list.id] ?? 0} leads
-                </p>
-              </div>
-              <span className="text-xs bg-amber-50 text-amber-700 border border-amber-200 rounded-full px-2.5 py-0.5 font-medium">
-                Staging
-              </span>
-            </div>
-          </Link>
+            title={list.name}
+            status={<StatusDot tone="neutral">Staging</StatusDot>}
+            details={`Staging list · ${countMap[list.id] ?? 0} leads`}
+          />
         ))}
-      </div>
+      </ListBox>
     </div>
   );
 }

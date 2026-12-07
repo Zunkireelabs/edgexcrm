@@ -1,3 +1,4 @@
+import { normalizeLegacySource } from "@/lib/leads/source-mapping";
 import { NextRequest } from "next/server";
 import { requestSmartAssignment } from "@/industries/education-consultancy/features/home/server/assignment/request";
 import {
@@ -258,10 +259,21 @@ export const POST = withIntegrationErrorBoundary(async function POST(request: Ne
     step: 1,
     custom_fields: (body.custom_fields as Record<string, unknown>) || {},
     file_urls: (body.file_urls as Record<string, string>) || {},
-    intake_source: (body.intake_source as string) || "integration",
-    intake_medium: (body.intake_medium as string) || null,
-    intake_campaign: (body.intake_campaign as string) || null,
-    intake_account: (body.intake_account as string) || null,
+    // EDGEX-204: education leads never store a free-text legacy category ("Api", "Form" …): it is mapped to the clean option
+    // (source-mapping.ts), with the channel "integration" (only when none was sent). Other industries are unchanged.
+    ...(tenantIndustryId === "education_consultancy"
+      ? normalizeLegacySource({
+          intakeSource: (body.intake_source as string) || "api",
+          intakeMedium: (body.intake_medium as string) || "integration",
+          intakeAccount: body.intake_account,
+          intakeCampaign: body.intake_campaign,
+        })
+      : {
+          intake_source: (body.intake_source as string) || "integration",
+          intake_medium: (body.intake_medium as string) || null,
+          intake_campaign: (body.intake_campaign as string) || null,
+          intake_account: (body.intake_account as string) || null,
+        }),
     preferred_contact_method: (body.preferred_contact_method as string) || null,
     ...(idempotencyKey && { idempotency_key: idempotencyKey }),
   };

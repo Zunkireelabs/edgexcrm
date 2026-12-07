@@ -34,7 +34,7 @@ export function SmsSettingsForm({ isAdmin }: SmsSettingsFormProps) {
       setSettings(updated);
       toast.success("SMS settings saved.");
     } catch (e) {
-      toast.error(e instanceof SmsApiError ? e.message : "Failed to save settings.");
+      toast.error(e instanceof SmsApiError ? e.message : "Couldn't save settings. Try again.");
     } finally {
       setSaving(false);
     }

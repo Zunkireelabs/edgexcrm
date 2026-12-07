@@ -66,12 +66,12 @@ export function CollaboratorsBlock({ leadId, teamMembers = [], canManage = false
         body: JSON.stringify({ user_id: selectedUserId }),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error?.message || "Failed to add");
+      if (!res.ok) throw new Error(json.error?.message || "Couldn't add. Try again.");
       setCollaborators((prev) => [...prev, json.data.collaborator]);
       setSelectedUserId("");
       toast.success("Collaborator added");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to add collaborator");
+      toast.error(err instanceof Error ? err.message : "Couldn't add collaborator. Try again.");
     } finally {
       setAdding(false);
     }
@@ -85,11 +85,11 @@ export function CollaboratorsBlock({ leadId, teamMembers = [], canManage = false
         method: "DELETE",
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error?.message || "Failed to remove");
+      if (!res.ok) throw new Error(json.error?.message || "Couldn't remove. Try again.");
       setCollaborators((prev) => prev.filter((c) => c.user_id !== userId));
       toast.success("Collaborator removed");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to remove collaborator");
+      toast.error(err instanceof Error ? err.message : "Couldn't remove collaborator. Try again.");
     } finally {
       setRemovingId(null);
     }

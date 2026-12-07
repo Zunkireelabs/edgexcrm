@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import type { LeadNote } from "@/types/database";
+import { formatDate, formatTime } from "@/lib/date";
 
 interface MentionUser {
   user_id: string;
@@ -63,7 +64,7 @@ export interface NotesTabRef {
 
 export const NotesTab = forwardRef<NotesTabRef, NotesTabProps>(
   function NotesTab(
-    { leadId, notes, onNotesChange, teamMemberNames = {}, teamMemberEmails = {}, currentUserId, canManageNotes = false, extraEntries = [] },
+    { leadId, notes, onNotesChange, teamMemberNames = {}, teamMemberEmails = {}, currentUserId, extraEntries = [] },
     ref,
   ) {
     const router = useRouter();
@@ -190,7 +191,7 @@ export const NotesTab = forwardRef<NotesTabRef, NotesTabProps>(
           mentioned_user_ids.length ? "Note added · people notified" : "Note added",
         );
       } catch {
-        toast.error("Failed to add note");
+        toast.error("Couldn't add note. Try again.");
       } finally {
         setAdding(false);
       }
@@ -387,7 +388,7 @@ function NoteCard({
       setIsEditing(false);
       toast.success("Note updated");
     } catch {
-      toast.error("Failed to edit note");
+      toast.error("Couldn't edit note. Try again.");
     } finally {
       setSaving(false);
     }
@@ -497,12 +498,5 @@ function renderWithMentions(content: string, labels: string[]): React.ReactNode 
 
 // Visible exact stamp: "Jun 23, 2026 · 2:42 PM".
 function formatExactStamp(dateString: string): string {
-  const d = new Date(dateString);
-  const date = d.toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
-  const time = d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
-  return `${date} · ${time}`;
+  return `${formatDate(dateString)} · ${formatTime(dateString)}`;
 }

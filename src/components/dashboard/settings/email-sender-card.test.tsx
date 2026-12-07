@@ -35,27 +35,27 @@ const STORED = {
 };
 const json = (status: number, body: unknown) => ({ ok: status >= 200 && status < 300, status, json: async () => body });
 
-describe("EmailSenderCard: no-reply address and colours", () => {
-  it("shows the stored no-reply address and both colours", async () => {
+describe("EmailSenderCard: no-reply address and colors", () => {
+  it("shows the stored no-reply address and both colors", async () => {
     fetchMock.mockResolvedValueOnce(json(200, { data: STORED }));
     render(<EmailSenderCard />);
     expect(await screen.findByLabelText("No-reply address (optional)")).toHaveValue("no-reply@mail.admizz.com");
-    expect(screen.getByLabelText("Layout colour")).toHaveValue("#0D1282");
-    expect(screen.getByLabelText("Accent colour")).toHaveValue("#FDED22");
+    expect(screen.getByLabelText("Layout color")).toHaveValue("#0D1282");
+    expect(screen.getByLabelText("Accent color")).toHaveValue("#FDED22");
   });
 
   it("is empty for a company that has not set them up", async () => {
     fetchMock.mockResolvedValueOnce(json(200, { data: { ...STORED, no_reply_address: null, template_color: null, template_accent: null, template_logo_url: null } }));
     render(<EmailSenderCard />);
     expect(await screen.findByLabelText("No-reply address (optional)")).toHaveValue("");
-    expect(screen.getByLabelText("Layout colour")).toHaveValue("");
+    expect(screen.getByLabelText("Layout color")).toHaveValue("");
   });
 
   it("Save sends all seven fields, empty ones as null", async () => {
     fetchMock.mockResolvedValueOnce(json(200, { data: { ...STORED, no_reply_address: null, template_color: null, template_accent: null, template_logo_url: null } }));
     render(<EmailSenderCard />);
     fireEvent.change(await screen.findByLabelText("No-reply address (optional)"), { target: { value: "no-reply@mail.admizz.com" } });
-    fireEvent.change(screen.getByLabelText("Layout colour"), { target: { value: "#0D1282" } });
+    fireEvent.change(screen.getByLabelText("Layout color"), { target: { value: "#0D1282" } });
     fetchMock.mockResolvedValueOnce(json(200, { data: STORED }));
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(toastSuccess).toHaveBeenCalled());
@@ -69,6 +69,7 @@ describe("EmailSenderCard: no-reply address and colours", () => {
       template_color: "#0D1282",
       template_accent: null,
       template_logo_url: null,
+      footer_links: { website: "", facebook: "", instagram: "", linkedin: "", youtube: "", tiktok: "", x: "", privacy: "", terms: "" },
     });
   });
 
@@ -122,5 +123,38 @@ describe("EmailSenderCard: no-reply address and colours", () => {
     expect(screen.queryByAltText("Logo preview")).toBeNull();
     fireEvent.change(input, { target: { value: "http://insecure.example.com/a.png" } });
     expect(screen.queryByAltText("Logo preview")).toBeNull();
+  });
+});
+
+describe("EmailSenderCard: footer links (EDGEX-212)", () => {
+  it("shows the stored links, and Save sends footer_links with the filled ones", async () => {
+    fetchMock.mockResolvedValueOnce(json(200, { data: { ...STORED, footer_links: { website: "https://admizzeducation.com" } } }));
+    render(<EmailSenderCard />);
+    expect(await screen.findByLabelText("Website")).toHaveValue("https://admizzeducation.com");
+    fireEvent.change(screen.getByLabelText("Facebook"), { target: { value: "https://facebook.com/admizz" } });
+    fireEvent.change(screen.getByLabelText("Privacy policy"), { target: { value: "https://admizzeducation.com/privacy" } });
+    fetchMock.mockResolvedValueOnce(json(200, { data: STORED }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalled());
+    const body = JSON.parse(fetchMock.mock.calls[1][1].body);
+    expect(body.footer_links).toMatchObject({ website: "https://admizzeducation.com", facebook: "https://facebook.com/admizz", privacy: "https://admizzeducation.com/privacy", x: "" });
+  });
+
+  it("a bad link shows an error under its box and nothing is sent", async () => {
+    fetchMock.mockResolvedValueOnce(json(200, { data: STORED }));
+    render(<EmailSenderCard />);
+    fireEvent.change(await screen.findByLabelText("Instagram"), { target: { value: "http://instagram.com/admizz" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Use a link starting with https://")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(1); // only the initial load
+  });
+
+  it("shows the server's per-field reason under the box", async () => {
+    fetchMock.mockResolvedValueOnce(json(200, { data: STORED }));
+    render(<EmailSenderCard />);
+    fireEvent.change(await screen.findByLabelText("Website"), { target: { value: "https://admizzeducation.com" } });
+    fetchMock.mockResolvedValueOnce(json(422, { error: { details: { "footer_links.website": ["Use a link starting with https://"] } } }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Use a link starting with https://")).toBeInTheDocument();
   });
 });

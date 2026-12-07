@@ -21,7 +21,7 @@ import { HtmlSourceEditor } from "@/industries/_shared/features/email/components
 import { Button } from "@/components/ui/button";
 import { AdvancedFilterBar } from "@/components/filters/advanced-filter-bar";
 import type { FilterOption, HierarchicalFieldGroups } from "@/components/filters/types";
-import { leadFields, withoutCollaboratorExclusion } from "@/lib/filters/registry/leads";
+import { leadFields, forAudienceBuilder } from "@/lib/filters/registry/leads";
 import { isOffFunnelLeadList } from "@/lib/leads/list-funnel";
 import { useEduTaxonomy } from "@/hooks/use-edu-taxonomy";
 import { EMPTY_TREE, type CompileCtx, type FilterCondition, type FilterTree } from "@/lib/filters/types";
@@ -32,6 +32,7 @@ import { RecipientsPreviewDialog } from "./recipients-preview-dialog";
 import { SendConfirmDialog } from "./send-confirm-dialog";
 import { emailBlastSend, emailBlastGet, EmailBlastApiError } from "../lib/api-client";
 import type { EmailBlastAudienceCountResponse, EmailBlastRow, EmailBlastPreviewResponse, EmailBlastSettings } from "../lib/types";
+import { formatTime } from "@/lib/date";
 
 // Same fallback options as the SMS composer — no per-pipeline list on this
 // surface, and the same status/tag vocabulary leads-table.tsx offers.
@@ -186,7 +187,7 @@ export function BlastComposer({ blast, onSent, canSendEmail, isAdmin }: BlastCom
     () => leadFields({ tz: "UTC", now: new Date(0), industryId: "education_consultancy", permissions: {} } satisfies CompileCtx),
     []
   );
-  const fields = useMemo(() => withoutCollaboratorExclusion(Object.values(registry)), [registry]);
+  const fields = useMemo(() => forAudienceBuilder(Object.values(registry)), [registry]);
 
   const [forms, setForms] = useState<{ id: string; name: string }[]>([]);
   const [sourceFacet, setSourceFacet] = useState<{ name: string; count: number }[]>([]);
@@ -307,7 +308,7 @@ export function BlastComposer({ blast, onSent, canSendEmail, isAdmin }: BlastCom
       setConfirmOpen(true);
     } catch (e) {
       setPreviewError(e instanceof EmailBlastApiError ? e.message : "Failed to build preview.");
-      toast.error(previewError ?? "Failed to build preview.");
+      toast.error(previewError ?? "Couldn't build preview. Try again.");
     } finally {
       setPreviewLoading(false);
     }
@@ -371,7 +372,7 @@ export function BlastComposer({ blast, onSent, canSendEmail, isAdmin }: BlastCom
           showFormatToggle={false}
           disabled={!canSendEmail}
         />
-        <p className="text-xs text-muted-foreground">{saving ? "Saving…" : savedAt ? `Saved ${savedAt.toLocaleTimeString()}` : "Draft"}</p>
+        <p className="text-xs text-muted-foreground">{saving ? "Saving…" : savedAt ? `Saved ${formatTime(savedAt)}` : "Draft"}</p>
       </div>
 
       <div className="flex flex-col gap-1.5">

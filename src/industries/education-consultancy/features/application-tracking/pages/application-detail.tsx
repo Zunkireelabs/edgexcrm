@@ -9,47 +9,31 @@ import {
   CaretDownIcon,
   PencilSimpleIcon,
   XIcon,
-  CheckIcon,
-  CircleNotchIcon,
-  TrashIcon,
   GraduationCapIcon,
   MapPinIcon,
   CalendarIcon,
   UserPlusIcon,
+  NotePencilIcon,
+  FileTextIcon,
+  CalendarBlankIcon,
+  ShieldCheckIcon,
 } from "@/components/icons";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent } from "@/components/ui/card";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { ContactCard } from "@/components/dashboard/lead/contact-card";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { DialogKeyHint } from "@/components/ui/dialog";
+import { getLeadFullName } from "@/components/dashboard/lead/lead-name";
+import { StudentContactHeader } from "../../lead-detail/student-contact-header";
+import { ApplicationDeleteMenu, ApplicationMoreMenu } from "../components/application-more-menu";
 import { consentProfileKey } from "@/lib/consent/readiness";
 import { ConsentCard } from "../components/consent-card";
 import { StatusBadge } from "../components/status-badge";
 import { StageStepperHorizontal } from "../components/stage-stepper-horizontal";
 import { resolvePipelineStages } from "../lib/pipeline-stages";
 import { ApplicationTabs } from "../components/application-tabs";
-import { AutocompleteInput } from "../components/autocomplete-input";
-import { useApplicationReferenceData, getCollegeSuggestions } from "../hooks/use-application-reference-data";
+import { useApplicationReferenceData } from "../hooks/use-application-reference-data";
 import { useEduTaxonomy } from "@/hooks/use-edu-taxonomy";
-import { DestinationsMultiSelect } from "@/components/dashboard/destinations-multi-select";
-import { AddUniversityWithProgramsDialog } from "../components/add-university-with-programs-dialog";
+import { EditApplicationDialog } from "../components/edit-application-dialog";
 import { BOARD_BACK_PARAM, applicationDetailHref, boardBackHref } from "../lib/applications-url";
 import {
   boardQueryOf, fetchAdjacentApplicationId, readApplicationNav, resolveApplicationNav, writeApplicationNav,
@@ -59,29 +43,28 @@ import { stageReachedDates } from "../lib/stage-dates";
 import { NavButton } from "../../record-preview/record-preview";
 import { shouldHandleNavKey } from "../../record-preview/lib/nav";
 import { CARD_FRAME } from "../../lead-detail/ui";
+import { addedLabel } from "../../lead-detail/left-column";
+import { DetailRow } from "../../lead-detail/details";
+import { RailSection } from "../../lead-detail/right-rail";
 import type { Application, ApplicationStage, Lead } from "@/types/database";
 import type { LeadActivity } from "@/lib/supabase/queries";
 import { normalizeDestinations, normalizeFieldOfStudy, normalizeDegreeLevel } from "@/lib/leads/destination-normalize";
+import { formatDate } from "@/lib/date";
+
+// EDGEX-191 one spacing scale for the three columns: columns p-3, cards p-4 (Card's own py-6 removed), space-y-3 between cards.
+// Same type scale as the lead page (right rail section titles, Details grid keys / values), EDGEX-193.
+const LABEL = "block text-[12px] font-medium leading-4 text-black/[.63]";
+const VALUE = "text-[14px] font-medium leading-5 text-[#101112]";
+/** A Details value; the empty dash is dimmed like the lead page's empty rows. */
+function V({ children, className }: { children: React.ReactNode; className?: string }) {
+  return <p className={`${VALUE} ${children === "—" ? "!text-black/50" : ""} ${className ?? ""}`}>{children}</p>;
+}
+const THIN_SCROLL = "[scrollbar-color:#d0d3d7_transparent] [scrollbar-width:thin]";
+const SECTION_BOX = "rounded-[12px] p-3 shadow-[inset_0_0_0_1px_#eeeff1]";
+const CARD_CLASS = "rounded-lg border py-0 shadow-none";
 
 // Stages at or beyond conditional_offer where offer_type becomes prominent
 const OFFER_STAGE_POSITIONS = new Set([3, 4, 5, 6, 7, 8]);
-
-// Settings-managed lookup values (intake month/year names) are admin-editable
-// free text, not developer-controlled constants — they must be escaped
-// before being interpolated into a RegExp pattern, or a name containing a
-// metacharacter (e.g. "*Fall*") throws SyntaxError at match time.
-function escapeRegExp(s: string): string {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-function formatDate(dateString: string | null): string {
-  if (!dateString) return "—";
-  return new Date(dateString).toLocaleDateString("en-US", {
-    month: "long",
-    day: "numeric",
-    year: "numeric",
-  });
-}
 
 function computeProgress(stages: ApplicationStage[], currentStageId: string): number {
   const current = stages.find((s) => s.id === currentStageId);
@@ -137,65 +120,17 @@ export function ApplicationDetailPage({
   const [teamMemberEmails, setTeamMemberEmails] = useState<Record<string, string>>({});
   const [teamMemberNames, setTeamMemberNames] = useState<Record<string, string>>({});
 
-  const [editing, setEditing] = useState(false);
-  const [saving, setSaving] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
+  // The student card's Note / Task buttons ask the tabs to open that tab's add box (a fresh nonce each click).
+  const [tabRequest, setTabRequest] = useState<{ kind: "note" | "task"; nonce: number } | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
-  // Editable detail fields (lifted from application-detail-sheet.tsx)
-  const [universityName, setUniversityName] = useState("");
-  const [programName, setProgramName] = useState("");
-  const [intakeMonth, setIntakeMonth] = useState("");
-  const [intakeYear, setIntakeYear] = useState("");
-  // True only once the admin actually changes one of the Month/Year dropdowns
-  // during this edit session. Guards against saveEdit() silently overwriting
-  // a legacy free-text intake_term (e.g. "Sep 2026", an Excel date serial)
-  // that the dropdown pre-fill couldn't cleanly parse back — see startEdit().
-  const [intakeTouched, setIntakeTouched] = useState(false);
-  // True when the original intake_term had real content but startEdit()
-  // couldn't confidently parse BOTH Month and Year out of it (e.g. "Sep 2026"
-  // — abbreviated month, only the year matches). In this case touching just
-  // one dropdown must not be allowed to synthesize a value that silently
-  // drops the half that never made it into the UI — see saveEdit().
-  const [intakeLegacyAmbiguous, setIntakeLegacyAmbiguous] = useState(false);
-  // Set when the legacy intake_term's year parses cleanly but predates the
-  // Settings-managed intake_years rolling window (e.g. a migrated "September
-  // 2019" record). We still know the exact value — there's no need to guess
-  // or block forever — so it's injected as an extra selectable Year option
-  // for this edit session instead of being unrepresentable, which would
-  // otherwise leave the intakeLegacyAmbiguous guard impossible to satisfy.
-  const [intakeYearLegacyOutOfRange, setIntakeYearLegacyOutOfRange] = useState<string | null>(null);
-  const [countries, setCountries] = useState<string[]>([]);
-  const [degreeLevel, setDegreeLevel] = useState("");
-  const [fieldOfStudy, setFieldOfStudy] = useState("");
-  const [deadline, setDeadline] = useState("");
-  const [offerType, setOfferType] = useState<"" | "conditional" | "unconditional">("");
-  const [offerLetterUrl, setOfferLetterUrl] = useState("");
-  const [notes, setNotes] = useState("");
-  const [agentId, setAgentId] = useState("");
-  const [appliedDate, setAppliedDate] = useState("");
-  const [intakeStartDate, setIntakeStartDate] = useState("");
   const {
     agents, partnerColleges, countries: countryOptions, intakeMonths, intakeYears,
     createPartnerCollege, createProgram, fetchDistinctProgramNames,
   } = useApplicationReferenceData();
   const { studyLevels, fieldsOfStudy } = useEduTaxonomy();
-  const [addUniversityDialogOpen, setAddUniversityDialogOpen] = useState(false);
-  const [pendingUniversityName, setPendingUniversityName] = useState("");
-
-  // Colleges tagged to any of the selected countries (+ untagged) rank first;
-  // every college stays selectable so the autocomplete's dedupe check never
-  // misses one — see getCollegeSuggestions().
-  const collegeSuggestions = getCollegeSuggestions(partnerColleges, countries);
-
-  // Settings' normal rolling window, plus the current application's own
-  // out-of-window legacy year if it has one — so it's an actual selectable
-  // option (see intakeYearLegacyOutOfRange above) instead of silently unable
-  // to satisfy the save guard.
-  const yearOptions =
-    intakeYearLegacyOutOfRange && !intakeYears.includes(intakeYearLegacyOutOfRange)
-      ? [intakeYearLegacyOutOfRange, ...intakeYears]
-      : intakeYears;
 
   const stageDates = useMemo(() => stageReachedDates(activityTimeline), [activityTimeline]);
   const currentStage = stages.find((s) => s.id === application.stage_id);
@@ -209,11 +144,6 @@ export function ApplicationDetailPage({
   const showOfferType = currentStage != null && OFFER_STAGE_POSITIONS.has(currentStage.position);
   const leadId =
     (application.leads as { id?: string } | null)?.id ?? application.lead_id;
-
-  async function handleCreateCollege(name: string) {
-    setPendingUniversityName(name);
-    setAddUniversityDialogOpen(true);
-  }
 
   // Fetch team member emails for timeline display
   useEffect(() => {
@@ -232,113 +162,10 @@ export function ApplicationDetailPage({
       .catch(() => {});
   }, []);
 
-  function startEdit() {
-    setUniversityName(application.university_name ?? "");
-    setProgramName(application.program_name ?? "");
-    // Best-effort: existing intake_term values are inconsistent free text
-    // ("Sep 2026", "September", "SEP-2026", a stray Excel date serial, etc.)
-    // from before this became a dropdown. Only pre-fill Month/Year when the
-    // old value clearly matches a known month (full name OR standard
-    // 3-letter abbreviation — real prod data is full of the latter) and a
-    // 4-digit year; otherwise leave both blank for the admin to pick fresh
-    // rather than guess wrong.
-    const raw = application.intake_term ?? "";
-    const matchedMonth = intakeMonths.find((m) => {
-      // Word-boundary-based, not a plain substring test — a bare full name
-      // OR its 3-letter abbreviation can otherwise false-positive inside an
-      // unrelated word ("Marching Band Fee" contains "march" as a literal
-      // substring), which would wrongly mark a genuinely-unmatched legacy
-      // value as a trustworthy, unambiguous parse. `intakeMonths` entries are
-      // admin-editable free text (only required+maxLength validated), so
-      // they're escaped before being interpolated into the pattern — an
-      // unescaped regex metacharacter in a custom month name would otherwise
-      // throw here and break the Edit button for every application.
-      const escaped = escapeRegExp(m);
-      if (new RegExp(`\\b${escaped}\\b`, "i").test(raw)) return true;
-      return new RegExp(`\\b${escapeRegExp(m.slice(0, 3))}\\b`, "i").test(raw);
-    });
-    const rawYear = raw.match(/\b(20\d{2})\b/)?.[1];
-    // A cleanly-parsed year outside Settings' rolling window (e.g. a
-    // migrated record's "2019") is still a known, exact value — pre-fill it
-    // and inject it as an extra Year option (see yearOptions above) rather
-    // than leaving it blank and unrepresentable, which would otherwise make
-    // the ambiguity guard below permanently unsatisfiable for this record.
-    setIntakeMonth(matchedMonth ?? "");
-    setIntakeYear(rawYear ?? "");
-    setIntakeYearLegacyOutOfRange(rawYear && !intakeYears.includes(rawYear) ? rawYear : null);
-    setIntakeTouched(false);
-    setIntakeLegacyAmbiguous(raw.trim() !== "" && (matchedMonth == null || rawYear == null));
-    setCountries(application.countries ?? []);
-    setDegreeLevel(application.degree_level ?? "");
-    setFieldOfStudy(application.field_of_study ?? "");
-    setDeadline(application.application_deadline ?? "");
-    setOfferType((application.offer_type as "" | "conditional" | "unconditional") ?? "");
-    setOfferLetterUrl(application.offer_letter_url ?? "");
-    setNotes(application.notes ?? "");
-    setAgentId(application.agent_id ?? "");
-    setAppliedDate(application.applied_date ?? "");
-    setIntakeStartDate(application.intake_start_date ?? "");
-    setEditing(true);
-  }
-
-  async function saveEdit() {
-    if (!universityName.trim()) { toast.error("University name is required"); return; }
-    if (!programName.trim()) { toast.error("Program name is required"); return; }
-    // The original intake_term had content that couldn't be fully split into
-    // Month + Year (e.g. "Sep 2026" — abbreviated month). Touching only one
-    // of the two dropdowns is not enough information to safely replace it:
-    // saving now would silently drop whichever half never got parsed. Block
-    // until both are set, instead of quietly truncating real application data.
-    if (intakeTouched && intakeLegacyAmbiguous && !(intakeMonth && intakeYear)) {
-      toast.error("Original Intake Term (\"" + (application.intake_term ?? "") + "\") couldn't be fully read into Month + Year — please set both before saving.");
-      return;
-    }
-    setSaving(true);
-    try {
-      // Only overwrite intake_term if the admin actually changed Month/Year
-      // this session — otherwise preserve the original value untouched, even
-      // if it's legacy free text startEdit() couldn't cleanly parse back into
-      // the dropdowns. Prevents an unrelated field edit (e.g. Deadline) from
-      // silently truncating or nulling a real intake date.
-      const intakeTermPatch = intakeTouched
-        ? [intakeMonth, intakeYear].filter(Boolean).join(" ") || null
-        : application.intake_term;
-
-      const patch: Record<string, unknown> = {
-        university_name: universityName.trim(),
-        program_name: programName.trim(),
-        intake_term: intakeTermPatch,
-        countries,
-        degree_level: degreeLevel && degreeLevel !== "__none__" ? degreeLevel : null,
-        field_of_study: fieldOfStudy && fieldOfStudy !== "__none__" ? fieldOfStudy : null,
-        application_deadline: deadline || null,
-        offer_type: offerType || null,
-        offer_letter_url: offerLetterUrl.trim() || null,
-        notes: notes.trim() || null,
-        agent_id: agentId && agentId !== "__none__" ? agentId : null,
-        applied_date: appliedDate || null,
-        intake_start_date: intakeStartDate || null,
-      };
-
-      const res = await fetch(`/api/v1/applications/${application.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(patch),
-      });
-      if (!res.ok) {
-        const { error } = await res.json();
-        throw new Error(error?.message ?? "Failed to save");
-      }
-      const { data } = await res.json();
-      setApplication(data as Application);
-      setEditing(false);
-      toast.success("Application saved");
-      router.refresh();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to save");
-    } finally {
-      setSaving(false);
-    }
+  // The edit dialog saved: show the new values and refresh the server data (same as the old inline save).
+  function handleEditSaved(updated: Application) {
+    setApplication(updated);
+    router.refresh();
   }
 
   function handleStageChange(newStageId: string, newStatus: string) {
@@ -355,16 +182,16 @@ export function ApplicationDetailPage({
     setDeleting(true);
     try {
       const res = await fetch(`/api/v1/applications/${application.id}`, { method: "DELETE" });
-      if (!res.ok) throw new Error("Failed to delete");
+      if (!res.ok) throw new Error("Couldn't delete. Try again.");
       toast.success("Application deleted");
       router.push(backHref);
     } catch {
-      toast.error("Failed to delete application");
+      toast.error("Couldn't delete application. Try again.");
       setDeleting(false);
     }
   }
 
-  // Build a minimal Lead shape for ContactCard from fullLead or the embedded join
+  // Build a minimal Lead shape for the student card from fullLead or the embedded join
   const leadForCard: Lead | null = fullLead ?? (() => {
     const embedded = application.leads as { id: string; first_name: string | null; last_name: string | null; email: string | null } | null;
     if (!embedded) return null;
@@ -380,13 +207,18 @@ export function ApplicationDetailPage({
   const creatorId = activityTimeline.find((a) => a.action === "application.created")?.user_id ?? null;
   const createdByEmail = creatorId ? (teamMemberEmails[creatorId] ?? null) : null;
   const createdByName = creatorId ? (teamMemberNames[creatorId] ?? null) : null;
+  // "Added Nov 5 · Manual entry" under the name, from the student lead already loaded (no extra fetch; a missing part is left out).
+  const studentSource = fullLead?.intake_source ? fullLead.intake_source.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase()) : null;
+  const studentCreated = fullLead?.created_at ? `Added ${addedLabel(fullLead.created_at)}${studentSource ? ` · ${studentSource}` : ""}` : studentSource;
+  // A few words sit in a property row; anything longer (or with line breaks) gets a heading and open text.
+  const longNotes = !!application.notes && (application.notes.length > 48 || application.notes.includes("\n"));
 
   // ── prev / next (edgex.applicationNav): arrows + counter only when THIS application is in the stored context ──
   const [navCtx, setNavCtx] = useState<ApplicationNavContext | null>(null);
   useEffect(() => { setNavCtx(readApplicationNav()); }, [initialApplication.id]);
   const nav = useMemo(() => resolveApplicationNav(navCtx, initialApplication.id), [navCtx, initialApplication.id]);
-  // Never step away while a save/delete is running or while the edit form is open (unsaved changes).
-  const navBusy = saving || deleting || editing;
+  // Never step away while a delete is running or while the edit dialog is open (unsaved changes).
+  const navBusy = deleting || editOpen;
   const goApplication = useCallback(
     async (dir: "next" | "prev") => {
       if (!nav || !navCtx || navBusy) return;
@@ -413,8 +245,15 @@ export function ApplicationDetailPage({
     return () => document.removeEventListener("keydown", onKey);
   }, [goApplication]);
 
+  // The offer-type pill is hidden when the current stage badge already says the same thing (e.g. stage "Conditional Offer"
+  // + offer_type "conditional"); kept when they differ.
+  const offerPillRedundant =
+    !!application.offer_type &&
+    !!currentStage &&
+    [`${application.offer_type} offer`, application.offer_type].includes(currentStage.name.trim().toLowerCase());
+
   return (
-    <div className="flex h-full min-h-[640px] flex-col overflow-hidden bg-white font-medium" data-testid="application-detail">
+    <div className="flex h-full min-h-[520px] flex-col overflow-hidden bg-white font-medium" data-testid="application-detail">
       {/* Header strip (48px): back, prev/next, counter, then the actions (same frame as the Lead page) */}
       <header className="flex h-12 flex-none items-center gap-1 border-b border-[#e8e9eb] px-3" data-testid="application-header-strip">
         <Link
@@ -437,34 +276,14 @@ export function ApplicationDetailPage({
           </>
         )}
         <span className="flex-1" />
-        {(canEdit || canDelete) && !editing && (
+        {(canEdit || canDelete) && (
           <>
             {canEdit && (
-              <button type="button" aria-label="Edit application" onClick={startEdit} className="inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-[8px] px-2 text-[14px] text-black/[.63] outline-none hover:bg-[#f6f7f9] focus-visible:ring-2 focus-visible:ring-[#266df0]/50 disabled:opacity-40">
+              <button type="button" aria-label="Edit application" onClick={() => setEditOpen(true)} className="inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-[8px] px-2 text-[14px] text-black/[.63] outline-none hover:bg-[#f6f7f9] focus-visible:ring-2 focus-visible:ring-[#266df0]/50 disabled:opacity-40">
                 <PencilSimpleIcon className="size-[14px]" aria-hidden /><span className="max-[430px]:hidden">Edit</span>
               </button>
             )}
-            {canDelete && (
-              <button type="button" aria-label="Delete application" onClick={() => setDeleteOpen(true)} className="inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-[8px] px-2 text-[14px] text-black/[.63] outline-none hover:bg-[#f6f7f9] focus-visible:ring-2 focus-visible:ring-[#266df0]/50 disabled:opacity-40 text-destructive hover:text-destructive">
-                <TrashIcon className="size-[14px]" aria-hidden />
-              </button>
-            )}
-          </>
-        )}
-        {editing && (
-          <>
-            <Button size="sm" variant="outline" aria-label="Cancel edit" onClick={() => setEditing(false)} disabled={saving} className="h-7 px-2">
-              <XIcon className="h-3.5 w-3.5" />
-            </Button>
-            <Button
-              size="sm"
-              aria-label="Save changes"
-              onClick={saveEdit}
-              disabled={saving || !universityName.trim() || !programName.trim()}
-              className="h-7 px-2"
-            >
-              {saving ? <CircleNotchIcon className="h-3.5 w-3.5 animate-spin" /> : <CheckIcon className="h-3.5 w-3.5" />}
-            </Button>
+            {canDelete && <ApplicationDeleteMenu onDelete={() => setDeleteOpen(true)} />}
           </>
         )}
       </header>
@@ -473,9 +292,8 @@ export function ApplicationDetailPage({
       <section
         aria-label="Application stage"
         data-testid="application-stage-card"
-        className="max-h-[45vh] flex-none overflow-y-auto border-b border-[#e8e9eb] px-5 py-4 max-[640px]:px-4 max-[640px]:py-3"
+        className={`max-h-[45vh] flex-none overflow-y-auto border-b border-[#e8e9eb] px-3 py-2.5 ${THIN_SCROLL}`}
       >
-        <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Application Stage</p>
         <StageStepperHorizontal
           stages={pipelineStages}
           currentStageId={application.stage_id}
@@ -486,84 +304,74 @@ export function ApplicationDetailPage({
         />
       </section>
 
-      <div className={`flex min-h-0 flex-1 max-[1023px]:flex-col max-[1023px]:overflow-y-auto ${CARD_FRAME}`}>
+      <div className={`flex min-h-0 flex-1 max-[1199px]:flex-col max-[1199px]:overflow-y-auto ${CARD_FRAME}`}>
         {/* ── LEFT 320: student ── */}
-        <aside aria-label="Student" data-testid="application-left" className="w-[320px] flex-none space-y-4 overflow-y-auto border-r border-[#e8e9eb] p-4 [scrollbar-color:#d0d3d7_transparent] [scrollbar-width:thin] max-[1023px]:w-full max-[1023px]:overflow-visible max-[1023px]:border-r-0">
+        <aside aria-label="Student" data-testid="application-left" className={`w-[304px] flex-none overflow-y-auto border-r border-[#e8e9eb] pb-4 min-[1440px]:w-[320px] ${THIN_SCROLL} max-[1199px]:w-full max-[1199px]:overflow-visible max-[1199px]:border-r-0`}>
           {leadForCard ? (
-            <ContactCard lead={leadForCard} />
-          ) : (
-            <Card className="border shadow-none rounded-lg">
-              <CardContent className="p-5 text-sm text-muted-foreground text-center">
-                Student not found
-              </CardContent>
-            </Card>
-          )}
-
-          {/* Link back to the student record (the old Student Info card is gone) */}
-          {fullLead && (
-            <Link href={`/leads/${leadId}`} className="block px-1 text-xs text-primary hover:underline">
-              View student record →
-            </Link>
-          )}
-
-          {/* Created By */}
-          <Card className="border shadow-none rounded-lg">
-            <CardContent className="p-5">
-              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-3">
-                Created By
-              </p>
-              {createdByName || createdByEmail ? (
-                <div className="flex items-start gap-2.5">
-                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
-                    <UserPlusIcon className="h-4 w-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium text-foreground truncate">
-                      {createdByName ?? createdByEmail}
-                    </p>
-                    {createdByName && createdByEmail && (
-                      <p className="text-xs text-muted-foreground truncate">{createdByEmail}</p>
-                    )}
-                  </div>
+            // Same open student block as the lead page (EDGEX-193 / EDGEX-211): no box, contact lines, then Email · Call · WhatsApp · Note · Task · ···.
+            <div data-testid="application-student-card">
+              <StudentContactHeader
+                className="px-4 pb-3 pt-4"
+                name={getLeadFullName(leadForCard, "Unnamed student")}
+                displayId={leadForCard.display_id ?? null}
+                created={studentCreated}
+                phone={leadForCard.phone} email={leadForCard.email}
+                // Email keeps what this page always did: open the student's mail app (not the lead page's composer).
+                onEmail={() => { if (leadForCard.email) window.location.href = `mailto:${leadForCard.email}`; }}
+                onNote={() => setTabRequest((r) => ({ kind: "note", nonce: (r?.nonce ?? 0) + 1 }))}
+                onTask={() => setTabRequest((r) => ({ kind: "task", nonce: (r?.nonce ?? 0) + 1 }))}
+                more={<ApplicationMoreMenu applicationId={application.id} />}
+                shortcutHints={false}
+              />
+              {fullLead && (
+                <div className="px-4 pb-1">
+                  <Link href={`/leads/${leadId}`} className="inline-block rounded-[4px] text-[13px] text-[#6b6f76] outline-none hover:text-[#101112] focus-visible:ring-2 focus-visible:ring-[#266df0]/50">
+                    View student record →
+                  </Link>
                 </div>
-              ) : (
-                <p className="text-sm text-muted-foreground">—</p>
               )}
-            </CardContent>
-          </Card>
+            </div>
+          ) : (
+            <div className="p-3">
+              <Card className={CARD_CLASS}>
+                <CardContent className="p-4 text-sm text-muted-foreground text-center">
+                  Student not found
+                </CardContent>
+              </Card>
+            </div>
+          )}
 
-          {/* Notes */}
-          <Card className="border shadow-none rounded-lg">
-            <CardContent className="p-5">
-              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-3">
-                Notes
-              </p>
-              {editing ? (
-                <Textarea
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Internal notes..."
-                  rows={3}
-                />
-              ) : (
-                <p className="text-sm text-muted-foreground whitespace-pre-wrap">
-                  {application.notes ?? "—"}
-                </p>
-              )}
-            </CardContent>
-          </Card>
+          {/* Created by (+ short notes): property rows like Assignee / Collaborators on the lead page. */}
+          <div className="mt-2.5 px-2.5" role="list" aria-label="Application properties">
+            <DetailRow icon={<UserPlusIcon />} label="Created by" empty={!(createdByName || createdByEmail)}>
+              {createdByName ?? createdByEmail ?? "—"}
+            </DetailRow>
+            {!longNotes && (
+              <DetailRow icon={<NotePencilIcon />} label="Notes" empty={!application.notes}>
+                {application.notes ? application.notes : "—"}
+              </DetailRow>
+            )}
+          </div>
+
+          {/* Long notes: a "Notes" heading like the lead page's "Details", then the text (no box). */}
+          {longNotes && (
+            <div className="mt-2.5">
+              <h2 className="m-0 flex h-9 items-center px-4 text-[14px] font-medium leading-5 text-[#101112]">Notes</h2>
+              <p className="m-0 whitespace-pre-wrap break-words px-4 text-[14px] leading-5 text-[#2b2d2f]">{application.notes}</p>
+            </div>
+          )}
         </aside>
 
         {/* ── MIDDLE: header + tabs ── */}
-        <main data-testid="application-middle" className="flex min-w-0 flex-1 flex-col overflow-y-auto max-[1023px]:overflow-visible">
-          <div className="space-y-3 border-b border-[#e8e9eb] p-5">
+        <main data-testid="application-middle" className={`flex min-w-0 flex-1 flex-col overflow-y-auto ${THIN_SCROLL} max-[1199px]:overflow-visible`}>
+          <div className="space-y-3 border-b border-[#e8e9eb] p-4">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <GraduationCapIcon className="h-4 w-4 text-muted-foreground shrink-0" />
-                    <h1 className="text-lg font-bold leading-tight">{application.university_name}</h1>
+                  <div className="flex items-start gap-2">
+                    <GraduationCapIcon className="mt-0.5 h-4 w-4 text-muted-foreground shrink-0" />
+                    <h1 className="line-clamp-2 min-w-0 text-[18px] font-semibold leading-6 tracking-[-.01em]" title={application.university_name}>{application.university_name}</h1>
                   </div>
-                  <p className="text-sm text-muted-foreground mt-0.5">{application.program_name}</p>
+                  <p className="m-0 mt-0.5 line-clamp-2 text-[14px] leading-5 text-black/[.63]" title={application.program_name}>{application.program_name}</p>
                   <div className="flex items-center gap-3 mt-2 flex-wrap">
                     {currentStage && (
                       <StatusBadge
@@ -600,7 +408,7 @@ export function ApplicationDetailPage({
               </div>
 
               {/* Offer type badge */}
-              {application.offer_type && (
+              {application.offer_type && !offerPillRedundant && (
                 <span
                   className={`inline-block text-[10px] font-semibold px-2 py-0.5 rounded-full ${
                     application.offer_type === "unconditional"
@@ -635,310 +443,151 @@ export function ApplicationDetailPage({
                 lead={fullLead}
                 assigneeId={application.assigned_to ?? fullLead?.assigned_to ?? null}
                 canEdit={canEdit}
+                request={tabRequest}
             />
           </div>
         </main>
 
         {/* ── RIGHT: details + consent ── */}
-        <aside aria-label="Application details" data-testid="application-right" className="w-[340px] flex-none space-y-4 overflow-y-auto border-l border-[#e8e9eb] p-4 [scrollbar-color:#d0d3d7_transparent] [scrollbar-width:thin] max-[1023px]:w-full max-[1023px]:overflow-visible max-[1023px]:border-l-0">
-          <Card className="border shadow-none rounded-lg">
-            <CardContent className="p-5 space-y-4">
-              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-                Details
-              </p>
-
-              {/* Study details — two compact columns (long fields span both); Created by lives in the left "Created By" card. */}
+        <aside aria-label="Application details" data-testid="application-right" className={`w-[296px] flex-none overflow-y-auto border-l border-[#e8e9eb] px-3 pb-4 pt-1 min-[1440px]:w-[340px] ${THIN_SCROLL} max-[1199px]:w-full max-[1199px]:overflow-visible max-[1199px]:border-l-0`}>
+          {/* Same section pattern as the lead page's right rail: icon + title outside, a light box with the rows inside. */}
+          <RailSection icon={<FileTextIcon />} title="Details" testId="app-details">
+            <div className={SECTION_BOX}>
+              {/* Study details: two compact columns (long fields span both). */}
               <div className="grid grid-cols-2 gap-x-4 gap-y-3">
-              {/* University */}
-              <div className="col-span-2 space-y-1">
-                <Label className="text-xs text-muted-foreground">University</Label>
-                {editing ? (
-                  <AutocompleteInput
-                    value={universityName}
-                    onChange={setUniversityName}
-                    suggestions={collegeSuggestions}
-                    placeholder="e.g. University of Melbourne"
-                    onCreateNew={handleCreateCollege}
-                    createLabel="university"
-                    skipConfirm
-                  />
-                ) : (
-                  <p className="text-sm">{application.university_name}</p>
-                )}
-              </div>
-
-              {/* Program */}
-              <div className="col-span-2 space-y-1">
-                <Label className="text-xs text-muted-foreground">Program</Label>
-                {editing ? (
-                  <Input value={programName} onChange={(e) => setProgramName(e.target.value)} />
-                ) : (
-                  <p className="text-sm">{application.program_name}</p>
-                )}
-              </div>
-
-              {/* Country */}
-              <div className={`space-y-1${editing ? " col-span-2" : ""}`}>
-                {editing ? (
-                  <DestinationsMultiSelect
-                    selected={countries}
-                    onChange={setCountries}
-                    options={countryOptions}
-                    label="Destination"
-                    optional={false}
-                  />
-                ) : (
-                  <>
-                    <Label className="text-xs text-muted-foreground">Destination</Label>
-                    <p className="text-sm">
-                      {application.countries && application.countries.length > 0
-                        ? normalizeDestinations(application.countries).join(", ")
-                        : "—"}
-                    </p>
-                  </>
-                )}
-              </div>
-
-              {/* Intake */}
-              <div className={`space-y-1${editing ? " col-span-2" : ""}`}>
-                <Label className="text-xs text-muted-foreground">Intake</Label>
-                {editing ? (
-                  <div className="grid grid-cols-2 gap-2">
-                    <Select
-                      value={intakeMonth || "__none__"}
-                      onValueChange={(v) => { setIntakeMonth(v === "__none__" ? "" : v); setIntakeTouched(true); }}
-                    >
-                      <SelectTrigger>
-                        <SelectValue placeholder="Month" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="__none__">None</SelectItem>
-                        {intakeMonths.map((m) => (
-                          <SelectItem key={m} value={m}>{m}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <Select
-                      value={intakeYear || "__none__"}
-                      onValueChange={(v) => { setIntakeYear(v === "__none__" ? "" : v); setIntakeTouched(true); }}
-                    >
-                      <SelectTrigger>
-                        <SelectValue placeholder="Year" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="__none__">None</SelectItem>
-                        {yearOptions.map((y) => (
-                          <SelectItem key={y} value={y}>{y}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                ) : (
-                  <p className="text-sm">{application.intake_term ?? "—"}</p>
-                )}
-              </div>
-
-              {/* Degree Level */}
-              <div className="space-y-1">
-                <Label className="text-xs text-muted-foreground">Degree Level</Label>
-                {editing ? (
-                  <Select value={degreeLevel || "__none__"} onValueChange={setDegreeLevel}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select level" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="__none__">Select level</SelectItem>
-                      {studyLevels.map((lvl) => (
-                        <SelectItem key={lvl} value={lvl}>{lvl}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                ) : (
-                  <p className="text-sm">{normalizeDegreeLevel(application.degree_level) ?? "—"}</p>
-                )}
-              </div>
-
-              {/* Field of Study */}
-              <div className="space-y-1">
-                <Label className="text-xs text-muted-foreground">Field of Study</Label>
-                {editing ? (
-                  <Select value={fieldOfStudy || "__none__"} onValueChange={setFieldOfStudy}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select field" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="__none__">Select field</SelectItem>
-                      {fieldsOfStudy.map((f) => (
-                        <SelectItem key={f} value={f}>{f}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                ) : (
-                  <p className="text-sm">{normalizeFieldOfStudy(application.field_of_study) ?? "—"}</p>
-                )}
-              </div>
-
-              {/* Deadline */}
-              <div className="space-y-1">
-                <Label className="text-xs text-muted-foreground">Deadline</Label>
-                {editing ? (
-                  <Input type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} />
-                ) : (
-                  <p className="text-sm">{formatDate(application.application_deadline)}</p>
-                )}
-              </div>
-
-              {/* Offer Type */}
-              {(showOfferType || editing) && (
-                <div className={showOfferType && editing ? "col-span-2 rounded-lg border border-amber-200 bg-amber-50 p-3 space-y-2" : `space-y-1${editing ? " col-span-2" : ""}`}>
-                  <Label className={`text-xs ${showOfferType && editing ? "text-amber-800 font-semibold" : "text-muted-foreground"}`}>
-                    Offer Type
-                  </Label>
-                  {editing ? (
-                    <>
-                      <Select
-                        value={offerType}
-                        onValueChange={(v) => setOfferType(v as "" | "conditional" | "unconditional")}
-                      >
-                        <SelectTrigger className="bg-white dark:bg-background">
-                          <SelectValue placeholder="Select offer type" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="conditional">Conditional Offer</SelectItem>
-                          <SelectItem value="unconditional">Unconditional Offer</SelectItem>
-                        </SelectContent>
-                      </Select>
-                      {offerType && (
-                        <div className="space-y-1 mt-2">
-                          <Label className="text-xs text-muted-foreground">Offer Letter URL</Label>
-                          <Input
-                            type="url"
-                            value={offerLetterUrl}
-                            onChange={(e) => setOfferLetterUrl(e.target.value)}
-                            placeholder="https://..."
-                            className="bg-white dark:bg-background"
-                          />
-                        </div>
-                      )}
-                    </>
-                  ) : (
-                    <p className="text-sm capitalize">{application.offer_type ?? "—"}</p>
-                  )}
+                <div className="col-span-2 space-y-1">
+                  <span className={LABEL}>University</span>
+                  <V>{application.university_name}</V>
                 </div>
-              )}
-              </div>
-            </CardContent>
-          </Card>
 
-          {/* Agent & Dates: its own card (same card style as the lead page's right rail) */}
-          <Card className="border shadow-none rounded-lg">
-            <CardContent className="p-5 space-y-3">
-              <div className="space-y-3">
-                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Agent &amp; Dates</p>
+                <div className="col-span-2 space-y-1">
+                  <span className={LABEL}>Program</span>
+                  <V>{application.program_name}</V>
+                </div>
 
                 <div className="space-y-1">
-                  <Label className="text-xs text-muted-foreground">Agent</Label>
-                  {editing ? (
-                    <Select value={agentId || "__none__"} onValueChange={(v) => setAgentId(v === "__none__" ? "" : v)}>
-                      <SelectTrigger>
-                        <SelectValue placeholder="None" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="__none__">None</SelectItem>
-                        {agents.map((a) => (
-                          <SelectItem key={a.id} value={a.id}>
-                            {a.name}
-                            <span className="ml-1 text-xs text-muted-foreground">
-                              ({a.agent_type === "super_agent" ? "Super-Agent" : "Agent"})
-                            </span>
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  ) : (
-                    <p className="text-sm">
-                      {application.agent_id
-                        ? (agents.find((a) => a.id === application.agent_id)?.name ?? "—")
-                        : "—"}
-                    </p>
-                  )}
+                  <span className={LABEL}>Destination</span>
+                  <V>
+                    {application.countries && application.countries.length > 0
+                      ? normalizeDestinations(application.countries).join(", ")
+                      : "—"}
+                  </V>
+                </div>
+
+                <div className="col-span-2 space-y-1">
+                  <span className={LABEL}>Intake</span>
+                  <V>{application.intake_term ?? "—"}</V>
+                </div>
+
+                <div className="space-y-1">
+                  <span className={LABEL}>Degree level</span>
+                  <V>{normalizeDegreeLevel(application.degree_level) ?? "—"}</V>
+                </div>
+
+                <div className="space-y-1">
+                  <span className={LABEL}>Field of study</span>
+                  <V>{normalizeFieldOfStudy(application.field_of_study) ?? "—"}</V>
+                </div>
+
+                <div className="space-y-1">
+                  <span className={LABEL}>Deadline</span>
+                  <V>{formatDate(application.application_deadline)}</V>
+                </div>
+
+                {showOfferType && (
+                  <div className="space-y-1">
+                    <span className={LABEL}>Offer type</span>
+                    <V className="capitalize">{application.offer_type ?? "—"}</V>
+                  </div>
+                )}
+              </div>
+            </div>
+          </RailSection>
+
+          <RailSection icon={<CalendarBlankIcon />} title="Agent & dates" testId="app-agent-dates">
+            <div className={SECTION_BOX}>
+              <div className="space-y-3">
+                <div className="space-y-1">
+                  <span className={LABEL}>Agent</span>
+                  <V>
+                    {application.agent_id
+                      ? (agents.find((a) => a.id === application.agent_id)?.name ?? "—")
+                      : "—"}
+                  </V>
                 </div>
 
                 <div className="grid grid-cols-2 gap-2">
                   <div className="space-y-1">
-                    <Label className="text-xs text-muted-foreground">Applied Date</Label>
-                    {editing ? (
-                      <Input type="date" value={appliedDate} onChange={(e) => setAppliedDate(e.target.value)} />
-                    ) : (
-                      <p className="text-sm">{formatDate(application.applied_date ?? null)}</p>
-                    )}
+                    <span className={LABEL}>Applied date</span>
+                    <V>{formatDate(application.applied_date ?? null)}</V>
                   </div>
                   <div className="space-y-1">
-                    <Label className="text-xs text-muted-foreground">Intake / Start</Label>
-                    {editing ? (
-                      <Input type="date" value={intakeStartDate} onChange={(e) => setIntakeStartDate(e.target.value)} />
-                    ) : (
-                      <p className="text-sm">{formatDate(application.intake_start_date ?? null)}</p>
-                    )}
+                    <span className={LABEL}>Intake / start</span>
+                    <V>{formatDate(application.intake_start_date ?? null)}</V>
                   </div>
                 </div>
               </div>
-            </CardContent>
-          </Card>
+            </div>
+          </RailSection>
 
           {fullLead && (
-            <ConsentCard
-              leadId={leadId}
-              tenantId={fullLead.tenant_id}
-              consentEnabled={true}
-              consentSigned={false}
-              canManage={canEdit}
-              canManageFee={canManageFee}
-              canOverrideProfileCheck={canOverrideProfileCheck}
-              showCollapsedStatus
-              profileKey={consentProfileKey(fullLead)}
-              feeStatus={fullLead.pre_app_fee_status}
-              feeAmount={fullLead.pre_app_fee_amount}
-              feeNotes={fullLead.pre_app_fee_notes}
-            />
+            // Same pattern as the other sections: title outside, the card below; its header row keeps only the status chip + toggle.
+            <RailSection icon={<ShieldCheckIcon />} title="Pre-application" testId="app-consent">
+              <ConsentCard
+                leadId={leadId}
+                tenantId={fullLead.tenant_id}
+                consentEnabled={true}
+                consentSigned={false}
+                canManage={canEdit}
+                canManageFee={canManageFee}
+                canOverrideProfileCheck={canOverrideProfileCheck}
+                showCollapsedStatus
+                hideTitle
+                profileKey={consentProfileKey(fullLead)}
+                feeStatus={fullLead.pre_app_fee_status}
+                feeAmount={fullLead.pre_app_fee_amount}
+                feeNotes={fullLead.pre_app_fee_notes}
+              />
+            </RailSection>
           )}
         </aside>
       </div>
 
-      {/* Delete dialog */}
-      <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Delete application?</DialogTitle>
-            <DialogDescription>
+      {/* Delete dialog: same alert-dialog look as the lead page's "Delete lead?" (danger icon, ↵ hint) */}
+      <AlertDialog open={deleteOpen} onOpenChange={(o) => { if (!deleting) setDeleteOpen(o); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader icon={<XIcon aria-hidden />} tone="danger">
+            <AlertDialogTitle>Delete application?</AlertDialogTitle>
+            <AlertDialogDescription>
               This will permanently delete the application for{" "}
               <strong>{application.university_name}</strong>. This action cannot be undone.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setDeleteOpen(false)} disabled={deleting}>
-              Cancel
-            </Button>
-            <Button variant="destructive" onClick={handleDelete} disabled={deleting}>
-              {deleting && <CircleNotchIcon className="h-4 w-4 mr-2 animate-spin" />}
-              Delete
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" disabled={deleting} onClick={(e) => { e.preventDefault(); void handleDelete(); }}>
+              {deleting ? "Deleting…" : <>Delete <DialogKeyHint>↵</DialogKeyHint></>}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
-      <AddUniversityWithProgramsDialog
-        open={addUniversityDialogOpen}
-        onOpenChange={setAddUniversityDialogOpen}
-        initialName={pendingUniversityName}
-        countries={countryOptions}
+      <EditApplicationDialog
+        open={editOpen}
+        onOpenChange={setEditOpen}
+        application={application}
+        studentName={leadForCard ? [leadForCard.first_name, leadForCard.last_name].filter(Boolean).join(" ") || undefined : undefined}
+        onSaved={handleEditSaved}
+        agents={agents}
+        partnerColleges={partnerColleges}
+        countryOptions={countryOptions}
+        intakeMonths={intakeMonths}
+        intakeYears={intakeYears}
+        studyLevels={studyLevels}
+        fieldsOfStudy={fieldsOfStudy}
         createPartnerCollege={createPartnerCollege}
         createProgram={createProgram}
         fetchDistinctProgramNames={fetchDistinctProgramNames}
-        onCreated={({ university, programs }) => {
-          setUniversityName(university.name);
-          if (programs.length === 1) setProgramName(programs[0].name);
-        }}
       />
     </div>
   );
