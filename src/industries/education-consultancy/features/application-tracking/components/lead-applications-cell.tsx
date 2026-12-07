@@ -65,6 +65,9 @@ export function LeadApplicationsCell({
           <button
             type="button"
             aria-label={`${label} for ${studentName}`}
+            // A click always OPENS (hover may already have opened it; Radix's own toggle would close it again).
+            // Radix skips its toggle when the click is default-prevented. Enter/Space fire this click too.
+            onClick={(e) => { e.preventDefault(); clear(); setOpen(true); }}
             className="-ml-1 flex w-full min-w-0 items-center gap-1.5 rounded-ds-xs px-1 py-0.5 text-left hover:bg-ds-hover"
           >
             <Badge look="v2" variant="neutral" className="shrink-0 font-semibold tabular-nums">{n}</Badge>

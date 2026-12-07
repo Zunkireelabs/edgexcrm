@@ -30,7 +30,7 @@ const L = { mine: u(101), collab: u(102), branch: u(103), other: u(104), empty: 
 const P = u(200), S1 = u(201), S2 = u(202);
 
 const app = (id: string, lead: string, extra: Record<string, unknown> = {}) => ({
-  id, tenant_id: T, lead_id: lead, university_name: "Monash University", program_name: "MBA", intake_term: null, intake_start_date: null,
+  id, tenant_id: T, lead_id: lead, university_name: "Monash University", program_name: "MBA", intake_term: null, intake_start_date: null, position: null,
   stage_id: S1, deleted_at: null, created_at: "2026-01-01T00:00:00.000Z", updated_at: "2026-01-01T00:00:00.000Z", stage_changed_at: "2026-01-01T00:00:00.000Z",
   countries: [], assigned_to: null, application_stages: { name: "Applied", color: "#123456", terminal_type: null },
   leads: { id: lead, deleted_at: null, assigned_to: ME }, ...extra,
@@ -104,13 +104,29 @@ describe("GET /api/v1/applications/by-leads — gates and validation", () => {
 });
 
 describe("GET /api/v1/applications/by-leads — what comes back", () => {
-  it("groups by lead, oldest application first, with the minimal fields; leads without applications are absent", async () => {
+  it("groups by lead, in the student page's order, with the minimal fields; leads without applications are absent", async () => {
     const r = await json(`?lead_ids=${L.mine},${L.empty}`);
     expect(Object.keys(r.data!)).toEqual([L.mine]);
     expect(r.data![L.mine]).toEqual([
       { id: "a-mine-1", university_name: "Monash University", program_name: "MBA", intake_term: "Fall 2026", intake_start_date: null, stage: { name: "Applied", color: "#123456", terminal_type: null } },
       { id: "a-mine-2", university_name: "Harvard", program_name: "MBA", intake_term: null, intake_start_date: "2027-02-01", stage: { name: "Applied", color: "#123456", terminal_type: null } },
     ]);
+  });
+  it("orders like the student page: position ascending (beats created_at), rows without a position last, then oldest, then id", async () => {
+    const lead = L.empty;
+    state.db = createFakeSupabase({
+      applications: [
+        withLead(app("p-null-old", lead, { position: null, created_at: "2026-01-01T00:00:00.000Z" })),
+        withLead(app("p-1-new", lead, { position: 1, created_at: "2026-05-01T00:00:00.000Z" })),
+        withLead(app("p-0-newest", lead, { position: 0, created_at: "2026-06-01T00:00:00.000Z" })),
+        withLead(app("p-null-newer", lead, { position: null, created_at: "2026-02-01T00:00:00.000Z" })),
+        withLead(app("p-tie-b", lead, { position: 2, created_at: "2026-03-01T00:00:00.000Z" })),
+        withLead(app("p-tie-a", lead, { position: 2, created_at: "2026-03-01T00:00:00.000Z" })),
+      ] as never,
+      visible_leads: [], tenant_users: [], tenants: [{ id: T, timezone: "UTC" }], application_stages: [],
+    });
+    const r = await json(`?lead_ids=${lead}`);
+    expect(r.data![lead].map((a) => a.id)).toEqual(["p-0-newest", "p-1-new", "p-tie-a", "p-tie-b", "p-null-old", "p-null-newer"]);
   });
   it("never counts a deleted application, or an application of a deleted lead", async () => {
     const r = await json(`?lead_ids=${L.mine},${L.deleted}`);

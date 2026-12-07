@@ -26,7 +26,7 @@ export interface LeadApplicationSummary {
  * so the select must keep the !inner lead embed, exactly like GET /api/v1/applications' ORDER_SELECT.
  */
 export const SUMMARY_SELECT =
-  "id, lead_id, university_name, program_name, intake_term, intake_start_date, created_at, application_stages!applications_stage_id_fkey(name,color,terminal_type), leads!applications_lead_id_fkey!inner(id)";
+  "id, lead_id, university_name, program_name, intake_term, intake_start_date, position, created_at, application_stages!applications_stage_id_fkey(name,color,terminal_type), leads!applications_lead_id_fkey!inner(id)";
 
 const UUID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -50,13 +50,23 @@ type Row = {
   program_name: string | null;
   intake_term: string | null;
   intake_start_date: string | null;
+  position: number | null;
   created_at: string;
   application_stages?: LeadApplicationSummary["stage"] | NonNullable<LeadApplicationSummary["stage"]>[] | null;
 };
 
-/** Pure: rows from the query -> { leadId: summaries }, oldest application first (id breaks ties). Absent lead = none. */
+/**
+ * Pure: rows from the query -> { leadId: summaries }. Same order as the student page's Applications list:
+ * `position` ascending (the drag-reorder order, rows without one last), then oldest first, then id.
+ * A lead with no applications is simply absent.
+ */
 export function groupSummaries(rows: Row[]): Record<string, LeadApplicationSummary[]> {
-  const sorted = [...rows].sort((a, b) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const cmp = <T extends string | number>(a: T, b: T) => (a < b ? -1 : a > b ? 1 : 0);
+  const sorted = [...rows].sort((a, b) => {
+    const pa = a.position ?? Number.POSITIVE_INFINITY;
+    const pb = b.position ?? Number.POSITIVE_INFINITY;
+    return (pa === pb ? 0 : pa < pb ? -1 : 1) || cmp(a.created_at, b.created_at) || cmp(a.id, b.id);
+  });
   const out: Record<string, LeadApplicationSummary[]> = {};
   for (const r of sorted) {
     const st = Array.isArray(r.application_stages) ? (r.application_stages[0] ?? null) : (r.application_stages ?? null);

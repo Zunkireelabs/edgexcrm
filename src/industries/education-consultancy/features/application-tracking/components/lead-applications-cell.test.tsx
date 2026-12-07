@@ -84,6 +84,36 @@ describe("LeadApplicationsCell with applications", () => {
     act(() => { vi.advanceTimersByTime(300); });
     expect(screen.queryAllByRole("link")).toHaveLength(0);
   });
+  it("hover opens it, then a click keeps it open (no flash shut)", () => {
+    vi.useFakeTimers();
+    const { container } = show([app("a")]);
+    fireEvent.mouseEnter(container.firstElementChild as HTMLElement);
+    act(() => { vi.advanceTimersByTime(200); });
+    expect(screen.getAllByRole("link")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: /application for Ram Hari/ }));
+    expect(screen.getAllByRole("link")).toHaveLength(1);
+    act(() => { vi.advanceTimersByTime(500); });
+    expect(screen.getAllByRole("link")).toHaveLength(1);
+  });
+  it("a click opens it, and a second click leaves it open", () => {
+    show([app("a")]);
+    const btn = screen.getByRole("button", { name: /application for Ram Hari/ });
+    fireEvent.click(btn);
+    expect(screen.getAllByRole("link")).toHaveLength(1);
+    fireEvent.click(btn);
+    expect(screen.getAllByRole("link")).toHaveLength(1);
+  });
+  it("keyboard: the trigger is a focusable native button, so Enter / Space (which a browser turns into a click on a button) open it", () => {
+    show([app("a")]);
+    const btn = screen.getByRole("button", { name: /application for Ram Hari/ }) as HTMLButtonElement;
+    expect(btn.tagName).toBe("BUTTON");
+    expect(btn.type).toBe("button");
+    expect(btn.tabIndex).toBeGreaterThanOrEqual(0);
+    btn.focus();
+    expect(document.activeElement).toBe(btn);
+    fireEvent.click(btn); // what Enter / Space do on a focused <button>
+    expect(screen.getAllByRole("link")).toHaveLength(1);
+  });
   it("Escape closes it", () => {
     show([app("a")]);
     fireEvent.click(screen.getByRole("button", { name: /application for Ram Hari/ }));
