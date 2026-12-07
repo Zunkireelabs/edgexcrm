@@ -24,7 +24,7 @@ export function GreetingHeader({ userName }: GreetingHeaderProps) {
       <h1 className="text-2xl font-semibold text-foreground mb-1">
         {getGreeting()}, {userName}
       </h1>
-      <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+      <p className="text-xs font-medium text-muted-foreground">
         {dateStr}
       </p>
     </div>

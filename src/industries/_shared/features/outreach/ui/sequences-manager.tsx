@@ -81,8 +81,8 @@ export function SequencesManager({ isAdmin, industryId, channel = "email" }: Seq
     <div className="space-y-3">
       {isAdmin && (
         <div className="flex justify-end">
-          <Button type="button" size="sm" onClick={openCreate}>
-            <PlusIcon className="h-3.5 w-3.5 mr-1.5" /> New sequence
+          <Button type="button" variant="create" size="create" onClick={openCreate}>
+            <PlusIcon /> New sequence
           </Button>
         </div>
       )}

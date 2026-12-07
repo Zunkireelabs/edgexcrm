@@ -27,6 +27,7 @@ import { StatusBadge } from "./status-badge";
 import { useLeadApplications, type ApplicationsApi } from "../hooks/use-lead-applications";
 import type { Application, ApplicationStage } from "@/types/database";
 import { normalizeDestinations } from "@/lib/leads/destination-normalize";
+import { formatDate } from "@/lib/date";
 
 interface ApplicationsCardProps {
   leadId: string;
@@ -79,11 +80,7 @@ function ApplicationBody({
           )}
           {app.application_deadline && (
             <span className="text-xs text-muted-foreground">
-              {new Date(app.application_deadline).toLocaleDateString(undefined, {
-                month: "short",
-                day: "numeric",
-                year: "numeric",
-              })}
+              {formatDate(app.application_deadline)}
             </span>
           )}
         </div>
@@ -185,13 +182,13 @@ export function ApplicationsCard({ leadId, canManage, disabled = false, isOwner 
             {canManage && (
               // While consent is unsigned the "+" is only dimmed (aria-disabled), not disabled: clicking it
               // opens the "complete the consent form first" pop-up instead of doing nothing.
-              <span title={disabled ? "Unlocks after consent" : "Add Application"}>
+              <span title={disabled ? "Unlocks after consent" : "Add application"}>
                 <Button
                   size="sm"
                   variant="ghost"
                   className={`h-6 w-6 p-0${disabled ? " opacity-50" : ""}`}
                   onClick={handleAddClick}
-                  aria-label={disabled ? "Add Application (sign consent first)" : "Add Application"}
+                  aria-label={disabled ? "Add application (sign consent first)" : "Add application"}
                   aria-disabled={disabled || undefined}
                   disabled={checkingProfile}
                 >

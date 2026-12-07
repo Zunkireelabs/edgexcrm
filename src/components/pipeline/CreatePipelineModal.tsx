@@ -95,7 +95,7 @@ export function CreatePipelineModal({
     <Dialog open={open} onOpenChange={(open) => !open && handleClose()}>
       <DialogContent className="sm:max-w-[425px]">
         <DialogHeader>
-          <DialogTitle>Create New Pipeline</DialogTitle>
+          <DialogTitle>Create new pipeline</DialogTitle>
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-4 py-4">

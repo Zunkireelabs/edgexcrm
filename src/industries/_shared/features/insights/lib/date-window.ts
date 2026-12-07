@@ -10,7 +10,7 @@ export const DATE_WINDOW_PRESETS = [
   { key: "today", label: "Today" },
   { key: "yesterday", label: "Yesterday" },
   { key: "this-week", label: "This week" },
-  { key: "custom", label: "Custom range" },
+  { key: "custom", label: "Custom" },
 ] as const;
 
 export type DateWindowKey = (typeof DATE_WINDOW_PRESETS)[number]["key"];

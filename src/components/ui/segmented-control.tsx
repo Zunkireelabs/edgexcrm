@@ -11,19 +11,19 @@ const FOCUS =
   "focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ds-accent"
 
 const ROOT = {
-  segmented:
-    "inline-flex bg-ds-sunken border border-ds-border rounded-[calc(var(--ds-r-sm)+2px)] p-0.5",
-  pills: "flex gap-1.5",
+  // EDGEX-211 step 5: segmented = the ViewSwitch look (Applications Board / List); pills = the FilterChips look.
+  segmented: "inline-flex rounded-ds-sm bg-ds-hover p-0.5 gap-0.5",
+  pills: "flex flex-wrap gap-1.5",
 } as const
 
 const ITEM = {
   segmented: cn(
-    "whitespace-nowrap px-[11px] py-[5px] rounded-ds-sm text-[12.5px] font-medium text-ds-muted outline-none hover:text-ds-ink",
-    "data-[state=on]:bg-ds-surface data-[state=on]:text-ds-ink data-[state=on]:shadow-[var(--ds-shadow-thumb)]",
+    "inline-flex h-[26px] min-w-7 items-center justify-center gap-1.5 whitespace-nowrap rounded-[6px] px-2 text-sm font-medium text-ds-muted outline-none transition-colors hover:text-ds-ink",
+    "data-[state=on]:bg-ds-surface data-[state=on]:text-ds-ink data-[state=on]:shadow-[0_1px_2px_rgba(0,0,0,.06),inset_0_0_0_1px_var(--ds-border)]",
     FOCUS
   ),
   pills: cn(
-    "inline-flex items-center gap-1.5 whitespace-nowrap h-7 px-3 rounded-ds-full border border-ds-border bg-ds-surface text-ds-text text-[12.5px] font-medium outline-none hover:bg-ds-hover",
+    "inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-full border border-ds-border bg-ds-surface px-3 text-[12.5px] font-medium text-ds-text outline-none transition-colors hover:bg-ds-hover",
     "data-[state=on]:bg-ds-ink data-[state=on]:border-ds-ink data-[state=on]:text-white",
     FOCUS
   ),

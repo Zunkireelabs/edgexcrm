@@ -2,19 +2,13 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { toast } from "sonner";
-import { CircleNotchIcon, PlusIcon, XIcon } from "@/components/icons";
+import { CircleNotchIcon, XIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import {
   Table, TableHeader, TableRow, TableHead, TableBody, TableCell,
 } from "@/components/ui/table";
@@ -26,6 +20,9 @@ import {
 } from "@/components/ui/select";
 import type { LeaveTypeOption, LeaveRequestRow } from "./types";
 import { useConfirm } from "@/components/ui/confirm-dialog";
+import { EmptyState } from "@/components/ui/empty-state";
+import { CalendarBlankIcon } from "@/components/icons";
+import { StatTile, StatTileRow } from "@/components/ui/stat-tile";
 
 const STATUS_VARIANT: Record<string, "default" | "secondary" | "destructive" | "outline"> = {
   pending: "secondary",
@@ -34,12 +31,11 @@ const STATUS_VARIANT: Record<string, "default" | "secondary" | "destructive" | "
   cancelled: "outline",
 };
 
-export function MyLeavePanel() {
+export function MyLeavePanel({ sheetOpen, setSheetOpen }: { sheetOpen: boolean; setSheetOpen: (open: boolean) => void }) {
   const { confirm, confirmDialog } = useConfirm();
   const [balances, setBalances] = useState<LeaveTypeOption[]>([]);
   const [requests, setRequests] = useState<LeaveRequestRow[]>([]);
   const [loading, setLoading] = useState(true);
-  const [sheetOpen, setSheetOpen] = useState(false);
 
   const [leaveTypeId, setLeaveTypeId] = useState<string>("");
   const [startDate, setStartDate] = useState("");
@@ -129,7 +125,7 @@ export function MyLeavePanel() {
       const d = await res.json();
       if (!res.ok) throw new Error(d.error?.message ?? "Couldn't cancel request. Try again.");
       setRequests((prev) => prev.map((r) => (r.id === id ? { ...r, approval_status: "cancelled" } : r)));
-      toast.success("Leave request cancelled");
+      toast.success("Leave request canceled");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Couldn't cancel request. Try again.");
     } finally {
@@ -147,41 +143,23 @@ export function MyLeavePanel() {
 
   return (
     <div className="space-y-5">
-      <div className="flex items-center justify-between">
-        <h2 className="text-base font-semibold">My Leave</h2>
-        <Button size="sm" onClick={() => setSheetOpen(true)}>
-          <PlusIcon className="h-4 w-4 mr-1" />
-          Request leave
-        </Button>
-      </div>
-
       {/* Balance cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <StatTileRow>
         {balances.map((b) => (
-          <Card key={b.leave_type_id}>
-            <CardHeader className="pb-1">
-              <CardTitle className="text-sm font-medium flex items-center gap-1.5">
-                {b.color && (
-                  <span className="h-2 w-2 rounded-full shrink-0" style={{ backgroundColor: b.color }} />
-                )}
-                {b.name}
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <p className="text-2xl font-bold tabular-nums">{b.balance}</p>
-              <p className="text-xs text-muted-foreground">
-                of {b.annual_allotment_days + b.adjustments} days left
-              </p>
-            </CardContent>
-          </Card>
+          <StatTile
+            key={b.leave_type_id}
+            label={<span className="inline-flex items-center gap-1.5">{b.color && <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: b.color }} />}{b.name}</span>}
+            value={b.balance}
+            note={`of ${b.annual_allotment_days + b.adjustments} days left`}
+          />
         ))}
-      </div>
+      </StatTileRow>
 
       {/* My requests */}
       <div>
         <h3 className="text-sm font-medium text-muted-foreground mb-2">My requests</h3>
         {requests.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No leave requests yet.</p>
+          <EmptyState icon={<CalendarBlankIcon />} title="No leave requests yet." />
         ) : (
           <Table>
             <TableHeader>

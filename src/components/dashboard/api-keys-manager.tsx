@@ -50,6 +50,7 @@ import {
 } from "@/components/icons";
 import { Textarea } from "@/components/ui/textarea";
 import { useConfirm } from "@/components/ui/confirm-dialog";
+import { formatDateTime } from "@/lib/date";
 
 type ApiKeyScope = "read" | "write" | "admin";
 
@@ -242,13 +243,7 @@ export function ApiKeysManager({ initialKeys, category, forms }: ApiKeysManagerP
 
   function formatDate(dateStr: string | null) {
     if (!dateStr) return "Never";
-    return new Date(dateStr).toLocaleDateString("en-US", {
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
+    return formatDateTime(dateStr);
   }
 
   function getScopeLabel(permissions: string[]): string {

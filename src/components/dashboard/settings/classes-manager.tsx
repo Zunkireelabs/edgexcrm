@@ -29,6 +29,7 @@ import {
 } from "@/components/icons";
 import { toast } from "sonner";
 import { useConfirm } from "@/components/ui/confirm-dialog";
+import { formatDate } from "@/lib/date";
 
 interface ClassRow {
   id: string;
@@ -204,7 +205,7 @@ export function ClassesManager() {
           </div>
           <Button size="sm" onClick={openCreate}>
             <PlusIcon className="h-4 w-4 mr-1" />
-            Add Class
+            Add class
           </Button>
         </CardHeader>
         <CardContent>
@@ -226,7 +227,7 @@ export function ClassesManager() {
                       </Badge>
                       {cls.end_date && (
                         <span className="text-xs text-muted-foreground">
-                          Ends {new Date(cls.end_date).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}
+                          Ends {formatDate(cls.end_date)}
                         </span>
                       )}
                       {!cls.is_active && (

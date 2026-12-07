@@ -3,6 +3,7 @@
 import { FileTextIcon } from "@/components/icons";
 import { EmptyState } from "../../lead-detail/ui";
 import { DocumentChip, type NoteDocument } from "./note-attachment-ui";
+import { formatDate } from "@/lib/date";
 
 export interface ApplicationDocument extends NoteDocument {
   created_at: string;
@@ -43,7 +44,7 @@ export function ApplicationDocumentsList({
             canDelete={isAdmin || doc.uploaded_by === currentUserId}
             onChanged={onChanged}
           />
-          <span className="text-[12px] text-black/50">{new Date(doc.created_at).toLocaleDateString()}</span>
+          <span className="text-[12px] text-black/50">{formatDate(doc.created_at)}</span>
         </li>
       ))}
     </ul>

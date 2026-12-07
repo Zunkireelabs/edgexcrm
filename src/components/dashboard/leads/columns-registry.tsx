@@ -18,6 +18,7 @@ import { getLeadFullName } from "@/components/dashboard/lead/lead-name";
 import { getLeadCity } from "@/lib/leads/lead-location";
 import type { SortField } from "@/lib/leads/sort-fields";
 import { sourceDisplayLabel, type SourceLabelMaps } from "@/lib/leads/source-options";
+import { formatDate, formatDateTime } from "@/lib/date";
 
 // Fixed cap for the mobile card-style sub-block (not part of desktop column resize).
 export const EMAIL_MOBILE_WIDTH = 140;
@@ -768,7 +769,7 @@ const STATIC_COLUMNS: LeadColumn[] = [
     ),
     renderTd: (lead) => (
       <td key="last_activity" className="px-3 py-1.5 hidden md:table-cell text-sm font-normal text-[#787871]">
-        {new Date(lead.last_activity_at).toLocaleDateString()}
+        {formatDate(lead.last_activity_at)}
       </td>
     ),
   },
@@ -786,7 +787,7 @@ const STATIC_COLUMNS: LeadColumn[] = [
     ),
     renderTd: (lead) => (
       <td key="created" className="px-3 py-1.5 text-sm font-normal text-[#787871]">
-        {new Date(lead.created_at).toLocaleDateString()}
+        {formatDate(lead.created_at)}
       </td>
     ),
   },
@@ -808,13 +809,7 @@ const STATIC_COLUMNS: LeadColumn[] = [
     ),
     renderTd: (lead) => (
       <td key="updated_at" className="px-3 py-1.5 text-sm font-normal text-[#787871] whitespace-nowrap">
-        {new Date(lead.updated_at).toLocaleString("en-US", {
-          month: "short",
-          day: "numeric",
-          year: "numeric",
-          hour: "numeric",
-          minute: "2-digit",
-        })}
+        {formatDateTime(lead.updated_at)}
       </td>
     ),
   },
@@ -1258,7 +1253,7 @@ const STATIC_COLUMNS: LeadColumn[] = [
     ),
     renderTd: (lead) => (
       <td key="archived_at" className="px-3 py-1.5 text-sm font-normal text-[#787871]">
-        {lead.archived_at ? new Date(lead.archived_at).toLocaleDateString() : <span className="text-gray-400">—</span>}
+        {lead.archived_at ? formatDate(lead.archived_at) : <span className="text-gray-400">—</span>}
       </td>
     ),
   },

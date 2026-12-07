@@ -5,6 +5,7 @@ import { PhoneIcon, CalendarDotsIcon, WarningCircleIcon } from "@/components/ico
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { formatRelativeTime } from "@/lib/format-relative-time";
 import type { ScheduleActivity } from "@/lib/supabase/queries";
+import { formatTime } from "@/lib/date";
 
 interface ScheduleCardProps {
   schedule: ScheduleActivity[];
@@ -73,10 +74,7 @@ function ActivityRow({
     ? [activity.leads.first_name, activity.leads.last_name].filter(Boolean).join(" ") || "Lead"
     : null;
 
-  const timeStr = new Date(activity.scheduled_at).toLocaleTimeString("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
-  });
+  const timeStr = formatTime(activity.scheduled_at);
 
   const rowContent = (
     <>

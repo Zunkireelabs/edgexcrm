@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
-import { Badge } from "@/components/ui/badge";
-import { Card, CardContent } from "@/components/ui/card";
 import { MegaphoneIcon, TrophyIcon } from "@/components/icons";
+import { StatusDot, type StatusDotTone } from "@/components/ui/status-dot";
+import { formatDate } from "@/lib/date";
+import { EmptyState } from "@/components/ui/empty-state";
+import { ListBox, ListRow } from "@/components/ui/list-row";
 
 interface Campaign {
   id: string;
@@ -16,10 +17,10 @@ interface Campaign {
   updated_at: string;
 }
 
-const STATUS_BADGE: Record<string, { label: string; variant: "default" | "secondary" | "outline" }> = {
-  active: { label: "Active", variant: "default" },
-  final: { label: "Final", variant: "secondary" },
-  draft: { label: "Draft", variant: "outline" },
+const STATUS_BADGE: Record<string, { label: string; tone: StatusDotTone }> = {
+  active: { label: "Active", tone: "success" },
+  final: { label: "Final", tone: "info" },
+  draft: { label: "Draft", tone: "neutral" },
 };
 
 export function CampaignsList() {
@@ -56,41 +57,26 @@ export function CampaignsList() {
 
   if (campaigns.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center h-48 gap-2 text-muted-foreground">
-        <MegaphoneIcon className="h-8 w-8 opacity-40" />
-        <p className="text-sm">No campaigns yet.</p>
-      </div>
+      <EmptyState icon={<MegaphoneIcon />} title="No campaigns yet." />
     );
   }
 
   return (
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    <ListBox>
       {campaigns.map((c) => {
         const badge = STATUS_BADGE[c.status] ?? STATUS_BADGE.draft;
         return (
-          <Link key={c.id} href={`/campaigns/${c.id}`} prefetch={false} className="block">
-            <Card className="hover:shadow-md transition-shadow cursor-pointer h-full">
-              <CardContent className="p-5 flex flex-col gap-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <TrophyIcon className="h-4 w-4 shrink-0 text-muted-foreground" />
-                    <span className="font-medium text-sm leading-tight truncate">{c.name}</span>
-                  </div>
-                  <Badge variant={badge.variant} className="shrink-0 text-xs">
-                    {badge.label}
-                  </Badge>
-                </div>
-                <p className="text-xs text-muted-foreground capitalize">
-                  {c.type.replace(/_/g, " ")}
-                </p>
-                <p className="text-xs text-muted-foreground mt-auto">
-                  Last updated {new Date(c.updated_at).toLocaleDateString()}
-                </p>
-              </CardContent>
-            </Card>
-          </Link>
+          <ListRow
+            key={c.id}
+            href={`/campaigns/${c.id}`}
+            prefetch={false}
+            icon={<TrophyIcon className="h-4 w-4" />}
+            title={c.name}
+            status={<StatusDot tone={badge.tone}>{badge.label}</StatusDot>}
+            details={<><span className="capitalize">{c.type.replace(/_/g, " ")}</span> · Last updated {formatDate(c.updated_at)}</>}
+          />
         );
       })}
-    </div>
+    </ListBox>
   );
 }

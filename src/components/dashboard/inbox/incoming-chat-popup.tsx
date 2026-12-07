@@ -245,7 +245,7 @@ export function IncomingChatPopup({ tenantId }: { tenantId: string }) {
         const name = chat.contact_display_name || chat.contact_phone || "A visitor";
         return (
           <div key={chat.id} role="alert" className="rounded-xl border bg-white p-3 shadow-lg flex flex-col gap-1.5" data-chat-card>
-            <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+            <div className="flex items-center justify-between text-[11px] font-semibold text-muted-foreground">
               <span className={cn("flex items-center gap-1.5", chat.needs_human && "text-red-600")} data-chat-kind={chat.needs_human ? "needs-human" : chat.ai_replying ? "ai-replying" : "new"}>
                 <ChatTextIcon className="h-3.5 w-3.5" /> {chat.needs_human ? "Needs a human" : "New website chat"}
                 {!chat.needs_human && chat.ai_replying && (

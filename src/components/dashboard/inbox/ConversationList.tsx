@@ -7,6 +7,8 @@ import { cn } from "@/lib/utils";
 import { providerLabel } from "@/lib/inbox/provider-label";
 import { ownerOf, requiresClaim } from "@/lib/inbox/claim-rules";
 import { readNeedsHuman } from "@/lib/inbox/ai-reply/config";
+import { formatDate } from "@/lib/date";
+import { FilterChips } from "@/components/ui/filter-chips";
 
 type ConversationRow = Record<string, unknown>;
 
@@ -46,7 +48,7 @@ function formatRelative(ts: string | null | undefined): string {
   if (mins < 60) return `${mins}m`;
   if (hours < 24) return `${hours}h`;
   if (days < 7) return `${days}d`;
-  return date.toLocaleDateString();
+  return formatDate(date);
 }
 
 export function ConversationList({
@@ -85,68 +87,29 @@ export function ConversationList({
         </div>
 
         {/* Filters */}
-        <div className="flex gap-1 flex-wrap">
-          {(["open", "closed", "all"] as const).map((s) => (
-            <button
-              key={s}
-              onClick={() => onFilterStatus(s)}
-              className={cn(
-                "text-xs px-2 py-0.5 rounded-full border transition-colors",
-                filterStatus === s
-                  ? "bg-primary text-primary-foreground border-primary"
-                  : "border-border hover:bg-muted"
-              )}
-            >
-              {s.charAt(0).toUpperCase() + s.slice(1)}
-            </button>
-          ))}
-        </div>
+        <FilterChips
+          aria-label="Status"
+          value={filterStatus}
+          onValueChange={(v) => onFilterStatus(v as "open" | "closed" | "all")}
+          items={[{ value: "open", label: "Open" }, { value: "closed", label: "Closed" }, { value: "all", label: "All" }]}
+        />
 
-        <div className="flex gap-1 mt-1 flex-wrap">
-          {(["all", "mine", "unassigned"] as const).map((a) => (
-            <button
-              key={a}
-              onClick={() => onFilterAssignee(a)}
-              className={cn(
-                "text-xs px-2 py-0.5 rounded-full border transition-colors",
-                filterAssignee === a
-                  ? "bg-primary text-primary-foreground border-primary"
-                  : "border-border hover:bg-muted"
-              )}
-            >
-              {a === "all" ? "All" : a === "mine" ? "Mine" : "Unassigned"}
-            </button>
-          ))}
-        </div>
+        <FilterChips
+          className="mt-1"
+          aria-label="Assignee"
+          value={filterAssignee}
+          onValueChange={(v) => onFilterAssignee(v as "all" | "mine" | "unassigned")}
+          items={[{ value: "all", label: "All" }, { value: "mine", label: "Mine" }, { value: "unassigned", label: "Unassigned" }]}
+        />
 
         {channels.length > 1 && (
-          <div className="flex gap-1 mt-1 flex-wrap">
-            <button
-              onClick={() => onFilterChannel("all")}
-              className={cn(
-                "text-xs px-2 py-0.5 rounded-full border transition-colors",
-                filterChannel === "all"
-                  ? "bg-primary text-primary-foreground border-primary"
-                  : "border-border hover:bg-muted"
-              )}
-            >
-              All channels
-            </button>
-            {channels.map((ch) => (
-              <button
-                key={ch.id}
-                onClick={() => onFilterChannel(ch.id)}
-                className={cn(
-                  "text-xs px-2 py-0.5 rounded-full border transition-colors",
-                  filterChannel === ch.id
-                    ? "bg-primary text-primary-foreground border-primary"
-                    : "border-border hover:bg-muted"
-                )}
-              >
-                {ch.display_name}
-              </button>
-            ))}
-          </div>
+          <FilterChips
+            className="mt-1"
+            aria-label="Channel"
+            value={filterChannel}
+            onValueChange={onFilterChannel}
+            items={[{ value: "all", label: "All channels" }, ...channels.map((ch) => ({ value: ch.id, label: ch.display_name }))]}
+          />
         )}
       </div>
 

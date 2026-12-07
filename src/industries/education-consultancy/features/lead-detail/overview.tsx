@@ -9,6 +9,7 @@ import { PossibleDuplicatesCard } from "@/components/dashboard/lead/lead-tabs";
 import type { Lead, LeadList, PipelineStage } from "@/types/database";
 import { StatusChip } from "../record-preview/record-preview";
 import { Avatar, Dot, HighlightCard, ListBox, ListRow, Section, ValueText, ViewAll, initialsOf } from "../record-preview/parts";
+import { EmptyRow } from "./right-rail";
 import { Timeline, TimelineSkeleton } from "../record-preview/timeline";
 import { TasksSection } from "../record-preview/tasks-section";
 import type { PreviewPayload } from "../record-preview/use-preview-data";
@@ -148,7 +149,7 @@ export function Overview(p: OverviewProps) {
       )}
 
       <Section title="Activity" right={<ViewAll onClick={() => p.goTab("activity")} />} />
-      {p.feed ? <Timeline rows={p.feed.slice(0, 5)} currentUserId={p.currentUserId} dateFormat="md" /> : <TimelineSkeleton widths={["60%", "45%", "52%"]} />}
+      {p.feed ? (p.feed.length > 0 ? <Timeline rows={p.feed.slice(0, 5)} currentUserId={p.currentUserId} dateFormat="md" /> : <EmptyRow text="No activity yet" />) : <TimelineSkeleton widths={["60%", "45%", "52%"]} />}
 
       {p.tasks && (
         <TasksSection

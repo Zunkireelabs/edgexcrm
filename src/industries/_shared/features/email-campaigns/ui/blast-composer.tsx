@@ -32,6 +32,7 @@ import { RecipientsPreviewDialog } from "./recipients-preview-dialog";
 import { SendConfirmDialog } from "./send-confirm-dialog";
 import { emailBlastSend, emailBlastGet, EmailBlastApiError } from "../lib/api-client";
 import type { EmailBlastAudienceCountResponse, EmailBlastRow, EmailBlastPreviewResponse, EmailBlastSettings } from "../lib/types";
+import { formatTime } from "@/lib/date";
 
 // Same fallback options as the SMS composer — no per-pipeline list on this
 // surface, and the same status/tag vocabulary leads-table.tsx offers.
@@ -371,7 +372,7 @@ export function BlastComposer({ blast, onSent, canSendEmail, isAdmin }: BlastCom
           showFormatToggle={false}
           disabled={!canSendEmail}
         />
-        <p className="text-xs text-muted-foreground">{saving ? "Saving…" : savedAt ? `Saved ${savedAt.toLocaleTimeString()}` : "Draft"}</p>
+        <p className="text-xs text-muted-foreground">{saving ? "Saving…" : savedAt ? `Saved ${formatTime(savedAt)}` : "Draft"}</p>
       </div>
 
       <div className="flex flex-col gap-1.5">

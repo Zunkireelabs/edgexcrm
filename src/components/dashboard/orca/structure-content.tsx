@@ -16,6 +16,7 @@ import {
 } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { PageTitle } from "@/components/ui/page-title";
+import { ViewSwitch } from "@/components/ui/view-switch";
 
 // Types
 interface Role {
@@ -109,55 +110,35 @@ export function StructureContent() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="p-2 bg-[#eb1600] rounded-lg">
-            <NetworkIcon className="w-6 h-6 text-white" />
-          </div>
-          <PageTitle description="Define layers and roles in your hierarchy">Organisation Structure</PageTitle>
-        </div>
+      {/* Header: one title, actions on the right (EDGEX-211 step 4) */}
+      <PageTitle
+        description="Define layers and roles in your hierarchy"
+        actions={
+            <div className="flex items-center gap-3">
+              {/* View Toggle */}
+              <ViewSwitch
+                aria-label="View"
+                value={viewMode}
+                onValueChange={(v) => setViewMode(v as "editor" | "hierarchy")}
+                items={[
+                  { value: "editor", icon: <ListIcon className="size-4" />, label: <span className="hidden sm:inline">Editor</span> },
+                  { value: "hierarchy", icon: <GitBranchIcon className="size-4" />, label: <span className="hidden sm:inline">Hierarchy</span> },
+                ]}
+              />
 
-        {/* View Toggle + Add Layer */}
-        <div className="flex items-center gap-3">
-          {/* View Toggle */}
-          <div className="flex items-center p-1 bg-gray-100 rounded-lg">
-            <button
-              onClick={() => setViewMode("editor")}
-              className={cn(
-                "flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-all",
-                viewMode === "editor"
-                  ? "bg-white text-gray-900 shadow-sm"
-                  : "text-gray-500 hover:text-gray-700"
-              )}
-            >
-              <ListIcon className="w-4 h-4" />
-              <span className="hidden sm:inline">Editor</span>
-            </button>
-            <button
-              onClick={() => setViewMode("hierarchy")}
-              className={cn(
-                "flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-all",
-                viewMode === "hierarchy"
-                  ? "bg-white text-gray-900 shadow-sm"
-                  : "text-gray-500 hover:text-gray-700"
-              )}
-            >
-              <GitBranchIcon className="w-4 h-4" />
-              <span className="hidden sm:inline">Hierarchy</span>
-            </button>
-          </div>
-
-          {/* Add Layer Button */}
-          <button
-            onClick={addLayer}
-            className="inline-flex items-center gap-2 px-4 py-2 bg-[#eb1600] hover:bg-[#cc1300] rounded-lg text-sm font-medium text-white transition-colors"
-          >
-            <PlusIcon className="w-4 h-4" />
-            Add Layer
-          </button>
-        </div>
-      </div>
+              {/* Add layer Button */}
+              <button
+                onClick={addLayer}
+                className="inline-flex items-center gap-2 px-4 py-2 bg-[#eb1600] hover:bg-[#cc1300] rounded-lg text-sm font-medium text-white transition-colors"
+              >
+                <PlusIcon className="w-4 h-4" />
+                Add layer
+              </button>
+            </div>
+        }
+      >
+        Org structure
+      </PageTitle>
 
       {/* Editor View */}
       {viewMode === "editor" && (
@@ -197,7 +178,7 @@ export function StructureContent() {
             className="inline-flex items-center gap-2 px-4 py-2 bg-[#eb1600] hover:bg-[#cc1300] rounded-lg text-sm font-medium text-white transition-colors"
           >
             <PlusIcon className="w-4 h-4" />
-            Add First Layer
+            Add first layer
           </button>
         </div>
       )}
@@ -261,7 +242,7 @@ function EditorView({
                 <div className="flex items-center gap-3">
                   <DotsSixVerticalIcon className="w-4 h-4 text-gray-400 cursor-grab" />
                   <div>
-                    <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">
+                    <p className="text-xs font-semibold text-gray-500">
                       Layer {layerIndex + 1}
                     </p>
                     <h3 className="text-sm font-semibold text-gray-900">{layer.name}</h3>
@@ -309,14 +290,14 @@ function EditorView({
                     />
                   ))}
 
-                  {/* Add Role Button */}
+                  {/* Add role Button */}
                   <button
                     onClick={() => onAddRole(layer.id)}
                     className="flex flex-col items-center justify-center p-4 rounded-lg border-2 border-dashed border-gray-300 min-w-[140px] min-h-[100px] hover:border-[#eb1600] hover:bg-[#eb1600]/5 transition-colors group"
                   >
                     <PlusIcon className="w-5 h-5 text-gray-400 group-hover:text-[#eb1600]" />
                     <span className="mt-1 text-xs text-gray-500 group-hover:text-[#eb1600]">
-                      Add Role
+                      Add role
                     </span>
                   </button>
                 </div>
@@ -333,14 +314,14 @@ function EditorView({
         ))}
       </div>
 
-      {/* Add Layer at Bottom */}
+      {/* Add layer at Bottom */}
       {layers.length > 0 && (
         <button
           onClick={onAddLayer}
           className="w-full flex items-center justify-center gap-2 py-3 rounded-lg border-2 border-dashed border-gray-300 text-sm text-gray-500 hover:border-[#eb1600] hover:text-[#eb1600] hover:bg-[#eb1600]/5 transition-colors"
         >
           <PlusIcon className="w-4 h-4" />
-          Add Layer Below
+          Add layer below
         </button>
       )}
     </>
@@ -373,7 +354,7 @@ function HierarchyView({
           <div key={layer.id} className="w-full flex flex-col items-center">
             {/* Layer Label */}
             <div className="flex items-center gap-3 mb-4">
-              <p className="text-sm font-semibold uppercase tracking-wider text-gray-500">
+              <p className="text-sm font-semibold text-gray-500">
                 {layer.name}
               </p>
               <div className="flex items-center gap-1">
@@ -403,14 +384,14 @@ function HierarchyView({
                 />
               ))}
 
-              {/* Add Role Button */}
+              {/* Add role Button */}
               <button
                 onClick={() => onAddRole(layer.id)}
                 className="flex flex-col items-center justify-center px-6 py-4 rounded-lg border-2 border-dashed border-gray-300 min-w-[120px] hover:border-[#eb1600] hover:bg-[#eb1600]/5 transition-colors group"
               >
                 <PlusIcon className="w-5 h-5 text-gray-400 group-hover:text-[#eb1600]" />
                 <span className="mt-1 text-xs text-gray-500 group-hover:text-[#eb1600]">
-                  Add Role
+                  Add role
                 </span>
               </button>
             </div>
@@ -422,7 +403,7 @@ function HierarchyView({
           </div>
         ))}
 
-        {/* Add Layer Below */}
+        {/* Add layer below */}
         {layers.length > 0 && (
           <>
             <div className="w-px h-4 bg-gray-300" />
@@ -431,7 +412,7 @@ function HierarchyView({
               className="flex items-center justify-center gap-2 px-6 py-3 mt-4 rounded-lg border-2 border-dashed border-gray-300 text-sm text-gray-500 hover:border-[#eb1600] hover:text-[#eb1600] hover:bg-[#eb1600]/5 transition-colors"
             >
               <PlusIcon className="w-4 h-4" />
-              Add Layer Below
+              Add layer below
             </button>
           </>
         )}

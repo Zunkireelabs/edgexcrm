@@ -60,7 +60,7 @@ export function CreateKnowledgeBaseModal({ open, onClose }: CreateKnowledgeBaseM
     <Dialog open={open} onOpenChange={(o) => !o && handleClose()}>
       <DialogContent className="sm:max-w-[425px]">
         <DialogHeader>
-          <DialogTitle>New Knowledge Base</DialogTitle>
+          <DialogTitle>New knowledge base</DialogTitle>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4 py-4">
           <div className="space-y-2">

@@ -9,6 +9,8 @@ import { KpiTile } from "@/components/dashboard/stats-cards";
 import type { Dashboard, LeadList, PipelineStage } from "@/types/database";
 import type { LeadAggregates } from "@/lib/leads/aggregates";
 import type { LeadUtmRow } from "@/lib/supabase/queries";
+import { PageTitle } from "@/components/ui/page-title";
+import { StatTileRow } from "@/components/ui/stat-tile";
 
 // "stat" widgets group with consecutive same-size widgets into their own row.
 // "half" and "wide" share a 3-column row grid and pack together by column
@@ -175,26 +177,29 @@ export function DashboardView({
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between gap-2">
-        <DashboardSwitcher
-          dashboards={visibleDashboards}
-          currentDashboard={dashboard}
-          canManage={canManage}
-          industryId={industryId}
-        />
-        <DateRangeFilter />
-      </div>
-
-      {dashboard.description && (
-        <p className="text-sm text-gray-500">{dashboard.description}</p>
-      )}
+      <PageTitle
+        description={dashboard.description || undefined}
+        actions={
+          <>
+            <DashboardSwitcher
+              dashboards={visibleDashboards}
+              currentDashboard={dashboard}
+              canManage={canManage}
+              industryId={industryId}
+            />
+            <DateRangeFilter />
+          </>
+        }
+      >
+        Dashboards
+      </PageTitle>
 
       {dashboard.widgets.length === 0 ? (
         <p className="text-gray-500">This dashboard has no widgets configured.</p>
       ) : (
         <div className="space-y-6">
           {kpiKeys.length > 0 && (
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <StatTileRow>
               {kpiKeys.map((k) => (
                 <KpiTile
                   key={k}
@@ -205,7 +210,7 @@ export function DashboardView({
                   hideTrend={dateFilterActive}
                 />
               ))}
-            </div>
+            </StatTileRow>
           )}
           {renderWidgets(dashboard.widgets, {
             aggregates,

@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
-import { MyLeavePanel } from "./my-leave-panel";
+import { LeaveWorkspace } from "./leave-workspace";
 
 class RO { observe() {} unobserve() {} disconnect() {} }
 (globalThis as unknown as { ResizeObserver: typeof RO }).ResizeObserver = RO;
@@ -30,7 +30,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const posts = () => fetchMock.mock.calls.filter(([, init]) => init?.method === "POST");
 async function open() {
-  render(<MyLeavePanel />);
+  render(<LeaveWorkspace canManageHR={false} isManager={false} currentUserId="u1" />);
   fireEvent.click(await screen.findByRole("button", { name: /Request leave/ }));
   return screen.findByRole("dialog");
 }

@@ -4,6 +4,7 @@ import { getFeatureAccess } from "@/industries/_loader";
 import { FEATURES } from "@/industries/_registry";
 import { isSmsEnabledForTenant } from "@/lib/sms/flag";
 import { SmsDashboard } from "@/industries/_shared/features/sms/ui/sms-dashboard";
+import { PageContainer } from "@/components/ui/page-container";
 
 export default async function SmsRoute() {
   const tenantData = await getCurrentUserTenant();
@@ -13,11 +14,11 @@ export default async function SmsRoute() {
   if (!tenantData.permissions.canSendSms) notFound();
 
   return (
-    <div className="flex flex-col gap-6 p-6">
+    <PageContainer>
       <SmsDashboard
         canSendSms={tenantData.permissions.canSendSms}
         isAdmin={tenantData.role === "owner" || tenantData.role === "admin"}
       />
-    </div>
+    </PageContainer>
   );
 }

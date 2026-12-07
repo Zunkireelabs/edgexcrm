@@ -5,6 +5,7 @@ import { ArrowRightIcon, CircleDashedIcon, ClockIcon, FileTextIcon, GraduationCa
 import type { Application, ApplicationStage } from "@/types/database";
 import { normalizeDestinations } from "@/lib/leads/destination-normalize";
 import { Avatar, Dot, HighlightCard, Section, ValueText, ViewAll, initialsOf } from "../../record-preview/parts";
+import { EmptyRow } from "../../lead-detail/right-rail";
 import { Timeline, TimelineSkeleton } from "../../record-preview/timeline";
 import { TasksSection } from "../../record-preview/tasks-section";
 import { daysInStage, dueLabel, pickNextTask, relativeDays } from "../../record-preview/lib/labels";
@@ -106,7 +107,7 @@ export function ApplicationOverview(p: ApplicationOverviewProps) {
       </div>
 
       <Section title="Activity" right={<ViewAll onClick={() => p.goTab("activity")} />} />
-      {p.feed ? <Timeline rows={p.feed.slice(0, 5)} currentUserId={p.currentUserId} dateFormat="md" /> : <TimelineSkeleton widths={["60%", "45%", "52%"]} />}
+      {p.feed ? (p.feed.length > 0 ? <Timeline rows={p.feed.slice(0, 5)} currentUserId={p.currentUserId} dateFormat="md" /> : <EmptyRow text="No activity yet" />) : <TimelineSkeleton widths={["60%", "45%", "52%"]} />}
 
       {p.tasks && (
         <TasksSection

@@ -9,11 +9,11 @@ interface LeadsOrganiseNavGroupProps {
   lists: Pick<LeadList, "id" | "name" | "slug">[];
   onNavigate: () => void;
   collapsed?: boolean;
-  /** Display label (education: "Organise"; others keep "Leads Organise"). */
+  /** Display label (education: "Organize"; others keep "Leads Organize"). */
   label?: string;
 }
 
-export function LeadsOrganiseNavGroup({ lists, onNavigate, collapsed = false, label = "Leads Organise" }: LeadsOrganiseNavGroupProps) {
+export function LeadsOrganiseNavGroup({ lists, onNavigate, collapsed = false, label = "Leads Organize" }: LeadsOrganiseNavGroupProps) {
   const pathname = usePathname();
 
   const isOnOrganise = pathname === "/leads-organise" || pathname.startsWith("/leads-organise/");

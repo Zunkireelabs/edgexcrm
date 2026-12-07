@@ -79,7 +79,7 @@ export function TemplatePicker({ onSelect, selectedId, industryId }: TemplatePic
 
   return (
     <div className="space-y-6">
-      <PageTitle description="Choose a template to get started quickly, or build from scratch.">Create New Form</PageTitle>
+      <PageTitle description="Choose a template to get started quickly, or build from scratch.">Create new form</PageTitle>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         {allTemplates.map((template) => {

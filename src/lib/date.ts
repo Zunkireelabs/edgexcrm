@@ -6,24 +6,54 @@ export function toLocalDateString(d: Date): string {
   return `${y}-${m}-${day}`;
 }
 
+type DateInput = string | Date | null | undefined
+
 /**
- * One readable date + time for the UI, e.g. "Sep 28, 2026, 1:53 PM" — in the viewer's local
- * time zone unless one is given. Use this (not ad-hoc toLocale*String calls) wherever the app
- * shows a "Created" moment, so the same instant never renders two different ways.
- * Returns "—" for a missing or unparseable value instead of "Invalid Date".
+ * EDGEX-211 step 3: the ONE way a date is shown. Display only: it never changes what is stored or sent.
+ *   formatDate     → "Nov 20"            (this year)   /  "Nov 20, 2025"        (any other year)
+ *   formatDateTime → "Nov 20, 4:32 PM"   (this year)   /  "Nov 20, 2025, 4:32 PM"
+ *   formatTime     → "4:32 PM"
+ * All three use the viewer's local time zone unless one is given, and return "—" for a missing or
+ * unparseable value. A date-only string ("2026-11-30") is a calendar day, not an instant: it is shown
+ * as that day in every time zone (parsing it as UTC midnight would show Nov 29 west of Greenwich).
  */
-export function formatDateTime(value: string | Date | null | undefined, timeZone?: string): string {
-  if (!value) return "—";
-  const date = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(date.getTime())) return "—";
-  return date.toLocaleString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-    timeZone,
-  });
+const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+function toDate(value: DateInput): { date: Date; dateOnly: boolean } | null {
+  if (!value) return null;
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : { date: value, dateOnly: false };
+  const m = DATE_ONLY.exec(value.trim());
+  const date = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date(value);
+  return Number.isNaN(date.getTime()) ? null : { date, dateOnly: !!m };
+}
+
+function yearOf(d: Date, timeZone?: string): number {
+  return timeZone ? Number(new Intl.DateTimeFormat("en-US", { year: "numeric", timeZone }).format(d)) : d.getFullYear();
+}
+
+function dayOptions(date: Date, timeZone?: string): Intl.DateTimeFormatOptions {
+  const sameYear = yearOf(date, timeZone) === yearOf(new Date(), timeZone);
+  return { month: "short", day: "numeric", ...(sameYear ? {} : { year: "numeric" }) };
+}
+
+export function formatDate(value: DateInput, timeZone?: string): string {
+  const p = toDate(value);
+  if (!p) return "—";
+  // A date-only value has no time zone to convert: format it as the local calendar day it was built as.
+  return p.date.toLocaleDateString("en-US", { ...dayOptions(p.date, p.dateOnly ? undefined : timeZone), timeZone: p.dateOnly ? undefined : timeZone });
+}
+
+export function formatDateTime(value: DateInput, timeZone?: string): string {
+  const p = toDate(value);
+  if (!p) return "—";
+  if (p.dateOnly) return formatDate(value, timeZone); // no time of day to show
+  return p.date.toLocaleString("en-US", { ...dayOptions(p.date, timeZone), hour: "numeric", minute: "2-digit", timeZone });
+}
+
+export function formatTime(value: DateInput, timeZone?: string): string {
+  const p = toDate(value);
+  if (!p || p.dateOnly) return "—";
+  return p.date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone });
 }
 
 export function formatRelativeTime(dateString: string): string {
@@ -43,9 +73,5 @@ export function formatRelativeTime(dateString: string): string {
   if (diffDays === 1) return "Yesterday";
   if (diffDays < 7) return `${diffDays} days ago`;
 
-  return date.toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
+  return formatDate(date);
 }

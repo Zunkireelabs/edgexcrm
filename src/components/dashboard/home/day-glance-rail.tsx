@@ -109,25 +109,25 @@ export function DayGlanceRail({
             <Button variant="outline" size="sm" className="w-full min-w-0 justify-start rounded-[8px]" asChild>
               <Link href="/leads">
                 <PlusIcon className="h-3.5 w-3.5 shrink-0" />
-                <span className="truncate">Add Lead</span>
+                <span className="truncate">Add lead</span>
               </Link>
             </Button>
             <Button variant="outline" size="sm" className="w-full min-w-0 justify-start rounded-[8px]" onClick={onNewTaskClick}>
               <ListChecksIcon className="h-3.5 w-3.5 shrink-0" />
-              <span className="truncate">New Task</span>
+              <span className="truncate">New task</span>
             </Button>
             {applicationTrackingEnabled && (
               <Button variant="outline" size="sm" className="w-full min-w-0 justify-start rounded-[8px]" asChild>
                 <Link href="/applications">
                   <PlusIcon className="h-3.5 w-3.5 shrink-0" />
-                  <span className="truncate">Add Application</span>
+                  <span className="truncate">Add application</span>
                 </Link>
               </Button>
             )}
             <Button variant="outline" size="sm" className="w-full min-w-0 justify-start rounded-[8px]" asChild>
               <Link href="/inbox">
                 <PaperPlaneTiltIcon className="h-3.5 w-3.5 shrink-0" />
-                <span className="truncate">Send Message</span>
+                <span className="truncate">Send message</span>
               </Link>
             </Button>
           </div>

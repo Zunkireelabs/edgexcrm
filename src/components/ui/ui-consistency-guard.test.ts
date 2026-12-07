@@ -19,7 +19,6 @@ const ALLOWLIST: string[] = []
 const EXCLUDED_PREFIX = ["src/app/(main)/(auth)/"]
 // EDGEX-201: headings that may keep uppercase. One-line reason each.
 const UPPERCASE_HEADING_ALLOWLIST: Record<string, string> = {
-  "src/components/dashboard/stats-cards.tsx": "KPI tile caption above a big number, part of the tile design",
   "src/industries/_shared/features/outreach/ui/lead-subscriptions-tab.tsx": "old caption kept for non-education tenants (plain variant is sentence case)",
 }
 // EDGEX-200: raw page <h1> is only allowed where it is NOT a page title. One-line reason each.
@@ -147,6 +146,166 @@ describe("UI consistency guard (EDGEX-198)", () => {
     expect(line).not.toMatch(/rounded-full/)
     expect(line).toMatch(/rounded-\[6px\]/)
     expect(line, "fixed height would clip").not.toMatch(/(?<![\w-])h-\d/)
+  })
+
+  it("9. buttons, tabs and menu items are sentence case (EDGEX-211 step 2b)", () => {
+    // Visible text that was Title Case and was fixed. Add a phrase here when you fix another one.
+    const BANNED = [
+      "New Form", "UTM Link Builder", "Enroll Student", "New Knowledge Base", "Save Settings", "Edit Form", "Last 7 Days", "Last 30 Days",
+      "Check-In History", "Hide Preview", "Open Live", "Add Lead", "Add Application", "New Task", "Add Agent", "Add Role", "Add Layer", "Add Program", "Add College",
+      "Create New Pipeline", "Create New Dashboard", "New Dashboard", "Create New Form", "Open Student Details", "Send Consent Link", "Log Call", "Log Meeting", "Compose Email",
+    ].map((b) => new RegExp(`(?<![A-Za-z])${b.replace(/[-]/g, "\\$&")}(?![A-Za-z])`))
+    // Data, not button text: the starter template's own name.
+    const DATA = ["src/industries/_shared/features/form-builder/templates/index.ts"]
+    const offenders: string[] = []
+    for (const f of files) {
+      if (DATA.includes(f)) continue
+      fs.readFileSync(path.join(ROOT, f), "utf8").split("\n").forEach((line, i) => {
+        if (/^\s*(\/\/|\*|\{\/\*|\/\*)/.test(line)) return
+        const hit = BANNED.find((re) => re.test(line))
+        if (hit) offenders.push(`${f}:${i + 1} ${hit.source}`)
+      })
+    }
+    expect(offenders).toEqual([])
+  })
+
+  it("10. visible text is American: Organize / Organization, not Organise / Organisation (EDGEX-211 step 2d)", () => {
+    // Text only: route paths, ids and code identifiers (leads-organise, LeadsOrganiseNavGroup) are lowercase / joined, so they never match.
+    const offenders: string[] = []
+    for (const f of files) {
+      fs.readFileSync(path.join(ROOT, f), "utf8").split("\n").forEach((line, i) => {
+        if (/^\s*(\/\/|\*|\{\/\*|\/\*)/.test(line)) return
+        if (/\bOrganis(e|ed|ation|ations)\b/.test(line)) offenders.push(`${f}:${i + 1}`)
+      })
+    }
+    expect(offenders).toEqual([])
+  })
+
+  it("11. the leftover CAPITAL labels stay sentence case (EDGEX-211 step 2e)", () => {
+    // Tile captions (Dashboards, Classes), "Layer N", the form editor's "Required", Pulse captions and the table group-header row.
+    const read = (f: string) => fs.readFileSync(path.join(ROOT, f), "utf8")
+    const checks: Array<[string, RegExp]> = [
+      ["src/components/dashboard/stats-cards.tsx", /uppercase/],
+      ["src/industries/education-consultancy/features/classes/pages/classes-workspace.tsx", /uppercase/],
+      ["src/industries/_shared/features/form-builder/components/field-row.tsx", /uppercase/],
+      ["src/industries/education-consultancy/features/pulse/ui/pulse.css", /text-transform/],
+      ["src/components/ui/table.tsx", /tone === "colgroup" &&\s*"[^"]*(uppercase|tracking)/],
+      ["src/components/dashboard/org-structure/org-structure-editor.tsx", /uppercase[^>]*>\s*Layer \{/],
+      ["src/components/dashboard/orca/structure-content.tsx", /uppercase[^>]*>\s*Layer \{/],
+    ]
+    const hits = checks.filter(([f, re]) => re.test(read(f))).map(([f]) => f)
+    expect(hits, `No uppercase / wide tracking here: ${hits.join(", ")}`).toEqual([])
+  })
+
+  it("12. no CSS uppercase anywhere in scope, except table column headers, kbd/initials and real acronyms (EDGEX-211 step 2f)", () => {
+    const ALLOW: Record<string, string> = {
+      "src/components/dashboard/leads-organise/reconciliation-panel.tsx": "table column header row",
+      "src/industries/_shared/features/sms/ui/character-counter.tsx": "GSM-7 / Unicode encoding tag (acronym)",
+    }
+    const hits: string[] = []
+    for (const f of files) {
+      if (f in ALLOW || f.endsWith(".css")) continue
+      fs.readFileSync(path.join(ROOT, f), "utf8").split("\n").forEach((line, i) => {
+        if (/^\s*(\/\/|\*|\{\/\*|\/\*)/.test(line)) return
+        if (/(^|[\s"'`:])uppercase([\s"'`]|$)/.test(line)) hits.push(`${f}:${i + 1}`)
+      })
+    }
+    expect(hits, `Use sentence case, not uppercase: ${hits.join(", ")}`).toEqual([])
+  })
+
+  it("13. visible text is American: color / behavior / canceled toasts (EDGEX-211 step 2f)", () => {
+    const hits: string[] = []
+    for (const f of files) {
+      fs.readFileSync(path.join(ROOT, f), "utf8").split("\n").forEach((line, i) => {
+        if (/^\s*(\/\/|\*|\{\/\*|\/\*)/.test(line)) return
+        if (/["`>][^"`<>]*\b(colours?|Colours?|behaviour)\b/.test(line) || /toast\.\w+\(\s*["`][^"`]*\bcancelled\b/i.test(line)) hits.push(`${f}:${i + 1}`)
+      })
+    }
+    expect(hits).toEqual([])
+  })
+
+  it("14. dates are shown through @/lib/date, not ad-hoc toLocale*String calls (EDGEX-211 step 3)", () => {
+    // Number formatting (count.toLocaleString()) is not a date and is not flagged. Allow-list = reason the raw call must stay.
+    const ALLOW: Record<string, string> = {
+      "src/components/pipeline/KanbanBoard.tsx": "CSV export value",
+      "src/components/dashboard/leads-table.tsx": "CSV export cell values",
+      "src/components/dashboard/home/schedule-tab-content.tsx": "weekday on purpose (day header)",
+      "src/components/dashboard/home/greeting-header.tsx": "long weekday + date greeting on purpose",
+      "src/components/dashboard/lead/activities/activities-panel.tsx": "month + year group heading",
+      "src/industries/education-consultancy/features/home/ui/do-next-row.tsx": "datetime-local input value",
+      "src/industries/education-consultancy/features/home/lib/greeting.ts": "weekday greeting text on purpose",
+      "src/industries/education-consultancy/features/home/lib/week-stats.ts": "leave sentence with weekday names",
+      "src/industries/education-consultancy/features/home/lib/time.ts": "tenant-zone day keys / 24h hour maths",
+      "src/industries/education-consultancy/features/classes/components/attendance-sessions.tsx": "weekday + full date column header on purpose",
+      "src/industries/education-consultancy/features/pulse/ui/person-drawer.tsx": "weekday labels",
+      "src/industries/education-consultancy/features/pulse/lib/quiet.ts": "weekday labels",
+      "src/industries/education-consultancy/features/pulse/lib/window.ts": "tenant-zone day key",
+      "src/industries/education-consultancy/features/application-tracking/components/stage-stepper-horizontal.tsx": "tooltip with the full date incl. year",
+      "src/industries/education-consultancy/features/lead-detail/log-call-dialog.tsx": "24h time next to the time picker",
+      "src/industries/_shared/features/insights/lib/date-window.ts": "tenant-zone day key (query value)",
+      "src/industries/_shared/features/insights/lib/date-range-presets.ts": "tenant-zone day keys (query values)",
+      "src/industries/_shared/features/check-in/detail-ui.tsx": "weekday + date on purpose",
+      "src/industries/_shared/features/email/components/email-thread-card.tsx": "text written into a task description (stored)",
+    }
+    const DATE_CALL = /toLocale(Date|Time)String\(|toLocaleString\([^)]*\b(month|day|hour|weekday|year|timeZone)\b|toLocaleString\("(sv-SE|en-GB|en-CA)"/
+    const hits: string[] = []
+    for (const f of files) {
+      if (f in ALLOW || f === "src/lib/date.ts" || f.startsWith("src/app/(main)/api/")) continue // API routes build stored / sent text: never changed here
+      fs.readFileSync(path.join(ROOT, f), "utf8").split("\n").forEach((line, i) => {
+        if (/^\s*(\/\/|\*|\{\/\*|\/\*)/.test(line)) return
+        if (DATE_CALL.test(line)) hits.push(`${f}:${i + 1}`)
+      })
+    }
+    expect(hits, `Use formatDate / formatDateTime / formatTime from @/lib/date: ${hits.join(", ")}`).toEqual([])
+  })
+
+  it("15. list pages sit at the shell's page edge: no own padding or centred column (EDGEX-211 step 4b)", () => {
+    const pages = [
+      "src/app/(main)/(dashboard)/sms/page.tsx",
+      "src/app/(main)/(dashboard)/campaigns/page.tsx",
+      "src/app/(main)/(dashboard)/email-campaigns/page.tsx",
+      "src/components/dashboard/hr/leave/leave-workspace.tsx",
+      "src/components/dashboard/hr/attendance/attendance-workspace.tsx",
+    ]
+    const hits = pages.filter((f) => /\bp-6\b|\bmx-auto\b/.test(fs.readFileSync(path.join(ROOT, f), "utf8")))
+    expect(hits, `Use <PageContainer> and no own padding / mx-auto: ${hits.join(", ")}`).toEqual([])
+  })
+
+  it("16. chips and view switches use FilterChips / ViewSwitch, not hand-made black pill groups (EDGEX-211 step 5)", () => {
+    const ALLOW: Record<string, string> = {
+      "src/components/ui/filter-chips.tsx": "the shared piece",
+      "src/components/ui/segmented-control.tsx": "legacy ds control (pills variant) wearing the same look",
+    }
+    const hits: string[] = []
+    for (const f of files) {
+      if (f in ALLOW) continue
+      fs.readFileSync(path.join(ROOT, f), "utf8").split("\n").forEach((line, i) => {
+        if (/rounded-full[^"`]*bg-primary text-primary-foreground|bg-primary text-primary-foreground[^"`]*rounded-full/.test(line) && /\bborder\b/.test(line)) hits.push(`${f}:${i + 1}`)
+      })
+    }
+    expect(hits, `Use <FilterChips> (or add to the allow-list with a reason): ${hits.join(", ")}`).toEqual([])
+  })
+
+  it("17. number tiles use <StatTile>, not a hand-made big number (EDGEX-211 step 6a)", () => {
+    const ALLOW: Record<string, string> = {
+      "src/components/ui/stat-tile.tsx": "the shared piece",
+      "src/components/dashboard/stats-cards.tsx": "old Leads StatCard grid (KpiTile now uses StatTile)",
+      "src/components/dashboard/orca/": "Orca overview pages: own design, not part of this clean-up",
+      "src/components/dashboard/org-structure/org-structure-hierarchy.tsx": "layer count badge inside a diagram",
+      "src/components/dashboard/lead/ai-insights-tab.tsx": "score inside a gauge",
+      "src/industries/_shared/features/outreach/ui/bulk-enroll-dialog.tsx": "preview figure inside a dialog",
+      "src/industries/education-consultancy/features/team-performance/widgets/edu-coverage-meter.tsx": "meter value",
+      "src/industries/education-consultancy/features/application-tracking/pages/application-detail.tsx": "progress percent in a ring",
+    }
+    const hits: string[] = []
+    for (const f of files) {
+      if (Object.keys(ALLOW).some((k) => f === k || (k.endsWith("/") && f.startsWith(k)))) continue
+      fs.readFileSync(path.join(ROOT, f), "utf8").split("\n").forEach((line, i) => {
+        if (/<(h1|h2|h3)\b/.test(line)) return
+        if (/text-(2xl|3xl)[^"`]*font-(semibold|bold)|font-(semibold|bold)[^"`]*text-(2xl|3xl)/.test(line)) hits.push(`${f}:${i + 1}`)
+      })
+    }
+    expect(hits, `Use <StatTile> from @/components/ui/stat-tile (or add to the allow-list with a reason): ${hits.join(", ")}`).toEqual([])
   })
 
   it("3. the shared UI pieces carry no uppercase, wide tracking or window.confirm (EDGEX-199)", () => {

@@ -19,8 +19,12 @@ const buttonVariants = cva(
         ghost:
           "hover:bg-gray-100 hover:text-gray-900",
         link: "text-[#2272B4] underline-offset-4 hover:underline",
+        /** EDGEX-211: the page's ONE main create button ("Add application", "New form", "Enroll student"…): black. Use with size="create". */
+        create: "bg-[#0f0f10] text-white hover:bg-[#0f0f10]/90",
       },
       size: {
+        /** EDGEX-211: the main create button's size: 30px tall, radius 8, 13px text, 12px icon. Use with variant="create". */
+        create: "h-[30px] gap-1.5 rounded-[8px] px-2.5 text-[13px] has-[>svg]:px-2.5 [&_svg:not([class*='size-'])]:size-3",
         default: "h-9 px-4 py-2 has-[>svg]:px-3",
         xs: "h-6 gap-1 rounded-lg px-2 text-xs has-[>svg]:px-1.5 [&_svg:not([class*='size-'])]:size-3",
         sm: "h-8 rounded-lg gap-1.5 px-3 has-[>svg]:px-2.5",

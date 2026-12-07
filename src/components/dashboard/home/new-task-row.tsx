@@ -8,5 +8,5 @@ interface NewTaskRowProps {
 }
 
 export function NewTaskRow({ currentUserId, onCreated }: NewTaskRowProps) {
-  return <TaskComposer currentUserId={currentUserId} onCreated={onCreated} triggerLabel="New Task" />;
+  return <TaskComposer currentUserId={currentUserId} onCreated={onCreated} triggerLabel="New task" />;
 }

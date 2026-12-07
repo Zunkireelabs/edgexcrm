@@ -91,14 +91,14 @@ export function OverviewContent({ stats }: OverviewContentProps) {
             className="inline-flex items-center gap-2 px-4 py-2 bg-gray-100 hover:bg-gray-200 rounded-lg text-sm font-medium text-gray-700 transition-colors"
           >
             <PlusIcon className="w-4 h-4" />
-            Add Agent
+            Add agent
           </Link>
           <Link
             href="/orca/tasks"
             className="inline-flex items-center gap-2 px-4 py-2 bg-gray-100 hover:bg-gray-200 rounded-lg text-sm font-medium text-gray-700 transition-colors"
           >
             <PlusIcon className="w-4 h-4" />
-            Add Task
+            Add task
           </Link>
         </div>
       </div>

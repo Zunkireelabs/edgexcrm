@@ -246,7 +246,7 @@ function Circle({ n, status }: { n: number; status?: StepStatus }) {
   );
 }
 
-const Label = ({ children }: { children: React.ReactNode }) => <span className="text-[11px] font-semibold uppercase tracking-[.05em] text-ds-muted">{children}</span>;
+const Label = ({ children }: { children: React.ReactNode }) => <span className="text-[11px] font-semibold text-ds-muted">{children}</span>;
 
 const ARROW =
   "lg:after:absolute lg:after:-right-[7px] lg:after:top-[22px] lg:after:z-10 lg:after:size-3 lg:after:rotate-45 lg:after:border-r lg:after:border-t lg:after:border-ds-divider lg:after:bg-ds-surface lg:after:content-['']";
@@ -276,7 +276,7 @@ function ProcessMap({ p, spec, days }: { p: ProcessView; spec: NonNullable<Proce
         ) : null}
         {p.trigger ? (
           <>
-            <div className="mt-1.5 text-[20px] font-semibold tabular-nums tracking-[-.01em] text-ds-ink">
+            <div className="mt-1.5 text-[20px] font-semibold tabular-nums text-ds-ink">
               {p.trigger.value ?? "No data"}
               <small className="ml-1 text-[12px] font-medium tracking-normal text-ds-muted">in {days} days</small>
             </div>
@@ -305,7 +305,7 @@ function ProcessMap({ p, spec, days }: { p: ProcessView; spec: NonNullable<Proce
             <div className="mt-2.5 text-[12px] text-ds-muted">
               Target <b className="font-medium text-ds-ink">{s.targetWords ?? fmtTarget(s.target.op, s.target.value, s.target.unit)}</b>
             </div>
-            <div title={s.note ?? undefined} className={`mt-1.5 text-[20px] font-semibold tabular-nums tracking-[-.01em] ${tone.text}`}>
+            <div title={s.note ?? undefined} className={`mt-1.5 text-[20px] font-semibold tabular-nums ${tone.text}`}>
               {s.big}
               {s.small ? <small className="ml-1 text-[12px] font-medium tracking-normal text-ds-muted">{s.small}</small> : null}
             </div>

@@ -88,12 +88,12 @@ describe("WebsiteChatCard", () => {
     expect(JSON.parse(init.body as string)).toEqual({ enabled: false });
   });
 
-  it("accepts a readable custom colour and sends it when saving", async () => {
+  it("accepts a readable custom color and sends it when saving", async () => {
     const fetchMock = mockFetch([{ body: { data: connected } }, { body: { data: connected } }]);
     render(<WebsiteChatCard />);
 
-    fireEvent.change(await screen.findByLabelText("Custom colour"), { target: { value: "#001353" } });
-    expect(screen.getByText(/Readable: white text on this colour is 17\.2:1/)).toBeInTheDocument();
+    fireEvent.change(await screen.findByLabelText("Custom color"), { target: { value: "#001353" } });
+    expect(screen.getByText(/Readable: white text on this color is 17\.2:1/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
@@ -101,11 +101,11 @@ describe("WebsiteChatCard", () => {
     expect(JSON.parse(init.body as string).color).toBe("#001353");
   });
 
-  it("warns about a colour too light for white text and never sends it", async () => {
+  it("warns about a color too light for white text and never sends it", async () => {
     const fetchMock = mockFetch([{ body: { data: connected } }, { body: { data: connected } }]);
     render(<WebsiteChatCard />);
 
-    fireEvent.change(await screen.findByLabelText("Custom colour"), { target: { value: "#FDED22" } });
+    fireEvent.change(await screen.findByLabelText("Custom color"), { target: { value: "#FDED22" } });
     expect(screen.getByText(/Too light for white text \(1\.2:1, needs 4\.5:1\)/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));

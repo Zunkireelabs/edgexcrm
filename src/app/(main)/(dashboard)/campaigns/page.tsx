@@ -4,6 +4,7 @@ import { getFeatureAccess } from "@/industries/_loader";
 import { FEATURES } from "@/industries/_registry";
 import { CampaignsList } from "@/industries/education-consultancy/features/campaigns/ui/campaigns-list";
 import { PageTitle } from "@/components/ui/page-title";
+import { PageContainer } from "@/components/ui/page-container";
 
 export default async function CampaignsRoute() {
   const tenantData = await getCurrentUserTenant();
@@ -12,9 +13,9 @@ export default async function CampaignsRoute() {
   if (tenantData.role !== "owner" && tenantData.role !== "admin") redirect("/dashboard");
 
   return (
-    <div className="flex flex-col gap-6 p-6">
+    <PageContainer>
       <PageTitle description="Prediction leaderboards and engagement campaigns.">Campaigns</PageTitle>
       <CampaignsList />
-    </div>
+    </PageContainer>
   );
 }

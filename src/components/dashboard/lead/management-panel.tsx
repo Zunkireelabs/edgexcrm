@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { toast } from "sonner";
 import type { Lead, LeadChecklist } from "@/types/database";
+import { formatDateTime } from "@/lib/date";
 
 // Reminder presets → ISO timestamp (computed at click time).
 function reminderPresets(): { label: string; iso: string }[] {
@@ -44,12 +45,7 @@ function reminderPresets(): { label: string; iso: string }[] {
 }
 
 function formatRemind(iso: string): string {
-  return new Date(iso).toLocaleString("en-US", {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
+  return formatDateTime(iso);
 }
 
 function ReminderButton({

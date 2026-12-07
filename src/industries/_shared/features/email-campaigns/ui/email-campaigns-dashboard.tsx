@@ -38,21 +38,25 @@ import {
 import { emailBlastGet, emailBlastSend, EmailBlastApiError } from "../lib/api-client";
 import type { EmailBlastRow, EmailBlastStatus } from "../lib/types";
 import { PageTitle } from "@/components/ui/page-title";
+import { StatusDot, type StatusDotTone } from "@/components/ui/status-dot";
+import { formatDate } from "@/lib/date";
+import { EmptyState } from "@/components/ui/empty-state";
+import { ListBox, ListRow } from "@/components/ui/list-row";
 
 interface EmailCampaignsDashboardProps {
   canSendEmail: boolean;
 }
 
-const STATUS_DOT: Record<EmailBlastStatus, { dot: string; pill: string }> = {
-  draft: { dot: "bg-gray-400", pill: "bg-gray-100 text-gray-500" },
-  scheduled: { dot: "bg-blue-500", pill: "bg-blue-50 text-blue-700" },
-  queued: { dot: "bg-blue-500", pill: "bg-blue-50 text-blue-700" },
-  sending: { dot: "bg-amber-500", pill: "bg-amber-50 text-amber-700" },
-  throttled: { dot: "bg-amber-500", pill: "bg-amber-50 text-amber-700" },
-  sent: { dot: "bg-green-500", pill: "bg-green-50 text-green-700" },
-  partially_failed: { dot: "bg-red-500", pill: "bg-red-50 text-red-700" },
-  failed: { dot: "bg-red-500", pill: "bg-red-50 text-red-700" },
-  cancelled: { dot: "bg-gray-400", pill: "bg-gray-100 text-gray-500" },
+const STATUS_TONE: Record<EmailBlastStatus, StatusDotTone> = {
+  draft: "neutral",
+  scheduled: "info",
+  queued: "info",
+  sending: "warning",
+  throttled: "warning",
+  sent: "success",
+  partially_failed: "danger",
+  failed: "danger",
+  cancelled: "danger",
 };
 
 export function EmailCampaignsDashboard({ canSendEmail }: EmailCampaignsDashboardProps) {
@@ -128,55 +132,38 @@ export function EmailCampaignsDashboard({ canSendEmail }: EmailCampaignsDashboar
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex items-center justify-between">
-        <PageTitle description="One-shot email blasts to your leads.">Email Campaigns</PageTitle>
-        {canSendEmail && (
-          <Button onClick={handleNewBlast} disabled={creatingDraft}>
-            <PlusIcon className="h-4 w-4" />
+      <PageTitle
+        description="One-shot email blasts to your leads."
+        count={loading ? undefined : blasts.length}
+        actions={canSendEmail && (
+          <Button variant="create" size="create" onClick={handleNewBlast} disabled={creatingDraft}>
+            <PlusIcon />
             New blast
           </Button>
         )}
-      </div>
+      >
+        Email campaigns
+      </PageTitle>
 
       {error && <div className="text-sm text-destructive">{error}</div>}
 
       {loading ? (
         <div className="py-8 text-center text-sm text-muted-foreground">Loading blasts…</div>
       ) : blasts.length === 0 ? (
-        <div className="flex flex-col items-center justify-center h-48 gap-2 text-muted-foreground">
-          <EnvelopeSimpleIcon className="h-8 w-8 opacity-40" />
-          <p className="text-sm">No blasts yet.</p>
-        </div>
+        <EmptyState icon={<EnvelopeSimpleIcon />} title="No blasts yet." />
       ) : (
-        <div className="border rounded-xl divide-y bg-card overflow-hidden">
+        <ListBox>
           {blasts.map((b) => {
-            const status = STATUS_DOT[b.status];
+            const tone = STATUS_TONE[b.status];
             return (
-              <div
+              <ListRow
                 key={b.id}
-                className="flex items-center gap-3 px-4 py-3 hover:bg-muted/40 transition-colors"
-              >
-                <div className="h-8 w-8 shrink-0 rounded-md flex items-center justify-center bg-primary/10">
-                  <EnvelopeSimpleIcon className="h-4 w-4 text-primary" />
-                </div>
-
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <h3 className="font-medium text-sm truncate">{b.name}</h3>
-                    <span
-                      className={`shrink-0 flex items-center gap-1 text-[11px] font-medium px-1.5 py-0.5 rounded-full ${status.pill}`}
-                    >
-                      <span className={`w-1.5 h-1.5 rounded-full ${status.dot}`} />
-                      {b.status.replace(/_/g, " ")}
-                    </span>
-                  </div>
-                  <p className="text-xs text-muted-foreground truncate">
-                    {b.recipients_total > 0 ? `${b.recipients_total} recipients` : "No recipients yet"} · Updated{" "}
-                    {new Date(b.updated_at).toLocaleDateString()}
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-1 shrink-0">
+                icon={<EnvelopeSimpleIcon className="h-4 w-4" />}
+                title={b.name}
+                status={<StatusDot tone={tone}>{b.status.replace(/_/g, " ")}</StatusDot>}
+                details={<>{b.recipients_total > 0 ? `${b.recipients_total} recipients` : "No recipients yet"} · Updated {formatDate(b.updated_at)}</>}
+                actions={
+                  <>
                   <Button size="sm" variant="ghost" asChild>
                     <Link href={`/email-campaigns/${b.id}`}>
                       <PencilSimpleIcon className="h-3.5 w-3.5 mr-1.5" />
@@ -211,11 +198,12 @@ export function EmailCampaignsDashboard({ canSendEmail }: EmailCampaignsDashboar
                       </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
-                </div>
-              </div>
+                  </>
+                }
+              />
             );
           })}
-        </div>
+        </ListBox>
       )}
 
       <Dialog

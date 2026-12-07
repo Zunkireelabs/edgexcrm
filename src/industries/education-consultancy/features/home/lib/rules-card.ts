@@ -1,6 +1,7 @@
 import { describeOfficeHours } from "../../processes/lib/working-hours";
 import { describeWindow, type ProcessPolicy } from "../../processes/lib/policy";
 import type { AssignmentMode } from "./assignment/outcome";
+import { formatDate } from "@/lib/date";
 
 /** "Rules from your processes" (T2): what Home is running and where it comes from. Pure. */
 export interface RulesCard {
@@ -14,7 +15,7 @@ export interface RulesCard {
 export const PROCESS_TITLE = "New lead → first call";
 const MODE_WORDS: Record<AssignmentMode, string> = { off: "by hand", shadow: "shadow", auto: "auto" };
 
-const day = (iso: string, tz: string): string => new Date(iso).toLocaleDateString("en-GB", { timeZone: tz, day: "numeric", month: "short" });
+const day = (iso: string, tz: string): string => formatDate(iso, tz);
 
 export function buildRulesCard(policy: ProcessPolicy, mode: AssignmentMode, tz: string): RulesCard {
   const s = policy.source;

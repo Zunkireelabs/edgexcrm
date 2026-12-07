@@ -172,7 +172,7 @@ export function HolidayCalendarsManager() {
               <div key={h.id} className="flex items-center gap-2 py-2 border-b last:border-0 opacity-60">
                 <span className="text-sm flex-1">{h.name}</span>
                 <span className="text-xs text-muted-foreground w-28">{h.holiday_date}</span>
-                <span className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                <span className="text-[10px] text-muted-foreground">
                   Tenant default
                 </span>
               </div>

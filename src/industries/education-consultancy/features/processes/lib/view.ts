@@ -2,6 +2,7 @@ import { defaultPolicy, describeWindow, type ProcessPolicy } from "./policy";
 import type { ProcessKey } from "./keys";
 import type { StepStatus } from "./metrics";
 import type { AssignmentMode } from "../../home/lib/assignment/outcome";
+import { formatDate } from "@/lib/date";
 
 /** Pure helpers behind the Processes pages: names, filters and the rules card. No React, no DB. */
 
@@ -87,9 +88,8 @@ export function reviewedText(approvedAtIso: string | null, now: Date = new Date(
   return new Date(approvedAtIso).toDateString() === now.toDateString() ? "reviewed today" : `reviewed ${fmtDay(approvedAtIso)}`;
 }
 
-/** "7 Nov" (or "7 Nov 2026"). */
-export const fmtDay = (iso: string, withYear = false): string =>
-  new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", ...(withYear ? { year: "numeric" } : {}) });
+/** "Nov 7" (or "Nov 7, 2025" when it is not this year). */
+export const fmtDay = (iso: string, _withYear = false): string => formatDate(iso);
 
 /** "How Admizz worked, 8 Oct–7 Nov": the 30 days a baseline is written from, ending the day it was created. */
 export const writtenFrom = (tenantName: string, createdAtIso: string): string =>

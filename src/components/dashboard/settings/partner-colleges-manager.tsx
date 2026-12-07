@@ -199,7 +199,7 @@ export function PartnerCollegesManager() {
           </div>
           <Button size="sm" onClick={openCreate}>
             <PlusIcon className="h-4 w-4 mr-1" />
-            Add College
+            Add college
           </Button>
         </CardHeader>
         <CardContent>
@@ -276,7 +276,7 @@ export function PartnerCollegesManager() {
         <DialogContent className="max-w-sm">
           <DialogHeader>
             <DialogTitle>
-              {editingCollege ? `Edit "${editingCollege.name}"` : "Add College"}
+              {editingCollege ? `Edit "${editingCollege.name}"` : "Add college"}
             </DialogTitle>
           </DialogHeader>
 
@@ -309,7 +309,7 @@ export function PartnerCollegesManager() {
                 </SelectContent>
               </Select>
               <p className="text-xs text-muted-foreground">
-                Used to filter this college in the Add Application form. Add more countries under Destination Countries above.
+                Used to filter this college in the Add application form. Add more countries under Destination Countries above.
               </p>
             </div>
             <div className="space-y-1.5">
@@ -326,7 +326,7 @@ export function PartnerCollegesManager() {
           <DialogFooter className="pt-2">
             <Button variant="outline" onClick={() => setDialogOpen(false)}>Cancel</Button>
             <Button onClick={handleSave} disabled={saving}>
-              {saving ? "Saving…" : editingCollege ? "Save changes" : "Add College"}
+              {saving ? "Saving…" : editingCollege ? "Save changes" : "Add college"}
             </Button>
           </DialogFooter>
         </DialogContent>

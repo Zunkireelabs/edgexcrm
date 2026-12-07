@@ -4,7 +4,6 @@ import { useState, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -41,6 +40,7 @@ import {
 } from "@/components/icons";
 import type { TenantEntity, Industry } from "@/types/database";
 import { useConfirm } from "@/components/ui/confirm-dialog";
+import { StatusDot } from "@/components/ui/status-dot";
 
 interface IndustryEntitiesManagerProps {
   industry: Industry;
@@ -312,16 +312,9 @@ export function IndustryEntitiesManager({
                       {entity.description || "—"}
                     </TableCell>
                     <TableCell>
-                      <Badge
-                        variant="outline"
-                        className={
-                          entity.is_active
-                            ? "border-green-300 text-green-700 dark:border-green-800 dark:text-green-400"
-                            : "text-muted-foreground"
-                        }
-                      >
+                      <StatusDot tone={entity.is_active ? "success" : "neutral"}>
                         {entity.is_active ? "Active" : "Inactive"}
-                      </Badge>
+                      </StatusDot>
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="flex items-center justify-end gap-1">

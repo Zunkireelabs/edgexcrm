@@ -4,7 +4,7 @@ import Link from "next/link";
 import { CalendarDotsIcon, ClockIcon, UsersIcon } from "@/components/icons";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
-import { toLocalDateString } from "@/lib/date";
+import { toLocalDateString, formatTime } from "@/lib/date";
 import type { ScheduleActivity } from "@/lib/supabase/queries";
 
 interface ScheduleTabContentProps {
@@ -27,7 +27,7 @@ function MeetingRow({ activity, index }: { activity: ScheduleActivity; index: nu
   const name = leadName(activity);
   const date = new Date(activity.scheduled_at);
   const dayStr = date.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
-  const timeStr = date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  const timeStr = formatTime(date);
 
   const row = (
     <>

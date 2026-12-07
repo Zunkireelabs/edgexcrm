@@ -44,13 +44,13 @@ const lastBody = () => JSON.parse((fetchMock.mock.calls[fetchMock.mock.calls.len
 describe("SendConsentDialog — Copy link instead", () => {
   it("is hidden unless enabled (other callers unchanged)", () => {
     renderDialog();
-    expect(screen.getByRole("button", { name: "Send Consent Link" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Send consent link" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /copy link instead/i })).not.toBeInTheDocument();
   });
 
-  it("Send Consent Link still emails (deliver: email) and says so", async () => {
+  it("Send consent link still emails (deliver: email) and says so", async () => {
     renderDialog(true);
-    fireEvent.click(screen.getByRole("button", { name: "Send Consent Link" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send consent link" }));
 
     await screen.findByText("Consent link sent via email.");
     expect(lastBody()).toEqual({ action: "send", deliver: "email" });
@@ -68,10 +68,10 @@ describe("SendConsentDialog — Copy link instead", () => {
   });
 });
 
-// Bijay Dahal (Admizz), 2026-11-05: "Record Manually" failed with "Failed to get upload URL". The dialog sent the SAME
+// Bijay Dahal (Admizz), 2026-11-05: "Record manually" failed with "Failed to get upload URL". The dialog sent the SAME
 // session_id / field_name for every student, so every upload resolved to the same storage path and storage refuses to
 // overwrite an existing object — only the first upload of each file type could ever succeed.
-describe("SendConsentDialog — Record Manually upload", () => {
+describe("SendConsentDialog — Record manually upload", () => {
   const uploadCalls = () => fetchMock.mock.calls.filter((c) => c[0] === "/api/v1/upload").map((c) => JSON.parse((c[1] as RequestInit).body as string));
 
   function renderManual() {

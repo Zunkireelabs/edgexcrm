@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { DownloadIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
-import { SegmentedControl } from "@/components/ui/segmented-control";
 import type { EventsQuery, PersonRow } from "../lib/types";
 import { activityOf } from "../lib/types";
 import { windowTitle } from "../lib/notes";
@@ -21,9 +20,11 @@ import { csvEscape, fmtRange } from "./format";
 import { usePulse, type WindowSelection } from "./use-pulse";
 import "./pulse.css";
 import { PageTitle } from "@/components/ui/page-title";
+import { DateRangePresets } from "@/components/ui/date-range-presets";
+import { formatTime } from "@/lib/date";
 
 const SEG: Array<{ key: WindowSelection["key"]; label: string }> = [
-  { key: "today", label: "Today" }, { key: "7d", label: "7 days" }, { key: "30d", label: "30 days" }, { key: "custom", label: "Custom" },
+  { key: "today", label: "Today" }, { key: "7d", label: "Last 7 days" }, { key: "30d", label: "Last 30 days" }, { key: "custom", label: "Custom" },
 ];
 
 export function PulsePage() {
@@ -64,24 +65,22 @@ export function PulsePage() {
   const title = data ? windowTitle(win.key, data.header.tenantShortName, range) : "Pulse";
   const periodLabel = win.key === "today" ? "Today" : win.key === "7d" ? "This week" : win.key === "30d" ? "This period" : "This period";
   const prevLabel = win.key === "7d" ? "last week" : win.key === "today" ? "by this time yesterday" : "before";
-  const time = useMemo(() => (data ? new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone: data.window.tz }).format(new Date(data.generatedAt)) : ""), [data]);
+  const time = useMemo(() => (data ? formatTime(data.generatedAt, data.window.tz) : ""), [data]);
   const briefingTitle = win.key === "today" ? "Today's briefing" : win.key === "7d" ? "This week's briefing" : win.key === "30d" ? "Last 30 days' briefing" : "Briefing for this period";
 
   return (
     <div className="pulse">
       <div className="body">
-        <div className="row" style={{ justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: 12 }}>
-          <div>
-            <PageTitle>{title}</PageTitle>
-            <div className="lede">
-              {data ? (<><b>{data.header.newLeads.toLocaleString("en-US")}</b> new leads · <b>{data.header.students.toLocaleString("en-US")}</b> students reached Applications · <b>{data.header.needsAction}</b> {data.header.needsAction === 1 ? "thing needs" : "things need"} you</>) : " "}
-            </div>
-          </div>
+        <PageTitle
+          description={
+            data ? (<><b>{data.header.newLeads.toLocaleString("en-US")}</b> new leads · <b>{data.header.students.toLocaleString("en-US")}</b> students reached Applications · <b>{data.header.needsAction}</b> {data.header.needsAction === 1 ? "thing needs" : "things need"} you</>) : " "
+          }
+          actions={
           <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-            <SegmentedControl
+            <DateRangePresets
               aria-label="Time window"
               value={win.key}
-              items={SEG.map((s) => ({ value: s.key, label: s.label }))}
+              options={SEG.map((s) => ({ value: s.key, label: s.label }))}
               onValueChange={(k) => setWin(k === "custom" ? { key: "custom", from: win.from, to: win.to } : { key: k as WindowSelection["key"] })}
             />
             {win.key === "custom" && (
@@ -102,7 +101,10 @@ export function PulsePage() {
             )}
             <Button look="v2" variant="ghost" onClick={exportCsv} disabled={!data}><DownloadIcon className="i s" aria-hidden />Export</Button>
           </div>
-        </div>
+          }
+        >
+          {title}
+        </PageTitle>
 
         {error && (
           <div role="alert" style={{ marginTop: 22, border: "1px solid #f3c6c1", background: "var(--bad-soft)", color: "var(--bad)", borderRadius: 12, padding: 20 }}>

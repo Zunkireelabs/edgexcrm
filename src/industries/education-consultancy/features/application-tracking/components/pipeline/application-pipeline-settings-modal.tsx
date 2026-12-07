@@ -82,7 +82,7 @@ function StageRow({
 
       <button
         type="button"
-        aria-label="Stage colour"
+        aria-label="Stage color"
         onClick={() => setPaletteOpen((o) => !o)}
         className="inline-flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-[6px] hover:bg-black/[.06]"
       >

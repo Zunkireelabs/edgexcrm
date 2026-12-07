@@ -2,6 +2,7 @@ import type { Measure } from "./compare";
 import { COMPARE_WINDOW_DAYS } from "./compare";
 import { PROCESS_NAMES, type ProcessKey } from "./keys";
 import { fmtDay } from "./view";
+import { formatDate } from "@/lib/date";
 
 /**
  * The improvements log (EDGEX-109 P2, decision 10): REAL events derived from rows, no events table. Baseline written, change suggested,
@@ -185,8 +186,8 @@ export function buildImprovementLog(input: {
 
 /** YYYY-MM-DD in the tenant's timezone. */
 export const dayKey = (iso: string, tz: string): string => new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(iso));
-/** "9 December 2026". */
-export const dayLabel = (iso: string, tz: string): string => new Date(iso).toLocaleDateString("en-GB", { timeZone: tz, day: "numeric", month: "long", year: "numeric" });
+/** "Dec 9" (or "Dec 9, 2025"). */
+export const dayLabel = (iso: string, tz: string): string => formatDate(iso, tz);
 
 /**
  * Merge what the mockup shows as one row: baselines written the same day become "4 processes written from your data", and baselines

@@ -10,7 +10,6 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
-import { UsersIcon } from "@/components/icons";
 import { isEmptyTree } from "@/lib/filters/serialize";
 import type { FieldDef, FieldRegistry, FilterTree } from "@/lib/filters/types";
 import { prepareSavedFilterTree } from "@/industries/education-consultancy/features/saved-lead-filters/lib/apply-saved-filter";
@@ -33,6 +32,8 @@ export interface LeadsToolbarProps {
   /** EDGEX-149: reports the active tab / saved-view name (the record preview's "n of N in <view>"). */
   onActiveViewLabel?: (label: string) => void;
   title: string;
+  /** One grey line under the title (Contacts: "Walk-in visitors tagged as Other"). */
+  description?: string;
   total: number;
   /** Row 1, right: Export, Add lead … */
   titleActions: ReactNode;
@@ -79,6 +80,7 @@ function isTypingTarget(target: EventTarget | null): boolean {
 export function LeadsToolbar({
   onActiveViewLabel,
   title,
+  description,
   total,
   titleActions,
   viewTabs,
@@ -206,16 +208,8 @@ export function LeadsToolbar({
   return (
     <div className="shrink-0 bg-ds-surface" data-testid="leads-toolbar-v2">
       {/* Row 1 — title */}
-      <div className="flex h-[52px] items-center gap-2 pl-4 pr-3">
-        <span className="flex size-5 items-center justify-center rounded-ds-xs bg-ds-accent-soft text-ds-accent">
-          <UsersIcon className="size-3.5" />
-        </span>
-        <PageTitle>{title}</PageTitle>
-        <span className="rounded-full bg-ds-hover px-2 text-xs font-medium leading-5 tabular-nums text-ds-muted" data-testid="leads-count">
-          {total.toLocaleString()}
-        </span>
-        <span className="flex-1" />
-        <div className="flex items-center gap-2">{titleActions}</div>
+      <div className="flex min-h-[52px] items-center py-2 pl-4 pr-3">
+        <PageTitle className="w-full" count={total.toLocaleString()} description={description} actions={titleActions}>{title}</PageTitle>
       </div>
 
       {/* Row 2 — view tabs */}

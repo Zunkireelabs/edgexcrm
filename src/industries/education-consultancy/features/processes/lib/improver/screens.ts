@@ -2,6 +2,7 @@ import type { Evidence } from "../changes";
 import { fmtN } from "../metrics";
 import { NEEDS_BADGES, TURNS_ON, type NeedsBadge, type TurnsOn } from "./memory";
 import type { Skipped } from "./propose";
+import { formatDate } from "@/lib/date";
 
 /** Pure view logic for Orca on the Processes screens (EDGEX-109 P4b). No React, no tokens: the colours live in ui/orca.tsx. */
 
@@ -23,7 +24,7 @@ export function windowLabel(window: unknown, tz: string): string | null {
   const from = Date.parse(w.from);
   const to = Date.parse(w.to);
   if (!Number.isFinite(from) || !Number.isFinite(to) || to <= from) return null;
-  const day = (ms: number) => new Date(ms).toLocaleDateString("en-GB", { timeZone: tz, day: "numeric", month: "short" });
+  const day = (ms: number) => formatDate(new Date(ms), tz);
   const a = day(from);
   const b = day(to - 1000);
   return a === b ? a : `${a} – ${b}`;

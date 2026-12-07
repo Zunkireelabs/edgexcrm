@@ -44,7 +44,7 @@ import { TaskTimerButton } from "./task-timer-button";
 import { TaskDueDateField } from "./task-due-date-field";
 import { TaskComments } from "./task-comments";
 import { notifyTaskChanged } from "@/lib/tasks/task-events";
-import { toLocalDateString } from "@/lib/date";
+import { toLocalDateString, formatDate } from "@/lib/date";
 import { cn } from "@/lib/utils";
 import type { TaskStatus, TaskPriority } from "@/types/database";
 
@@ -612,7 +612,7 @@ export function TaskDetailBody({
         <Separator />
 
         <div className="px-4 py-3 text-xs text-muted-foreground">
-          Created {new Date(task.created_at).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })}
+          Created {formatDate(task.created_at)}
           {assignedByName && ` · Assigned by ${assignedByName}`}
           {!assignedByName && assigneeName && ` · Assigned to ${assigneeName}`}
         </div>

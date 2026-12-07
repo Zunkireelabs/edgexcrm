@@ -142,7 +142,7 @@ export function FieldRow({
 
       {/* Required badge */}
       {field.required && (
-        <span className="text-[10px] font-semibold uppercase tracking-wider text-red-500 bg-red-50 px-2 py-0.5 rounded-full shrink-0">
+        <span className="text-[10px] font-semibold text-red-500 bg-red-50 px-2 py-0.5 rounded-full shrink-0">
           Required
         </span>
       )}

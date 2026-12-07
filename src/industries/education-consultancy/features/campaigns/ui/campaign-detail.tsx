@@ -54,6 +54,8 @@ import type { IntegrityFlag } from "../lib/integrity";
 import { buildAgentPrompt } from "../lib/agent-prompt";
 import { CAMPAIGN_PUBLIC_BASE_URL } from "../lib/constants";
 import { PageTitle } from "@/components/ui/page-title";
+import { StatusDot } from "@/components/ui/status-dot";
+import { formatDateTime } from "@/lib/date";
 
 interface EspnResult {
   match_id: string;
@@ -602,12 +604,12 @@ export function CampaignDetail({ campaignId }: { campaignId: string }) {
           <div>
             <PageTitle>{campaign.name}</PageTitle>
             <p className="text-xs text-muted-foreground">
-              Last updated {new Date(campaign.updated_at).toLocaleString()}
+              Last updated {formatDateTime(campaign.updated_at)}
             </p>
           </div>
-          <Badge variant={campaign.status === "active" ? "default" : "secondary"} className="capitalize">
+          <StatusDot tone={campaign.status === "active" ? "success" : "neutral"} className="capitalize">
             {campaign.status}
-          </Badge>
+          </StatusDot>
         </div>
         <div className="flex items-center gap-2">
           <Button
@@ -663,7 +665,7 @@ export function CampaignDetail({ campaignId }: { campaignId: string }) {
       <section>
         <h2 className="text-sm font-semibold mb-3">Match Results</h2>
         <div className="rounded-md border overflow-x-auto">
-          <Table>
+          <Table look="v2">
             <TableHeader>
               <TableRow>
                 <TableHead className="w-10">#</TableHead>
@@ -895,7 +897,7 @@ export function CampaignDetail({ campaignId }: { campaignId: string }) {
         )}
 
         <div className="rounded-md border overflow-x-auto">
-          <Table>
+          <Table look="v2">
             <TableHeader>
               <TableRow>
                 <TableHead className="w-12">Rank</TableHead>

@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { impactRows, impactStatus, measuringSince, orcaDraftsRow } from "./impact";
+import { pinClock } from "@/lib/test-support/pin-clock";
+
+pinClock();
 
 const now = new Date("2026-12-10T00:00:00.000Z");
 const raw = (fh: [number, number], cb: [number, number], dl: [number, number]) => ({
@@ -77,7 +80,7 @@ describe("impactRows", () => {
 
 describe("measuringSince", () => {
   it("formats in the tenant zone", () => {
-    expect(measuringSince("2026-11-25T20:00:00.000Z", "Asia/Kathmandu")).toBe("26 Nov");
+    expect(measuringSince("2026-11-25T20:00:00.000Z", "Asia/Kathmandu")).toBe("Nov 26");
   });
 });
 
