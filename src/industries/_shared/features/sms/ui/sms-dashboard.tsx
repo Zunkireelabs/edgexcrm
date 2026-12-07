@@ -22,6 +22,7 @@ import { PageTitle } from "@/components/ui/page-title";
 import { StatusDot, type StatusDotTone } from "@/components/ui/status-dot";
 import { formatDate } from "@/lib/date";
 import { EmptyState } from "@/components/ui/empty-state";
+import { StatTile, StatTileRow } from "@/components/ui/stat-tile";
 
 interface SmsDashboardProps {
   canSendSms: boolean;
@@ -99,32 +100,22 @@ export function SmsDashboard({ canSendSms, isAdmin }: SmsDashboardProps) {
 
       {error && <div className="text-sm text-destructive">{error}</div>}
 
-      <Card>
-        <CardContent className="p-5">
-          {loading ? (
-            <div className="text-sm text-muted-foreground">Loading balance…</div>
-          ) : (
-            <div className="flex flex-col gap-3">
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <p className="text-xs text-muted-foreground">Balance</p>
-                  <p className="text-2xl font-semibold tabular-nums">{account?.balance ?? 0}</p>
-                </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">Reserved</p>
-                  <p className="text-2xl font-semibold tabular-nums">{account?.reserved ?? 0}</p>
-                </div>
-              </div>
-              {lowBalance && (
-                <div className="flex items-center gap-2 rounded-md border border-amber-300 bg-amber-50 p-2.5 text-sm text-amber-800">
-                  <WarningIcon className="h-4 w-4 shrink-0" />
-                  Balance is at or below the low-credit threshold ({settings?.low_credit_threshold}).
-                </div>
-              )}
+      {loading ? (
+        <div className="text-sm text-muted-foreground">Loading balance…</div>
+      ) : (
+        <>
+          <StatTileRow columns={2}>
+            <StatTile label="Balance" value={account?.balance ?? 0} />
+            <StatTile label="Reserved" value={account?.reserved ?? 0} />
+          </StatTileRow>
+          {lowBalance && (
+            <div className="flex items-center gap-2 rounded-md border border-amber-300 bg-amber-50 p-2.5 text-sm text-amber-800">
+              <WarningIcon className="h-4 w-4 shrink-0" />
+              Balance is at or below the low-credit threshold ({settings?.low_credit_threshold}).
             </div>
           )}
-        </CardContent>
-      </Card>
+        </>
+      )}
 
       <Tabs defaultValue="blasts">
         <TabsList variant="section" className="mb-4">

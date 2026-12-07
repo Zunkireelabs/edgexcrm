@@ -13,9 +13,6 @@ import {
   CircleNotchIcon,
   MagnifyingGlassIcon,
   ArrowRightIcon,
-  TrendUpIcon,
-  WalletIcon,
-  CurrencyCircleDollarIcon,
 } from "@/components/icons";
 import { useSettingsModal } from "@/contexts/settings-modal-context";
 import { Badge } from "@/components/ui/badge";
@@ -42,6 +39,7 @@ import { AttendanceHistory } from "../components/attendance-history";
 import { AttendanceSessions } from "../components/attendance-sessions";
 import { cn } from "@/lib/utils";
 import { PageTitle } from "@/components/ui/page-title";
+import { StatTile, StatTileRow } from "@/components/ui/stat-tile";
 import { formatDate } from "@/lib/date";
 
 interface ClassRow {
@@ -327,43 +325,14 @@ export function ClassesWorkspace({ classes, enrollments: initialEnrollments, can
       </PageTitle>
 
       {/* Stat strip */}
-      <div
-        className={cn(
-          "grid gap-px bg-border border rounded-lg overflow-hidden shrink-0",
-          canSeeFeesTotals ? "grid-cols-4" : "grid-cols-3"
-        )}
-      >
-        <div className="bg-card px-4 py-3">
-          <div className="text-[11px] text-muted-foreground font-medium mb-1 flex items-center gap-1.5">
-            <UsersIcon className="h-3 w-3" /> Active students
-          </div>
-          <div className="text-xl font-semibold tabular-nums">{workspaceStats.activeStudents}</div>
-        </div>
-        <div className="bg-card px-4 py-3">
-          <div className="text-[11px] text-muted-foreground font-medium mb-1 flex items-center gap-1.5">
-            <TrendUpIcon className="h-3 w-3" /> Demo → Actual rate
-          </div>
-          <div className="text-xl font-semibold tabular-nums">
-            {workspaceStats.conversionRate == null ? "—" : `${workspaceStats.conversionRate}%`}
-          </div>
-        </div>
+      <StatTileRow columns={canSeeFeesTotals ? 4 : 3} className="shrink-0">
+        <StatTile label="Active students" value={workspaceStats.activeStudents} />
+        <StatTile label="Demo → Actual rate" value={workspaceStats.conversionRate == null ? "—" : `${workspaceStats.conversionRate}%`} />
         {canSeeFeesTotals && (
-          <div className="bg-card px-4 py-3">
-            <div className="text-[11px] text-muted-foreground font-medium mb-1 flex items-center gap-1.5">
-              <WalletIcon className="h-3 w-3" /> Fees collected
-            </div>
-            <div className="text-xl font-semibold tabular-nums">
-              {(feesCollected ?? 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}
-            </div>
-          </div>
+          <StatTile label="Fees collected" value={(feesCollected ?? 0).toLocaleString(undefined, { maximumFractionDigits: 0 })} />
         )}
-        <div className="bg-card px-4 py-3">
-          <div className="text-[11px] text-muted-foreground font-medium mb-1 flex items-center gap-1.5">
-            <CurrencyCircleDollarIcon className="h-3 w-3" /> Unpaid (active)
-          </div>
-          <div className="text-xl font-semibold tabular-nums">{workspaceStats.unpaidActiveCount}</div>
-        </div>
-      </div>
+        <StatTile label="Unpaid (active)" value={workspaceStats.unpaidActiveCount} />
+      </StatTileRow>
 
       {/* Master–detail layout */}
       <div className="flex flex-1 min-h-0 gap-4">

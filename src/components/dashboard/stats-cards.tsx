@@ -20,6 +20,7 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { PipelineStage } from "@/types/database";
 import type { LeadAggregates, WeekBucketCounts } from "@/lib/leads/aggregates";
+import { StatTile } from "@/components/ui/stat-tile";
 
 // Normalizes every stroke shape inside the icon to pathLength=1 so the single
 // `icon-draw-in` keyframe (globals.css) can trace it regardless of the icon's
@@ -310,21 +311,15 @@ export function KpiTile({ metricKey, aggregates, teamMemberCount, activeSourceCo
   const tile = tiles[metricKey];
   if (!tile) return null;
 
+  const up = tile.thisWeek > tile.lastWeek, down = tile.thisWeek < tile.lastWeek;
+  const pct = tile.lastWeek === 0 ? (tile.thisWeek === 0 ? 0 : 100) : Math.round(((tile.thisWeek - tile.lastWeek) / tile.lastWeek) * 100);
   return (
-    <StatCard
+    <StatTile
       label={tile.label}
-      count={tile.count}
-      thisWeek={tile.thisWeek}
-      lastWeek={tile.lastWeek}
-      Icon={tile.Icon}
-      iconDelayMs={0}
-      highlighted={metricKey === "total"}
-      isActive={false}
-      clickable={false}
-      onClick={() => {}}
-      suffix={tile.suffix}
-      compact
-      hideTrend={hideTrend}
+      value={<>{tile.count}{tile.suffix}</>}
+      trailing={hideTrend ? undefined : (
+        <span className={`text-[12px] font-medium ${up ? "text-emerald-600" : down ? "text-red-600" : "text-black/45"}`}>{`${pct >= 0 ? "+" : ""}${pct}%`}</span>
+      )}
     />
   );
 }

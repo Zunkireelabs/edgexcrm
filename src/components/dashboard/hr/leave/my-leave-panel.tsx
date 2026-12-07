@@ -28,6 +28,7 @@ import type { LeaveTypeOption, LeaveRequestRow } from "./types";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { CalendarBlankIcon } from "@/components/icons";
+import { StatTile, StatTileRow } from "@/components/ui/stat-tile";
 
 const STATUS_VARIANT: Record<string, "default" | "secondary" | "destructive" | "outline"> = {
   pending: "secondary",
@@ -149,26 +150,16 @@ export function MyLeavePanel({ sheetOpen, setSheetOpen }: { sheetOpen: boolean; 
   return (
     <div className="space-y-5">
       {/* Balance cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <StatTileRow>
         {balances.map((b) => (
-          <Card key={b.leave_type_id}>
-            <CardHeader className="pb-1">
-              <CardTitle className="text-sm font-medium flex items-center gap-1.5">
-                {b.color && (
-                  <span className="h-2 w-2 rounded-full shrink-0" style={{ backgroundColor: b.color }} />
-                )}
-                {b.name}
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <p className="text-2xl font-bold tabular-nums">{b.balance}</p>
-              <p className="text-xs text-muted-foreground">
-                of {b.annual_allotment_days + b.adjustments} days left
-              </p>
-            </CardContent>
-          </Card>
+          <StatTile
+            key={b.leave_type_id}
+            label={<span className="inline-flex items-center gap-1.5">{b.color && <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: b.color }} />}{b.name}</span>}
+            value={b.balance}
+            note={`of ${b.annual_allotment_days + b.adjustments} days left`}
+          />
         ))}
-      </div>
+      </StatTileRow>
 
       {/* My requests */}
       <div>

@@ -15,6 +15,7 @@ import type { EmailBlastRecipientRow, EmailBlastRow, EmailBlastStatus } from "..
 import { PageTitle } from "@/components/ui/page-title";
 import { StatusDot, type StatusDotTone } from "@/components/ui/status-dot";
 import { formatDateTime } from "@/lib/date";
+import { StatTile, StatTileRow } from "@/components/ui/stat-tile";
 
 interface BlastDetailProps {
   blast: EmailBlastRow;
@@ -147,24 +148,12 @@ export function BlastDetail({ blast, canSendEmail, onRefresh }: BlastDetailProps
         </div>
       )}
 
-      <div className="grid grid-cols-4 gap-3">
-        <div className="rounded-md border p-3">
-          <p className="text-xs text-muted-foreground">Total</p>
-          <p className="text-lg font-semibold tabular-nums">{blast.recipients_total}</p>
-        </div>
-        <div className="rounded-md border p-3">
-          <p className="text-xs text-muted-foreground">Sent</p>
-          <p className="text-lg font-semibold tabular-nums">{blast.recipients_sent}</p>
-        </div>
-        <div className="rounded-md border p-3">
-          <p className="text-xs text-muted-foreground">Failed</p>
-          <p className="text-lg font-semibold tabular-nums">{blast.recipients_failed}</p>
-        </div>
-        <div className="rounded-md border p-3">
-          <p className="text-xs text-muted-foreground">Suppressed</p>
-          <p className="text-lg font-semibold tabular-nums">{blast.recipients_suppressed}</p>
-        </div>
-      </div>
+      <StatTileRow>
+        <StatTile label="Total" value={blast.recipients_total} />
+        <StatTile label="Sent" value={blast.recipients_sent} />
+        <StatTile label="Failed" value={blast.recipients_failed} />
+        <StatTile label="Suppressed" value={blast.recipients_suppressed} />
+      </StatTileRow>
 
       <div>
         <div className="flex items-center justify-between mb-2">

@@ -16,6 +16,7 @@ import { useRelayAggregates } from "../lib/use-relay-aggregates";
 import { WidgetCard, WidgetLoading, WidgetEmpty, WidgetError } from "./widget-shell";
 import { groupRelayRows, type RelayAggregateRow } from "../lib/types";
 import { formatDate } from "@/lib/date";
+import { StatTile, StatTileRow } from "@/components/ui/stat-tile";
 
 type Level = "stages" | "positions" | "people" | "leads";
 
@@ -392,18 +393,11 @@ function StageLevel({ rows, onSelect }: { rows: RelayAggregateRow[]; onSelect: (
   for (const r of rows) names.set(r.stage_slug, r.stage_name);
   const byStage = groupRelayRows(rows, (r) => r.stage_slug);
   return (
-    <div className="flex gap-3 flex-wrap">
+    <StatTileRow>
       {Array.from(byStage.entries()).map(([slug, s]) => (
-        <button
-          key={slug}
-          onClick={() => onSelect(slug)}
-          className="rounded-lg border bg-background px-4 py-3 text-left hover:bg-accent transition-colors"
-        >
-          <p className="text-sm text-muted-foreground">{names.get(slug)}</p>
-          <p className="text-2xl font-semibold">{s.cnt}</p>
-        </button>
+        <StatTile key={slug} onClick={() => onSelect(slug)} label={names.get(slug)} value={s.cnt} />
       ))}
-    </div>
+    </StatTileRow>
   );
 }
 
@@ -418,18 +412,11 @@ function PositionLevel({
   for (const r of rows) names.set(r.position_slug ?? "unassigned", { slug: r.position_slug, name: r.position_name });
   const byPosition = groupRelayRows(rows, (r) => r.position_slug ?? "unassigned");
   return (
-    <div className="flex gap-3 flex-wrap">
+    <StatTileRow>
       {Array.from(byPosition.entries()).map(([key, p]) => (
-        <button
-          key={key}
-          onClick={() => onSelect(names.get(key)!.slug)}
-          className="rounded-lg border bg-background px-4 py-3 text-left hover:bg-accent transition-colors"
-        >
-          <p className="text-sm text-muted-foreground">{names.get(key)!.name ?? "Unassigned"}</p>
-          <p className="text-2xl font-semibold">{p.cnt}</p>
-        </button>
+        <StatTile key={key} onClick={() => onSelect(names.get(key)!.slug)} label={names.get(key)!.name ?? "Unassigned"} value={p.cnt} />
       ))}
-    </div>
+    </StatTileRow>
   );
 }
 

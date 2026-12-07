@@ -10,6 +10,7 @@ import type { Dashboard, LeadList, PipelineStage } from "@/types/database";
 import type { LeadAggregates } from "@/lib/leads/aggregates";
 import type { LeadUtmRow } from "@/lib/supabase/queries";
 import { PageTitle } from "@/components/ui/page-title";
+import { StatTileRow } from "@/components/ui/stat-tile";
 
 // "stat" widgets group with consecutive same-size widgets into their own row.
 // "half" and "wide" share a 3-column row grid and pack together by column
@@ -198,7 +199,7 @@ export function DashboardView({
       ) : (
         <div className="space-y-6">
           {kpiKeys.length > 0 && (
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <StatTileRow>
               {kpiKeys.map((k) => (
                 <KpiTile
                   key={k}
@@ -209,7 +210,7 @@ export function DashboardView({
                   hideTrend={dateFilterActive}
                 />
               ))}
-            </div>
+            </StatTileRow>
           )}
           {renderWidgets(dashboard.widgets, {
             aggregates,
