@@ -28,7 +28,9 @@ export async function prepareBrandedReply(args: {
   subject: string;
   brand: BrandedBrand;
   mailingAddress: string | null;
+  /** EDGEX-214: the already-resolved signature name (resolveSignatureName). Absent = the logged-in sender, as before. */
+  senderName?: string | null;
 }): Promise<{ html: string; text: string }> {
-  const senderName = await loadSenderName(args.auth.userId);
+  const senderName = args.senderName !== undefined ? args.senderName : await loadSenderName(args.auth.userId);
   return renderBrandedReply({ bodyHtml: args.bodyHtml, brand: args.brand, senderName, mailingAddress: args.mailingAddress, title: args.subject });
 }

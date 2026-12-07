@@ -123,6 +123,11 @@ export async function POST(request: Request) {
 
   if (isCompanySend) return handleCompanySend(auth, body, deviceFiles);
 
+  // EDGEX-214: "Sign as" is only for the company / no-reply sender. From a personal Gmail the top (Gmail name) and the signature must agree.
+  if (body.sign_as_user_id !== undefined && body.sign_as_user_id !== null && body.sign_as_user_id !== "") {
+    return apiError("BAD_REQUEST", "Sign as is only for the company address", 400);
+  }
+
   if (!isStringArray(body.to) || body.to.length === 0) {
     return apiValidationError({ to: ["to must be a non-empty array of email addresses"] });
   }

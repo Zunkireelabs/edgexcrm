@@ -30,7 +30,9 @@ vi.mock("@/industries/_shared/features/email/lib/token-crypto", () => ({
   persistRefreshedToken: vi.fn(),
 }));
 vi.mock("@/lib/email/company-send", () => ({ handleCompanySend: vi.fn() }));
-const userNames: Record<string, string> = { "user-1": "Manish Sharma", "user-2": "Rohan Karki" };
+const userNames: Record<string, string> = { "user-1": "Manish Sharma", "user-2": "Rohan Karki", "11111111-aaaa-4aaa-8aaa-111111111111": "Sita Rai", "22222222-aaaa-4aaa-8aaa-222222222222": "Other Tenant Person" };
+// tenant_users rows of tenant-a that are active (the sign-as check reads db.raw()).
+const ACTIVE_MEMBERS = new Set(["user-1", "user-2", "11111111-aaaa-4aaa-8aaa-111111111111"]);
 vi.mock("@/lib/supabase/queries", () => ({
   resolveUserNames: async (ids: string[]) => new Map(ids.filter((i) => userNames[i]).map((i) => [i, userNames[i]])),
 }));
@@ -53,7 +55,18 @@ function fakeDb(cfg: Cfg = {}) {
     ? { first_name: "Art", last_name: "Dutta", assigned_to: "user-2", destinations: ["Australia"], field_of_study: null, intake_term: null }
     : cfg.lead;
   const db = {
-    raw: () => ({}),
+    raw: () => ({
+      from: (t: string) => {
+        let id = "";
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const q: any = {
+          select: () => q, is: () => q,
+          eq: (c: string, v: string) => (c === "user_id" && (id = v), q),
+          maybeSingle: async () => ({ data: t === "tenant_users" && ACTIVE_MEMBERS.has(id) ? { user_id: id } : null, error: null }),
+        };
+        return q;
+      },
+    }),
     from(table: string) {
       const st = { op: "select", payload: undefined as Row | undefined };
       const done = () => {
@@ -235,6 +248,22 @@ describe("Gmail reply: the light branded look (reply_style)", () => {
     sendMessageMock.mockClear();
     const bad = await post(base({ reply_style: "fancy" }));
     expect(bad.res.status).toBe(422);
+    expect(sendMessageMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("EDGEX-214: sign as is not allowed from a personal Gmail", () => {
+  it("400 and nothing sent for any role (designed, reply or plain); the signature stays the sender's own without it", async () => {
+    for (const role of ["owner", "admin", "counselor"]) {
+      const who = { ...AUTH, role } as unknown as AuthContext;
+      for (const body of [
+        base({ template: tpl(), sign_as_user_id: "user-2" }),
+        base({ subject: "Re: Hello", body_html: "<p>Hi</p>", reply_context: REPLY_CTX, reply_style: "branded", sign_as_user_id: "user-2" }),
+        base({ sign_as_user_id: "user-2" }),
+      ]) {
+        expect((await post(body, { thread: THREAD }, who)).res.status).toBe(400);
+      }
+    }
     expect(sendMessageMock).not.toHaveBeenCalled();
   });
 });
