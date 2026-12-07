@@ -11,8 +11,6 @@ import {
   UserIcon,
   RobotIcon,
   MagnifyingGlassIcon,
-  FunnelIcon,
-  DotsThreeIcon,
   PencilSimpleIcon,
   TrashIcon,
   UserPlusIcon,
@@ -101,7 +99,6 @@ const MOCK_ROLES: Role[] = [
 export function RolesContent() {
   const [searchQuery, setSearchQuery] = useState("");
   const [filterType, setFilterType] = useState<"all" | "human" | "agent" | "hybrid">("all");
-  const [showDropdown, setShowDropdown] = useState<string | null>(null);
 
   const filteredRoles = MOCK_ROLES.filter((role) => {
     const matchesSearch = role.name.toLowerCase().includes(searchQuery.toLowerCase()) ||

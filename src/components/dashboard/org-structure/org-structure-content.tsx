@@ -2,7 +2,6 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { NetworkIcon, ListIcon, GitBranchIcon, UsersIcon, PlusIcon } from "@/components/icons";
-import { cn } from "@/lib/utils";
 import { OrgStructureEditor } from "./org-structure-editor";
 import { OrgStructureHierarchy } from "./org-structure-hierarchy";
 import { TeamManagement } from "@/components/dashboard/team-management";

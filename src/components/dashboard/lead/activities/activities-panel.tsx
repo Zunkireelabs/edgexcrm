@@ -1373,27 +1373,6 @@ function formatDayLabel(date: Date): string {
   return formatDate(date);
 }
 
-function groupByDay(
-  activities: LeadActivity[]
-): { dayKey: string; label: string; items: LeadActivity[] }[] {
-  const groups: { dayKey: string; label: string; items: LeadActivity[] }[] = [];
-  const seen = new Map<string, number>();
-
-  for (const activity of activities) {
-    const date = new Date(activity.created_at);
-    const dayKey = `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
-    const existing = seen.get(dayKey);
-    if (existing !== undefined) {
-      groups[existing].items.push(activity);
-    } else {
-      seen.set(dayKey, groups.length);
-      groups.push({ dayKey, label: formatDayLabel(date), items: [activity] });
-    }
-  }
-
-  return groups;
-}
-
 export function getSystemActivityDescription(
   activity: LeadActivity,
   teamMemberEmails: Record<string, string>,

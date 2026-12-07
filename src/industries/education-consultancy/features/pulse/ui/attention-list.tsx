@@ -4,7 +4,6 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { SegmentedControl } from "@/components/ui/segmented-control";
 import { countByCategory } from "../lib/attention";
 import type { AttentionCategory, AttentionItem, AttentionLink, EventsQuery } from "../lib/types";
 import { Chevron, ItemIcon, Spark } from "./icons";

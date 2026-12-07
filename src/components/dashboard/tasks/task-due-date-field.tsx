@@ -22,7 +22,6 @@ function addDays(base: Date, days: number): Date {
 
 function formatDueDate(dateStr: string, today: string): string {
   if (dateStr === today) return "Today";
-  const [y, m, d] = dateStr.split("-").map(Number);
   return formatDate(dateStr);
 }
 

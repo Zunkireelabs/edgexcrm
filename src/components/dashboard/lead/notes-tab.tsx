@@ -64,7 +64,7 @@ export interface NotesTabRef {
 
 export const NotesTab = forwardRef<NotesTabRef, NotesTabProps>(
   function NotesTab(
-    { leadId, notes, onNotesChange, teamMemberNames = {}, teamMemberEmails = {}, currentUserId, canManageNotes = false, extraEntries = [] },
+    { leadId, notes, onNotesChange, teamMemberNames = {}, teamMemberEmails = {}, currentUserId, extraEntries = [] },
     ref,
   ) {
     const router = useRouter();

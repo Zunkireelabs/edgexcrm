@@ -5,7 +5,6 @@ import { FEATURES } from "@/industries/_registry";
 import { canAccessList } from "@/lib/api/permissions";
 import { createServiceClient } from "@/lib/supabase/server";
 import type { LeadList } from "@/types/database";
-import Link from "next/link";
 import { PageTitle } from "@/components/ui/page-title";
 import { StatusDot } from "@/components/ui/status-dot";
 import { ListBox, ListRow } from "@/components/ui/list-row";

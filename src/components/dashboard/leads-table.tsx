@@ -82,7 +82,6 @@ import {
   PencilSimpleIcon,
   EyeIcon,
   BuildingsIcon,
-  ArrowsLeftRightIcon,
   ArchiveIcon,
   ArrowCounterClockwiseIcon,
   ArrowCircleUpIcon,

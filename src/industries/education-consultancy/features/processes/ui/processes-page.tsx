@@ -3,7 +3,6 @@
 import { useState } from "react";
 import Link from "next/link";
 import { FileXIcon, GraduationCapIcon, PencilSimpleIcon, TrendUpIcon, UserPlusIcon, UserSwitchIcon, type Icon } from "@/components/icons";
-import { SegmentedControl } from "@/components/ui/segmented-control";
 import { DEFAULT_WINDOW_DAYS, type HeadlineStyle, type ProcessKey } from "../lib/keys";
 import { fmtValue, STATUS_TONE } from "../lib/format";
 import { fmtN } from "../lib/metrics";
