@@ -116,7 +116,7 @@ export function TeamAttendancePanel({ canManageHR }: TeamAttendancePanelProps) {
         ) : todayMembers.length === 0 ? (
           <EmptyRow text="No team members found." />
         ) : (
-          <Table>
+          <Table look="v2">
             <TableHeader>
               <TableRow>
                 <TableHead>Name</TableHead>
@@ -166,7 +166,7 @@ export function TeamAttendancePanel({ canManageHR }: TeamAttendancePanelProps) {
         ) : !selectedMember ? (
           <EmptyRow text="No team members found." />
         ) : (
-          <Table>
+          <Table look="v2">
             <TableHeader>
               <TableRow>
                 <TableHead>Date</TableHead>

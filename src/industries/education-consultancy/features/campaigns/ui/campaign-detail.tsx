@@ -665,7 +665,7 @@ export function CampaignDetail({ campaignId }: { campaignId: string }) {
       <section>
         <h2 className="text-sm font-semibold mb-3">Match Results</h2>
         <div className="rounded-md border overflow-x-auto">
-          <Table>
+          <Table look="v2">
             <TableHeader>
               <TableRow>
                 <TableHead className="w-10">#</TableHead>
@@ -897,7 +897,7 @@ export function CampaignDetail({ campaignId }: { campaignId: string }) {
         )}
 
         <div className="rounded-md border overflow-x-auto">
-          <Table>
+          <Table look="v2">
             <TableHeader>
               <TableRow>
                 <TableHead className="w-12">Rank</TableHead>

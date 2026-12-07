@@ -31,6 +31,7 @@ import { PageTitle } from "@/components/ui/page-title";
 import { StatusDot } from "@/components/ui/status-dot";
 import { EmptyState } from "@/components/ui/empty-state";
 import { EmptyRow } from "@/components/ui/empty-row";
+import { MemberAvatar } from "@/components/ui/member-avatar";
 
 const PHOTO_MAX_BYTES = 5 * 1024 * 1024;
 const PHOTO_ACCEPTED_TYPES = ["image/jpeg", "image/png", "image/webp"];
@@ -185,7 +186,7 @@ export function PeopleDirectory({
         />
       ) : (
         <div className="border rounded-lg overflow-hidden bg-card">
-          <Table>
+          <Table look="v2">
             <TableHeader>
               <TableRow>
                 <TableHead>Name</TableHead>
@@ -198,12 +199,15 @@ export function PeopleDirectory({
             </TableHeader>
             <TableBody>
               {rows.map((row) => (
-                <TableRow key={row.tenant_user_id}>
+                <TableRow key={row.tenant_user_id} className="group">
                   <TableCell className="font-medium">
-                    {row.name ?? row.email}
-                    {row.user_id === currentUserId && (
-                      <Badge variant="secondary" className="ml-2 text-[10px]">You</Badge>
-                    )}
+                    <span className="flex items-center gap-2">
+                      <MemberAvatar userId={row.user_id} name={row.name ?? row.email} size={24} />
+                      {row.name ?? row.email}
+                      {row.user_id === currentUserId && (
+                        <Badge variant="secondary" className="text-[10px]">You</Badge>
+                      )}
+                    </span>
                   </TableCell>
                   <TableCell>{row.profile?.job_title ?? "—"}</TableCell>
                   <TableCell>{row.profile?.departments?.name ?? "—"}</TableCell>
@@ -218,7 +222,7 @@ export function PeopleDirectory({
                     </StatusDot>
                   </TableCell>
                   <TableCell>
-                    <Button size="icon" variant="ghost" onClick={() => setEditTarget(row)}>
+                    <Button size="icon" variant="ghost" className="h-7 w-7 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100" aria-label="Edit person" onClick={() => setEditTarget(row)}>
                       <PencilSimpleIcon className="h-4 w-4" />
                     </Button>
                   </TableCell>

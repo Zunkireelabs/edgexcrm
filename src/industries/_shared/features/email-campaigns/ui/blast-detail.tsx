@@ -16,6 +16,7 @@ import { PageTitle } from "@/components/ui/page-title";
 import { StatusDot, type StatusDotTone } from "@/components/ui/status-dot";
 import { formatDateTime } from "@/lib/date";
 import { StatTile, StatTileRow } from "@/components/ui/stat-tile";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 interface BlastDetailProps {
   blast: EmailBlastRow;
@@ -188,30 +189,28 @@ export function BlastDetail({ blast, canSendEmail, onRefresh }: BlastDetailProps
         ) : recipients.length === 0 ? (
           <p className="text-sm text-muted-foreground py-6 text-center">No recipients materialized for this blast yet.</p>
         ) : (
-          <div className="rounded-md border overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b bg-muted/50 text-left text-xs text-muted-foreground">
-                  <th className="px-3 py-2 font-medium">Email</th>
-                  <th className="px-3 py-2 font-medium">Status</th>
-                  <th className="px-3 py-2 font-medium">Reason</th>
-                  <th className="px-3 py-2 font-medium">Sent at</th>
-                </tr>
-              </thead>
-              <tbody>
-                {recipients.map((r) => (
-                  <tr key={r.id} className="border-b last:border-0">
-                    <td className="px-3 py-2">{r.to_email}</td>
-                    <td className="px-3 py-2">
-                      <StatusDot tone={RECIPIENT_STATUS_TONE[r.status] ?? "neutral"}>{r.status.replace(/_/g, " ")}</StatusDot>
-                    </td>
-                    <td className="px-3 py-2 text-muted-foreground">{r.error_message ?? r.error_code ?? "—"}</td>
-                    <td className="px-3 py-2 text-muted-foreground">{r.sent_at ? formatDateTime(r.sent_at) : "—"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <Table look="v2">
+            <TableHeader>
+              <TableRow>
+                <TableHead>Email</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead>Reason</TableHead>
+                <TableHead>Sent at</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {recipients.map((r) => (
+                <TableRow key={r.id}>
+                  <TableCell>{r.to_email}</TableCell>
+                  <TableCell>
+                    <StatusDot tone={RECIPIENT_STATUS_TONE[r.status] ?? "neutral"}>{r.status.replace(/_/g, " ")}</StatusDot>
+                  </TableCell>
+                  <TableCell className="text-muted-foreground">{r.error_message ?? r.error_code ?? "—"}</TableCell>
+                  <TableCell className="text-muted-foreground">{r.sent_at ? formatDateTime(r.sent_at) : "—"}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
         )}
       </div>
     </div>

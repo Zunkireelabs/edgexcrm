@@ -122,10 +122,11 @@ export function AttendanceHistory({ classId, className }: { classId: string; cla
             No attendance recorded for {className} in this range.
           </p>
         ) : (
+          <div className="w-fit max-w-full overflow-auto rounded-ds-md border border-ds-border bg-ds-surface">
           <table className="text-sm border-separate border-spacing-0">
-            <thead className="sticky top-0 bg-card">
+            <thead className="sticky top-0 bg-ds-sunken">
               <tr className="text-xs text-muted-foreground">
-                <th className="sticky left-0 bg-card px-4 py-2 text-left font-medium border-b">Student</th>
+                <th className="sticky left-0 bg-ds-sunken px-4 py-2 text-left font-medium border-b">Student</th>
                 {dates.map((d) => (
                   <th key={d} className="px-2 py-2 font-medium border-b whitespace-nowrap">{shortDate(d)}</th>
                 ))}
@@ -173,6 +174,7 @@ export function AttendanceHistory({ classId, className }: { classId: string; cla
               ))}
             </tbody>
           </table>
+          </div>
         )}
       </div>
     </div>
