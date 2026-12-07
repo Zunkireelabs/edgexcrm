@@ -8,6 +8,7 @@ import type { LeadList } from "@/types/database";
 import Link from "next/link";
 import { PageTitle } from "@/components/ui/page-title";
 import { StatusDot } from "@/components/ui/status-dot";
+import { ListBox, ListRow } from "@/components/ui/list-row";
 
 export default async function LeadsOrganisePage() {
   const tenantData = await getCurrentUserTenant();
@@ -55,26 +56,18 @@ export default async function LeadsOrganisePage() {
     <div className="space-y-6">
       <PageTitle description="Staging lists where imported leads land. Route chunks into the live pipeline.">Leads Organize</PageTitle>
 
-      <div className="grid gap-3">
+      <ListBox>
         {stagingLists.map((list) => (
-          <Link
+          <ListRow
             key={list.id}
             href={`/leads-organise/${list.slug}`}
             prefetch={false}
-            className="block border border-gray-200 rounded-lg p-4 bg-white hover:border-gray-300 hover:shadow-sm transition-all"
-          >
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="font-medium text-gray-900">{list.name}</p>
-                <p className="text-sm text-muted-foreground mt-0.5">
-                  Staging list · {countMap[list.id] ?? 0} leads
-                </p>
-              </div>
-              <StatusDot tone="warning">Staging</StatusDot>
-            </div>
-          </Link>
+            title={list.name}
+            status={<StatusDot tone="neutral">Staging</StatusDot>}
+            details={`Staging list · ${countMap[list.id] ?? 0} leads`}
+          />
         ))}
-      </div>
+      </ListBox>
     </div>
   );
 }

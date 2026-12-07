@@ -41,6 +41,7 @@ import { PageTitle } from "@/components/ui/page-title";
 import { StatusDot, type StatusDotTone } from "@/components/ui/status-dot";
 import { formatDate } from "@/lib/date";
 import { EmptyState } from "@/components/ui/empty-state";
+import { ListBox, ListRow } from "@/components/ui/list-row";
 
 interface EmailCampaignsDashboardProps {
   canSendEmail: boolean;
@@ -151,30 +152,18 @@ export function EmailCampaignsDashboard({ canSendEmail }: EmailCampaignsDashboar
       ) : blasts.length === 0 ? (
         <EmptyState icon={<EnvelopeSimpleIcon />} title="No blasts yet." />
       ) : (
-        <div className="border rounded-xl divide-y bg-card overflow-hidden">
+        <ListBox>
           {blasts.map((b) => {
             const tone = STATUS_TONE[b.status];
             return (
-              <div
+              <ListRow
                 key={b.id}
-                className="flex items-center gap-3 px-4 py-3 hover:bg-muted/40 transition-colors"
-              >
-                <div className="h-8 w-8 shrink-0 rounded-md flex items-center justify-center bg-primary/10">
-                  <EnvelopeSimpleIcon className="h-4 w-4 text-primary" />
-                </div>
-
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <h3 className="font-medium text-sm truncate">{b.name}</h3>
-                    <StatusDot tone={tone}>{b.status.replace(/_/g, " ")}</StatusDot>
-                  </div>
-                  <p className="text-xs text-muted-foreground truncate">
-                    {b.recipients_total > 0 ? `${b.recipients_total} recipients` : "No recipients yet"} · Updated{" "}
-                    {formatDate(b.updated_at)}
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-1 shrink-0">
+                icon={<EnvelopeSimpleIcon className="h-4 w-4" />}
+                title={b.name}
+                status={<StatusDot tone={tone}>{b.status.replace(/_/g, " ")}</StatusDot>}
+                details={<>{b.recipients_total > 0 ? `${b.recipients_total} recipients` : "No recipients yet"} · Updated {formatDate(b.updated_at)}</>}
+                actions={
+                  <>
                   <Button size="sm" variant="ghost" asChild>
                     <Link href={`/email-campaigns/${b.id}`}>
                       <PencilSimpleIcon className="h-3.5 w-3.5 mr-1.5" />
@@ -209,11 +198,12 @@ export function EmailCampaignsDashboard({ canSendEmail }: EmailCampaignsDashboar
                       </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
-                </div>
-              </div>
+                  </>
+                }
+              />
             );
           })}
-        </div>
+        </ListBox>
       )}
 
       <Dialog

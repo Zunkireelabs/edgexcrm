@@ -7,6 +7,7 @@ import { MegaphoneIcon, TrophyIcon } from "@/components/icons";
 import { StatusDot, type StatusDotTone } from "@/components/ui/status-dot";
 import { formatDate } from "@/lib/date";
 import { EmptyState } from "@/components/ui/empty-state";
+import { ListBox, ListRow } from "@/components/ui/list-row";
 
 interface Campaign {
   id: string;
@@ -63,31 +64,21 @@ export function CampaignsList() {
   }
 
   return (
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    <ListBox>
       {campaigns.map((c) => {
         const badge = STATUS_BADGE[c.status] ?? STATUS_BADGE.draft;
         return (
-          <Link key={c.id} href={`/campaigns/${c.id}`} prefetch={false} className="block">
-            <Card className="hover:shadow-md transition-shadow cursor-pointer h-full">
-              <CardContent className="p-5 flex flex-col gap-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <TrophyIcon className="h-4 w-4 shrink-0 text-muted-foreground" />
-                    <span className="font-medium text-sm leading-tight truncate">{c.name}</span>
-                  </div>
-                  <StatusDot tone={badge.tone}>{badge.label}</StatusDot>
-                </div>
-                <p className="text-xs text-muted-foreground capitalize">
-                  {c.type.replace(/_/g, " ")}
-                </p>
-                <p className="text-xs text-muted-foreground mt-auto">
-                  Last updated {formatDate(c.updated_at)}
-                </p>
-              </CardContent>
-            </Card>
-          </Link>
+          <ListRow
+            key={c.id}
+            href={`/campaigns/${c.id}`}
+            prefetch={false}
+            icon={<TrophyIcon className="h-4 w-4" />}
+            title={c.name}
+            status={<StatusDot tone={badge.tone}>{badge.label}</StatusDot>}
+            details={<><span className="capitalize">{c.type.replace(/_/g, " ")}</span> · Last updated {formatDate(c.updated_at)}</>}
+          />
         );
       })}
-    </div>
+    </ListBox>
   );
 }

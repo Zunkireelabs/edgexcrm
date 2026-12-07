@@ -18,6 +18,7 @@ import { PageTitle } from "@/components/ui/page-title";
 import { formatDate } from "@/lib/date";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ViewSwitch } from "@/components/ui/view-switch";
+import { ListBox, ListRow } from "@/components/ui/list-row";
 
 interface KnowledgeBase {
   id: string;
@@ -169,48 +170,17 @@ export function KnowledgeBases({ role }: KnowledgeBasesProps) {
 
       {/* List view */}
       {view === "list" && filtered.length > 0 && (
-        <div className="rounded-md border overflow-hidden">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="bg-gray-50 border-b text-left">
-                <th className="px-4 py-3 font-medium text-muted-foreground">Name</th>
-                <th className="px-4 py-3 font-medium text-muted-foreground">Items</th>
-                <th className="px-4 py-3 font-medium text-muted-foreground">Total Size</th>
-                <th className="px-4 py-3 font-medium text-muted-foreground">Created</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y">
-              {filtered.map((kb) => (
-                <tr
-                  key={kb.id}
-                  className="hover:bg-gray-50/50 transition-colors cursor-pointer"
-                  onClick={() => router.push(`/knowledge-bases/${kb.id}`)}
-                >
-                  <td className="px-4 py-3">
-                    <div className="flex items-center gap-2">
-                      <BooksIcon className="w-4 h-4 text-muted-foreground shrink-0" />
-                      <div>
-                        <p className="font-medium text-gray-900">{kb.name}</p>
-                        {kb.description && (
-                          <p className="text-xs text-muted-foreground truncate max-w-[300px]">{kb.description}</p>
-                        )}
-                      </div>
-                    </div>
-                  </td>
-                  <td className="px-4 py-3 text-muted-foreground">{kb.item_count}</td>
-                  <td className="px-4 py-3 text-muted-foreground">
-                    {kb.total_size_bytes > 0
-                      ? `${(kb.total_size_bytes / (1024 * 1024)).toFixed(1)} MB`
-                      : "—"}
-                  </td>
-                  <td className="px-4 py-3 text-muted-foreground">
-                    {formatDate(kb.created_at)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <ListBox>
+          {filtered.map((kb) => (
+            <ListRow
+              key={kb.id}
+              onClick={() => router.push(`/knowledge-bases/${kb.id}`)}
+              icon={<BooksIcon className="h-4 w-4" />}
+              title={kb.name}
+              details={[kb.description, `${kb.item_count} ${kb.item_count === 1 ? "item" : "items"}`, kb.total_size_bytes > 0 ? `${(kb.total_size_bytes / (1024 * 1024)).toFixed(1)} MB` : null, `Created ${formatDate(kb.created_at)}`].filter(Boolean).join(" · ")}
+            />
+          ))}
+        </ListBox>
       )}
 
       <CreateKnowledgeBaseModal

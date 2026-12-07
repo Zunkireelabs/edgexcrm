@@ -23,6 +23,7 @@ import { StatusDot, type StatusDotTone } from "@/components/ui/status-dot";
 import { formatDate } from "@/lib/date";
 import { EmptyState } from "@/components/ui/empty-state";
 import { StatTile, StatTileRow } from "@/components/ui/stat-tile";
+import { ListBox, ListRow } from "@/components/ui/list-row";
 
 interface SmsDashboardProps {
   canSendSms: boolean;
@@ -131,26 +132,18 @@ export function SmsDashboard({ canSendSms, isAdmin }: SmsDashboardProps) {
           ) : blasts.length === 0 ? (
             <EmptyState icon={<ChatTextIcon />} title="No blasts yet." />
           ) : (
-            <div className="flex flex-col gap-2">
+            <ListBox>
               {blasts.map((b) => (
-                <Link
+                <ListRow
                   key={b.id}
                   href={`/sms/${b.id}`}
-                  className="flex items-center justify-between rounded-md border p-3 hover:bg-muted/50 transition-colors"
-                >
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium truncate">{b.name}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {b.recipients_total > 0 ? `${b.recipients_total} recipients` : "No recipients yet"} · Updated{" "}
-                      {formatDate(b.updated_at)}
-                    </p>
-                  </div>
-                  <StatusDot tone={STATUS_TONE[b.status]} className="ml-3">
-                    {b.status.replace(/_/g, " ")}
-                  </StatusDot>
-                </Link>
+                  icon={<ChatTextIcon className="h-4 w-4" />}
+                  title={b.name}
+                  status={<StatusDot tone={STATUS_TONE[b.status]}>{b.status.replace(/_/g, " ")}</StatusDot>}
+                  details={<>{b.recipients_total > 0 ? `${b.recipients_total} recipients` : "No recipients yet"} · Updated {formatDate(b.updated_at)}</>}
+                />
               ))}
-            </div>
+            </ListBox>
           )}
         </TabsContent>
 
