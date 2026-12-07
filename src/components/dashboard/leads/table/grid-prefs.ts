@@ -2,6 +2,7 @@
 // Personal preferences only — they never touch the saved-view / unsaved-bar state.
 
 import { loadColumnPrefs } from "@/lib/leads/column-prefs";
+import { applyIntroducedColumns } from "@/lib/leads/introduced-columns";
 import { applyAliasesToKeyedRecord, applyColumnKeyAliases } from "@/lib/leads/column-key-aliases";
 import { MAX_PINS, normalizeLayout } from "./grid-layout";
 
@@ -73,12 +74,16 @@ export function loadGridPrefs(args: LoadArgs): GridPrefs {
         const keys = applyColumnKeyAliases(parsed.keys.filter((k): k is string => typeof k === "string"), aliases).filter((k) => valid.has(k));
         if (keys.length > 0) {
           const pins = Array.isArray(parsed.pins) ? applyColumnKeyAliases(parsed.pins.filter((p): p is string => typeof p === "string"), aliases) : [];
-          const layout = normalizeLayout(keys, pins.slice(0, MAX_PINS));
-          return {
-            ...layout,
-            labels: cleanLabels(applyAliasesToKeyedRecord((parsed.labels ?? {}) as Record<string, unknown>, aliases), withName),
-            widths: cleanWidths(applyAliasesToKeyedRecord((parsed.widths ?? {}) as Record<string, unknown>, aliases), withName),
-          };
+          const labels = cleanLabels(applyAliasesToKeyedRecord((parsed.labels ?? {}) as Record<string, unknown>, aliases), withName);
+          const widths = cleanWidths(applyAliasesToKeyedRecord((parsed.widths ?? {}) as Record<string, unknown>, aliases), withName);
+          // A column introduced after the user saved their layout is added once (see introduced-columns.ts).
+          const withIntroduced =
+            applyIntroducedColumns({
+              store: "grid", tenantId, userId, scope, keys, valid,
+              persist: (cols) => saveGridPrefs(tenantId, userId, { ...normalizeLayout(cols, pins.slice(0, MAX_PINS)), labels, widths }, scope),
+            }) ?? keys;
+          const layout = normalizeLayout(withIntroduced, pins.slice(0, MAX_PINS));
+          return { ...layout, labels, widths };
         }
       }
     }
@@ -86,6 +91,8 @@ export function loadGridPrefs(args: LoadArgs): GridPrefs {
     // corrupt JSON or blocked storage -> fall through to the legacy / default path
   }
   // No usable v2 record: adopt the user's legacy Edit-columns choice (minus Tag), else defaults.
+  // Nothing to insert into, and the defaults already include introduced columns: just record that they were seen.
+  applyIntroducedColumns({ store: "grid", tenantId, userId, scope, keys: null, valid, persist: () => {} });
   try {
     const legacy = loadColumnPrefs(tenantId, userId, validKeys, [], scope, aliases).filter((k) => k !== "tags");
     if (legacy.length > 0) return defaultPrefs(legacy);

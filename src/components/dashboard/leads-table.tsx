@@ -135,7 +135,8 @@ import { CommandDialog, type CommandItem } from "@/components/dashboard/leads/ta
 import { normaliseLeadTag } from "@/lib/leads/tags";
 import { GridEmptyState, emptyVariant } from "@/components/dashboard/leads/table/grid-empty-state";
 import { GridPagination } from "@/components/dashboard/leads/table/grid-pagination";
-import { attachV2, V2_DEFAULT_KEYS } from "@/components/dashboard/leads/table/v2-columns";
+import { attachV2, v2DefaultKeysFor } from "@/components/dashboard/leads/table/v2-columns";
+import { useLeadApplicationSummaries } from "@/industries/education-consultancy/features/application-tracking/hooks/use-lead-application-summaries";
 import { EDUCATION_COLUMN_KEY_ALIASES } from "@/lib/leads/column-key-aliases";
 import { sourceDisplayLabel, sourceLabelMaps } from "@/lib/leads/source-options";
 import { useLeadSourceOptions } from "@/industries/education-consultancy/features/student-record/components/use-lead-source-options";
@@ -2418,13 +2419,13 @@ export function LeadsTable({
   const v2NameColumn = useMemo(() => v2AllColumns.find((c) => c.key === "name"), [v2AllColumns]);
   const v2DefaultKeys = useMemo(() => {
     const valid = new Set(allColumns.filter((c) => !c.required).map((c) => c.key));
-    const base = V2_DEFAULT_KEYS.filter((k) => valid.has(k) && !excludeDefaultVisibleKeys.includes(k));
+    const base = v2DefaultKeysFor(industryId).filter((k) => valid.has(k) && !excludeDefaultVisibleKeys.includes(k));
     const extra = extraDefaultVisibleKeys.filter((k) => k !== "name" && k !== "actions" && valid.has(k) && !base.includes(k));
     // Archived view: lead with why it is here (Archived from / by / date), Status last.
     const lead = ["archived_from_stage", "archived_by", "archived_at"].filter((k) => extra.includes(k));
     if (lead.length > 0) return [...lead, ...base, ...extra.filter((k) => !lead.includes(k))];
     return [...base, ...extra];
-  }, [allColumns, excludeDefaultVisibleKeys, extraDefaultVisibleKeys]);
+  }, [allColumns, excludeDefaultVisibleKeys, extraDefaultVisibleKeys, industryId]);
   const [gridPrefs, setGridPrefs] = useState<GridPrefs>(() => defaultPrefs(v2DefaultKeys));
   const gridSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -2512,6 +2513,13 @@ export function LeadsTable({
     const branch = industryId === "education_consultancy" ? branchMap[memberBranchMap[userId] ?? ""] : undefined;
     return [pos, branch].filter(Boolean).join(" · ");
   };
+
+  // EDGEX-216: applications of the rows on screen (education only, only while the column is shown, never in the trash view).
+  const leadIdsOnPage = useMemo(() => displayLeads.map((l) => l.id), [displayLeads]);
+  const applicationSummaries = useLeadApplicationSummaries(
+    leadIdsOnPage,
+    industryId === "education_consultancy" && viewMode !== "trash" && visibleColumns.some((c) => c.key === "applications"),
+  );
 
   const columnCtx: LeadColumnCtx = useMemo(
     () => ({
@@ -2658,9 +2666,11 @@ export function LeadsTable({
           ? async (leadId: string) => { openRestoreDialog([leadId]); }
           : undefined,
       openTaskLeadIds,
+      applicationsByLead: industryId === "education_consultancy" ? applicationSummaries.data : undefined,
+      applicationsError: applicationSummaries.error,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [memberMap, memberNames, formMap, sourceLabels, entityMap, branchMap, memberBranchMap, roleMap, stages, industryId, selectedIds, unreadLeadIds, followUpStaleDays, leadLists, viewMode, intakeListId, canEditRows, leads, openTaskLeadIds, assignableMembers, teamMembers, isAdmin],
+    [applicationSummaries.data, applicationSummaries.error, memberMap, memberNames, formMap, sourceLabels, entityMap, branchMap, memberBranchMap, roleMap, stages, industryId, selectedIds, unreadLeadIds, followUpStaleDays, leadLists, viewMode, intakeListId, canEditRows, leads, openTaskLeadIds, assignableMembers, teamMembers, isAdmin],
   );
 
   // Total column count: signal-bar + 2 anchors (select + avatar) + visible data columns + 1 actions column

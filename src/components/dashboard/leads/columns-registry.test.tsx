@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
 import type { ReactNode, ReactElement } from "react";
 import { getLeadColumns } from "./columns-registry";
 import type { Lead } from "@/types/database";
@@ -92,5 +93,50 @@ describe("getLeadColumns — 'location' column country fallback", () => {
     const rendered = col.renderTd(lead, {} as never) as ReactElement;
     const cellChild = (rendered.props as { children: ReactElement }).children;
     expect((cellChild.props as { children: string }).children).toBe("—");
+  });
+});
+
+// EDGEX-216: the Applications column (education only; no sort, no filter yet).
+describe("the Applications column", () => {
+  it("exists for education only, default visible, right after Stage", async () => {
+    const edu = getLeadColumns("education_consultancy", []);
+    const col = edu.find((c) => c.key === "applications");
+    expect(col).toBeDefined();
+    expect(col!.label).toBe("Applications");
+    expect(col!.industries).toEqual(["education_consultancy"]);
+    expect(col!.defaultVisible).toBe(true);
+    const keys = edu.map((c) => c.key);
+    expect(keys.indexOf("applications")).toBe(keys.indexOf("lead_type") + 1);
+    for (const industry of ["it_agency", "travel_agency", "real_estate", "construction", null, undefined]) {
+      expect(getLeadColumns(industry, []).some((c) => c.key === "applications")).toBe(false);
+    }
+  });
+  it("is not in any other industry's default keys, and is in education's", async () => {
+    const { getDefaultVisibleKeys } = await import("./columns-registry");
+    expect(getDefaultVisibleKeys("education_consultancy")).toContain("applications");
+    expect(getDefaultVisibleKeys("it_agency")).not.toContain("applications");
+  });
+  it("v2: 260 wide, has a cell, no sort and no filter field; education v2 defaults put it after Stage, others unchanged", async () => {
+    const { v2For, v2DefaultKeysFor, V2_DEFAULT_KEYS } = await import("./table/v2-columns");
+    const v = v2For("applications");
+    expect(v.width).toBe(260);
+    expect(v.cell).toBeTypeOf("function");
+    expect(v.sort).toBeUndefined();
+    expect(v.filterFieldKey).toBeUndefined();
+    expect(v2DefaultKeysFor("education_consultancy").slice(0, 3)).toEqual(["lead_type", "applications", "assigned"]);
+    expect(v2DefaultKeysFor("it_agency")).toBe(V2_DEFAULT_KEYS);
+    expect(V2_DEFAULT_KEYS).not.toContain("applications");
+  });
+  it("legacy td: loading -> '…', none -> 'None', trash -> '—'", () => {
+    const col = getLeadColumns("education_consultancy", []).find((c) => c.key === "applications")!;
+    const lead = fakeLead({ first_name: "Ram", last_name: "Hari" } as Partial<Lead>);
+    const ctxBase = { industryId: "education_consultancy" } as never;
+    const html = (ctx: object) => renderToStaticMarkup(<table><tbody><tr>{col.renderTd(lead, { ...(ctxBase as object), ...ctx } as never)}</tr></tbody></table>);
+    expect(html({ applicationsByLead: null })).toContain("Loading applications");
+    expect(html({ applicationsByLead: null })).not.toContain("None");
+    expect(html({ applicationsByLead: new Map() })).toContain("None");
+    expect(html({ applicationsByLead: undefined })).not.toContain("None");
+    expect(html({ applicationsByLead: new Map(), applicationsError: true })).not.toContain("None");
+    expect(html({ applicationsByLead: new Map(), viewMode: "trash" })).not.toContain("None");
   });
 });
