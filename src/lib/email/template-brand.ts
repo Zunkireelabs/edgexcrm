@@ -26,7 +26,7 @@ export function iconBaseUrl(appUrl: string | undefined = process.env.NEXT_PUBLIC
 
 /**
  * The footer links, read on their own so a database that has not run migration 302 yet can never break the main settings read
- * (which carries the logo and colours). Any error = no links.
+ * (which carries the logo and colors). Any error = no links.
  */
 export async function loadFooterLinks(tenantId: string): Promise<unknown> {
   try {

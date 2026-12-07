@@ -262,7 +262,7 @@ export function renderTemplateEmail(input: RenderInput): RenderedTemplate {
     `<div${ed("body")}>${bodyHtml}</div>${btn(cta[0], cta[1], cta[2] ?? "left")}${status()}${sig()}`;
 
   const help = brand.helpEmail && /^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+$/.test(brand.helpEmail.trim()) ? brand.helpEmail.trim() : null;
-  const foot = (kind: "light" | "dark" = "light", _legacyAlign?: "left" | "center") => {
+  const foot = (kind: "light" | "dark" = "light") => {
     const align = "center"; // one centred block (EDGEX-212): name, address, help line, links, note
     const dark = kind === "dark";
     const tc = dark ? "#D5DBF7" : MUTED, hc = dark ? "#ffffff" : TXT, lc = dark ? accent : color;
@@ -291,14 +291,14 @@ export function renderTemplateEmail(input: RenderInput): RenderedTemplate {
       inner = shell("#F3F4F7", card("border-radius:14px",
         `${head(40, false, true)}<tr><td class="px" align="center" bgcolor="${color}" style="background:${color};padding:36px 40px 34px;text-align:center">${icon(accent, color, 64, "center")}${eyebrow ? `<div style="font-family:${F};font-size:12px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;color:${accent};margin:0 0 10px"${ed("eyebrow")}>${eyebrow}</div>` : ""}<h1 style="margin:0 0 18px;font-family:${SERIF};font-size:30px;line-height:38px;font-weight:normal;color:#ffffff"${ed("heading")}>${heading}</h1><table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0"><tr><td width="56" height="3" bgcolor="${accent}" style="background:${accent};font-size:0;line-height:0">&nbsp;</td></tr></table></td></tr>
          <tr><td class="px" style="padding:32px 40px 12px;${BODYTD}">${content([accent, color])}</td></tr>
-         <tr><td class="px" align="center" style="padding:22px 40px 26px;background:#FAFAFC;border-top:1px solid #EEF0F4">${foot("light", "center")}</td></tr>`));
+         <tr><td class="px" align="center" style="padding:22px 40px 26px;background:#FAFAFC;border-top:1px solid #EEF0F4">${foot("light")}</td></tr>`));
       break;
     case "card":
       inner = shell(tint,
         card(`border-top:4px solid ${accent};border-radius:14px`,
           `${head(40, true, true)}${hero}<tr><td class="px" align="center" style="padding:28px 40px 0;text-align:center">${showHero ? "" : icon(accentSoft, color, 60, "center")}${eyebrow ? `<div style="font-family:${F};font-size:11px;font-weight:bold;letter-spacing:1.5px;text-transform:uppercase;color:${MUTED};margin:0 0 8px"${ed("eyebrow")}>${eyebrow}</div>` : ""}<h1 style="margin:0;font-family:${F};font-size:28px;line-height:35px;font-weight:bold;color:${color}"${ed("heading")}>${heading}</h1></td></tr>
            <tr><td class="px" style="padding:22px 44px 12px;${BODYTD}">${content([color, "#ffffff", "center"])}</td></tr>`) +
-          `<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px"><tr><td align="center" style="padding:22px 20px 0">${foot("light", "center")}</td></tr></table>`);
+          `<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px"><tr><td align="center" style="padding:22px 20px 0">${foot("light")}</td></tr></table>`);
       break;
     case "note":
       inner = shell("#FFFFFF",

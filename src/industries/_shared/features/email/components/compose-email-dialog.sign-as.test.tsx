@@ -6,8 +6,6 @@ import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from "vite
 import { render, screen, fireEvent, waitFor, cleanup, within } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { ComposeEmailDialog } from "./compose-email-dialog";
-import type { EmailThread } from "../hooks/use-email-threads";
-import { DIALOG_CARD, DIALOG_SHELL } from "@/components/ui/dialog-shell";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("./tiptap-editor", () => ({

@@ -24,6 +24,18 @@ interface EmailSenderSettings {
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
 
+/** A small swatch next to a colour box: the colour when it is valid, an empty outline otherwise. */
+function Swatch({ value }: { value: string }) {
+  const ok = HEX.test(value.trim());
+  return (
+    <span
+      aria-hidden
+      className="inline-block h-9 w-9 shrink-0 rounded-md border"
+      style={ok ? { backgroundColor: value.trim() } : undefined}
+    />
+  );
+}
+
 /** The footer link fields, in the order they are shown. */
 const FOOTER_FIELDS: { key: FooterLinkKey; label: string }[] = [
   { key: "website", label: "Website" },
@@ -38,18 +50,6 @@ const FOOTER_FIELDS: { key: FooterLinkKey; label: string }[] = [
 ];
 const EMPTY_LINKS = Object.fromEntries(FOOTER_LINK_KEYS.map((k) => [k, ""])) as Record<FooterLinkKey, string>;
 const BAD_LINK = "Use a link starting with https://";
-
-/** A small swatch next to a colour box: the colour when it is valid, an empty outline otherwise. */
-function Swatch({ value }: { value: string }) {
-  const ok = HEX.test(value.trim());
-  return (
-    <span
-      aria-hidden
-      className="inline-block h-9 w-9 shrink-0 rounded-md border"
-      style={ok ? { backgroundColor: value.trim() } : undefined}
-    />
-  );
-}
 
 export function EmailSenderCard() {
   const [settings, setSettings] = useState<EmailSenderSettings>({
