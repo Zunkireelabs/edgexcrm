@@ -200,3 +200,50 @@ describe("PUT: an older client that only knows the original three fields cannot 
     expect((await put(BASE)).status).toBe(503);
   });
 });
+
+describe("PUT: footer links (EDGEX-212)", () => {
+  const links = { website: "https://admizzeducation.com", facebook: "https://facebook.com/admizz", privacy: "https://admizzeducation.com/privacy" };
+
+  it("saves valid https links and returns them", async () => {
+    const res = await put({ ...BASE, footer_links: links });
+    expect(res.status).toBe(200);
+    expect(state.upserts[0].footer_links).toEqual(links);
+  });
+
+  it("drops unknown keys and removes a link sent as an empty string", async () => {
+    await put({ ...BASE, footer_links: { ...links, facebook: "  ", myspace: "https://myspace.com/x" } });
+    expect(state.upserts[0].footer_links).toEqual({ website: links.website, privacy: links.privacy });
+  });
+
+  it("all links empty saves null (no footer links)", async () => {
+    await put({ ...BASE, footer_links: { website: "", x: "" } });
+    expect(state.upserts[0].footer_links).toBeNull();
+  });
+
+  it("rejects http:// and non-URLs with a clear message per field; nothing is written", async () => {
+    const res = await put({ ...BASE, footer_links: { website: "http://admizzeducation.com", facebook: "not a url", x: "javascript:alert(1)" } });
+    expect(res.status).toBe(422);
+    const body = JSON.stringify(await res.json());
+    expect(body).toContain("footer_links.website");
+    expect(body).toContain("footer_links.facebook");
+    expect(body).toContain("footer_links.x");
+    expect(body).toContain("https://");
+    expect(state.upserts).toEqual([]);
+  });
+
+  it("rejects a link longer than 500 characters", async () => {
+    const res = await put({ ...BASE, footer_links: { website: "https://a.com/" + "x".repeat(500) } });
+    expect(res.status).toBe(422);
+    expect(state.upserts).toEqual([]);
+  });
+
+  it("a request without footer_links never touches the stored links", async () => {
+    await put(BASE);
+    expect("footer_links" in state.upserts[0]).toBe(false);
+  });
+
+  it("only an admin may save them", async () => {
+    state.admin = false;
+    expect((await put({ ...BASE, footer_links: links })).status).toBe(403);
+  });
+});

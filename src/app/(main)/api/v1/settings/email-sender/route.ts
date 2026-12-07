@@ -10,6 +10,7 @@ import {
   apiServiceUnavailable,
 } from "@/lib/api/response";
 import { createRequestLogger } from "@/lib/logger";
+import { FOOTER_LINK_KEYS, MAX_LINK_LENGTH, cleanFooterUrl, type FooterLinks } from "@/lib/email/template/footer-links";
 
 function isValidEmail(addr: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(addr);
@@ -17,7 +18,7 @@ function isValidEmail(addr: string): boolean {
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
 const domainOf = (addr: string) => addr.slice(addr.lastIndexOf("@") + 1).toLowerCase();
 
-const SELECT = "from_name, from_address, reply_to, domain_verified, no_reply_address, template_color, template_accent, template_logo_url, updated_at";
+const SELECT = "from_name, from_address, reply_to, domain_verified, no_reply_address, template_color, template_accent, template_logo_url, footer_links, updated_at";
 
 // GET /api/v1/settings/email-sender — return tenant's email sender config
 export async function GET() {
@@ -39,6 +40,7 @@ export async function GET() {
       template_color: null,
       template_accent: null,
       template_logo_url: null,
+      footer_links: null,
       updated_at: null,
     }
   );
@@ -113,6 +115,30 @@ export async function PUT(request: NextRequest) {
     }
   }
 
+  // Footer links (migration 302): only touched when the request carries `footer_links`. Unknown keys are dropped, an empty string
+  // removes a link, anything else must be a public https URL of at most 500 characters (http is refused, not upgraded).
+  let footerLinks: FooterLinks | null | undefined;
+  if (body.footer_links !== undefined) {
+    const raw = body.footer_links;
+    if (raw === null) footerLinks = null;
+    else if (typeof raw !== "object" || Array.isArray(raw)) errors.footer_links = ["Must be an object of links"];
+    else {
+      const cleaned: FooterLinks = {};
+      for (const key of FOOTER_LINK_KEYS) {
+        const v = (raw as Record<string, unknown>)[key];
+        if (v === undefined || v === null || (typeof v === "string" && !v.trim())) continue;
+        if (typeof v !== "string") errors[`footer_links.${key}`] = ["Use a link starting with https://"];
+        else if (v.trim().length > MAX_LINK_LENGTH) errors[`footer_links.${key}`] = [`Use a link of at most ${MAX_LINK_LENGTH} characters`];
+        else {
+          const url = cleanFooterUrl(v);
+          if (url) cleaned[key] = url;
+          else errors[`footer_links.${key}`] = ["Use a link starting with https://"];
+        }
+      }
+      footerLinks = Object.keys(cleaned).length ? cleaned : null;
+    }
+  }
+
   if (Object.keys(errors).length > 0) {
     return apiValidationError(errors);
   }
@@ -131,6 +157,7 @@ export async function PUT(request: NextRequest) {
         ...(templateColor !== undefined ? { template_color: templateColor ? templateColor.toUpperCase() : null } : {}),
         ...(templateAccent !== undefined ? { template_accent: templateAccent ? templateAccent.toUpperCase() : null } : {}),
         ...(templateLogoUrl !== undefined ? { template_logo_url: templateLogoUrl } : {}),
+        ...(footerLinks !== undefined ? { footer_links: footerLinks } : {}),
         updated_at: new Date().toISOString(),
         updated_by: auth.userId,
       },
