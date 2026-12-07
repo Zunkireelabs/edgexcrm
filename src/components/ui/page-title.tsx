@@ -10,7 +10,7 @@ export function PageTitle({
   children, description, actions, count, className,
 }: { children: ReactNode; description?: ReactNode; actions?: ReactNode; count?: ReactNode; className?: string }) {
   return (
-    <div className={cn("flex flex-wrap items-center justify-between gap-x-4 gap-y-2", className)}>
+    <div data-look="v2" className={cn("flex flex-wrap items-center justify-between gap-x-4 gap-y-2", className)}>
       <div className="min-w-0">
         {count === undefined || count === null || count === "" ? (
           <h1 className="m-0 text-[18px] font-semibold leading-6 tracking-[-.01em] text-[#101112]">{children}</h1>
