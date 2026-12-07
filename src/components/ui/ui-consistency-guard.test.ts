@@ -286,6 +286,28 @@ describe("UI consistency guard (EDGEX-198)", () => {
     expect(hits, `Use <FilterChips> (or add to the allow-list with a reason): ${hits.join(", ")}`).toEqual([])
   })
 
+  it("17. number tiles use <StatTile>, not a hand-made big number (EDGEX-211 step 6a)", () => {
+    const ALLOW: Record<string, string> = {
+      "src/components/ui/stat-tile.tsx": "the shared piece",
+      "src/components/dashboard/stats-cards.tsx": "old Leads StatCard grid (KpiTile now uses StatTile)",
+      "src/components/dashboard/orca/": "Orca overview pages: own design, not part of this clean-up",
+      "src/components/dashboard/org-structure/org-structure-hierarchy.tsx": "layer count badge inside a diagram",
+      "src/components/dashboard/lead/ai-insights-tab.tsx": "score inside a gauge",
+      "src/industries/_shared/features/outreach/ui/bulk-enroll-dialog.tsx": "preview figure inside a dialog",
+      "src/industries/education-consultancy/features/team-performance/widgets/edu-coverage-meter.tsx": "meter value",
+      "src/industries/education-consultancy/features/application-tracking/pages/application-detail.tsx": "progress percent in a ring",
+    }
+    const hits: string[] = []
+    for (const f of files) {
+      if (Object.keys(ALLOW).some((k) => f === k || (k.endsWith("/") && f.startsWith(k)))) continue
+      fs.readFileSync(path.join(ROOT, f), "utf8").split("\n").forEach((line, i) => {
+        if (/<(h1|h2|h3)\b/.test(line)) return
+        if (/text-(2xl|3xl)[^"`]*font-(semibold|bold)|font-(semibold|bold)[^"`]*text-(2xl|3xl)/.test(line)) hits.push(`${f}:${i + 1}`)
+      })
+    }
+    expect(hits, `Use <StatTile> from @/components/ui/stat-tile (or add to the allow-list with a reason): ${hits.join(", ")}`).toEqual([])
+  })
+
   it("3. the shared UI pieces carry no uppercase, wide tracking or window.confirm (EDGEX-199)", () => {
     const pieces = ["confirm-dialog.tsx", "page-title.tsx", "section-heading.tsx", "empty-state.tsx"]
     for (const f of pieces) {
