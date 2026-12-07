@@ -202,7 +202,7 @@ describe("renderBrandedReply (the light look for replies)", () => {
   });
 });
 
-import { brandedFooterHtml, brandedFooterLinksText, renderBrandedMessage as renderMsg } from "./branded-message";
+import { brandedFooterLinksText, renderBrandedMessage as renderMsg } from "./branded-message";
 import { toPlain } from "./to-plain";
 
 describe("footer links (EDGEX-212)", () => {

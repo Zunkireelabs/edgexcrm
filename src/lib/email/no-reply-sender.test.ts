@@ -25,6 +25,7 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 
 import { resolveNoReplySender } from "./no-reply-sender";
+import { iconBaseUrl } from "./template-brand";
 
 const GOOD_SETTINGS = {
   from_name: "Admizz Education",
@@ -46,7 +47,7 @@ describe("resolveNoReplySender", () => {
   it("offers the no-reply address with the company's look when everything is in place", async () => {
     expect(await resolveNoReplySender("t1")).toEqual({
       sender: { from: "Admizz Education <no-reply@mail.admizz.com>", address: "no-reply@mail.admizz.com", name: "Admizz Education", replyTo: "hello@admizz.com" },
-      brand: { name: "Admizz Education", logoUrl: "https://cdn.example.com/logo.png", color: "#0D1282", accent: "#FDED22", helpEmail: "hello@admizz.com" },
+      brand: { name: "Admizz Education", logoUrl: "https://cdn.example.com/logo.png", color: "#0D1282", accent: "#FDED22", helpEmail: "hello@admizz.com", links: null, iconBase: iconBaseUrl() },
       mailingAddress: null,
     });
   });
