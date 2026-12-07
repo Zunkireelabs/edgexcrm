@@ -3614,6 +3614,7 @@ export function LeadsTable({
               mode="list"
               embedded
               embeddedParams={boardParams}
+              embeddedNoStatus
               stages={boardConfig.stages}
               listSlug={boardConfig.listSlug}
               initialColumns={{}}

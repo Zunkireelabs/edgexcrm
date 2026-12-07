@@ -24,6 +24,9 @@ interface PipelineColumnProps {
   /** user_id -> display name, for resolving a card's assignee to a real name
    * instead of a bare "Assigned" (PIPELINE-CARD-REDESIGN). */
   assigneeNames?: Record<string, string>;
+  /** EDGEX-216: the Leads board's "No status" column — muted amber, with a one-line explanation under the header. */
+  tone?: "default" | "attention";
+  note?: string;
 }
 
 function calculateAvgDaysInStage(leads: PipelineLead[]): number {
@@ -45,6 +48,8 @@ export function PipelineColumn({
   isLoadingMore = false,
   onLoadMore,
   assigneeNames,
+  tone = "default",
+  note,
 }: PipelineColumnProps) {
   const { setNodeRef, isOver } = useDroppable({
     id: stage.id,
@@ -85,7 +90,10 @@ export function PipelineColumn({
   }, [onLoadMore, remaining, isLoadingMore]);
 
   return (
-    <div className="flex flex-col w-80 min-w-80 shrink-0 h-full rounded-lg bg-sidebar-bg">
+    <div
+      className={`flex flex-col w-80 min-w-80 shrink-0 h-full rounded-lg ${tone === "attention" ? "border border-amber-200 bg-amber-50" : "bg-sidebar-bg"}`}
+      data-testid={tone === "attention" ? "no-status-column" : undefined}
+    >
       {/* Column Header — same background as the column body, no border/card box */}
       <div className="flex items-center gap-2 px-3 py-3 shrink-0">
         <div
@@ -98,6 +106,8 @@ export function PipelineColumn({
           {leads.length > 0 && ` · ${avgDays}d avg`}
         </span>
       </div>
+
+      {note && <p className="px-3 pb-1 text-xs text-amber-800">{note}</p>}
 
       {/* Droppable Area — cards float on the same column background, no separate box */}
       <div

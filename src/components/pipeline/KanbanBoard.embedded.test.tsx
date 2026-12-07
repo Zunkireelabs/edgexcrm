@@ -85,3 +85,62 @@ describe("KanbanBoard NOT embedded (unchanged)", () => {
     expect(urls.some((u) => u.searchParams.has("facets"))).toBe(true);
   });
 });
+
+describe("KanbanBoard embedded — No status column (EDGEX-216 step C)", () => {
+  const card2 = (id: string, status: string | null, stage_id: string | null = null) => ({ ...card(id), status, stage_id });
+  let patches: { id: string; body: Record<string, unknown> }[] = [];
+  let noStatusTotal = 2;
+  beforeEach(() => {
+    patches = [];
+    noStatusTotal = 2;
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), "http://x");
+      urls.push(url);
+      if (init?.method === "PATCH") {
+        patches.push({ id: url.pathname.split("/").pop() as string, body: JSON.parse(String(init.body)) });
+        return { ok: true, json: async () => ({ data: {} }) } as Response;
+      }
+      const f = url.searchParams.get("f");
+      const status = url.searchParams.get("status");
+      if (f) return { ok: true, json: async () => ({ data: noStatusTotal ? [card2("n1", "legacy"), card2("n2", null)] : [], meta: { total: noStatusTotal } }) } as Response;
+      const data = status === "new" ? [card2("a", "new", "s1")] : [];
+      return { ok: true, json: async () => ({ data, meta: { total: data.length } }) } as Response;
+    }));
+  });
+
+  it("shows a leading 'No status' column whose request is the page's query AND status is_none_of every stage slug", async () => {
+    render(<KanbanBoard {...base} initialColumns={{}} embedded embeddedNoStatus embeddedParams={new URLSearchParams({ search: "sita" })} />);
+    const col = await screen.findByTestId("no-status-column");
+    expect(col).toHaveTextContent("No status");
+    expect(col).toHaveTextContent("Status doesn't match a column");
+    // order: No status first
+    const heads = screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
+    expect(heads).toEqual(["No status", "New", "Docs"]);
+    const nsReq = urls.find((u) => u.searchParams.get("f") && !u.searchParams.get("status"));
+    expect(nsReq).toBeTruthy();
+    expect(nsReq!.searchParams.get("search")).toBe("sita");
+    expect(nsReq!.searchParams.get("list")).toBe("applications");
+    expect(nsReq!.searchParams.get("count")).toBe("1");
+    const { decodeFilterTree } = await import("@/lib/filters/serialize");
+    const d = decodeFilterTree(nsReq!.searchParams.get("f") as string);
+    expect(d.ok && d.tree.conditions[0]).toMatchObject({ field: "status", op: "is_none_of", value: ["new", "docs"] });
+    // the real columns do not carry that filter
+    for (const u of urls.filter((x) => x.searchParams.get("status"))) expect(u.searchParams.get("f")).toBeNull();
+  });
+
+  it("is hidden when it has 0 leads", async () => {
+    noStatusTotal = 0;
+    render(<KanbanBoard {...base} initialColumns={{}} embedded embeddedNoStatus embeddedParams={new URLSearchParams()} />);
+    await waitFor(() => expect(screen.getByText("New")).toBeInTheDocument());
+    await waitFor(() => expect(urls.some((u) => u.searchParams.get("f"))).toBe(true));
+    await new Promise((r) => setTimeout(r, 30));
+    expect(screen.queryByTestId("no-status-column")).toBeNull();
+  });
+
+  it("not offered unless asked for: no embeddedNoStatus -> no extra column or request", async () => {
+    render(<KanbanBoard {...base} initialColumns={{}} embedded embeddedParams={new URLSearchParams()} />);
+    await waitFor(() => expect(urls.filter((u) => u.searchParams.get("count") === "1")).toHaveLength(2));
+    expect(screen.queryByTestId("no-status-column")).toBeNull();
+    expect(urls.some((u) => u.searchParams.get("f"))).toBe(false);
+  });
+});
