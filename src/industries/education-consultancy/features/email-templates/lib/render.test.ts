@@ -327,3 +327,53 @@ describe("fillInsByPart ([[fill-in]] markers and where they are)", () => {
     }
   });
 });
+
+describe("footer links in every ready-made design (EDGEX-212)", () => {
+  const links = {
+    website: "https://www.admizzeducation.com", facebook: "https://facebook.com/admizz", instagram: "https://instagram.com/admizz",
+    x: "https://x.com/admizz", privacy: "https://admizzeducation.com/privacy", terms: "https://admizzeducation.com/terms",
+  };
+  const ICONS = "https://app.example.com/email/social";
+  const e = READY_EMAILS[0];
+
+  for (const design of DESIGN_IDS) {
+    it(`${design}: no links = the same email as without the fields`, () => {
+      const base = renderTemplateEmail(input(design, e));
+      for (const b of [{ ...brand, links: null, iconBase: ICONS }, { ...brand, links: {}, iconBase: null }]) {
+        const r = renderTemplateEmail(input(design, e, { brand: b }));
+        expect(r.html).toBe(base.html);
+        expect(r.text).toBe(base.text);
+      }
+      expect(base.html).not.toContain("/email/social/");
+    });
+
+    it(`${design}: shows the icons, website and Privacy | Terms, with icons that fit the footer background`, () => {
+      const { html, text } = renderTemplateEmail(input(design, e, { brand: { ...brand, links, iconBase: ICONS } }));
+      for (const n of ["Facebook", "Instagram", "X"]) expect(html).toContain(`alt="${n}"`);
+      expect(html).toContain("admizzeducation.com</a>");
+      expect(html).toContain("Privacy Policy");
+      expect(html).toContain("Terms of Service");
+      for (const m of html.matchAll(/<img[^>]*\ssrc="([^"]*)"/gi)) expect(m[1]).toMatch(/^https:\/\//);
+      // "letter" has the coloured footer (white glyphs); every other design has a light footer (dark glyphs).
+      expect(html).toContain(design === "letter" ? `${ICONS}/facebook.png` : `${ICONS}/facebook-dark.png`);
+      expect(text).toContain("Facebook: https://facebook.com/admizz");
+      expect(text).toContain("Privacy Policy: https://admizzeducation.com/privacy");
+      expect(Buffer.byteLength(html)).toBeLessThan(90 * 1024);
+    });
+  }
+
+  it("a bad URL is dropped and non-https icon base gives text links", () => {
+    const { html } = renderTemplateEmail(input(DESIGN_IDS[0], e, { brand: { ...brand, links: { facebook: "http://facebook.com/x", x: links.x } as never, iconBase: "http://localhost:3000/email/social" } }));
+    expect(html).not.toContain("facebook.com/x");
+    expect(html).not.toMatch(/localhost/);
+    expect(html).toContain(">X</a>");
+  });
+
+  it("every design's footer block is centred, with or without links", () => {
+    for (const design of DESIGN_IDS) for (const b of [brand, { ...brand, links, iconBase: ICONS }]) {
+      const { html } = renderTemplateEmail(input(design, e, { brand: b }));
+      expect(html).toContain("You received this because you are in touch with");
+      expect(html).toMatch(/font-size:12px;line-height:19px;color:#[0-9A-Fa-f]{6};text-align:center/);
+    }
+  });
+});

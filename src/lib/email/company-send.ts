@@ -16,7 +16,7 @@ import { scopedClient, type ScopedClient } from "@/lib/supabase/scoped";
 import { getResendClient } from "./index";
 import { resolveVerifiedCompanySender, type VerifiedCompanySender } from "./sender";
 import { resolveNoReplySender } from "./no-reply-sender";
-import { prepareTemplateEmail } from "./template-send";
+import { prepareTemplateEmail, resolveSignatureName } from "./template-send";
 import { parseReplyStyle, prepareBrandedReply, wantsBrandedReply } from "./branded-reply";
 import { resolveCompanyTemplateBrand } from "./template-brand";
 import { renderBrandedMessage, type BrandedBrand } from "./template/branded-message";
@@ -259,6 +259,7 @@ export async function handleCompanySend(auth: AuthContext, body: Body, deviceFil
       senderName: sender.name, subject,
     });
     if (prepared instanceof Response) return prepared;
+    if (prepared.signedAs) logger.info({ signed_as_user_id: prepared.signedAs, sender_user_id: auth.userId }, "email: signed as another team member");
     templated = { html: prepared.html, text: prepared.text };
     subject = prepared.subject;
     bodyHtml = prepared.storedBodyHtml;
@@ -269,7 +270,10 @@ export async function handleCompanySend(auth: AuthContext, body: Body, deviceFil
   let brandedReply: { html: string; text: string } | null = null;
   if (!templated && thread && wantsBrandedReply(auth, replyStyle, true)) {
     const resolved = await resolveCompanyTemplateBrand(auth.tenantId, sender.name);
-    brandedReply = await prepareBrandedReply({ auth, bodyHtml, subject, brand: resolved.brand, mailingAddress: resolved.mailingAddress });
+    const sig = await resolveSignatureName(auth, db, body.sign_as_user_id);
+    if (sig instanceof Response) return sig;
+    if (sig.signedAs) logger.info({ signed_as_user_id: sig.signedAs, sender_user_id: auth.userId }, "email: signed as another team member");
+    brandedReply = await prepareBrandedReply({ auth, bodyHtml, subject, brand: resolved.brand, mailingAddress: resolved.mailingAddress, senderName: sig.name });
   }
 
   // ── 5. Suppression: never email an address that unsubscribed, bounced or complained ──

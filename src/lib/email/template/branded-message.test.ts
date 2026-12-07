@@ -201,3 +201,85 @@ describe("renderBrandedReply (the light look for replies)", () => {
     expect(html).toContain(brandedReplyTailHtml({ brand, senderName: "Manish Sharma", mailingAddress: "Putalisadak, Kathmandu" }).replace(/^<table[^>]*>|<\/table>$/g, ""));
   });
 });
+
+import { brandedFooterLinksText, renderBrandedMessage as renderMsg } from "./branded-message";
+import { toPlain } from "./to-plain";
+
+describe("footer links (EDGEX-212)", () => {
+  const base = { name: "Admizz Education", logoUrl: null, color: "#0D1282", accent: null, helpEmail: "hello@admizz.com" };
+  const all = {
+    website: "https://www.admizzeducation.com", facebook: "https://facebook.com/admizz", instagram: "https://instagram.com/admizz",
+    linkedin: "https://linkedin.com/company/admizz", youtube: "https://youtube.com/@admizz", tiktok: "https://tiktok.com/@admizz", x: "https://x.com/admizz",
+    privacy: "https://admizzeducation.com/privacy", terms: "https://admizzeducation.com/terms",
+  };
+  const ICONS = "https://edgex.example.com/email/social";
+
+  it("no links = exactly today's footer, with or without the new fields set", () => {
+    const today = brandedFooterHtml(base);
+    expect(brandedFooterHtml({ ...base, links: null, iconBase: ICONS })).toBe(today);
+    expect(brandedFooterHtml({ ...base, links: {}, iconBase: null })).toBe(today);
+    expect(renderMsg({ bodyHtml: "<p>Hi</p>", brand: { ...base, links: null } })).toBe(renderMsg({ bodyHtml: "<p>Hi</p>", brand: base }));
+  });
+
+  it("shows every filled link: icons with alt text, the website host, Privacy Policy | Terms of Service", () => {
+    const html = brandedFooterHtml({ ...base, links: all, iconBase: ICONS });
+    for (const n of ["Facebook", "Instagram", "LinkedIn", "YouTube", "TikTok", "X"]) expect(html).toContain(`alt="${n}"`);
+    expect(html).toContain(`${ICONS}/facebook.png`); // dark footer: white glyphs
+    expect(html).toContain('width="24" height="24"');
+    expect(html).toContain('href="https://facebook.com/admizz"');
+    expect(html).toContain(">admizzeducation.com</a>");
+    expect(html).toContain("Privacy Policy");
+    expect(html).toContain("Terms of Service");
+    expect(html).not.toMatch(/<svg|flex|background-image/);
+  });
+
+  it("a light footer colour uses the dark icon set", () => {
+    const html = brandedFooterHtml({ ...base, color: "#FDED22", links: { facebook: all.facebook }, iconBase: ICONS });
+    expect(html).toContain(`${ICONS}/facebook-dark.png`);
+  });
+
+  it("shows only what is filled in", () => {
+    const html = brandedFooterHtml({ ...base, links: { website: all.website }, iconBase: ICONS });
+    expect(html).not.toContain("<img");
+    expect(html).not.toContain("Privacy Policy");
+    expect(html).toContain("admizzeducation.com");
+  });
+
+  it("drops a bad URL (http, javascript:) and escapes what it keeps", () => {
+    const html = brandedFooterHtml({ ...base, links: { facebook: "http://facebook.com/x", website: 'javascript:alert(1)', x: 'https://x.com/a"onmouseover="alert(1)' } as never, iconBase: ICONS });
+    expect(html).not.toContain("facebook.com");
+    expect(html).not.toContain("javascript:");
+    expect(html).not.toContain('"onmouseover=');
+  });
+
+  it("an icon base that is not https (e.g. localhost) gives text links, never an <img>", () => {
+    for (const iconBase of [null, undefined, "http://localhost:3000/email/social"]) {
+      const html = brandedFooterHtml({ ...base, links: { facebook: all.facebook, x: all.x }, iconBase });
+      expect(html).not.toContain("<img");
+      expect(html).toContain(">Facebook</a>");
+      expect(html).toContain(">X</a>");
+    }
+  });
+
+  it("plain text lists the links, and an icon link reads by its alt text", () => {
+    expect(brandedFooterLinksText({ ...base, links: all })).toEqual([
+      "Facebook: https://facebook.com/admizz", "Instagram: https://instagram.com/admizz", "LinkedIn: https://linkedin.com/company/admizz",
+      "YouTube: https://youtube.com/@admizz", "TikTok: https://tiktok.com/@admizz", "X: https://x.com/admizz",
+      "Website: https://www.admizzeducation.com", "Privacy Policy: https://admizzeducation.com/privacy", "Terms of Service: https://admizzeducation.com/terms",
+    ]);
+    expect(brandedFooterLinksText(base)).toEqual([]);
+    expect(toPlain(brandedFooterHtml({ ...base, links: { facebook: all.facebook }, iconBase: ICONS }))).toContain("Facebook (https://facebook.com/admizz)");
+  });
+
+  it("the whole footer is one centred block, with or without links (EDGEX-212 step e)", () => {
+    for (const links of [null, all]) {
+      const html = brandedFooterHtml({ ...base, links, iconBase: ICONS });
+      expect(html).toContain('align="center"');
+      expect(html).toContain("text-align:center");
+      expect(html).toContain("Admizz Education");
+      expect(html).toContain("Need help? Write to");
+      expect(html).not.toMatch(/flex/);
+    }
+    expect(brandedFooterHtml({ ...base, links: all, iconBase: ICONS })).toMatch(/<table[^>]*align="center"[^>]*margin-left:auto/);
+  });
+});

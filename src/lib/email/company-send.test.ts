@@ -33,6 +33,8 @@ vi.mock("./index", () => ({
   getResendClient: () => ({ emails: { send: (p: unknown) => resendSendMock(p) } }),
 }));
 const userNames: Record<string, string> = {};
+// active tenant_users of tenant-a (the EDGEX-214 sign-as check reads db.raw()).
+const ACTIVE_MEMBERS = new Set(["user-1", "11111111-aaaa-4aaa-8aaa-111111111111"]);
 vi.mock("@/lib/supabase/queries", () => ({
   resolveUserNames: async (ids: string[]) => new Map(ids.filter((i) => userNames[i]).map((i) => [i, userNames[i]])),
 }));
@@ -94,7 +96,18 @@ function fakeDb(cfg: FakeDbCfg = {}) {
   let seq = 0;
 
   const db = {
-    raw: () => ({}),
+    raw: () => ({
+      from: (t: string) => {
+        let id = "";
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const q: any = {
+          select: () => q, is: () => q,
+          eq: (c: string, v: string) => (c === "user_id" && (id = v), q),
+          maybeSingle: async () => ({ data: t === "tenant_users" && ACTIVE_MEMBERS.has(id) ? { user_id: id } : null, error: null }),
+        };
+        return q;
+      },
+    }),
     from(table: string) {
       const st = { table, op: "select", payload: undefined as Row | undefined, filters: [] as [string, unknown][] };
       const done = (single: boolean) => {
@@ -184,11 +197,11 @@ afterEach(() => {
   }
 });
 
-async function run(body: Row, cfg: FakeDbCfg = {}) {
+async function run(body: Row, cfg: FakeDbCfg = {}, auth: AuthContext = AUTH) {
   const { db, log } = fakeDb(cfg);
   scopedClientMock.mockResolvedValue(db);
   const { handleCompanySend } = await import("./company-send");
-  const res = await handleCompanySend(AUTH, {
+  const res = await handleCompanySend(auth, {
     from_account_id: "company",
     to: ["art@gmail.com"],
     subject: "Hello {{first_name}}",
@@ -842,5 +855,60 @@ describe("handleCompanySend — ready-made emails (template block)", () => {
       expect(html).toContain("Rohan Karki will be your counsellor.");
       expect(html).toContain("Manish Sharma");
     });
+  });
+});
+
+describe("EDGEX-214: the owner signs as another team member (company / no-reply sender, name only)", () => {
+  const OWNER = { ...AUTH, role: "owner" } as unknown as AuthContext;
+  const SITA = "11111111-aaaa-4aaa-8aaa-111111111111";
+  const STRANGER = "22222222-aaaa-4aaa-8aaa-222222222222";
+  const tplBody = { email_id: "visa", design: "celebrate", eyebrow: "Visa approved", heading: "Congratulations", body_html: "<p>Done.</p>", cta_label: "", cta_url: "" };
+  const REPLY = { thread_id: "t-1", in_reply_to: "<abc@lead.mail>", references: ["<x@y>"] };
+  const THREAD = { replyThread: { id: "t-1", message_count: 2, lead_id: "lead-1", contact_id: null, connected_email_account_id: null }, priorCompanyEmail: true };
+  const designed = (over: Row = {}, auth: AuthContext = OWNER) => run({ from_account_id: "no-reply", template: tplBody, subject: "Hi", body_html: "<p>x</p>", ...over }, { application: { university_name: "U", program_name: "P", country: "AU", countries: null, intake_term: "Feb" } }, auth);
+  const branded = (over: Row = {}, auth: AuthContext = OWNER) => run({ reply_context: REPLY, subject: "Re: Hello", reply_style: "branded", ...over }, THREAD, auth);
+
+  beforeEach(() => {
+    process.env.NEXT_PUBLIC_APP_URL = "https://app.example.com";
+    userNames["user-1"] = "Manish Sharma"; userNames[SITA] = "Sita Rai"; userNames[STRANGER] = "Other Tenant Person";
+  });
+  afterEach(() => { for (const k of Object.keys(userNames)) delete userNames[k]; });
+
+  it("owner + another member: that name in the designed email and in the branded reply; stored sender stays the real user", async () => {
+    const r1 = await designed({ sign_as_user_id: SITA });
+    expect(r1.res.status).toBe(200);
+    const d = resendSendMock.mock.calls[0][0];
+    expect(d.html).toContain("Sita Rai");
+    expect(d.html).not.toContain("Manish Sharma");
+    expect(d.text).toContain("Sita Rai");
+    expect(r1.log.find((l) => l.table === "emails" && l.op === "insert")!.payload!.sender_user_id).toBe("user-1");
+    resendSendMock.mockClear();
+    const r2 = await branded({ sign_as_user_id: SITA });
+    expect(r2.res.status).toBe(200);
+    expect(resendSendMock.mock.calls[0][0].html).toContain("Sita Rai");
+  });
+
+  it("owner + self (or nothing): their own name", async () => {
+    for (const over of [{ sign_as_user_id: "user-1" }, {}]) {
+      resendSendMock.mockClear();
+      expect((await designed(over)).res.status).toBe(200);
+      expect(resendSendMock.mock.calls[0][0].html).toContain("Manish Sharma");
+    }
+  });
+
+  it("a counselor or admin who sends sign_as_user_id gets 403, nothing sent", async () => {
+    for (const role of ["counselor", "admin"]) {
+      const who = { ...AUTH, role } as unknown as AuthContext;
+      expect((await designed({ sign_as_user_id: SITA }, who)).res.status).toBe(403);
+      expect((await branded({ sign_as_user_id: SITA }, who)).res.status).toBe(403);
+    }
+    expect(resendSendMock).not.toHaveBeenCalled();
+  });
+
+  it("owner + a person from another tenant, an unknown id, or text that is not an id: 400, nothing sent", async () => {
+    for (const id of [STRANGER, "99999999-aaaa-4aaa-8aaa-999999999999", "Boss Person"]) {
+      expect((await designed({ sign_as_user_id: id })).res.status).toBe(400);
+    }
+    expect(resendSendMock).not.toHaveBeenCalled();
   });
 });

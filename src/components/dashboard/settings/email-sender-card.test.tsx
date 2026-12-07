@@ -69,6 +69,7 @@ describe("EmailSenderCard: no-reply address and colors", () => {
       template_color: "#0D1282",
       template_accent: null,
       template_logo_url: null,
+      footer_links: { website: "", facebook: "", instagram: "", linkedin: "", youtube: "", tiktok: "", x: "", privacy: "", terms: "" },
     });
   });
 
@@ -122,5 +123,38 @@ describe("EmailSenderCard: no-reply address and colors", () => {
     expect(screen.queryByAltText("Logo preview")).toBeNull();
     fireEvent.change(input, { target: { value: "http://insecure.example.com/a.png" } });
     expect(screen.queryByAltText("Logo preview")).toBeNull();
+  });
+});
+
+describe("EmailSenderCard: footer links (EDGEX-212)", () => {
+  it("shows the stored links, and Save sends footer_links with the filled ones", async () => {
+    fetchMock.mockResolvedValueOnce(json(200, { data: { ...STORED, footer_links: { website: "https://admizzeducation.com" } } }));
+    render(<EmailSenderCard />);
+    expect(await screen.findByLabelText("Website")).toHaveValue("https://admizzeducation.com");
+    fireEvent.change(screen.getByLabelText("Facebook"), { target: { value: "https://facebook.com/admizz" } });
+    fireEvent.change(screen.getByLabelText("Privacy policy"), { target: { value: "https://admizzeducation.com/privacy" } });
+    fetchMock.mockResolvedValueOnce(json(200, { data: STORED }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalled());
+    const body = JSON.parse(fetchMock.mock.calls[1][1].body);
+    expect(body.footer_links).toMatchObject({ website: "https://admizzeducation.com", facebook: "https://facebook.com/admizz", privacy: "https://admizzeducation.com/privacy", x: "" });
+  });
+
+  it("a bad link shows an error under its box and nothing is sent", async () => {
+    fetchMock.mockResolvedValueOnce(json(200, { data: STORED }));
+    render(<EmailSenderCard />);
+    fireEvent.change(await screen.findByLabelText("Instagram"), { target: { value: "http://instagram.com/admizz" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Use a link starting with https://")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(1); // only the initial load
+  });
+
+  it("shows the server's per-field reason under the box", async () => {
+    fetchMock.mockResolvedValueOnce(json(200, { data: STORED }));
+    render(<EmailSenderCard />);
+    fireEvent.change(await screen.findByLabelText("Website"), { target: { value: "https://admizzeducation.com" } });
+    fetchMock.mockResolvedValueOnce(json(422, { error: { details: { "footer_links.website": ["Use a link starting with https://"] } } }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Use a link starting with https://")).toBeInTheDocument();
   });
 });
