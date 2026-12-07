@@ -99,6 +99,11 @@ interface KanbanBoardProps {
    * caller gates that) in the same slot the list view's "Edit columns" button occupies. */
   onManageStages?: () => void;
   manageStagesLabel?: string;
+  /** EDGEX-216: render inside the Leads page frame. Hides this board's own toolbar + Add lead (the page has them),
+   * skips its facet fetch, and builds every column request from `embeddedParams` (the page's own search / f /
+   * sort / order) instead of this board's own filter state. Page 1 is fetched on mount (no SSR seed). */
+  embedded?: boolean;
+  embeddedParams?: URLSearchParams;
 }
 
 function findLeadColumn(columns: KanbanColumnsState, leadId: string): string | null {
@@ -129,6 +134,8 @@ export function KanbanBoard({
   listViewHref,
   onManageStages,
   manageStagesLabel = "Manage stages",
+  embedded = false,
+  embeddedParams,
 }: KanbanBoardProps) {
   const [mounted, setMounted] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -188,33 +195,48 @@ export function KanbanBoard({
     ],
   );
 
+  const embeddedKey = embedded ? (embeddedParams?.toString() ?? "") : "";
   const columnDefs = useMemo<KanbanColumnDef[]>(
     () =>
-      stages.map((stage) => ({
-        key: stage.id,
-        params: resolveKanbanColumnParams(
-          filterState,
-          statusFilter,
-          stage.slug,
-          mode === "list" ? { status: stage.slug } : { stage: stage.id },
-        ),
-      })),
-    [stages, statusFilter, filterState, mode],
+      stages.map((stage) => {
+        if (embedded) {
+          // The page's own query + this column's identity (list board: list + status).
+          const p = new URLSearchParams(embeddedKey);
+          if (listSlug) p.set("list", listSlug);
+          p.set("status", stage.slug);
+          return { key: stage.id, params: p };
+        }
+        return {
+          key: stage.id,
+          params: resolveKanbanColumnParams(
+            filterState,
+            statusFilter,
+            stage.slug,
+            mode === "list" ? { status: stage.slug } : { stage: stage.id },
+          ),
+        };
+      }),
+    [stages, statusFilter, filterState, mode, embedded, embeddedKey, listSlug],
   );
 
   const filterSignature = useMemo(
     () =>
-      JSON.stringify([
+      embedded ? JSON.stringify(["embedded", listSlug, embeddedKey]) : JSON.stringify([
         mode, listSlug, debouncedSearch, counselorFilter, sourceFilter, collaboratorFilter, tagFilter,
         statusFilter, formFilter, createdFilter, industryFilter, sortField, sortDirection,
       ]),
     [
       mode, listSlug, debouncedSearch, counselorFilter, sourceFilter, collaboratorFilter, tagFilter,
-      statusFilter, formFilter, createdFilter, industryFilter, sortField, sortDirection,
+      statusFilter, formFilter, createdFilter, industryFilter, sortField, sortDirection, embedded, embeddedKey,
     ],
   );
 
-  const { columns, setColumns, loadMore } = useKanbanColumns(columnDefs, filterSignature, initialColumns);
+  const { columns, setColumns, loadMore, loading: columnsLoading } = useKanbanColumns(
+    columnDefs,
+    filterSignature,
+    initialColumns,
+    embedded ? { fetchOnMount: true } : undefined,
+  );
 
   // Sync new/removed stages (e.g. after adding/removing a stage in settings).
   useEffect(() => {
@@ -296,6 +318,7 @@ export function KanbanBoard({
   const [lastSourceNames, setLastSourceNames] = useState<string[]>([]);
   const facetPipelineId = mode === "stage" ? (pipelineId ?? stages[0]?.pipeline_id) : undefined;
   useEffect(() => {
+    if (embedded) return; // the page's toolbar owns the facets
     const params = buildKanbanColumnParams(filterState, {});
     if (statusFilter !== "all") params.set("status", statusFilter);
     if (facetPipelineId) params.set("pipeline", facetPipelineId);
@@ -334,7 +357,7 @@ export function KanbanBoard({
       });
     return () => controller.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, listSlug, facetPipelineId, statusFilter, debouncedSearch, counselorFilter, sourceFilter, collaboratorFilter, tagFilter, formFilter, createdFilter, industryFilter]);
+  }, [embedded, mode, listSlug, facetPipelineId, statusFilter, debouncedSearch, counselorFilter, sourceFilter, collaboratorFilter, tagFilter, formFilter, createdFilter, industryFilter]);
 
   const sourceOptions = useMemo<{ name: string; count: number | null }[]>(
     () => (sourceFacet ?? lastSourceNames.map((name) => ({ name, count: null }))),
@@ -744,7 +767,8 @@ export function KanbanBoard({
 
   return (
     <div className="flex flex-col flex-1 min-h-0 gap-1">
-      {/* Enhanced Toolbar */}
+      {/* Enhanced Toolbar (not rendered when embedded in the Leads page frame) */}
+      {!embedded && (
       <div className="shrink-0">
         {/* Top Row: Search + Actions */}
         <div className="flex flex-wrap items-center gap-3 p-3">
@@ -877,9 +901,10 @@ export function KanbanBoard({
 
         {activeFiltersCount > 0 && <FilterChips filters={filterDefs} onClearAll={clearFilters} />}
       </div>
+      )}
 
       {/* Kanban Board */}
-      <div className="flex-1 min-h-0 overflow-hidden">
+      <div className={embedded ? `flex-1 min-h-0 overflow-hidden transition-opacity ${columnsLoading ? "opacity-60" : ""}` : "flex-1 min-h-0 overflow-hidden"} aria-busy={embedded && columnsLoading ? true : undefined} data-testid={embedded ? "leads-board" : undefined}>
         <DndContext
           sensors={sensors}
           collisionDetection={closestCorners}
@@ -920,7 +945,7 @@ export function KanbanBoard({
       </div>
 
       {/* Add lead Sheet */}
-      {canCreateLead && (
+      {canCreateLead && !embedded && (
         <AddLeadSheet
           open={addLeadOpen}
           onOpenChange={setAddLeadOpen}

@@ -34,6 +34,10 @@ interface FunnelKanbanBoardProps {
   bypassQualification?: boolean;
   /** For resolving a card's assignee to a real name (PIPELINE-CARD-REDESIGN). */
   teamMembers?: { user_id: string; name: string }[];
+  /** EDGEX-216: render inside the Leads page frame. Every column request is the page's own query
+   * (`embeddedParams`: search / f / sort / order) plus that column's list; page 1 is fetched on mount. */
+  embedded?: boolean;
+  embeddedParams?: URLSearchParams;
 }
 
 // Kanban columns here are stage-lists, not pipeline_stages — adapt each list into the
@@ -67,7 +71,7 @@ function findLeadColumn(columns: KanbanColumnsState, leadId: string): string | n
  * the lead between lists (via the bulk API, which already syncs pipeline_id/stage_id to
  * the target list's own status pipeline). Distinct from ListKanbanView, whose columns are
  * one list's own statuses. */
-export function FunnelKanbanBoard({ lists, initialColumns, canEdit, restrictToSelf = false, userId, industryId, bypassQualification = false, teamMembers = [] }: FunnelKanbanBoardProps) {
+export function FunnelKanbanBoard({ lists, initialColumns, canEdit, restrictToSelf = false, userId, industryId, bypassQualification = false, teamMembers = [], embedded = false, embeddedParams }: FunnelKanbanBoardProps) {
   const assigneeNames = useMemo(
     () => Object.fromEntries(teamMembers.map((m) => [m.user_id, m.name])),
     [teamMembers],
@@ -85,12 +89,23 @@ export function FunnelKanbanBoard({ lists, initialColumns, canEdit, restrictToSe
 
   // No filter toolbar on this board today — one static param set per column (its own
   // list), so the filter signature never changes after mount; page 1 stays SSR-seeded.
-  const columnDefs: KanbanColumnDef[] = lists.map((list) => {
-    const params = new URLSearchParams();
-    params.set("list", list.slug);
-    return { key: list.id, params };
-  });
-  const { columns, setColumns, loadMore } = useKanbanColumns(columnDefs, "static", initialColumns);
+  const embeddedKey = embedded ? (embeddedParams?.toString() ?? "") : "";
+  // Memoized: the hook's fetch effect depends on this array, so a fresh identity per render would re-fire it.
+  const columnDefs = useMemo<KanbanColumnDef[]>(
+    () =>
+      lists.map((list) => {
+        const params = new URLSearchParams(embeddedKey);
+        params.set("list", list.slug);
+        return { key: list.id, params };
+      }),
+    [lists, embeddedKey],
+  );
+  const { columns, setColumns, loadMore, loading: columnsLoading } = useKanbanColumns(
+    columnDefs,
+    embedded ? JSON.stringify(["embedded", lists.map((l) => l.slug), embeddedKey]) : "static",
+    initialColumns,
+    embedded ? { fetchOnMount: true } : undefined,
+  );
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
   const listIds = new Set(lists.map((l) => l.id));
@@ -272,7 +287,7 @@ export function FunnelKanbanBoard({ lists, initialColumns, canEdit, restrictToSe
   }
 
   return (
-    <div className="flex-1 min-h-0 overflow-hidden">
+    <div className={embedded ? `flex-1 min-h-0 overflow-hidden transition-opacity ${columnsLoading ? "opacity-60" : ""}` : "flex-1 min-h-0 overflow-hidden"} aria-busy={embedded && columnsLoading ? true : undefined} data-testid={embedded ? "leads-board" : undefined}>
       <DndContext
         sensors={sensors}
         collisionDetection={closestCorners}

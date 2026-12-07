@@ -6,6 +6,12 @@ import { matchesCollaboratorFilter } from "@/lib/leads/collaborator-filter";
 import { countSuffix, isOfferedByCount, sortByCountDesc, formerCollaboratorOptions, holderLabel, type FacetOptionLike } from "@/lib/leads/facet-labels";
 import { useState, useMemo, useEffect, useRef, useCallback, cloneElement, isValidElement, type ReactElement, type ReactNode, type CSSProperties, type MouseEvent as ReactMouseEvent } from "react";
 import { useRouter } from "next/navigation";
+import dynamic from "next/dynamic";
+import type { ViewMode } from "@/components/dashboard/view-toggle";
+import { writeView } from "@/lib/view-param";
+import { isLeadsToolbarV2 } from "@/lib/leads/toolbar-v2";
+import type { LeadsBoardConfig } from "@/components/dashboard/leads/board-config";
+import { PipelineSettingsModal } from "@/components/pipeline/PipelineSettingsModal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -214,6 +220,11 @@ interface LeadsTableProps {
   activeFunnelKey?: string | null;
   /** When true the active list (or funnel) has a pipeline/stages and can show kanban. */
   hasListPipeline?: boolean;
+  /** EDGEX-216 (v2 toolbar only): present when the active list/funnel can show a Board; enables the Board | List
+   * toggle and gives the board its column definitions. */
+  boardConfig?: LeadsBoardConfig;
+  /** EDGEX-216: the view the URL asked for (`?view=board|kanban` -> "board"). */
+  initialView?: ViewMode;
   /** True for branch managers (leadScope==="team") — unlocks the Counselors filter. */
   isTeamScoped?: boolean;
   /** All pipeline lists (non-archive, non-staging) — used for assignAutoListId routing regardless of position access. */
@@ -428,6 +439,11 @@ function SortPopover({
   );
 }
 
+// EDGEX-216: the Board view's columns. Loaded on demand so the list view's bundle doesn't carry dnd-kit.
+const BoardLoading = () => <div className="flex-1 animate-pulse bg-muted/20" aria-hidden="true" />;
+const EmbeddedKanbanBoard = dynamic(() => import("@/components/pipeline/KanbanBoard").then((m) => m.KanbanBoard), { ssr: false, loading: BoardLoading });
+const EmbeddedFunnelBoard = dynamic(() => import("@/components/dashboard/leads/funnel-kanban-board").then((m) => m.FunnelKanbanBoard), { ssr: false, loading: BoardLoading });
+
 export function LeadsTable({
   leads,
   serverPaginated = false,
@@ -464,6 +480,8 @@ export function LeadsTable({
   lockedList,
   activeFunnelKey = null,
   hasListPipeline = false,
+  boardConfig,
+  initialView = "list",
   isTeamScoped = false,
   allLeadLists,
   currentUserPositionSlug = null,
@@ -537,7 +555,7 @@ export function LeadsTable({
   const advancedFilterActive = advancedFiltersEnabled && !isEmptyTree(advancedFilters.tree);
   // Leads toolbar + grid v2 (EDGEX-116/117): education_consultancy with advanced filters on. Every
   // other consumer of this table (Contacts, leads-organise, other industries) keeps the legacy UI.
-  const useToolbarV2 = advancedFiltersEnabled && industryId === "education_consultancy";
+  const useToolbarV2 = isLeadsToolbarV2(industryId);
 
   // Stage filter <-> current list-tab sync. `activeListSlug` is route-level SCOPE
   // (page.tsx's `?list=`), not a `?f=` condition — but it should look and act like
@@ -824,6 +842,33 @@ export function LeadsTable({
     advancedFiltersEnabled ? null : createdFilter,
     advancedFiltersEnabled ? null : prospectIndustryFilter,
   ]);
+
+  // ── Board | List (EDGEX-216) ─────────────────────────────────────────────────
+  // The toggle exists only where the page handed us a board (v2 toolbar, a list/funnel with a pipeline). The
+  // header, tabs, search, sort and filter chips stay mounted; only the body below swaps. The list's own fetch effect
+  // keeps running in board view, so the header count is always the list's total for the current filters.
+  const boardAvailable = useToolbarV2 && !!boardConfig;
+  const [viewState, setViewState] = useState<ViewMode>(initialView);
+  // A navigation (a tab click) brings a new `initialView` from the URL — follow it.
+  useEffect(() => setViewState(initialView), [initialView]);
+  const view: ViewMode = boardAvailable ? viewState : "list";
+  const changeView = useCallback((next: ViewMode) => {
+    setViewState(next);
+    // No router round-trip: replaceState keeps every other param (list, f, q, sort...) and Next syncs it.
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      url.search = writeView(url.searchParams, next, "list").toString();
+      window.history.replaceState(window.history.state, "", url.toString());
+    }
+  }, []);
+  const [manageStatusesOpen, setManageStatusesOpen] = useState(false);
+  // The page's own query for a column: everything the list fetch sends except paging and the scope params the
+  // column replaces with its own identity (list/status for a list board, list for a funnel board).
+  const boardParams = useMemo(() => {
+    const p = buildFetchParams(1, 20, false);
+    for (const k of ["page", "pageSize", "count", "status", "list", "funnel"]) p.delete(k);
+    return p;
+  }, [buildFetchParams]);
 
   useEffect(() => {
     if (!serverPaginated) return; // legacy consumers (Contacts, leads-organise) never fetch here
@@ -3168,20 +3213,25 @@ export function LeadsTable({
           }
           viewActions={
             <>
-              {hasListPipeline && (activeListSlug || activeFunnelKey) && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    router.push(
-                      activeListSlug ? `/leads?list=${activeListSlug}&view=kanban` : `/leads?funnel=${activeFunnelKey}&view=kanban`
-                    )
-                  }
-                  className={CTRL}
-                >
-                  <ColumnsIcon className="size-4" />
-                  Kanban view
+              {view === "board" && isAdmin && boardConfig?.kind === "list" && (
+                <button type="button" onClick={() => setManageStatusesOpen(true)} className={CTRL} data-testid="manage-statuses">
+                  <SlidersHorizontalIcon className="size-4" />
+                  Manage statuses
                 </button>
               )}
+              {view === "board" ? (
+                <button
+                  type="button"
+                  disabled
+                  title="Columns are set in the List view"
+                  className={`${CTRL} cursor-not-allowed opacity-50`}
+                  data-testid="view-settings-trigger"
+                >
+                  <SlidersHorizontalIcon className="size-4" />
+                  View settings
+                  <CaretDownIcon className="size-3.5 text-ds-faint" />
+                </button>
+              ) : (
               <ColumnsPopover
                 trigger={
                   <button type="button" className={CTRL} data-testid="view-settings-trigger">
@@ -3196,8 +3246,10 @@ export function LeadsTable({
                 onLayoutChange={(next) => updateGridPrefs((p) => ({ ...p, keys: next.keys, pins: next.pins }))}
                 onReset={resetGridPrefs}
               />
+              )}
             </>
           }
+          viewToggle={boardAvailable ? { value: view, onChange: changeView } : undefined}
           search={{ value: search, onChange: setSearch, loading: tableLoading }}
           sortControl={
             <SortControl
@@ -3555,7 +3607,57 @@ export function LeadsTable({
       </>
       )}
 
-      {useToolbarV2 && v2NameColumn && (
+      {useToolbarV2 && boardConfig && view === "board" && (
+        <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-ds-surface pt-3" data-testid="leads-board-body">
+          {boardConfig.kind === "list" ? (
+            <EmbeddedKanbanBoard
+              mode="list"
+              embedded
+              embeddedParams={boardParams}
+              stages={boardConfig.stages}
+              listSlug={boardConfig.listSlug}
+              initialColumns={{}}
+              role={role}
+              userId={currentUserId ?? ""}
+              tenantId={tenantId ?? ""}
+              pipelineId={boardConfig.pipeline.id}
+              teamMembersData={teamMembers}
+              entities={entities}
+              entityLabel={entityLabel}
+              industryId={industryId}
+              canEditLeads={canEditLeads}
+              restrictToSelf={boardConfig.restrictToSelf}
+              isTeamScoped={isTeamScoped}
+              leadCollaborators={leadCollaborators}
+              formMap={formMap}
+            />
+          ) : (
+            <EmbeddedFunnelBoard
+              embedded
+              embeddedParams={boardParams}
+              lists={boardConfig.lists}
+              initialColumns={{}}
+              canEdit={canEditLeads ?? role !== "viewer"}
+              restrictToSelf={boardConfig.restrictToSelf}
+              userId={currentUserId ?? ""}
+              industryId={industryId}
+              bypassQualification={boardConfig.bypassQualification}
+              teamMembers={teamMembers}
+            />
+          )}
+          {isAdmin && boardConfig.kind === "list" && (
+            <PipelineSettingsModal
+              open={manageStatusesOpen}
+              onClose={() => setManageStatusesOpen(false)}
+              pipeline={boardConfig.pipeline}
+              listStageMode
+              statusMode
+            />
+          )}
+        </div>
+      )}
+
+      {useToolbarV2 && v2NameColumn && view !== "board" && (
         <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-ds-surface">
           <LeadsGrid
             leads={displayLeads}
