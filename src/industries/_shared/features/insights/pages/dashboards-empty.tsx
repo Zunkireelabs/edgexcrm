@@ -36,7 +36,7 @@ export function DashboardsEmpty({
       <p className="text-gray-500 mb-4">No dashboards yet — create one to get started.</p>
       <Button onClick={() => setDialogOpen(true)}>
         <PlusIcon className="h-4 w-4 mr-1.5" />
-        New Dashboard
+        New dashboard
       </Button>
       <DashboardBuilderDialog
         open={dialogOpen}

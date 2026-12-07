@@ -10,6 +10,7 @@ import {
   InfoIcon,
   MagnifyingGlassIcon,
 } from "@/components/icons";
+import { Button } from "@/components/ui/button";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ApplicationsToolbar } from "../components/applications-toolbar";
 import {
@@ -407,17 +408,19 @@ export function ApplicationsWorkspace({
             </button>
           )}
           {canManageApplications && (
-            <button
+            <Button
               type="button"
+              variant="create"
+              size="create"
               aria-label="Add application"
               title="Add application"
               data-testid="header-add"
               onClick={() => openAdd(null)}
-              className="inline-flex h-[30px] items-center gap-1.5 rounded-[8px] bg-[#0f0f10] px-2.5 text-[13px] font-medium text-white transition-colors hover:bg-[#0f0f10]/90 max-md:size-8 max-md:shrink-0 max-md:justify-center max-md:gap-0 max-md:px-0 max-md:text-[0px]"
+              className="max-md:size-8 max-md:shrink-0 max-md:justify-center max-md:gap-0 max-md:px-0 max-md:text-[0px]"
             >
-              <PlusIcon className="h-3 w-3 shrink-0 max-md:size-[15px]" />
+              <PlusIcon className="shrink-0 max-md:size-[15px]" />
               Add application
-            </button>
+            </Button>
           )}
         </div>
       </div>

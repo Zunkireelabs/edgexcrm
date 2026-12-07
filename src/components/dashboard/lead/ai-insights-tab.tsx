@@ -20,6 +20,7 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AISparkleIcon, AISparkleIconLarge } from "@/components/ui/ai-sparkle";
 import type { Lead, LeadNote, LeadInsightsResponse } from "@/types/database";
+import { formatDate } from "@/lib/date";
 
 interface AIInsightsTabProps {
   lead: Lead;
@@ -417,7 +418,7 @@ function AIInsightsEmpty({ onGenerate, isLoading }: { onGenerate: () => void; is
         ) : (
           <>
             <AISparkleIcon className="size-4" />
-            Generate Insights
+            Generate insights
           </>
         )}
       </Button>
@@ -438,7 +439,7 @@ function AIInsightsError({ error, onRetry }: { error: string; onRetry: () => voi
       </p>
       <Button onClick={onRetry} variant="outline" className="mt-6 gap-2">
         <ArrowsClockwiseIcon className="size-4" />
-        Try Again
+        Try again
       </Button>
     </div>
   );
@@ -472,8 +473,5 @@ function formatRelativeTime(dateString: string): string {
   if (diffDays === 1) return "yesterday";
   if (diffDays < 7) return `${diffDays} days ago`;
 
-  return date.toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-  });
+  return formatDate(date);
 }

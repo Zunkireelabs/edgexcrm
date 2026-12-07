@@ -4,6 +4,7 @@ import { stageConversion } from "../lib/definitions";
 import type { EventsQuery, PulseResponse } from "../lib/types";
 import { compareToUsual, formatChange } from "../lib/compare";
 import { SparkLine } from "./spark-line";
+import { StatTile, StatTileRow } from "@/components/ui/stat-tile";
 
 type Open = (title: string, crumbs: string[], q: EventsQuery) => void;
 
@@ -41,14 +42,18 @@ export function MetricStrip({ data, prevLabel, onOpen }: { data: PulseResponse; 
       q: { metric: "applications_filed" } as EventsQuery, title: `${filed} applications filed` },
   ];
   return (
-    <div className="metrics">
+    <StatTileRow className="mt-[22px]">
       {tiles.map((t) => (
-        <button type="button" key={t.label} className="m" onClick={() => onOpen(t.title, [t.label], t.q)}>
-          <div className="top"><span className="lbl">{t.label}</span><Chg cur={t.num} base={t.prev} covered={data.coverage?.baselineCovered !== false} /></div>
-          <div className="v"><span className="num">{t.num.toLocaleString("en-US")}</span><SparkLine values={t.series} /></div>
-          <div className="def">{data.coverage?.baselineCovered === false ? "No earlier period yet" : <>{t.prev.toLocaleString("en-US")} {prevLabel}</>}{t.extra && <> · <span style={{ color: "var(--muted)" }}>{t.extra}</span></>}</div>
-        </button>
+        <StatTile
+          key={t.label}
+          label={t.label}
+          trailing={<Chg cur={t.num} base={t.prev} covered={data.coverage?.baselineCovered !== false} />}
+          value={t.num.toLocaleString("en-US")}
+          aside={<SparkLine values={t.series} />}
+          note={<>{data.coverage?.baselineCovered === false ? "No earlier period yet" : <>{t.prev.toLocaleString("en-US")} {prevLabel}</>}{t.extra && <> · <span style={{ color: "var(--muted)" }}>{t.extra}</span></>}</>}
+          onClick={() => onOpen(t.title, [t.label], t.q)}
+        />
       ))}
-    </div>
+    </StatTileRow>
   );
 }

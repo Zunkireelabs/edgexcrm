@@ -7,11 +7,8 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
 import { toast } from "sonner";
-import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { ChatTextIcon, PlusIcon, WarningIcon } from "@/components/icons";
 import { smsGet, smsSend, SmsApiError } from "../lib/api-client";
@@ -20,21 +17,26 @@ import { SuppressionList } from "./suppression-list";
 import { SmsSettingsForm } from "./sms-settings-form";
 import type { SmsBlastRow, SmsBlastStatus, SmsCreditAccount, SmsSettings } from "../lib/types";
 import { PageTitle } from "@/components/ui/page-title";
+import { StatusDot, type StatusDotTone } from "@/components/ui/status-dot";
+import { formatDate } from "@/lib/date";
+import { EmptyState } from "@/components/ui/empty-state";
+import { StatTile, StatTileRow } from "@/components/ui/stat-tile";
+import { ListBox, ListRow } from "@/components/ui/list-row";
 
 interface SmsDashboardProps {
   canSendSms: boolean;
   isAdmin: boolean;
 }
 
-const STATUS_BADGE: Record<SmsBlastStatus, "default" | "secondary" | "outline" | "destructive"> = {
-  draft: "outline",
-  scheduled: "secondary",
-  queued: "secondary",
-  sending: "default",
-  sent: "default",
-  partially_failed: "destructive",
-  failed: "destructive",
-  cancelled: "outline",
+const STATUS_TONE: Record<SmsBlastStatus, StatusDotTone> = {
+  draft: "neutral",
+  scheduled: "info",
+  queued: "info",
+  sending: "warning",
+  sent: "success",
+  partially_failed: "danger",
+  failed: "danger",
+  cancelled: "danger",
 };
 
 export function SmsDashboard({ canSendSms, isAdmin }: SmsDashboardProps) {
@@ -82,47 +84,40 @@ export function SmsDashboard({ canSendSms, isAdmin }: SmsDashboardProps) {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex items-center justify-between">
-        <PageTitle description="Blast messages to your leads.">SMS</PageTitle>
-        {canSendSms && (
-          <Button onClick={handleNewBlast} disabled={creatingDraft}>
-            <PlusIcon className="h-4 w-4" />
+      <PageTitle
+        description="Blast messages to your leads."
+        count={loading ? undefined : blasts.length}
+        actions={canSendSms && (
+          <Button variant="create" size="create" onClick={handleNewBlast} disabled={creatingDraft}>
+            <PlusIcon />
             New blast
           </Button>
         )}
-      </div>
+      >
+        SMS
+      </PageTitle>
 
       {error && <div className="text-sm text-destructive">{error}</div>}
 
-      <Card>
-        <CardContent className="p-5">
-          {loading ? (
-            <div className="text-sm text-muted-foreground">Loading balance…</div>
-          ) : (
-            <div className="flex flex-col gap-3">
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <p className="text-xs text-muted-foreground">Balance</p>
-                  <p className="text-2xl font-semibold tabular-nums">{account?.balance ?? 0}</p>
-                </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">Reserved</p>
-                  <p className="text-2xl font-semibold tabular-nums">{account?.reserved ?? 0}</p>
-                </div>
-              </div>
-              {lowBalance && (
-                <div className="flex items-center gap-2 rounded-md border border-amber-300 bg-amber-50 p-2.5 text-sm text-amber-800">
-                  <WarningIcon className="h-4 w-4 shrink-0" />
-                  Balance is at or below the low-credit threshold ({settings?.low_credit_threshold}).
-                </div>
-              )}
+      {loading ? (
+        <div className="text-sm text-muted-foreground">Loading balance…</div>
+      ) : (
+        <>
+          <StatTileRow columns={2}>
+            <StatTile label="Balance" value={account?.balance ?? 0} />
+            <StatTile label="Reserved" value={account?.reserved ?? 0} />
+          </StatTileRow>
+          {lowBalance && (
+            <div className="flex items-center gap-2 rounded-md border border-amber-300 bg-amber-50 p-2.5 text-sm text-amber-800">
+              <WarningIcon className="h-4 w-4 shrink-0" />
+              Balance is at or below the low-credit threshold ({settings?.low_credit_threshold}).
             </div>
           )}
-        </CardContent>
-      </Card>
+        </>
+      )}
 
       <Tabs defaultValue="blasts">
-        <TabsList>
+        <TabsList variant="section" className="mb-4">
           <TabsTrigger value="blasts">Blasts</TabsTrigger>
           <TabsTrigger value="credits">Credits</TabsTrigger>
           <TabsTrigger value="suppressions">Suppressions</TabsTrigger>
@@ -133,31 +128,20 @@ export function SmsDashboard({ canSendSms, isAdmin }: SmsDashboardProps) {
           {loading ? (
             <div className="py-8 text-center text-sm text-muted-foreground">Loading blasts…</div>
           ) : blasts.length === 0 ? (
-            <div className="flex flex-col items-center justify-center h-48 gap-2 text-muted-foreground">
-              <ChatTextIcon className="h-8 w-8 opacity-40" />
-              <p className="text-sm">No blasts yet.</p>
-            </div>
+            <EmptyState icon={<ChatTextIcon />} title="No blasts yet." />
           ) : (
-            <div className="flex flex-col gap-2">
+            <ListBox>
               {blasts.map((b) => (
-                <Link
+                <ListRow
                   key={b.id}
                   href={`/sms/${b.id}`}
-                  className="flex items-center justify-between rounded-md border p-3 hover:bg-muted/50 transition-colors"
-                >
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium truncate">{b.name}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {b.recipients_total > 0 ? `${b.recipients_total} recipients` : "No recipients yet"} · Updated{" "}
-                      {new Date(b.updated_at).toLocaleDateString()}
-                    </p>
-                  </div>
-                  <Badge variant={STATUS_BADGE[b.status]} className="shrink-0 ml-3">
-                    {b.status.replace(/_/g, " ")}
-                  </Badge>
-                </Link>
+                  icon={<ChatTextIcon className="h-4 w-4" />}
+                  title={b.name}
+                  status={<StatusDot tone={STATUS_TONE[b.status]}>{b.status.replace(/_/g, " ")}</StatusDot>}
+                  details={<>{b.recipients_total > 0 ? `${b.recipients_total} recipients` : "No recipients yet"} · Updated {formatDate(b.updated_at)}</>}
+                />
               ))}
-            </div>
+            </ListBox>
           )}
         </TabsContent>
 

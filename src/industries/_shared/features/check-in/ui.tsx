@@ -56,6 +56,9 @@ import {
 } from "@/lib/leads/prospect-qualification";
 import { ProspectQualificationDialog } from "@/components/dashboard/leads/prospect-qualification-dialog";
 import { PageTitle } from "@/components/ui/page-title";
+import { formatDate as sharedFormatDate, formatTime as sharedFormatTime } from "@/lib/date";
+import { EmptyState } from "@/components/ui/empty-state";
+import { DateRangePresets } from "@/components/ui/date-range-presets";
 
 interface LeadResult {
   id: string;
@@ -782,10 +785,7 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
     URL.revokeObjectURL(url);
   };
 
-  const formatTime = (dateStr: string) => {
-    const date = new Date(dateStr);
-    return date.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
-  };
+  const formatTime = (dateStr: string) => sharedFormatTime(dateStr);
 
   const formatDate = (dateStr: string) => {
     const date = new Date(dateStr);
@@ -795,21 +795,16 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
     const yesterday = new Date(today);
     yesterday.setDate(yesterday.getDate() - 1);
     if (date.toDateString() === yesterday.toDateString()) return "Yesterday";
-    return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+    return sharedFormatDate(dateStr);
   };
 
   return (
     <div className="flex h-full">
       {/* Main content */}
-      <div className={`flex-1 flex flex-col h-full p-6 overflow-y-auto transition-all ${selectedLead ? "mr-0" : ""}`}>
+      <div className={`flex-1 flex flex-col h-full pb-6 overflow-y-auto transition-all ${selectedLead ? "mr-0" : ""}`}>
       {/* Search Section — compact, does not grow */}
-      <div className="shrink-0 max-w-2xl mx-auto w-full mb-6">
-        <div className="mb-4">
-          <PageTitle>Check-In</PageTitle>
-          <p className="text-sm text-muted-foreground mt-1">
-            Search by email or phone number to check in a visitor
-          </p>
-        </div>
+      <div className="shrink-0 max-w-2xl w-full mb-6">
+        <PageTitle className="mb-4" description="Search by email or phone number to check in a visitor">Check-in</PageTitle>
 
         {/* Search Input */}
         <div className="relative">
@@ -1230,7 +1225,7 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
                         ) : (
                           <>
                             <UserPlusIcon className="h-4 w-4 mr-2" />
-                            Add Lead & Check In
+                            Add lead & check in
                           </>
                         )}
                       </Button>
@@ -1243,32 +1238,17 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
         )}
       </div>
 
-      {/* Check-In History — fills remaining height */}
+      {/* Check-in history — fills remaining height */}
       <div className="flex-1 flex flex-col min-h-0">
         {/* Header row: title left, filter right */}
         <div className="flex items-center justify-between gap-3 flex-wrap mb-3">
-          <h2 className="text-lg font-semibold flex items-center gap-2">
-            <ClockIcon className="h-4 w-4" />
-            Check-In History
-            <Badge variant="secondary" className="text-xs ml-1 rounded-full">
-              {visibleCheckIns.length}
-            </Badge>
-          </h2>
+          <SectionHeading as="h2" className="flex items-center gap-2">
+            Check-in history
+            <span className="rounded-full bg-[#f6f7f9] px-2 py-0.5 text-[12px] font-normal leading-4 text-[#6b6f76] tabular-nums">{visibleCheckIns.length}</span>
+          </SectionHeading>
 
           <div className="flex items-center gap-2 flex-wrap">
-            <div className="flex gap-1">
-              {(["today", "yesterday", "last7", "last30", "custom"] as DateFilter[]).map((f) => (
-                <Button
-                  key={f}
-                  variant={dateFilter === f ? "default" : "outline"}
-                  size="sm"
-                  className="text-xs h-7 px-2.5"
-                  onClick={() => setDateFilter(f)}
-                >
-                  {f === "today" ? "Today" : f === "yesterday" ? "Yesterday" : f === "last7" ? "Last 7 Days" : f === "last30" ? "Last 30 Days" : "Custom"}
-                </Button>
-              ))}
-            </div>
+            <DateRangePresets value={dateFilter} onValueChange={(f) => setDateFilter(f as DateFilter)} options={[{ value: "today" }, { value: "yesterday" }, { value: "last7" }, { value: "last30" }, { value: "custom" }]} />
           </div>
         </div>
 
@@ -1318,9 +1298,7 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
                 <CircleNotchIcon className="h-5 w-5 animate-spin text-muted-foreground" />
               </div>
             ) : visibleCheckIns.length === 0 ? (
-              <div className="flex-1 flex items-center justify-center text-sm text-muted-foreground">
-                No check-ins found for this period
-              </div>
+              <EmptyState icon={<ClockIcon />} title="No check-ins found for this period" />
             ) : (
               <div className="flex-1 overflow-y-auto p-3 pt-2 space-y-1">
                 {visibleCheckIns.map((record) => {
@@ -1564,9 +1542,7 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
               <div className="flex items-center gap-3 text-sm">
                 <CalendarIcon className="h-4 w-4 text-muted-foreground shrink-0" />
                 <span className="text-muted-foreground">
-                  Created {new Date(selectedLead.created_at).toLocaleDateString("en-US", {
-                    month: "short", day: "numeric", year: "numeric"
-                  })}
+                  Created {sharedFormatDate(selectedLead.created_at)}
                 </span>
               </div>
             </div>
@@ -1690,7 +1666,7 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
               ) : (
                 <>
                   <UserCheckIcon className="h-4 w-4 mr-2" />
-                  Check In
+                  Check in
                 </>
               )}
             </Button>

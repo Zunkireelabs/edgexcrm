@@ -56,7 +56,7 @@ export function initialsOf(name: string): string {
 const capitalise = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
 
 function MenuLabel({ children }: { children: React.ReactNode }) {
-  return <div className="text-[11px] font-medium uppercase tracking-[0.06em] text-ds-faint">{children}</div>;
+  return <div className="text-[11px] font-medium text-ds-faint">{children}</div>;
 }
 
 const ROW =

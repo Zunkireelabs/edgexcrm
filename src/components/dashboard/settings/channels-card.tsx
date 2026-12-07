@@ -29,6 +29,7 @@ import {
 } from "@/components/icons";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
+import { formatDate } from "@/lib/date";
 
 interface InboxChannel {
   id: string;
@@ -226,7 +227,7 @@ export function ChannelsCard() {
                     <p className="text-xs text-muted-foreground">
                       {ch.provider} · ID: {ch.external_account_id} · Token:{" "}
                       {ch.access_token_set
-                        ? `set · updated ${new Date(ch.updated_at).toLocaleDateString()}`
+                        ? `set · updated ${formatDate(ch.updated_at)}`
                         : "not set"}
                     </p>
                   </div>

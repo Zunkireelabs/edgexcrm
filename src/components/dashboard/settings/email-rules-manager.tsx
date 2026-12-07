@@ -264,7 +264,7 @@ export function EmailRulesManager({ }: { tenantId: string }) {
           </div>
           <Button size="sm" onClick={openAddDialog}>
             <PlusIcon className="h-4 w-4 mr-1" />
-            Add Rule
+            Add rule
           </Button>
         </div>
 
@@ -277,7 +277,7 @@ export function EmailRulesManager({ }: { tenantId: string }) {
             </div>
           ) : rules.length === 0 ? (
             <div className="p-8 text-center text-sm text-muted-foreground">
-              No email rules configured yet. Click &quot;Add Rule&quot; to get started.
+              No email rules configured yet. Click &quot;Add rule&quot; to get started.
             </div>
           ) : (
             <div className="divide-y">

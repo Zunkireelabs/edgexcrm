@@ -13,9 +13,6 @@ import {
   CircleNotchIcon,
   MagnifyingGlassIcon,
   ArrowRightIcon,
-  TrendUpIcon,
-  WalletIcon,
-  CurrencyCircleDollarIcon,
 } from "@/components/icons";
 import { useSettingsModal } from "@/contexts/settings-modal-context";
 import { Badge } from "@/components/ui/badge";
@@ -42,6 +39,8 @@ import { AttendanceHistory } from "../components/attendance-history";
 import { AttendanceSessions } from "../components/attendance-sessions";
 import { cn } from "@/lib/utils";
 import { PageTitle } from "@/components/ui/page-title";
+import { StatTile, StatTileRow } from "@/components/ui/stat-tile";
+import { formatDate } from "@/lib/date";
 
 interface ClassRow {
   id: string;
@@ -312,59 +311,28 @@ export function ClassesWorkspace({ classes, enrollments: initialEnrollments, can
   return (
     <div className="flex flex-col flex-1 min-h-0 gap-3">
       {/* Header */}
-      <div className="flex items-center justify-between shrink-0">
-        <div>
-          <PageTitle>Classes</PageTitle>
-          <p className="text-sm text-muted-foreground">
-            {classes.length} class{classes.length !== 1 ? "es" : ""}
-          </p>
-        </div>
-        {canEnroll && (
-          <Button size="sm" onClick={() => setEnrollOpen(true)}>
-            <PlusIcon className="h-4 w-4 mr-1.5" />
-            Enroll Student
+      <PageTitle
+        className="shrink-0"
+        count={classes.length}
+        actions={canEnroll && (
+          <Button variant="create" size="create" onClick={() => setEnrollOpen(true)}>
+            <PlusIcon />
+            Enroll student
           </Button>
         )}
-      </div>
+      >
+        Classes
+      </PageTitle>
 
       {/* Stat strip */}
-      <div
-        className={cn(
-          "grid gap-px bg-border border rounded-lg overflow-hidden shrink-0",
-          canSeeFeesTotals ? "grid-cols-4" : "grid-cols-3"
-        )}
-      >
-        <div className="bg-card px-4 py-3">
-          <div className="text-[11px] uppercase tracking-wide text-muted-foreground font-medium mb-1 flex items-center gap-1.5">
-            <UsersIcon className="h-3 w-3" /> Active students
-          </div>
-          <div className="text-xl font-semibold tabular-nums">{workspaceStats.activeStudents}</div>
-        </div>
-        <div className="bg-card px-4 py-3">
-          <div className="text-[11px] uppercase tracking-wide text-muted-foreground font-medium mb-1 flex items-center gap-1.5">
-            <TrendUpIcon className="h-3 w-3" /> Demo → Actual rate
-          </div>
-          <div className="text-xl font-semibold tabular-nums">
-            {workspaceStats.conversionRate == null ? "—" : `${workspaceStats.conversionRate}%`}
-          </div>
-        </div>
+      <StatTileRow columns={canSeeFeesTotals ? 4 : 3} className="shrink-0">
+        <StatTile label="Active students" value={workspaceStats.activeStudents} />
+        <StatTile label="Demo → Actual rate" value={workspaceStats.conversionRate == null ? "—" : `${workspaceStats.conversionRate}%`} />
         {canSeeFeesTotals && (
-          <div className="bg-card px-4 py-3">
-            <div className="text-[11px] uppercase tracking-wide text-muted-foreground font-medium mb-1 flex items-center gap-1.5">
-              <WalletIcon className="h-3 w-3" /> Fees collected
-            </div>
-            <div className="text-xl font-semibold tabular-nums">
-              {(feesCollected ?? 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}
-            </div>
-          </div>
+          <StatTile label="Fees collected" value={(feesCollected ?? 0).toLocaleString(undefined, { maximumFractionDigits: 0 })} />
         )}
-        <div className="bg-card px-4 py-3">
-          <div className="text-[11px] uppercase tracking-wide text-muted-foreground font-medium mb-1 flex items-center gap-1.5">
-            <CurrencyCircleDollarIcon className="h-3 w-3" /> Unpaid (active)
-          </div>
-          <div className="text-xl font-semibold tabular-nums">{workspaceStats.unpaidActiveCount}</div>
-        </div>
-      </div>
+        <StatTile label="Unpaid (active)" value={workspaceStats.unpaidActiveCount} />
+      </StatTileRow>
 
       {/* Master–detail layout */}
       <div className="flex flex-1 min-h-0 gap-4">
@@ -595,7 +563,7 @@ export function ClassesWorkspace({ classes, enrollments: initialEnrollments, can
                                   {demo ? (
                                     <span className="flex items-center gap-1 text-muted-foreground">
                                       <span className="h-1.5 w-1.5 rounded-full bg-green-600" />
-                                      {new Date(demo.created_at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+                                      {formatDate(demo.created_at)}
                                     </span>
                                   ) : (
                                     <span className="text-muted-foreground italic">No demo</span>
@@ -604,7 +572,7 @@ export function ClassesWorkspace({ classes, enrollments: initialEnrollments, can
                                   {actual ? (
                                     <span className="flex items-center gap-1 text-muted-foreground">
                                       <span className="h-1.5 w-1.5 rounded-full bg-green-600" />
-                                      {new Date(actual.created_at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+                                      {formatDate(actual.created_at)}
                                     </span>
                                   ) : demo && canEnroll ? (
                                     <Button
@@ -687,11 +655,7 @@ export function ClassesWorkspace({ classes, enrollments: initialEnrollments, can
                                 </div>
                               </td>
                               <td className="px-4 py-2.5 text-xs text-muted-foreground">
-                                {new Date(primary.created_at).toLocaleDateString(undefined, {
-                                  month: "short",
-                                  day: "numeric",
-                                  year: "numeric",
-                                })}
+                                {formatDate(primary.created_at)}
                               </td>
                             </tr>
                           );

@@ -123,9 +123,9 @@ export function LogActivityModal({
 
   const getTitle = () => {
     switch (activityType) {
-      case "call": return "Log Call";
+      case "call": return "Log call";
       case "email": return "Log Email";
-      case "meeting": return "Log Meeting";
+      case "meeting": return "Log meeting";
     }
   };
 

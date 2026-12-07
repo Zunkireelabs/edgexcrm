@@ -9,9 +9,10 @@ import { CountChip } from "../record-preview/parts";
 import { ConsentBox } from "./consent-box";
 import type { LeadFile } from "./lead-file";
 import type { TabId } from "./lib/tabs";
+import { EmptyRow as SharedEmptyRow } from "@/components/ui/empty-row";
 
 const ROW = "flex h-8 items-center gap-2 rounded-[8px] px-2 text-[13px]";
-const BOX = "rounded-[12px] p-1 shadow-[inset_0_0_0_1px_#eeeff1]";
+export const BOX = "rounded-[12px] p-1 shadow-[inset_0_0_0_1px_#eeeff1]";
 const SHOWN = 3;
 
 function Section({
@@ -33,9 +34,24 @@ function Section({
   );
 }
 
+/**
+ * The same section frame as `Section` below (icon + title OUTSIDE the box, 14/20/500 muted), for pages whose title is not a tab link
+ * (the application page's right column, EDGEX-211). Same classes, no button.
+ */
+export function RailSection({ icon, title, testId, children }: { icon?: ReactNode; title: string; testId?: string; children: ReactNode }) {
+  return (
+    <section className="mt-2 first:mt-0" data-testid={testId} aria-label={title}>
+      <div className="flex h-9 items-center gap-1.5 px-1 text-[14px] font-medium leading-5 text-black/[.63] [&_svg]:size-4">
+        {icon}{title}
+      </div>
+      {children}
+    </section>
+  );
+}
+
 /** Empty section: one 32px row with a ring and muted text. Information only, no call to action. */
-function EmptyRow({ text }: { text: string }) {
-  return <div className={cn(ROW, "text-black/50 shadow-[inset_0_0_0_1px_#eeeff1]")}><span className="min-w-0 flex-1 truncate">{text}</span></div>;
+export function EmptyRow({ text }: { text: string }) {
+  return <SharedEmptyRow text={text} />;
 }
 
 /** "+N more" under a truncated list. Plain text: the section title opens the full tab. */

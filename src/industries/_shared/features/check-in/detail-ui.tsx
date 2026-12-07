@@ -16,6 +16,7 @@ import {
   UserIcon,
 } from "@/components/icons";
 import type { Lead } from "@/types/database";
+import { formatTime as sharedFormatTime } from "@/lib/date";
 
 interface CheckInNote {
   id: string;
@@ -58,10 +59,7 @@ export function CheckInDetailPage({
         month: "short",
         day: "numeric",
       }),
-      time: date.toLocaleTimeString("en-US", {
-        hour: "2-digit",
-        minute: "2-digit",
-      }),
+      time: sharedFormatTime(dateStr),
     };
   };
 

@@ -33,6 +33,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import { formatBytes } from "@/lib/format";
 import { useConfirm } from "@/components/ui/confirm-dialog";
+import { formatDate } from "@/lib/date";
 
 interface KBItem {
   id: string;
@@ -214,7 +215,7 @@ export function KnowledgeBaseItemsTable({
                   <StatusBadge status={item.status} />
                 </td>
                 <td className="px-4 py-3 text-muted-foreground">
-                  {new Date(item.created_at).toLocaleDateString()}
+                  {formatDate(item.created_at)}
                 </td>
                 <td className="px-4 py-3">
                   <div className="flex items-center gap-1 justify-end">

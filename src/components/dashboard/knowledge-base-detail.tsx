@@ -240,11 +240,11 @@ export function KnowledgeBaseDetail({ id, role }: KnowledgeBaseDetailProps) {
           <div className="flex items-center gap-2 shrink-0">
             <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setLinkOpen(true)}>
               <LinkIcon className="w-3.5 h-3.5" />
-              Add Link
+              Add link
             </Button>
             <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setNoteOpen(true)}>
               <NoteIcon className="w-3.5 h-3.5" />
-              Add Note
+              Add note
             </Button>
           </div>
         )}
@@ -255,7 +255,7 @@ export function KnowledgeBaseDetail({ id, role }: KnowledgeBaseDetailProps) {
         <div>
           <h2 className="text-sm font-medium mb-2 flex items-center gap-2 text-muted-foreground">
             <UploadIcon className="w-4 h-4" />
-            Upload Files
+            Upload files
           </h2>
           <KnowledgeBaseFileDropzone kbId={id} onUploaded={handleItemAdded} />
         </div>

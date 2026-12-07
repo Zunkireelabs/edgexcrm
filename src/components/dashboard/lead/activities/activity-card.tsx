@@ -4,6 +4,7 @@ import { PhoneIcon, EnvelopeSimpleIcon, CalendarIcon, TrashIcon } from "@/compon
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import type { LeadActivityRecord, ActivityType } from "@/types/database";
+import { formatDateTime } from "@/lib/date";
 
 interface ActivityCardProps {
   activity: LeadActivityRecord;
@@ -35,13 +36,7 @@ export function ActivityCard({ activity, onDelete, canDelete }: ActivityCardProp
   const icon = ACTIVITY_ICONS[activity.activity_type];
   const color = ACTIVITY_COLORS[activity.activity_type];
 
-  const time = new Date(activity.created_at).toLocaleString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
+  const time = formatDateTime(activity.created_at);
 
   const getTitle = () => {
     switch (activity.activity_type) {
@@ -67,12 +62,7 @@ export function ActivityCard({ activity, onDelete, canDelete }: ActivityCardProp
       else if (mode === "in_person") parts.push("In Person");
       if (activity.location) parts.push(`${mode === "online" ? "Link" : "Location"}: ${activity.location}`);
       if (activity.scheduled_at) {
-        const date = new Date(activity.scheduled_at).toLocaleString("en-US", {
-          month: "short",
-          day: "numeric",
-          hour: "numeric",
-          minute: "2-digit",
-        });
+        const date = formatDateTime(activity.scheduled_at);
         parts.push(`Scheduled: ${date}`);
       }
     }

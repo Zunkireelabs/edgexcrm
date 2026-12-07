@@ -21,7 +21,7 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 vi.mock("next/link", () => ({ default: ({ href, children, ...r }: { href: string; children: React.ReactNode }) => <a href={href} {...r}>{children}</a> }));
-vi.mock("../components/consent-card", () => ({ ConsentCard: () => <div>CONSENT CARD</div> }));
+vi.mock("../components/consent-card", () => ({ ConsentCard: (p: { hideTitle?: boolean }) => <div data-testid="consent-mock" data-hide-title={String(!!p.hideTitle)}>CONSENT CARD</div> }));
 vi.mock("../components/application-tabs", () => ({ ApplicationTabs: () => <div>TABS CONTENT</div> }));
 vi.mock("../components/stage-stepper-horizontal", () => ({
   StageStepperHorizontal: ({ stages }: { stages: { name: string }[] }) => <div data-testid="stepper">{stages.map((x) => x.name).join("|")}</div>,
@@ -75,6 +75,11 @@ function ctx(over: Record<string, unknown> = {}) {
     kind: "list", viewLabel: "Applications", href: "/applications?view=list", query: "", page: 1, pageSize: 3, ids: ["a1", "a2", "a3"], total: 3, ...over,
   }));
 }
+const openHeaderMenu = async () => {
+  const trigger = within(screen.getByTestId("application-header-strip")).getByRole("button", { name: "More actions" });
+  fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+  await screen.findAllByRole("menuitem");
+};
 function renderPage(id = "a2") {
   return render(
     <ApplicationDetailPage application={app(id)} stages={stages} fullLead={lead} activityTimeline={[]} canEdit canDelete canManageFee currentUserId="u1" />,
@@ -173,6 +178,87 @@ describe("ApplicationDetailPage layout", () => {
     expect(screen.getByRole("link", { name: /Back to Lead/ })).toHaveAttribute("href", "/leads/lead-1");
   });
 
+  // EDGEX-211 step 1 (A1, A3, A6, A7, A9)
+  it("A3: the header is Edit + ···; Delete application lives in the ··· (danger colour) and opens the same pop-up", async () => {
+    renderPage();
+    const strip = screen.getByTestId("application-header-strip");
+    expect(within(strip).queryByRole("button", { name: "Delete application" })).toBeNull(); // no red bin any more
+    expect(within(strip).getByRole("button", { name: "Edit application" })).toBeInTheDocument();
+    await openHeaderMenu();
+    const del = screen.getByRole("menuitem", { name: "Delete application" });
+    expect(del.className).toContain("text-[#c4321f]");
+    fireEvent.click(del);
+    const dlg = await screen.findByRole("alertdialog");
+    expect(within(dlg).getByText("Delete application?")).toBeInTheDocument();
+    expect(within(dlg).getByText(/This action cannot be undone/)).toBeInTheDocument();
+    expect(push).not.toHaveBeenCalled(); // nothing is deleted until the pop-up is confirmed
+  });
+
+  it("A3: without delete permission there is no ··· in the header at all", () => {
+    render(<ApplicationDetailPage application={app("a2")} stages={stages} fullLead={lead} activityTimeline={[]} canEdit canDelete={false} canManageFee currentUserId="u1" />);
+    expect(within(screen.getByTestId("application-header-strip")).queryByRole("button", { name: "More actions" })).toBeNull();
+  });
+
+  it("A1: the student block has no box around it; 'View student record' is a plain link", () => {
+    renderPage();
+    const card = screen.getByTestId("application-student-card");
+    expect(card.className).not.toMatch(/shadow|border|rounded/);
+    const link = within(card).getByRole("link", { name: /View student record/ });
+    expect(link.parentElement?.className ?? "").not.toMatch(/border/);
+  });
+
+  it("A6: labels are sentence case", () => {
+    render(<ApplicationDetailPage application={{ ...app("a2"), offer_type: "conditional" } as never} stages={[{ ...stages[0], position: 3 }] as never} fullLead={lead} activityTimeline={[]} canEdit canDelete canManageFee currentUserId="u1" />);
+    const right = screen.getByTestId("application-right");
+    for (const t of ["Degree level", "Field of study", "Offer type", "Applied date", "Intake / start", "Agent & dates"]) expect(within(right).getByText(t)).toBeInTheDocument();
+    for (const t of ["Degree Level", "Field of Study", "Offer Type", "Applied Date", "Intake / Start"]) expect(within(right).queryByText(t)).toBeNull();
+  });
+
+  it("A2: each right-column section has its heading outside the box", () => {
+    renderPage();
+    for (const id of ["app-details", "app-agent-dates"]) {
+      const sec = screen.getByTestId(id);
+      const box = sec.querySelector("div.rounded-\\[12px\\]");
+      expect(box).not.toBeNull();
+      expect(box!.textContent).not.toContain(id === "app-details" ? "Details" : "Agent & dates");
+    }
+  });
+
+  it("1b: Pre-application is a section like the others: title outside, the card below (its own title hidden)", () => {
+    renderPage();
+    const sec = screen.getByTestId("app-consent");
+    expect(within(sec).getByText("Pre-application")).toBeInTheDocument();
+    expect(within(sec).getByTestId("consent-mock")).toHaveAttribute("data-hide-title", "true");
+    expect(sec.querySelector("[data-testid=consent-mock]")!.textContent).not.toContain("Pre-application");
+  });
+
+  it("A7: Created by and a short note are property rows; a long note gets a Notes heading and open text", () => {
+    const { unmount } = renderPage();
+    const left = screen.getByTestId("application-left");
+    expect(within(left).getByText("Created by").closest("[class*=min-h-8]")).not.toBeNull();
+    expect(within(left).getByText("a note").closest("[class*=min-h-8]")).not.toBeNull();
+    unmount();
+    const long = "Line one of a long note.\nLine two keeps its break.";
+    render(<ApplicationDetailPage application={{ ...app("a2"), notes: long } as never} stages={stages} fullLead={lead} activityTimeline={[]} canEdit canDelete canManageFee currentUserId="u1" />);
+    const left2 = screen.getByTestId("application-left");
+    expect(within(left2).getByRole("heading", { name: "Notes" })).toBeInTheDocument();
+    const text = within(left2).getByText(/Line one of a long note/);
+    expect(text.className).toContain("whitespace-pre-wrap");
+    expect(text.closest("[data-slot=card]")).toBeNull();
+  });
+
+  it("A9: the ID line reads 'ADM-xxx · Added <date> · <source>' from the loaded lead, and leaves out what is missing", () => {
+    const l = { ...lead, display_id: "ADM-717", created_at: "2020-07-20T10:00:00Z", intake_source: "manual_entry" } as unknown as Lead;
+    const { unmount } = render(<ApplicationDetailPage application={app("a2")} stages={stages} fullLead={l} activityTimeline={[]} canEdit canDelete canManageFee currentUserId="u1" />);
+    const card = screen.getByTestId("application-student-card");
+    expect(within(card).getByText("ADM-717")).toBeInTheDocument();
+    expect(within(card).getByText(/^Added Jul 20, 2020 · Manual entry$/)).toBeInTheDocument();
+    unmount();
+    const bare = { ...lead, display_id: "ADM-9", created_at: "2020-07-20T10:00:00Z", intake_source: null } as unknown as Lead;
+    render(<ApplicationDetailPage application={app("a2")} stages={stages} fullLead={bare} activityTimeline={[]} canEdit canDelete canManageFee currentUserId="u1" />);
+    expect(within(screen.getByTestId("application-student-card")).getByText(/^Added Jul 20, 2020$/)).toBeInTheDocument();
+  });
+
   it("hides Edit/Delete without permission", () => {
     render(<ApplicationDetailPage application={app("a2")} stages={stages} fullLead={lead} activityTimeline={[]} canEdit={false} canDelete={false} canManageFee={false} currentUserId="u1" />);
     expect(screen.queryByRole("button", { name: "Edit application" })).toBeNull();
@@ -262,7 +348,8 @@ describe("unchanged behaviour", () => {
   it("delete goes back to the board URL with its filters", async () => {
     search = "back=%2Fapplications%3Ftab%3Dmine";
     renderPage("a2");
-    fireEvent.click(screen.getByRole("button", { name: "Delete application" }));
+    await openHeaderMenu();
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Delete application" }));
     fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: /^Delete/ }));
     await waitFor(() => expect(push).toHaveBeenCalledWith("/applications?tab=mine"));
     expect(fetchMock.mock.calls.some(([u, i]) => u === "/api/v1/applications/a2" && (i as RequestInit)?.method === "DELETE")).toBe(true);

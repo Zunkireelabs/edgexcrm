@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { Input } from "@/components/ui/input";
 import { DATE_WINDOW_PRESETS, isDateWindowKey } from "../lib/date-window";
+import { DateRangePresets } from "@/components/ui/date-range-presets";
 
 /**
  * Team & Lead Performance dashboard's date-window picker — visual clone of
@@ -62,25 +63,7 @@ export function DateWindowFilter({ clearParamsOnChange = [] }: DateWindowFilterP
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <div className="flex flex-wrap gap-1.5 rounded-lg border border-border bg-background p-1">
-        {DATE_WINDOW_PRESETS.map((preset) => {
-          const isSelected = preset.key === activeKey;
-          return (
-            <button
-              key={preset.key}
-              type="button"
-              onClick={() => handleSelect(preset.key)}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${
-                isSelected
-                  ? "bg-primary text-primary-foreground"
-                  : "text-muted-foreground hover:bg-muted hover:text-foreground"
-              }`}
-            >
-              {preset.label}
-            </button>
-          );
-        })}
-      </div>
+      <DateRangePresets options={DATE_WINDOW_PRESETS.map((p) => ({ value: p.key, label: p.key === "custom" ? "Custom" : p.label }))} value={activeKey} onValueChange={handleSelect} />
       {activeKey === "custom" && (
         <div className="flex items-center gap-1.5">
           <Input

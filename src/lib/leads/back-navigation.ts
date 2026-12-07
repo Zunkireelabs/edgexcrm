@@ -2,7 +2,7 @@
 // page's back button (e.g. "← Applications"). Order matters — first match
 // wins, so more specific routes must come before broader ones.
 const ROUTE_LABELS: { test: (path: string) => boolean; label: string }[] = [
-  { test: (p) => p.startsWith("/leads-organise"), label: "Leads Organise" },
+  { test: (p) => p.startsWith("/leads-organise"), label: "Leads Organize" },
   { test: (p) => p === "/leads" || p.startsWith("/leads?"), label: "All Leads" },
   { test: (p) => p.startsWith("/pipeline"), label: "Pipeline" },
   { test: (p) => p.startsWith("/applications"), label: "Applications" },

@@ -473,7 +473,7 @@ export function PipelineSettingsModal({
                 disabled={pipeline.is_default || pipeline.lead_count > 0}
                 className="sm:mr-auto"
               >
-                Delete Pipeline
+                Delete pipeline
               </Button>
             )}
             <Button type="button" variant="outline" onClick={onClose}>

@@ -130,7 +130,7 @@ export function DashboardBuilderDialog({
     <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
       <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{editing ? "Edit Dashboard" : "New Dashboard"}</DialogTitle>
+          <DialogTitle>{editing ? "Edit Dashboard" : "New dashboard"}</DialogTitle>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-5">
           {/* Name */}

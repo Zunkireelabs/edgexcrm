@@ -9,11 +9,14 @@ import {
   CaretDownIcon,
   PencilSimpleIcon,
   XIcon,
-  TrashIcon,
   GraduationCapIcon,
   MapPinIcon,
   CalendarIcon,
   UserPlusIcon,
+  NotePencilIcon,
+  FileTextIcon,
+  CalendarBlankIcon,
+  ShieldCheckIcon,
 } from "@/components/icons";
 import { toast } from "sonner";
 import { Card, CardContent } from "@/components/ui/card";
@@ -21,7 +24,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { DialogKeyHint } from "@/components/ui/dialog";
 import { getLeadFullName } from "@/components/dashboard/lead/lead-name";
 import { StudentContactHeader } from "../../lead-detail/student-contact-header";
-import { ApplicationMoreMenu } from "../components/application-more-menu";
+import { ApplicationDeleteMenu, ApplicationMoreMenu } from "../components/application-more-menu";
 import { consentProfileKey } from "@/lib/consent/readiness";
 import { ConsentCard } from "../components/consent-card";
 import { StatusBadge } from "../components/status-badge";
@@ -40,14 +43,16 @@ import { stageReachedDates } from "../lib/stage-dates";
 import { NavButton } from "../../record-preview/record-preview";
 import { shouldHandleNavKey } from "../../record-preview/lib/nav";
 import { CARD_FRAME } from "../../lead-detail/ui";
+import { addedLabel } from "../../lead-detail/left-column";
+import { DetailRow } from "../../lead-detail/details";
+import { RailSection } from "../../lead-detail/right-rail";
 import type { Application, ApplicationStage, Lead } from "@/types/database";
 import type { LeadActivity } from "@/lib/supabase/queries";
 import { normalizeDestinations, normalizeFieldOfStudy, normalizeDegreeLevel } from "@/lib/leads/destination-normalize";
+import { formatDate } from "@/lib/date";
 
 // EDGEX-191 one spacing scale for the three columns: columns p-3, cards p-4 (Card's own py-6 removed), space-y-3 between cards.
 // Same type scale as the lead page (right rail section titles, Details grid keys / values), EDGEX-193.
-const SECTION_HEADING = "text-[14px] font-medium leading-5 text-black/[.63]";
-const CONSENT_HEADING = "[&_button[aria-expanded]>span:first-child>span:first-child]:!text-[14px] [&_button[aria-expanded]>span:first-child>span:first-child]:!font-medium [&_button[aria-expanded]>span:first-child>span:first-child]:!normal-case [&_button[aria-expanded]>span:first-child>span:first-child]:!leading-5 [&_button[aria-expanded]>span:first-child>span:first-child]:!tracking-normal [&_button[aria-expanded]>span:first-child>span:first-child]:!text-black/[.63]";
 const LABEL = "block text-[12px] font-medium leading-4 text-black/[.63]";
 const VALUE = "text-[14px] font-medium leading-5 text-[#101112]";
 /** A Details value; the empty dash is dimmed like the lead page's empty rows. */
@@ -55,19 +60,11 @@ function V({ children, className }: { children: React.ReactNode; className?: str
   return <p className={`${VALUE} ${children === "—" ? "!text-black/50" : ""} ${className ?? ""}`}>{children}</p>;
 }
 const THIN_SCROLL = "[scrollbar-color:#d0d3d7_transparent] [scrollbar-width:thin]";
+const SECTION_BOX = "rounded-[12px] p-3 shadow-[inset_0_0_0_1px_#eeeff1]";
 const CARD_CLASS = "rounded-lg border py-0 shadow-none";
 
 // Stages at or beyond conditional_offer where offer_type becomes prominent
 const OFFER_STAGE_POSITIONS = new Set([3, 4, 5, 6, 7, 8]);
-
-function formatDate(dateString: string | null): string {
-  if (!dateString) return "—";
-  return new Date(dateString).toLocaleDateString("en-US", {
-    month: "long",
-    day: "numeric",
-    year: "numeric",
-  });
-}
 
 function computeProgress(stages: ApplicationStage[], currentStageId: string): number {
   const current = stages.find((s) => s.id === currentStageId);
@@ -210,6 +207,11 @@ export function ApplicationDetailPage({
   const creatorId = activityTimeline.find((a) => a.action === "application.created")?.user_id ?? null;
   const createdByEmail = creatorId ? (teamMemberEmails[creatorId] ?? null) : null;
   const createdByName = creatorId ? (teamMemberNames[creatorId] ?? null) : null;
+  // "Added Nov 5 · Manual entry" under the name, from the student lead already loaded (no extra fetch; a missing part is left out).
+  const studentSource = fullLead?.intake_source ? fullLead.intake_source.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase()) : null;
+  const studentCreated = fullLead?.created_at ? `Added ${addedLabel(fullLead.created_at)}${studentSource ? ` · ${studentSource}` : ""}` : studentSource;
+  // A few words sit in a property row; anything longer (or with line breaks) gets a heading and open text.
+  const longNotes = !!application.notes && (application.notes.length > 48 || application.notes.includes("\n"));
 
   // ── prev / next (edgex.applicationNav): arrows + counter only when THIS application is in the stored context ──
   const [navCtx, setNavCtx] = useState<ApplicationNavContext | null>(null);
@@ -281,11 +283,7 @@ export function ApplicationDetailPage({
                 <PencilSimpleIcon className="size-[14px]" aria-hidden /><span className="max-[430px]:hidden">Edit</span>
               </button>
             )}
-            {canDelete && (
-              <button type="button" aria-label="Delete application" onClick={() => setDeleteOpen(true)} className="inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-[8px] px-2 text-[14px] text-black/[.63] outline-none hover:bg-[#f6f7f9] focus-visible:ring-2 focus-visible:ring-[#266df0]/50 disabled:opacity-40 text-destructive hover:text-destructive">
-                <TrashIcon className="size-[14px]" aria-hidden />
-              </button>
-            )}
+            {canDelete && <ApplicationDeleteMenu onDelete={() => setDeleteOpen(true)} />}
           </>
         )}
       </header>
@@ -308,14 +306,15 @@ export function ApplicationDetailPage({
 
       <div className={`flex min-h-0 flex-1 max-[1199px]:flex-col max-[1199px]:overflow-y-auto ${CARD_FRAME}`}>
         {/* ── LEFT 320: student ── */}
-        <aside aria-label="Student" data-testid="application-left" className={`w-[304px] flex-none space-y-3 min-[1440px]:w-[320px] overflow-y-auto border-r border-[#e8e9eb] p-3 ${THIN_SCROLL} max-[1199px]:w-full max-[1199px]:overflow-visible max-[1199px]:border-r-0`}>
+        <aside aria-label="Student" data-testid="application-left" className={`w-[304px] flex-none overflow-y-auto border-r border-[#e8e9eb] pb-4 min-[1440px]:w-[320px] ${THIN_SCROLL} max-[1199px]:w-full max-[1199px]:overflow-visible max-[1199px]:border-r-0`}>
           {leadForCard ? (
-            // Same student card as the lead page (EDGEX-193): contact lines, then Email · Call · WhatsApp · Note · Task · ···.
-            <div className="rounded-[12px] shadow-[inset_0_0_0_1px_#eeeff1]" data-testid="application-student-card">
+            // Same open student block as the lead page (EDGEX-193 / EDGEX-211): no box, contact lines, then Email · Call · WhatsApp · Note · Task · ···.
+            <div data-testid="application-student-card">
               <StudentContactHeader
                 className="px-4 pb-3 pt-4"
                 name={getLeadFullName(leadForCard, "Unnamed student")}
                 displayId={leadForCard.display_id ?? null}
+                created={studentCreated}
                 phone={leadForCard.phone} email={leadForCard.email}
                 // Email keeps what this page always did: open the student's mail app (not the lead page's composer).
                 onEmail={() => { if (leadForCard.email) window.location.href = `mailto:${leadForCard.email}`; }}
@@ -325,61 +324,41 @@ export function ApplicationDetailPage({
                 shortcutHints={false}
               />
               {fullLead && (
-                <div className="border-t border-[#eeeff1] px-4 py-2.5">
-                  <Link href={`/leads/${leadId}`} className="block rounded-[4px] text-[13px] text-[#6b6f76] outline-none hover:text-[#101112] focus-visible:ring-2 focus-visible:ring-[#266df0]/50">
+                <div className="px-4 pb-1">
+                  <Link href={`/leads/${leadId}`} className="inline-block rounded-[4px] text-[13px] text-[#6b6f76] outline-none hover:text-[#101112] focus-visible:ring-2 focus-visible:ring-[#266df0]/50">
                     View student record →
                   </Link>
                 </div>
               )}
             </div>
           ) : (
-            <Card className={CARD_CLASS}>
-              <CardContent className="p-4 text-sm text-muted-foreground text-center">
-                Student not found
-              </CardContent>
-            </Card>
+            <div className="p-3">
+              <Card className={CARD_CLASS}>
+                <CardContent className="p-4 text-sm text-muted-foreground text-center">
+                  Student not found
+                </CardContent>
+              </Card>
+            </div>
           )}
 
-          {/* Created By: a single compact line when there is nobody to show */}
-          {createdByName || createdByEmail ? (
-            <Card className={CARD_CLASS}>
-              <CardContent className="p-4">
-                <p className={`${SECTION_HEADING} mb-2.5`}>Created by</p>
-                <div className="flex items-start gap-2.5">
-                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
-                    <UserPlusIcon className="h-4 w-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="m-0 truncate text-[14px] font-medium leading-5 text-[#101112]">
-                      {createdByName ?? createdByEmail}
-                    </p>
-                    {createdByName && createdByEmail && (
-                      <p className="m-0 truncate text-[12px] text-black/50">{createdByEmail}</p>
-                    )}
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          ) : (
-            <p className="m-0 flex items-baseline gap-2 px-1">
-              <span className={SECTION_HEADING}>Created by</span>
-              <span className="text-[14px] text-black/50">—</span>
-            </p>
-          )}
+          {/* Created by (+ short notes): property rows like Assignee / Collaborators on the lead page. */}
+          <div className="mt-2.5 px-2.5" role="list" aria-label="Application properties">
+            <DetailRow icon={<UserPlusIcon />} label="Created by" empty={!(createdByName || createdByEmail)}>
+              {createdByName ?? createdByEmail ?? "—"}
+            </DetailRow>
+            {!longNotes && (
+              <DetailRow icon={<NotePencilIcon />} label="Notes" empty={!application.notes}>
+                {application.notes ? application.notes : "—"}
+              </DetailRow>
+            )}
+          </div>
 
-          {/* Notes: compact line when empty */}
-          {application.notes ? (
-            <Card className={CARD_CLASS}>
-              <CardContent className="p-4">
-                <p className={`${SECTION_HEADING} mb-2.5`}>Notes</p>
-                <p className="m-0 whitespace-pre-wrap text-[14px] leading-5 text-[#2b2d2f]">{application.notes}</p>
-              </CardContent>
-            </Card>
-          ) : (
-            <p className="m-0 flex items-baseline gap-2 px-1">
-              <span className={SECTION_HEADING}>Notes</span>
-              <span className="text-[14px] text-black/50">—</span>
-            </p>
+          {/* Long notes: a "Notes" heading like the lead page's "Details", then the text (no box). */}
+          {longNotes && (
+            <div className="mt-2.5">
+              <h2 className="m-0 flex h-9 items-center px-4 text-[14px] font-medium leading-5 text-[#101112]">Notes</h2>
+              <p className="m-0 whitespace-pre-wrap break-words px-4 text-[14px] leading-5 text-[#2b2d2f]">{application.notes}</p>
+            </div>
           )}
         </aside>
 
@@ -470,12 +449,11 @@ export function ApplicationDetailPage({
         </main>
 
         {/* ── RIGHT: details + consent ── */}
-        <aside aria-label="Application details" data-testid="application-right" className={`w-[296px] flex-none space-y-3 min-[1440px]:w-[340px] overflow-y-auto border-l border-[#e8e9eb] p-3 ${THIN_SCROLL} max-[1199px]:w-full max-[1199px]:overflow-visible max-[1199px]:border-l-0`}>
-          <Card className={CARD_CLASS}>
-            <CardContent className="space-y-3 p-4">
-              <p className={SECTION_HEADING}>Details</p>
-
-              {/* Study details — two compact columns (long fields span both); Created by lives in the left "Created By" card. */}
+        <aside aria-label="Application details" data-testid="application-right" className={`w-[296px] flex-none overflow-y-auto border-l border-[#e8e9eb] px-3 pb-4 pt-1 min-[1440px]:w-[340px] ${THIN_SCROLL} max-[1199px]:w-full max-[1199px]:overflow-visible max-[1199px]:border-l-0`}>
+          {/* Same section pattern as the lead page's right rail: icon + title outside, a light box with the rows inside. */}
+          <RailSection icon={<FileTextIcon />} title="Details" testId="app-details">
+            <div className={SECTION_BOX}>
+              {/* Study details: two compact columns (long fields span both). */}
               <div className="grid grid-cols-2 gap-x-4 gap-y-3">
                 <div className="col-span-2 space-y-1">
                   <span className={LABEL}>University</span>
@@ -502,12 +480,12 @@ export function ApplicationDetailPage({
                 </div>
 
                 <div className="space-y-1">
-                  <span className={LABEL}>Degree Level</span>
+                  <span className={LABEL}>Degree level</span>
                   <V>{normalizeDegreeLevel(application.degree_level) ?? "—"}</V>
                 </div>
 
                 <div className="space-y-1">
-                  <span className={LABEL}>Field of Study</span>
+                  <span className={LABEL}>Field of study</span>
                   <V>{normalizeFieldOfStudy(application.field_of_study) ?? "—"}</V>
                 </div>
 
@@ -518,20 +496,17 @@ export function ApplicationDetailPage({
 
                 {showOfferType && (
                   <div className="space-y-1">
-                    <span className={LABEL}>Offer Type</span>
+                    <span className={LABEL}>Offer type</span>
                     <V className="capitalize">{application.offer_type ?? "—"}</V>
                   </div>
                 )}
               </div>
-            </CardContent>
-          </Card>
+            </div>
+          </RailSection>
 
-          {/* Agent & Dates: its own card (same card style as the lead page's right rail) */}
-          <Card className={CARD_CLASS}>
-            <CardContent className="p-4">
+          <RailSection icon={<CalendarBlankIcon />} title="Agent & dates" testId="app-agent-dates">
+            <div className={SECTION_BOX}>
               <div className="space-y-3">
-                <p className={SECTION_HEADING}>Agent &amp; dates</p>
-
                 <div className="space-y-1">
                   <span className={LABEL}>Agent</span>
                   <V>
@@ -543,36 +518,37 @@ export function ApplicationDetailPage({
 
                 <div className="grid grid-cols-2 gap-2">
                   <div className="space-y-1">
-                    <span className={LABEL}>Applied Date</span>
+                    <span className={LABEL}>Applied date</span>
                     <V>{formatDate(application.applied_date ?? null)}</V>
                   </div>
                   <div className="space-y-1">
-                    <span className={LABEL}>Intake / Start</span>
+                    <span className={LABEL}>Intake / start</span>
                     <V>{formatDate(application.intake_start_date ?? null)}</V>
                   </div>
                 </div>
               </div>
-            </CardContent>
-          </Card>
+            </div>
+          </RailSection>
 
           {fullLead && (
-            // Style only: the card's heading takes the sentence-case look of the other headings on this page (the shared card keeps its own uppercase title on the lead page).
-            <div className={CONSENT_HEADING}>
-            <ConsentCard
-              leadId={leadId}
-              tenantId={fullLead.tenant_id}
-              consentEnabled={true}
-              consentSigned={false}
-              canManage={canEdit}
-              canManageFee={canManageFee}
-              canOverrideProfileCheck={canOverrideProfileCheck}
-              showCollapsedStatus
-              profileKey={consentProfileKey(fullLead)}
-              feeStatus={fullLead.pre_app_fee_status}
-              feeAmount={fullLead.pre_app_fee_amount}
-              feeNotes={fullLead.pre_app_fee_notes}
-            />
-            </div>
+            // Same pattern as the other sections: title outside, the card below; its header row keeps only the status chip + toggle.
+            <RailSection icon={<ShieldCheckIcon />} title="Pre-application" testId="app-consent">
+              <ConsentCard
+                leadId={leadId}
+                tenantId={fullLead.tenant_id}
+                consentEnabled={true}
+                consentSigned={false}
+                canManage={canEdit}
+                canManageFee={canManageFee}
+                canOverrideProfileCheck={canOverrideProfileCheck}
+                showCollapsedStatus
+                hideTitle
+                profileKey={consentProfileKey(fullLead)}
+                feeStatus={fullLead.pre_app_fee_status}
+                feeAmount={fullLead.pre_app_fee_amount}
+                feeNotes={fullLead.pre_app_fee_notes}
+              />
+            </RailSection>
           )}
         </aside>
       </div>

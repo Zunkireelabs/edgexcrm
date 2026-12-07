@@ -44,6 +44,7 @@ import {
   type LeadColumnV2,
 } from "../columns-registry";
 import { formatAgo } from "./format-ago";
+import { formatDateTime } from "@/lib/date";
 
 /** Default visible columns, in order (Name is always first and is not listed). */
 export const V2_DEFAULT_KEYS = ["lead_type", "assigned", "email", "location", "display_id", "last_activity"];
@@ -72,7 +73,7 @@ export function rowSignal(lead: Lead, ctx: Pick<LeadColumnCtx, "industryId" | "f
 function fullDate(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
-  return d.toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
+  return formatDateTime(d);
 }
 
 function LastActivityCell({ lead, ctx }: { lead: Lead; ctx: LeadColumnCtx }) {

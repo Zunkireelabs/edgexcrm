@@ -71,6 +71,16 @@ describe("Application page tabs reuse the lead page", () => {
     expect(screen.getByRole("tab", { name: /^Overview/ })).toHaveAttribute("aria-selected", "true");
   });
 
+  it("A4 (EDGEX-211): counts follow the lead page's rule: a loaded zero shows as 0, like Tasks 0 / Notes 0", async () => {
+    renderTabs();
+    const label = (name: string) => screen.getAllByRole("tab").find((t) => (t.textContent ?? "").startsWith(name))?.textContent ?? "";
+    expect(label("Activity")).toBe("Activity2"); // the two audit rows
+    await waitFor(() => expect(label("Tasks")).toBe("Tasks0"));
+    await waitFor(() => expect(label("Notes")).toBe("Notes0"));
+    await waitFor(() => expect(label("Documents")).toBe("Documents1"));
+    expect(label("Emails")).toBe("Emails"); // like the lead page: unread count only
+  });
+
   it("Overview shows Highlights cards filled with the APPLICATION's data and an Activity section", async () => {
     renderTabs();
     const panel = within(screen.getByRole("tabpanel"));

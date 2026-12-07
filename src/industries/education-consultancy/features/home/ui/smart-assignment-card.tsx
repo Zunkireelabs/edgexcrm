@@ -123,7 +123,7 @@ export function SmartAssignmentCard() {
           </Button>
           {suggestion && suggestion.positions.length > 0 ? (
             <div className="rounded-md border border-gray-200 bg-gray-50 p-3 text-gray-600">
-              <p className="flex items-center gap-1.5 text-[11.5px] font-semibold uppercase tracking-wide text-gray-500"><PulseIcon size={13} aria-hidden /> Last {suggestion.window_days} days</p>
+              <p className="flex items-center gap-1.5 text-[11.5px] font-semibold text-gray-500"><PulseIcon size={13} aria-hidden /> Last {suggestion.window_days} days</p>
               <p className="mt-1">Your new leads went to {joinWords(suggestion.positions.map((p) => `${p.name} (${p.count})`))}.</p>
             </div>
           ) : null}

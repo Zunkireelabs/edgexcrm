@@ -163,7 +163,7 @@ function SuggestForm({ p, days, positions, nextVersion, draftChanges, liveVersio
           </SheetClose>
         </SheetTitle>
         <SheetDescription className="mt-1 text-[12.5px] leading-[1.55] text-ds-muted">
-          {p.name} · live <b className="font-medium text-ds-text">v{liveVersion}</b>. Your change goes into <b className="font-medium text-ds-text">draft v{nextVersion}</b>. Nothing changes until{" "}
+          {p.name} · live <b className="font-medium text-ds-text">v{liveVersion}</b>. Your change goes into <b className="font-medium text-ds-text">draft v{nextVersion}</b>. Nothing changes until{""}
           {p.ownerName ?? "the process owner"} approves it.
         </SheetDescription>
       </div>
@@ -205,7 +205,7 @@ function SuggestForm({ p, days, positions, nextVersion, draftChanges, liveVersio
         <div className="flex flex-col gap-1.5">
           <span className="text-[12.5px] font-medium text-ds-ink">3. Your change</span>
           <div className="rounded-[9px] border border-ds-border bg-ds-sunken px-[11px] py-2 text-[12.5px] leading-[1.5] text-ds-muted">
-            <span className="mb-0.5 block text-[10.5px] font-semibold uppercase tracking-[.05em]">v{liveVersion} · now</span>
+            <span className="mb-0.5 block text-[10.5px] font-semibold">v{liveVersion} · now</span>
             <span className="whitespace-pre-line text-ds-text"><RichText text={nowText} /></span>
           </div>
           <ChangeInputs
@@ -276,7 +276,7 @@ function SuggestForm({ p, days, positions, nextVersion, draftChanges, liveVersio
               <b className="font-medium text-ds-text">{drivesLine}.</b>
             ) : step && step.drives.length ? (
               <>
-                This step drives <b className="font-medium text-ds-text">{step.drives.join(", ")}</b>. If approved: {drivesLine}.
+                This step drives <b className="font-medium text-ds-text">{step.drives.join(",")}</b>. If approved: {drivesLine}.
               </>
             ) : (
               <>{drivesLine}.</>

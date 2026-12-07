@@ -87,6 +87,16 @@ export function resolveLeadNav(ctx: LeadNavContext | null, leadId: string): Reso
   };
 }
 
+/**
+ * The Contacts list (EDGEX-211): its rows are all in the browser already, so the whole filtered list is ONE page. The lead page
+ * then shows ↑/↓ and "3 of 12 in Contacts" and its back link returns to /contacts, with nothing to fetch at the edges.
+ * Null for an empty list.
+ */
+export function contactsNavContext(ids: string[], href: string): LeadNavContext | null {
+  if (ids.length === 0) return null;
+  return { viewLabel: "Contacts", href, query: {}, page: 1, pageSize: ids.length, ids, total: ids.length };
+}
+
 /** The id J/K lands on across a page edge: fetches the neighbouring page with the view's own query. */
 export async function fetchAdjacentLeadId(
   ctx: LeadNavContext,

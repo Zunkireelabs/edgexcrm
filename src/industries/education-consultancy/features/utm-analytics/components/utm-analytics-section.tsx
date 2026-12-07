@@ -62,7 +62,7 @@ export function UtmAnalyticsSection({ leads }: UtmAnalyticsSectionProps) {
 
       {hasActiveFilters && (
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs uppercase tracking-wide text-muted-foreground font-medium">
+          <span className="text-xs text-muted-foreground font-medium">
             Filtered by:
           </span>
           {activeFilters.map((field) => (

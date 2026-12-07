@@ -15,6 +15,7 @@ import {
 } from "@/components/icons";
 import { Card, CardContent } from "@/components/ui/card";
 import type { LeadActivity } from "@/lib/supabase/queries";
+import { formatDate, formatTime } from "@/lib/date";
 
 interface ActivityTabProps {
   activities: LeadActivity[];
@@ -69,10 +70,7 @@ function ActivityItem({
   teamMemberEmails: Record<string, string>;
 }) {
   const { icon, color, description } = getActivityDisplay(activity, teamMemberEmails);
-  const time = new Date(activity.created_at).toLocaleTimeString("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
-  });
+  const time = formatTime(activity.created_at);
   const userEmail = activity.user_id ? teamMemberEmails[activity.user_id] : null;
 
   return (
@@ -193,11 +191,7 @@ function groupByDate(
     } else if (date.getTime() === yesterday.getTime()) {
       label = "Yesterday";
     } else {
-      label = date.toLocaleDateString("en-US", {
-        month: "short",
-        day: "numeric",
-        year: date.getFullYear() !== today.getFullYear() ? "numeric" : undefined,
-      });
+      label = formatDate(date);
     }
 
     if (!groups[label]) {

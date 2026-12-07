@@ -3,8 +3,11 @@ import { flattenReadiness, readyCard, missingSub } from "./readiness";
 import { pickIntake, formatIntake, pickTestScore, studyPlanCard } from "./study-plan";
 import { dueLabel, pickNextTask, daysInStage, lastTouchCard, activityTime } from "./labels";
 import { navState } from "./nav";
+import { pinClock } from "@/lib/test-support/pin-clock";
 
-const NOW = new Date(2026, 10, 11, 12, 0, 0); // 11 Nov 2026 local
+pinClock();
+
+const NOW = new Date(2026, 10, 11, 12, 0, 0); // Nov 11 2026 local
 
 describe("flattenReadiness", () => {
   it("maps the gate labels to card items", () => {
@@ -24,7 +27,7 @@ describe("readyCard", () => {
   });
   it("ready: consent + fee, consent dropped without a template", () => {
     expect(readyCard({ ready: true, items: [], consentSignedAt: "2026-11-03T10:00:00", hasActiveConsentTemplate: true, feeStatus: "paid" }).sub)
-      .toBe("Consent signed 3 Nov · Pre-app fee paid");
+      .toBe("Consent signed Nov 3 · Pre-app fee paid");
     expect(readyCard({ ready: true, items: [], consentSignedAt: null, hasActiveConsentTemplate: false, feeStatus: "waiver" }).sub).toBe("Pre-app fee waived");
   });
 });
@@ -62,8 +65,8 @@ describe("due labels", () => {
     expect(dueLabel("2026-11-11", NOW)).toEqual({ text: "Today", overdue: false });
     expect(dueLabel("2026-11-12", NOW)).toEqual({ text: "Tomorrow", overdue: false });
     expect(dueLabel("2026-11-09", NOW)).toEqual({ text: "Overdue 2d", overdue: true });
-    expect(dueLabel("2026-11-14", NOW)).toEqual({ text: "Sat 14 Nov", overdue: false });
-    expect(dueLabel("2026-11-25", NOW)).toEqual({ text: "25 Nov", overdue: false });
+    expect(dueLabel("2026-11-14", NOW)).toEqual({ text: "Sat Nov 14", overdue: false });
+    expect(dueLabel("2026-11-25", NOW)).toEqual({ text: "Nov 25", overdue: false });
     expect(dueLabel(null, NOW)).toBeNull();
   });
   it("next task: due asc, no-due last", () => {
@@ -83,7 +86,7 @@ describe("days in stage + activity time", () => {
     expect(activityTime("2026-11-11T11:30:00", NOW)).toBe("30m");
     expect(activityTime("2026-11-11T07:00:00", NOW)).toBe("5h");
     expect(activityTime("2026-11-08T12:00:00", NOW)).toBe("3d");
-    expect(activityTime("2026-10-10T12:00:00", NOW)).toBe("10 Oct");
+    expect(activityTime("2026-10-10T12:00:00", NOW)).toBe("Oct 10");
   });
 });
 
@@ -104,7 +107,7 @@ describe("lastTouchCard (amber parity with followUpBadgeLabel)", () => {
   });
   it("never touched", () => {
     expect(lastTouchCard({ ...base, lastTouchedAt: null, kind: null, who: null, onHold: false, followUpLabel: "Never touched" }))
-      .toEqual({ value: "Never touched", sub: "Added 23 Oct", amber: true });
+      .toEqual({ value: "Never touched", sub: "Added Oct 23", amber: true });
   });
 });
 

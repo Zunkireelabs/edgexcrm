@@ -26,7 +26,7 @@ export function OrgHierarchy({ layers, mode }: OrgHierarchyProps) {
           {visibleLayers.map((layer, layerIndex) => (
             <div key={layer.label} className="space-y-3">
               {/* Layer Label */}
-              <p className="text-xs font-semibold uppercase tracking-wider text-center text-gray-400">
+              <p className="text-xs font-semibold text-center text-gray-400">
                 {layer.label}
               </p>
 

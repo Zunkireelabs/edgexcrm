@@ -41,7 +41,7 @@ export function Showcase() {
       <h1 className="text-ds-title text-ds-ink">Design System v2</h1>
       <p className="text-ds-lede text-ds-muted mt-1">Dev-only showcase. Each primitive opts in with look=&quot;v2&quot;.</p>
 
-      <Section id="ds-colors" title="Colour">
+      <Section id="ds-colors" title="Color">
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
           {COLORS.map(([n, v]) => (
             <div key={n} className="rounded-ds-sm border border-ds-border bg-ds-surface p-2">

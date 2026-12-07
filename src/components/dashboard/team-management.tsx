@@ -34,6 +34,7 @@ import { toast } from "sonner";
 import { MemberAvatar } from "@/components/ui/member-avatar";
 import type { Branch } from "@/types/database";
 import { useConfirm } from "@/components/ui/confirm-dialog";
+import { formatDate } from "@/lib/date";
 
 interface TeamMember {
   id: string;
@@ -414,7 +415,7 @@ export function TeamManagement({ role, userId, industryId, maxBranches = 1 }: Te
                       )}
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      Joined {new Date(member.created_at).toLocaleDateString()}
+                      Joined {formatDate(member.created_at)}
                     </p>
                   </div>
                 </div>
@@ -732,7 +733,7 @@ export function TeamManagement({ role, userId, industryId, maxBranches = 1 }: Te
                   <div>
                     <p className="text-sm font-medium">{invite.email}</p>
                     <p className="text-xs text-muted-foreground">
-                      Expires {new Date(invite.expires_at).toLocaleDateString()}
+                      Expires {formatDate(invite.expires_at)}
                     </p>
                   </div>
                   <div className="flex items-center gap-2">

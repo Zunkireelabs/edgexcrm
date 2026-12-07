@@ -197,7 +197,7 @@ export function SendConsentDialog({
                 : "border-transparent text-muted-foreground hover:text-foreground"
             }`}
           >
-            Send Link
+            Send link
           </button>
           <button
             type="button"
@@ -208,7 +208,7 @@ export function SendConsentDialog({
                 : "border-transparent text-muted-foreground hover:text-foreground"
             }`}
           >
-            Record Manually
+            Record manually
           </button>
         </div>
 
@@ -221,7 +221,7 @@ export function SendConsentDialog({
                 </p>
                 <Button onClick={() => handleSend("email")} disabled={sending} className="w-full">
                   {sending && <CircleNotchIcon className="h-4 w-4 mr-2 animate-spin" />}
-                  Send Consent Link
+                  Send consent link
                 </Button>
                 {allowCopyOnly && (
                   <Button variant="outline" onClick={() => handleSend("none")} disabled={sending} className="w-full">
@@ -334,7 +334,7 @@ export function SendConsentDialog({
                 className="flex-1"
               >
                 {saving && <CircleNotchIcon className="h-4 w-4 mr-2 animate-spin" />}
-                Record Consent
+                Record consent
               </Button>
             </div>
           </div>

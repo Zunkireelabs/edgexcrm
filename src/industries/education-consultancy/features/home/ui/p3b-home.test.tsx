@@ -18,6 +18,9 @@ import type { HomeData } from "../server/load-page";
 import type { ManagerData } from "../server/load-manager";
 import { EducationHome } from "./home-page";
 import { ManagerHome } from "./manager-home";
+import { pinClock } from "@/lib/test-support/pin-clock";
+
+pinClock();
 
 afterEach(cleanup);
 
@@ -31,7 +34,7 @@ function homeData(firstCalls: HomeData["firstCalls"]): HomeData {
     { now: NOW, tz: "Asia/Kathmandu", policy: POLICY },
   );
   return {
-    tz: "Asia/Kathmandu", greeting: "Good morning, Kamana", lede: "Sunday 8 November", dateShort: "Sun 8 Nov", doNext, agenda: [],
+    tz: "Asia/Kathmandu", greeting: "Good morning, Kamana", lede: "Sunday 8 November", dateShort: "Sun Nov 8", doNext, agenda: [],
     week: [{ key: "first_hour", label: "New leads called within 1 working hour", value: "0 of 3", note: null, tone: "neutral" }],
     nextStageByLead: {}, nextUp: null, aiOn: false, canAskOrca: false, read: null, firstCalls,
   };
@@ -62,7 +65,7 @@ describe("T2 owner Home: Rules from your processes", () => {
   spec.steps.find((s) => s.key === "first_contact")!.target = { metric: "first_contact_1wh_pct", op: ">=", value: 75, unit: "percent" };
   const managerData = (rules: ManagerData["rules"]): ManagerData =>
     ({
-      tz: "Asia/Kathmandu", greeting: "Good morning, Manish", lede: "x", dateShort: "Sun 8 Nov", needsYou: [],
+      tz: "Asia/Kathmandu", greeting: "Good morning, Manish", lede: "x", dateShort: "Sun Nov 8", needsYou: [],
       needsALook: { rows: [], others: 0 }, canOpenPulse: true, impact: { status: "unset", since: null, rows: [] }, canSetLaunch: true,
       own: homeData({ working: true, processHref: "/processes/new_lead_first_call" }), leaveWaiting: 0, branchName: null, shadow: null, rules,
     }) as unknown as ManagerData;
@@ -74,7 +77,7 @@ describe("T2 owner Home: Rules from your processes", () => {
     expect(screen.getByText("5 min · by hand")).toBeTruthy();
     expect(screen.getByText("1 working hour")).toBeTruthy();
     expect(screen.getByText("Sun–Fri, 9–6")).toBeTruthy();
-    expect(screen.getByText("From New lead → first call v2, approved by Manish on 7 Nov.")).toBeTruthy();
+    expect(screen.getByText("From New lead → first call v2, approved by Manish on Nov 7.")).toBeTruthy();
     expect(screen.getByText("Open").getAttribute("href")).toBe("/processes/new_lead_first_call");
   });
   it("no live process: today's defaults, no Open link", () => {
@@ -89,12 +92,12 @@ describe("T2 owner Home: Rules from your processes", () => {
   it("an owner 'Needs you' row repeats its chip text in the phone-only eh-ph span before the why-line (EDGEX-109 P3b round 4)", () => {
     const data = {
       ...managerData(null),
-      needsYou: [{ key: "unassigned", tone: "bad", icon: "user-plus", title: "Assign 9 new leads", chip: { text: "Waiting 11 days \u00B7 target 5 min", tone: "bad" }, why: "Oldest arrived 28 Oct.", actions: [] }],
+      needsYou: [{ key: "unassigned", tone: "bad", icon: "user-plus", title: "Assign 9 new leads", chip: { text: "Waiting 11 days \u00B7 target 5 min", tone: "bad" }, why: "Oldest arrived Oct 28.", actions: [] }],
     } as unknown as ManagerData;
     const { container } = render(<ManagerHome data={data} />);
     const ph = container.querySelector(".eh-wh .eh-ph");
     expect(ph?.textContent).toBe("Waiting 11 days \u00B7 target 5 min \u00B7 ");
-    expect(ph?.parentElement?.textContent).toBe("Waiting 11 days \u00B7 target 5 min \u00B7 Oldest arrived 28 Oct.");
+    expect(ph?.parentElement?.textContent).toBe("Waiting 11 days \u00B7 target 5 min \u00B7 Oldest arrived Oct 28.");
   });
 });
 
@@ -130,7 +133,7 @@ describe("R1: Orca's read opens a grouped row's own sheet via /home?open=<key>, 
 
 describe("B6 on the owner Home", () => {
   const base = (over: Record<string, unknown>) => ({
-    tz: "Asia/Kathmandu", greeting: "Good morning, Sadin", lede: "x", dateShort: "Tue 10 Nov", needsYou: [],
+    tz: "Asia/Kathmandu", greeting: "Good morning, Sadin", lede: "x", dateShort: "Tue Nov 10", needsYou: [],
     needsALook: { rows: [], others: 0 }, canOpenPulse: true, canSetLaunch: true, own: homeData({ working: true, processHref: null }), leaveWaiting: 0,
     branchName: null, shortName: "Admizz", shadow: null, rules: null, read: null, impact: { status: "unset", since: null, readyOn: null, afterDays: 0, rows: [] }, ...over,
   }) as unknown as ManagerData;
@@ -147,8 +150,8 @@ describe("B6 on the owner Home", () => {
     expect(screen.queryByText(/drafts? from Orca to approve/)).toBeNull();
   });
   it("within 7 days of go-live the card says 'Ready on <date>', not numbers", () => {
-    render(<ManagerHome data={base({ impact: { status: "measuring", since: "5 Nov", readyOn: "12 Nov", afterDays: 0, rows: [] } })} />);
-    expect(screen.getByText(/Ready on 12 Nov\. Measuring since 5 Nov\./)).toBeTruthy();
+    render(<ManagerHome data={base({ impact: { status: "measuring", since: "Nov 5", readyOn: "Nov 12", afterDays: 0, rows: [] } })} />);
+    expect(screen.getByText(/Ready on Nov 12\. Measuring since Nov 5\./)).toBeTruthy();
   });
   it("no launch date: the existing 'Start measuring today' button stays", () => {
     render(<ManagerHome data={base({})} />);
@@ -161,13 +164,13 @@ describe("B6 on the owner Home", () => {
       { key: "deadlines", label: "Deadlines missed", value: "0", was: "was 3 in 4 weeks", tone: "good" },
       { key: "orca_drafts", label: "Orca drafts sent as written", value: "64%", was: "28% edited · 8% thrown away", tone: "neutral" },
     ];
-    const { unmount } = render(<ManagerHome data={base({ impact: { status: "ready", since: "5 Nov", readyOn: null, afterDays: 21, rows } })} />);
+    const { unmount } = render(<ManagerHome data={base({ impact: { status: "ready", since: "Nov 5", readyOn: null, afterDays: 21, rows } })} />);
     expect(screen.getByText("Last 3 weeks vs the 4 weeks before it went live")).toBeTruthy();
     expect(screen.getByText("Orca drafts sent as written")).toBeTruthy();
     expect(screen.getByText("64%")).toBeTruthy();
     expect(screen.getByText("28% edited · 8% thrown away")).toBeTruthy();
     unmount();
-    render(<ManagerHome data={base({ impact: { status: "ready", since: "5 Nov", readyOn: null, afterDays: 14, rows } })} />);
+    render(<ManagerHome data={base({ impact: { status: "ready", since: "Nov 5", readyOn: null, afterDays: 14, rows } })} />);
     expect(screen.getByText("First 14 days vs the 4 weeks before it went live")).toBeTruthy();
   });
 });

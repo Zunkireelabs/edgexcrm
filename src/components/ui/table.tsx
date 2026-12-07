@@ -176,7 +176,7 @@ function TableRow({
         tone === "total" &&
           "[--row-bg:var(--ds-sunken)] [&>td]:h-[42px] [&>td]:bg-ds-sunken [&>td]:font-semibold [&>td]:border-b-0",
         tone === "colgroup" &&
-          "[&>th]:h-[26px] [&>th]:pt-1.5 [&>th]:text-[10.5px] [&>th]:tracking-[.06em] [&>th]:uppercase [&>th]:font-medium [&>th]:text-ds-faint [&>th]:text-left [&>th]:border-b-0",
+          "[&>th]:h-[26px] [&>th]:pt-1.5 [&>th]:text-[10.5px] [&>th]:font-medium [&>th]:text-ds-faint [&>th]:text-left [&>th]:border-b-0",
         flag === "bad" && "[&>td:first-child]:shadow-[inset_2px_0_0_var(--ds-bad)]",
         flag === "warn" && "[&>td:first-child]:shadow-[inset_2px_0_0_var(--ds-warn)]",
         interactive &&

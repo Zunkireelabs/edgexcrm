@@ -31,6 +31,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import type { FormConfig } from "@/types/database";
+import { StatusDot } from "@/components/ui/status-dot";
+import { EmptyState } from "@/components/ui/empty-state";
 
 interface FormListProps {
   forms: FormConfig[];
@@ -106,19 +108,19 @@ export function FormList({ forms: initialForms, tenantSlug, submissionCounts = {
   return (
     <>
       {forms.length === 0 ? (
-        <div className="border rounded-xl p-12 text-center bg-card">
-          <FileTextIcon className="h-10 w-10 text-muted-foreground mx-auto mb-4" />
-          <h3 className="font-semibold text-lg mb-1">No forms yet</h3>
-          <p className="text-muted-foreground text-sm mb-6">
-            Create your first form to start collecting leads.
-          </p>
-          <Button asChild size="lg">
-            <Link href="/forms/new">
-              <PlusIcon className="h-4 w-4 mr-2" />
-              Create Your First Form
-            </Link>
-          </Button>
-        </div>
+        <EmptyState
+          icon={<FileTextIcon />}
+          title="No forms yet"
+          line="Create your first form to start collecting leads."
+          action={
+            <Button asChild size="lg">
+              <Link href="/forms/new">
+                <PlusIcon className="h-4 w-4 mr-2" />
+                Create your first form
+              </Link>
+            </Button>
+          }
+        />
       ) : (
         <div className="border rounded-xl divide-y bg-card overflow-hidden">
           {forms.map((form) => {
@@ -147,16 +149,9 @@ export function FormList({ forms: initialForms, tenantSlug, submissionCounts = {
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
                     <h3 className="font-medium text-sm truncate">{form.name}</h3>
-                    <span
-                      className={`shrink-0 flex items-center gap-1 text-[11px] font-medium px-1.5 py-0.5 rounded-full ${
-                        form.is_active
-                          ? "bg-green-50 text-green-700"
-                          : "bg-gray-100 text-gray-500"
-                      }`}
-                    >
-                      <span className={`w-1.5 h-1.5 rounded-full ${form.is_active ? "bg-green-500" : "bg-gray-400"}`} />
+                    <StatusDot tone={form.is_active ? "success" : "neutral"}>
                       {form.is_active ? "Active" : "Inactive"}
-                    </span>
+                    </StatusDot>
                   </div>
                   <p className="text-xs text-muted-foreground truncate">
                     /{tenantSlug}/{form.slug} · {fieldCount} {fieldCount === 1 ? "field" : "fields"}
@@ -179,7 +174,7 @@ export function FormList({ forms: initialForms, tenantSlug, submissionCounts = {
                   <Button size="sm" variant="ghost" asChild>
                     <Link href={`/forms/${form.id}`} prefetch={false}>
                       <PencilSimpleIcon className="h-3.5 w-3.5 mr-1.5" />
-                      Edit Form
+                      Edit form
                     </Link>
                   </Button>
                   <Button

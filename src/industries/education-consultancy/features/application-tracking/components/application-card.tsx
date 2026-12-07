@@ -18,6 +18,7 @@ import {
 import type { Application } from "@/types/database";
 import { normalizeDestinations } from "@/lib/leads/destination-normalize";
 import { ageTone, daysInStage, resolveCounsellor, type AgeTone } from "../lib/card-metrics";
+import { formatDate } from "@/lib/date";
 
 interface ApplicationCardProps {
   application: Application;
@@ -193,7 +194,7 @@ function CardBody({ application, assigneeNames, finished = false, showAge = true
           <span
             data-testid="age-pill"
             className={`ml-auto inline-flex h-5 items-center gap-1 rounded-[6px] px-1.5 text-[12px] font-medium tabular-nums ${AGE_STYLES[tone]}`}
-            title={`In this stage since ${new Date(application.stage_changed_at).toLocaleDateString()}`}
+            title={`In this stage since ${formatDate(application.stage_changed_at)}`}
           >
             <ClockIcon className="h-3 w-3" />
             {days}d

@@ -35,27 +35,27 @@ const STORED = {
 };
 const json = (status: number, body: unknown) => ({ ok: status >= 200 && status < 300, status, json: async () => body });
 
-describe("EmailSenderCard: no-reply address and colours", () => {
-  it("shows the stored no-reply address and both colours", async () => {
+describe("EmailSenderCard: no-reply address and colors", () => {
+  it("shows the stored no-reply address and both colors", async () => {
     fetchMock.mockResolvedValueOnce(json(200, { data: STORED }));
     render(<EmailSenderCard />);
     expect(await screen.findByLabelText("No-reply address (optional)")).toHaveValue("no-reply@mail.admizz.com");
-    expect(screen.getByLabelText("Layout colour")).toHaveValue("#0D1282");
-    expect(screen.getByLabelText("Accent colour")).toHaveValue("#FDED22");
+    expect(screen.getByLabelText("Layout color")).toHaveValue("#0D1282");
+    expect(screen.getByLabelText("Accent color")).toHaveValue("#FDED22");
   });
 
   it("is empty for a company that has not set them up", async () => {
     fetchMock.mockResolvedValueOnce(json(200, { data: { ...STORED, no_reply_address: null, template_color: null, template_accent: null, template_logo_url: null } }));
     render(<EmailSenderCard />);
     expect(await screen.findByLabelText("No-reply address (optional)")).toHaveValue("");
-    expect(screen.getByLabelText("Layout colour")).toHaveValue("");
+    expect(screen.getByLabelText("Layout color")).toHaveValue("");
   });
 
   it("Save sends all seven fields, empty ones as null", async () => {
     fetchMock.mockResolvedValueOnce(json(200, { data: { ...STORED, no_reply_address: null, template_color: null, template_accent: null, template_logo_url: null } }));
     render(<EmailSenderCard />);
     fireEvent.change(await screen.findByLabelText("No-reply address (optional)"), { target: { value: "no-reply@mail.admizz.com" } });
-    fireEvent.change(screen.getByLabelText("Layout colour"), { target: { value: "#0D1282" } });
+    fireEvent.change(screen.getByLabelText("Layout color"), { target: { value: "#0D1282" } });
     fetchMock.mockResolvedValueOnce(json(200, { data: STORED }));
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(toastSuccess).toHaveBeenCalled());

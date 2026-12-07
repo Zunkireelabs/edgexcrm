@@ -400,7 +400,7 @@ export function SubmissionsTab({ formConfigId, active, onTotalChange }: Submissi
 function DetailField({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="px-4 py-1.5">
-      <p className="text-[11px] uppercase tracking-wide text-muted-foreground">{label}</p>
+      <p className="text-[11px] text-muted-foreground">{label}</p>
       <p className="text-sm break-words">{value ?? "—"}</p>
     </div>
   );

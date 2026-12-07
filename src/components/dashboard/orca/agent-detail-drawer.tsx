@@ -42,7 +42,7 @@ const RUN_STATUS_LABELS: Record<string, string> = {
   running: "Running",
   completed: "Completed",
   failed: "Failed",
-  cancelled: "Cancelled",
+  cancelled: "Canceled",
   // 5.4d: a run whose write proposals are still awaiting a human decision —
   // see mig 190 + approval-gate.ts's mark-awaiting-approval/mark-approvals-
   // settled steps.

@@ -40,7 +40,7 @@ export default async function UtmBuilderPage() {
 
   return (
     <div className="space-y-6 max-w-3xl">
-      <PageTitle description="Pick one of your forms or paste any destination URL, then add UTM params. Share the result in your Facebook ad, email, or social post.">UTM Link Builder</PageTitle>
+      <PageTitle description="Pick one of your forms or paste any destination URL, then add UTM params. Share the result in your Facebook ad, email, or social post.">UTM link builder</PageTitle>
       <UtmBuilderPageClient
         tenantSlug={tenantData.tenant.slug}
         forms={forms.map((f) => ({ id: f.id, name: f.name, slug: f.slug }))}

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import {
+  contactsNavContext,
   LEAD_NAV_KEY, readLeadNav, writeLeadNav, resolveLeadNav, nextLeadAfterHandOff, fetchAdjacentLeadId, type LeadNavContext,
 } from "./lead-nav";
 
@@ -70,4 +71,17 @@ describe("hand-off: which lead opens next", () => {
   it("opens the next lead of the view", () => expect(nextLeadAfterHandOff(ctx, "a")).toBe("b"));
   it("never falls back to the previous row: the last lead of the view has no next, so the page goes back", () => expect(nextLeadAfterHandOff({ ...ctx, page: 3 }, "c")).toBeNull());
   it("is null with no context, so the page goes back to the view", () => expect(nextLeadAfterHandOff(null, "a")).toBeNull());
+});
+
+describe("contacts list context (EDGEX-211)", () => {
+  it("the whole list is one page: ↑/↓ work inside it, the counter and back link say Contacts", () => {
+    const ctx = contactsNavContext(["a", "b", "c"], "/contacts?x=1")!;
+    expect(resolveLeadNav(ctx, "b")).toMatchObject({ position: 2, total: 3, viewLabel: "Contacts", backHref: "/contacts?x=1", hasPrev: true, hasNext: true, prevId: "a", nextId: "c" });
+    expect(resolveLeadNav(ctx, "a")).toMatchObject({ hasPrev: false, nextId: "b" });
+    expect(resolveLeadNav(ctx, "c")).toMatchObject({ hasNext: false, prevId: "b" }); // end of the list: nothing to fetch
+  });
+  it("a lead that is not in the list gets no arrows, and an empty list makes no context", () => {
+    expect(resolveLeadNav(contactsNavContext(["a"], "/contacts")!, "zzz")).toBeNull();
+    expect(contactsNavContext([], "/contacts")).toBeNull();
+  });
 });

@@ -27,6 +27,7 @@ import { RecipientsPreviewDialog } from "./recipients-preview-dialog";
 import { SendConfirmDialog } from "./send-confirm-dialog";
 import { smsSend, smsGet, SmsApiError } from "../lib/api-client";
 import type { SmsAudienceCountResponse, SmsBlastRow, SmsPreviewResponse, SmsSettings } from "../lib/types";
+import { formatTime } from "@/lib/date";
 
 // No pipeline-scoped list on this surface (the Audience picker targets leads
 // tenant-wide, not one list) — mirrors leads-table.tsx's "no active pipeline"
@@ -378,7 +379,7 @@ export function BlastComposer({ blast, onSent, canSendSms, sandboxed, isAdmin }:
           disabled={!canSendSms}
         />
         <p className="text-xs text-muted-foreground">
-          {saving ? "Saving…" : savedAt ? `Saved ${savedAt.toLocaleTimeString()}` : "Draft"}
+          {saving ? "Saving…" : savedAt ? `Saved ${formatTime(savedAt)}` : "Draft"}
         </p>
       </div>
 

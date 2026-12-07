@@ -24,7 +24,7 @@ interface EmailSenderSettings {
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
 
-/** A small swatch next to a colour box: the colour when it is valid, an empty outline otherwise. */
+/** A small swatch next to a color box: the color when it is valid, an empty outline otherwise. */
 function Swatch({ value }: { value: string }) {
   const ok = HEX.test(value.trim());
   return (
@@ -205,7 +205,7 @@ export function EmailSenderCard() {
           />
           <p className="text-xs text-muted-foreground">
             A second sender for information emails. It must be on the same domain as the From address. Emails sent from it
-            use the company layout (logo, colour bar and footer), and the pop-up has a Preview button.
+            use the company layout (logo, color bar and footer), and the pop-up has a Preview button.
           </p>
           {form.no_reply_address.trim() && !settings.domain_verified && (
             <p role="status" className="text-xs font-medium text-amber-600">
@@ -216,7 +216,7 @@ export function EmailSenderCard() {
 
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
-            <Label htmlFor="email-template-color">Layout colour</Label>
+            <Label htmlFor="email-template-color">Layout color</Label>
             <div className="flex items-center gap-2">
               <Input
                 id="email-template-color"
@@ -226,10 +226,10 @@ export function EmailSenderCard() {
               />
               <Swatch value={form.template_color} />
             </div>
-            <p className="text-xs text-muted-foreground">Colour bar and footer. Empty uses the company brand colour.</p>
+            <p className="text-xs text-muted-foreground">Color bar and footer. Empty uses the company brand color.</p>
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="email-template-accent">Accent colour</Label>
+            <Label htmlFor="email-template-accent">Accent color</Label>
             <div className="flex items-center gap-2">
               <Input
                 id="email-template-accent"
@@ -239,7 +239,7 @@ export function EmailSenderCard() {
               />
               <Swatch value={form.template_accent} />
             </div>
-            <p className="text-xs text-muted-foreground">A short tab in the colour bar and the footer link. Optional.</p>
+            <p className="text-xs text-muted-foreground">A short tab in the color bar and the footer link. Optional.</p>
           </div>
         </div>
         <div className="space-y-1.5">

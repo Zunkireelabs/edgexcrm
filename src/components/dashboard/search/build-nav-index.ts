@@ -114,7 +114,7 @@ export function buildNavIndex({
   for (const list of stagingLists) {
     results.push({
       id: `staging-${list.id}`,
-      label: `${list.name} (Organise)`,
+      label: `${list.name} (Organize)`,
       group: "Lead Lists",
       icon: "GitCompare",
       keywords: ["staging", "organise", "organize", list.name.toLowerCase()],

@@ -179,7 +179,7 @@ export function HomeContent({
         <GreetingHeader userName={userName} />
 
         <Tabs value={activeTab} onValueChange={setActiveTab}>
-          <TabsList variant="line" className="border-b border-border w-full justify-start">
+          <TabsList variant="section">
             {HOME_TABS.map(({ value, label }) => (
               <TabsTrigger
                 key={value}

@@ -2,13 +2,15 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { EnvelopeSimpleIcon, PhoneIcon, ClockIcon, FunnelIcon } from "@/components/icons";
+import { EnvelopeSimpleIcon, PhoneIcon, DotsThreeIcon } from "@/components/icons";
+import { MemberAvatar } from "@/components/ui/member-avatar";
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
 import type { Lead, LeadList } from "@/types/database";
+import { formatDate } from "@/lib/date";
 
 interface ListFunnelBoardProps {
   lists: LeadList[];
@@ -28,31 +30,27 @@ function LeadMiniCard({ lead, assigneeName }: { lead: Lead; assigneeName: string
     <Link
       href={`/leads/${lead.id}`}
       prefetch={false}
-      className="block bg-card border rounded-lg p-3 hover:border-primary/40 hover:shadow-sm transition-colors"
+      className="block rounded-[12px] bg-white pb-[9px] pt-[10px] transition-shadow hover:shadow-sm"
     >
-      <p className="text-sm font-medium truncate">{name}</p>
-      <div className="mt-1.5 space-y-1">
-        {lead.email && (
-          <div className="flex items-center gap-1.5 text-xs text-muted-foreground truncate">
-            <EnvelopeSimpleIcon className="h-3 w-3 shrink-0" />
-            <span className="truncate">{lead.email}</span>
-          </div>
-        )}
-        {lead.phone && (
-          <div className="flex items-center gap-1.5 text-xs text-muted-foreground truncate">
-            <PhoneIcon className="h-3 w-3 shrink-0" />
-            <span className="truncate">{lead.phone}</span>
-          </div>
-        )}
-      </div>
-      <div className="flex items-center justify-between mt-2 pt-2 border-t">
-        <span className="text-xs text-muted-foreground truncate">
-          {assigneeName ?? "Unassigned"}
+      <p className="truncate px-3 text-[14px] font-medium leading-[1.4] text-[#101112]">{name}</p>
+      {lead.email && (
+        <div className="flex min-w-0 items-center gap-2 px-3 py-[3px] text-[13px] leading-[1.4] text-[#6b6f76]">
+          <EnvelopeSimpleIcon className="h-[14px] w-[14px] shrink-0 text-[#9a9ea5]" />
+          <span className="truncate">{lead.email}</span>
+        </div>
+      )}
+      {lead.phone && (
+        <div className="flex min-w-0 items-center gap-2 px-3 py-[3px] text-[13px] leading-[1.4] text-[#6b6f76]">
+          <PhoneIcon className="h-[14px] w-[14px] shrink-0 text-[#9a9ea5]" />
+          <span className="truncate">{lead.phone}</span>
+        </div>
+      )}
+      <div className="mt-[6px] flex items-center justify-between gap-2 px-3 text-[12px] tabular-nums text-[#9a9ea5]">
+        <span className="flex min-w-0 items-center gap-2 text-[13px] text-[#2b2d2f]">
+          {lead.assigned_to && assigneeName ? <MemberAvatar userId={lead.assigned_to} name={assigneeName} size={18} /> : null}
+          <span className={`truncate ${assigneeName ? "" : "text-[rgba(0,0,0,.42)]"}`}>{assigneeName ?? "Unassigned"}</span>
         </span>
-        <span className="text-xs text-muted-foreground flex items-center gap-1 shrink-0">
-          <ClockIcon className="h-3 w-3" />
-          {new Date(lead.created_at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
-        </span>
+        <span className="shrink-0">{formatDate(lead.created_at)}</span>
       </div>
     </Link>
   );
@@ -73,29 +71,30 @@ export function ListFunnelBoard({ lists, leadsByListId, memberNames, listCounts,
           : allLeads;
         const availableStatuses = listStatuses[list.id] ?? [];
         return (
-          <div key={list.id} className="flex flex-col w-80 min-w-80 shrink-0 h-full">
-            <div className="flex items-center gap-2 px-3 py-2.5 bg-card rounded-t-lg border border-b-0">
+          <div key={list.id} className="flex h-full w-80 min-w-80 shrink-0 flex-col rounded-lg bg-sidebar-bg">
+            <div className="flex shrink-0 items-center gap-2 px-3 py-3">
               <div
                 className="h-3 w-3 rounded-full shrink-0"
                 style={{ backgroundColor: list.color ?? "#94a3b8" }}
               />
               <h3 className="text-sm font-semibold truncate flex-1">{list.name}</h3>
-              <span className="text-xs text-muted-foreground bg-muted rounded-full px-2.5 py-0.5 font-medium">
-                {listCounts[list.id] ?? 0}
+              <span className="text-xs text-muted-foreground">
+                {listCounts[list.id] ?? 0} {(listCounts[list.id] ?? 0) === 1 ? "lead" : "leads"}
               </span>
               {availableStatuses.length > 0 && (
                 <Popover>
                   <PopoverTrigger asChild>
                     <button
                       type="button"
-                      className={`shrink-0 p-1 rounded transition-colors hover:bg-muted ${
+                      className={`shrink-0 rounded p-1 transition-colors hover:bg-black/5 ${
                         activeStatus && activeStatus !== "all"
                           ? "text-primary"
                           : "text-muted-foreground"
                       }`}
                       title="Filter by status"
+                      aria-label="Column menu: filter by status"
                     >
-                      <FunnelIcon className="h-3.5 w-3.5" />
+                      <DotsThreeIcon className="h-4 w-4" />
                     </button>
                   </PopoverTrigger>
                   <PopoverContent align="end" className="w-44 p-1">
@@ -130,8 +129,7 @@ export function ListFunnelBoard({ lists, leadsByListId, memberNames, listCounts,
                 </Popover>
               )}
             </div>
-            <div className="h-px bg-border" />
-            <div className="flex-1 overflow-y-auto space-y-2 p-2 border border-t-0 rounded-b-lg bg-muted/20 min-h-40">
+            <div className="min-h-40 flex-1 space-y-2 overflow-y-auto rounded-lg px-2 pb-2">
               {leads.length === 0 ? (
                 <div className="flex items-center justify-center h-full text-xs text-muted-foreground py-8">
                   No leads

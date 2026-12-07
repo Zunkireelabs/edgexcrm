@@ -59,7 +59,7 @@ function Card(p: CardProps) {
       </div>
       <div className="flex items-end justify-between gap-3 border-t px-3.5 py-3">
         <div className="min-w-0">
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{p.kicker}</div>
+          <div className="text-[11px] font-semibold text-muted-foreground">{p.kicker}</div>
           <div className="text-sm font-semibold">{p.name}</div>
           <div className="text-xs text-muted-foreground">{p.desc}</div>
         </div>

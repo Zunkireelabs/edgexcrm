@@ -2,6 +2,7 @@
 
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { DATE_RANGE_PRESETS, isDateRangePresetKey } from "../lib/date-range-presets";
+import { DateRangePresets } from "@/components/ui/date-range-presets";
 
 /**
  * "From date to now" preset filter for the insights dashboard — the RPC has no
@@ -26,24 +27,6 @@ export function DateRangeFilter() {
   }
 
   return (
-    <div className="flex flex-wrap gap-1.5 rounded-lg border border-border bg-background p-1">
-      {DATE_RANGE_PRESETS.map((preset) => {
-        const isSelected = preset.key === activeKey;
-        return (
-          <button
-            key={preset.key}
-            type="button"
-            onClick={() => handleSelect(preset.key)}
-            className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${
-              isSelected
-                ? "bg-primary text-primary-foreground"
-                : "text-muted-foreground hover:bg-muted hover:text-foreground"
-            }`}
-          >
-            {preset.label}
-          </button>
-        );
-      })}
-    </div>
+    <DateRangePresets options={DATE_RANGE_PRESETS.map((p) => ({ value: p.key, label: p.label }))} value={activeKey} onValueChange={handleSelect} />
   );
 }

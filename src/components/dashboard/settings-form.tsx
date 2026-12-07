@@ -267,7 +267,7 @@ export function SettingsForm({ tenant, formConfigs = [] }: SettingsFormProps) {
             </div>
           </div>
           <Button onClick={handleSave} disabled={saving || !canSave}>
-            {saving ? "Saving..." : "Save Settings"}
+            {saving ? "Saving..." : "Save settings"}
           </Button>
         </CardContent>
       </Card>

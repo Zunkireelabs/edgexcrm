@@ -1,3 +1,5 @@
+import { formatDateTime } from "@/lib/date";
+
 // 12-hour clock formatting for Outreach (AM / PM everywhere a person sees a time). Stored values stay 24-hour "HH:MM"
 // (that is what the database, the API and the due-time maths use); only what is SHOWN or PICKED is 12-hour.
 
@@ -19,14 +21,7 @@ export function formatMinutes12(totalMinutes: number): string {
 
 /** "Oct 3, 2026, 3:00 PM" in the viewer's own timezone, always with AM / PM whatever the browser's locale says. */
 export function formatDateTime12(d: Date): string {
-  return d.toLocaleString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-    hour12: true,
-  });
+  return formatDateTime(d);
 }
 
 /** Splits a 24-hour "HH:MM" into the pieces the picker shows. Returns null for empty / invalid. */

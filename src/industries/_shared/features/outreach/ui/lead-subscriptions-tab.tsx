@@ -39,7 +39,7 @@ interface LeadSubscriptionsTabProps {
   leadFirstName?: string | null;
   leadLastName?: string | null;
   leadEmail?: string | null;
-  /** Section headers in the 14/20/500 sentence-case style (the education lead detail) instead of the old uppercase caption. */
+  /** Section headers in the 14/20/500 sentence-case style (the education lead detail) instead of the old caption. */
   plainHeaders?: boolean;
 }
 
@@ -182,7 +182,7 @@ function Section({ title, count, hint, children }: { title: string; count?: numb
   return (
     <section className="space-y-2">
       <div>
-        <h4 className={plain ? "text-[14px] font-medium leading-5 text-black/[.63]" : "text-xs font-medium uppercase tracking-wide text-muted-foreground"}>
+        <h4 className={plain ? "text-[14px] font-medium leading-5 text-black/[.63]" : "text-xs font-medium text-muted-foreground"}>
           {title}
           {count ? ` (${count})` : ""}
         </h4>

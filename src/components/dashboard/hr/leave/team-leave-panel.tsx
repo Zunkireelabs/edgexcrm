@@ -23,6 +23,8 @@ import {
 } from "@/components/ui/select";
 import { useLeaveApproveReject } from "./use-leave-approve-reject";
 import type { LeaveRequestRow } from "./types";
+import { SectionHeading } from "@/components/ui/section-heading";
+import { EmptyState } from "@/components/ui/empty-state";
 
 interface TeamLeavePanelProps {
   canManageHR: boolean;
@@ -76,7 +78,7 @@ export function TeamLeavePanel({ canManageHR }: TeamLeavePanelProps) {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h2 className="text-base font-semibold">Team Leave — Pending Approvals</h2>
+        <SectionHeading as="h2">Pending approvals</SectionHeading>
         {canManageHR && (
           <Select value={scope} onValueChange={(v) => setScope(v as "team" | "all")}>
             <SelectTrigger className="w-40 h-8 text-xs">
@@ -95,10 +97,7 @@ export function TeamLeavePanel({ canManageHR }: TeamLeavePanelProps) {
           <CircleNotchIcon className="h-6 w-6 animate-spin text-muted-foreground" />
         </div>
       ) : requests.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-12 text-center text-muted-foreground">
-          <CheckSquareIcon className="h-10 w-10 mb-3 opacity-40" />
-          <p className="font-medium">No pending leave requests</p>
-        </div>
+        <EmptyState icon={<CheckSquareIcon />} title="No pending leave requests" />
       ) : (
         <Table>
           <TableHeader>

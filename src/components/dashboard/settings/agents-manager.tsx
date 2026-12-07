@@ -184,7 +184,7 @@ export function AgentsManager() {
           </div>
           <Button size="sm" onClick={openCreate}>
             <PlusIcon className="h-4 w-4 mr-1" />
-            Add Agent
+            Add agent
           </Button>
         </CardHeader>
         <CardContent>
