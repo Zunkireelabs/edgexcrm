@@ -231,6 +231,7 @@ export function ComposeEmailDialog({
     ? {
         name: tplSenderInfo.brand.name, logoUrl: tplSenderInfo.brand.logoUrl, color: tplSenderInfo.brand.color, accent: tplSenderInfo.brand.accent,
         helpEmail: tplSenderInfo.brand.helpEmail, mailingAddress: tplSenderInfo.mailing_address,
+        links: tplSenderInfo.brand.links ?? null, iconBase: tplSenderInfo.brand.iconBase ?? null,
         assetBase: typeof window !== "undefined" ? window.location.origin : null,
       }
     : null;

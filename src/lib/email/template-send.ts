@@ -126,6 +126,7 @@ export async function prepareTemplateEmail(args: {
   const brand: TemplateBrand = {
     name: args.brand.name, logoUrl: args.brand.logoUrl, color: args.brand.color, accent: args.brand.accent,
     helpEmail: args.brand.helpEmail, mailingAddress: args.mailingAddress, assetBase,
+    links: args.brand.links ?? null, iconBase: args.brand.iconBase ?? null,
   };
   const rendered = renderTemplateEmail({
     design: t.design,

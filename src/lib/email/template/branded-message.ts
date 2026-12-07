@@ -83,37 +83,39 @@ export function brandedHeaderRows(brand: BrandedBrand): string {
  * no flexbox, SVG or background-image), the website as text, then "Privacy Policy | Terms of Service". Without a hosted https icon
  * base the networks are plain text links. Returns "" when there is nothing to show, so an empty setup is byte-for-byte today's footer.
  */
-function footerLinksBlock(brand: BrandedBrand, on: { text: string; muted: string; light: boolean }, link: string): string {
+export function footerLinksBlock(brand: Pick<BrandedBrand, "links" | "iconBase">, on: { muted: string; light: boolean }, link: string, align: "left" | "center" = "left"): string {
   const links = cleanFooterLinks(brand.links);
   if (!links) return "";
   const base = brand.iconBase && /^https:\/\/[^\s"'<>]+$/i.test(brand.iconBase) ? brand.iconBase.replace(/\/+$/, "") : null;
   const socials = SOCIAL_KEYS.filter((k) => links[k]);
+  const center = align === "center";
+  const ta = center ? ";text-align:center" : "";
   let out = "";
   if (socials.length) {
     if (base) {
       const file = (k: string) => `${base}/${k}${on.light ? "-dark" : ""}.png`;
-      out += `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:14px"><tr>${socials
+      out += `<table role="presentation" cellpadding="0" cellspacing="0" border="0"${center ? ' align="center"' : ""} style="margin-top:14px${center ? ";margin-left:auto;margin-right:auto" : ""}"><tr>${socials
         .map((k, i) => `<td style="padding-right:${i === socials.length - 1 ? 0 : 10}px"><a href="${escapeHtml(links[k]!)}" style="text-decoration:none"><img src="${escapeHtml(file(k))}" width="24" height="24" alt="${SOCIAL_LABELS[k]}" style="display:block;border:0;outline:none;text-decoration:none;width:24px;height:24px"></a></td>`)
         .join("")}</tr></table>`;
     } else {
-      out += `<div style="margin-top:12px;font-size:13px;line-height:19px;color:${on.muted}">${socials
+      out += `<div style="margin-top:12px;font-size:13px;line-height:19px;color:${on.muted}${ta}">${socials
         .map((k) => `<a href="${escapeHtml(links[k]!)}" style="color:${link};text-decoration:underline">${SOCIAL_LABELS[k]}</a>`)
         .join(" &nbsp;&middot;&nbsp; ")}</div>`;
     }
   }
   if (links.website) {
-    out += `<div style="margin-top:12px;font-size:13px;line-height:19px"><a href="${escapeHtml(links.website)}" style="color:${link};text-decoration:underline">${escapeHtml(hostOf(links.website))}</a></div>`;
+    out += `<div style="margin-top:12px;font-size:13px;line-height:19px${ta}"><a href="${escapeHtml(links.website)}" style="color:${link};text-decoration:underline">${escapeHtml(hostOf(links.website))}</a></div>`;
   }
   const legal = [
     links.privacy ? `<a href="${escapeHtml(links.privacy)}" style="color:${on.muted};text-decoration:underline">Privacy Policy</a>` : "",
     links.terms ? `<a href="${escapeHtml(links.terms)}" style="color:${on.muted};text-decoration:underline">Terms of Service</a>` : "",
   ].filter(Boolean);
-  if (legal.length) out += `<div style="margin-top:12px;font-size:12px;line-height:18px;color:${on.muted}">${legal.join(" &nbsp;|&nbsp; ")}</div>`;
+  if (legal.length) out += `<div style="margin-top:12px;font-size:12px;line-height:18px;color:${on.muted}${ta}">${legal.join(" &nbsp;|&nbsp; ")}</div>`;
   return out;
 }
 
 /** The footer links as plain-text lines (for a text/plain part). Empty when none. */
-export function brandedFooterLinksText(brand: BrandedBrand): string[] {
+export function brandedFooterLinksText(brand: { name?: string; links?: FooterLinks | null }): string[] {
   const links = cleanFooterLinks(brand.links);
   if (!links) return [];
   const lines: string[] = [];

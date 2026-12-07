@@ -7,8 +7,9 @@
 // words, the brand and four study facts.
 
 import { escapeHtml, safeLogoUrl } from "@/lib/email/notify/base-layout";
-import { normalizeHex } from "@/lib/email/template/branded-message";
+import { normalizeHex, footerLinksBlock, brandedFooterLinksText } from "@/lib/email/template/branded-message";
 import { toPlain } from "@/lib/email/template/to-plain";
+import type { FooterLinks } from "@/lib/email/template/footer-links";
 import { ICON_IN_CIRCLE } from "@/lib/email/assets/email-asset-params";
 import type { DesignId, IconName } from "./templates";
 
@@ -21,6 +22,9 @@ export interface TemplateBrand {
   mailingAddress: string | null;
   /** Absolute origin of this app (https://…), where the public PNG route lives. Images are left out without a valid one. */
   assetBase: string | null;
+  /** Footer links + the https base of the hosted social icons (EDGEX-212). Absent / null = today's footer. */
+  links?: FooterLinks | null;
+  iconBase?: string | null;
 }
 
 export interface TemplateContent {
@@ -263,7 +267,7 @@ export function renderTemplateEmail(input: RenderInput): RenderedTemplate {
     const tc = dark ? "#D5DBF7" : MUTED, hc = dark ? "#ffffff" : TXT, lc = dark ? accent : color;
     const addr = brand.mailingAddress?.trim() ? `${escapeHtml(brand.mailingAddress.trim())}<br>` : "";
     const helpLine = help ? `<a href="mailto:${escapeHtml(help)}" style="color:${lc};text-decoration:none">${escapeHtml(help)}</a>` : "";
-    return `<div style="font-family:${F};font-size:12px;line-height:19px;color:${tc};text-align:${align}"><div style="font-size:14px;font-weight:bold;color:${hc};margin-bottom:4px">${name}</div>${addr}${helpLine}<div style="font-size:11px;margin-top:10px;color:${tc}">You received this because you are in touch with ${name} about studying abroad.</div></div>`;
+    return `<div style="font-family:${F};font-size:12px;line-height:19px;color:${tc};text-align:${align}"><div style="font-size:14px;font-weight:bold;color:${hc};margin-bottom:4px">${name}</div>${addr}${helpLine}${footerLinksBlock(brand, { muted: tc, light: !dark }, lc, align)}<div style="font-size:11px;margin-top:10px;color:${tc}">You received this because you are in touch with ${name} about studying abroad.</div></div>`;
   };
 
   const BODYTD = `font-family:${F};font-size:16px;line-height:26px;color:#3A4152`;
@@ -315,7 +319,7 @@ export function renderTemplateEmail(input: RenderInput): RenderedTemplate {
   if (hasCta) lines.push("", `${toPlain(ctaLabel)}: ${ctaUrl}`);
   if (signoff.trim()) lines.push("", toPlain(signoff));
   lines.push(input.sender.name?.trim() ? `${input.sender.name.trim()}, ${brand.name}` : `The ${brand.name} team`);
-  lines.push("", "--", brand.name, ...(brand.mailingAddress?.trim() ? [brand.mailingAddress.trim()] : []), ...(help ? [help] : []));
+  lines.push("", "--", brand.name, ...(brand.mailingAddress?.trim() ? [brand.mailingAddress.trim()] : []), ...(help ? [help] : []), ...brandedFooterLinksText(brand));
   const text = lines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
 
   return { html, text, unresolved, fillIns: fillInsIn(everything) };
