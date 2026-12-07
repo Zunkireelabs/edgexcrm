@@ -114,3 +114,23 @@ describe("buildNavIndex — Settings palette entries", () => {
     }
   });
 });
+
+describe("buildNavIndex — Pipeline page (EDGEX-216)", () => {
+  const pipeline = (industryId: string | null) =>
+    buildNavIndex({ ...BASE, industryId }).filter((r) => r.action.kind === "route" && r.action.href === "/pipeline");
+  it("education has no Pipeline result", () => {
+    expect(pipeline("education_consultancy")).toEqual([]);
+  });
+  it("it_agency, real_estate and others still do", () => {
+    for (const industry of ["it_agency", "real_estate", "travel_agency", null]) {
+      const r = pipeline(industry);
+      expect(r).toHaveLength(1);
+      expect(r[0].label).toBe("Pipeline");
+    }
+  });
+  it("education still finds All Leads and Inbox", () => {
+    const hrefs = buildNavIndex({ ...BASE }).map((r) => (r.action.kind === "route" ? r.action.href : null));
+    expect(hrefs).toContain("/leads");
+    expect(hrefs).toContain("/inbox");
+  });
+});
