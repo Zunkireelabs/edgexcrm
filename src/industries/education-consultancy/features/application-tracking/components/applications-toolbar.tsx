@@ -26,6 +26,7 @@ import { APPLICATION_TABS, SORT_LABELS, type ApplicationTab } from "../lib/appli
 import type { TabCounts } from "../lib/applications-url";
 import { COLUMN_WIDTHS, type ColumnWidth } from "../lib/board-view-prefs";
 import { useBelowMd } from "../hooks/use-below-md";
+import { ViewToggle } from "@/components/dashboard/view-toggle";
 
 const TAB_LABEL: Record<ApplicationTab, string> = { all: "All applications", mine: "My applications", stuck: "Stuck 30d+" };
 /** Phone tab labels (mockup state 1: one line, scrolls sideways if needed). */
@@ -193,37 +194,6 @@ function isTypingTarget(target: EventTarget | null): boolean {
   return target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
 }
 
-const BOARD_ICON = <><rect x="3" y="4" width="5" height="16" rx="1.5" /><rect x="10" y="4" width="5" height="11" rx="1.5" /><rect x="17" y="4" width="4" height="7" rx="1.5" /></>;
-const LIST_ICON = <path d="M4 6h16M4 12h16M4 18h16" />;
-
-/** Phone Board/List toggle (mockup `.seg`): icon-only 34x28 buttons at the right end of the tabs row. */
-function PhoneViewToggle({ view, onView }: { view: "board" | "list"; onView: (v: "board" | "list") => void }) {
-  const btn = (v: "board" | "list", label: string, icon: React.ReactNode) => (
-    <button
-      type="button"
-      title={label}
-      aria-label={label}
-      aria-pressed={view === v}
-      data-testid={`view-${v}-phone`}
-      onClick={() => onView(v)}
-      className={cn(
-        "inline-flex h-7 w-[34px] items-center justify-center rounded-[8px] text-ds-muted transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ds-ghost",
-        view === v && "bg-ds-surface text-ds-ink shadow-[0_1px_2px_rgba(0,0,0,.06),0_0_0_1px_rgba(0,0,0,.06)]",
-      )}
-    >
-      <svg viewBox="0 0 24 24" className="size-[15px]" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        {icon}
-      </svg>
-    </button>
-  );
-  return (
-    <span role="group" aria-label="View" className="inline-flex gap-0.5 rounded-[10px] bg-ds-hover p-0.5">
-      {btn("board", "Board", BOARD_ICON)}
-      {btn("list", "List", LIST_ICON)}
-    </span>
-  );
-}
-
 /** Phone chip row: shared chips + Filter trigger grow to 32px, the Filter chip gets the mockup's dashed border. */
 const PHONE_ROW =
   "contents max-md:flex max-md:min-w-0 max-md:flex-1 max-md:items-center max-md:gap-2 max-md:overflow-x-auto max-md:[scrollbar-width:none]! max-md:[&::-webkit-scrollbar]:hidden! max-md:mask-r-from-[calc(100%-16px)] max-md:[&_[data-testid=filter-chip]]:h-8 max-md:[&_[data-testid=applications-filter-trigger]]:h-8 max-md:[&_[data-testid=applications-filter-trigger]]:border max-md:[&_[data-testid=applications-filter-trigger]]:border-dashed max-md:[&_[data-testid=applications-filter-trigger]]:border-ds-ghost max-md:[&_[data-testid=applications-filter-trigger]]:rounded-[8px] max-md:[&_[data-testid=applications-filter-trigger]]:text-[13px]";
@@ -286,7 +256,7 @@ export function ApplicationsToolbar(p: ApplicationsToolbarProps) {
         counts={p.tabCounts}
         onSelect={p.onTab}
         right={p.view === "list" ? p.listActions : undefined}
-        phoneEnd={<PhoneViewToggle view={p.view} onView={p.onView} />}
+        phoneEnd={<ViewToggle value={p.view} onChange={p.onView} compact />}
       />
       <div className="flex min-h-[50px] flex-wrap items-center gap-2 border-b border-ds-border py-2 max-md:min-h-0 max-md:flex-nowrap">
         {phone && phoneSearch ? (
@@ -399,16 +369,7 @@ export function ApplicationsToolbar(p: ApplicationsToolbarProps) {
           </span>
         )}
         {p.view === "board" && <span aria-hidden="true" className="h-[18px] w-px bg-ds-border max-md:hidden" />}
-        <span className={cn(SEG, "max-md:hidden")} role="group" aria-label="View">
-          <button type="button" aria-pressed={p.view === "board"} data-testid="view-board" onClick={() => p.onView("board")} className={cn(SEG_BTN, p.view === "board" && SEG_ON)}>
-            <Svg>{BOARD_ICON}</Svg>
-            Board
-          </button>
-          <button type="button" aria-pressed={p.view === "list"} data-testid="view-list" onClick={() => p.onView("list")} className={cn(SEG_BTN, p.view === "list" && SEG_ON)}>
-            <Svg>{LIST_ICON}</Svg>
-            List
-          </button>
-        </span>
+        <ViewToggle value={p.view} onChange={p.onView} className="max-md:hidden" />
       </div>
     </div>
   );
