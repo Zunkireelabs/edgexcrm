@@ -31,7 +31,7 @@ export function SectionTabs({ items, value, onValueChange, "aria-label": ariaLab
     refs.current[next]?.focus();
   }
   return (
-    <div role="tablist" aria-label={ariaLabel} className={cn(SECTION_TAB_LIST, className)}>
+    <div data-look="v2" role="tablist" aria-label={ariaLabel} className={cn(SECTION_TAB_LIST, className)}>
       {items.map((it, i) => {
         const active = it.value === value;
         return (

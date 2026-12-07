@@ -29,6 +29,7 @@ function StatusDot({
   return (
     <span
       data-slot="status-dot"
+      data-look="v2"
       data-tone={tone}
       className={cn("inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-1.5 py-0.5 text-[11px] font-medium", t.pill, className)}
       {...props}

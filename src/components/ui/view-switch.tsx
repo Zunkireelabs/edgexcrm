@@ -20,6 +20,7 @@ export function ViewSwitch({ items, value, onValueChange, "aria-label": ariaLabe
 }) {
   return (
     <ToggleGroup.Root
+      data-look="v2"
       type="single"
       aria-label={ariaLabel}
       value={value}

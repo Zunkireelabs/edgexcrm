@@ -289,7 +289,6 @@ describe("UI consistency guard (EDGEX-198)", () => {
   it("17. number tiles use <StatTile>, not a hand-made big number (EDGEX-211 step 6a)", () => {
     const ALLOW: Record<string, string> = {
       "src/components/ui/stat-tile.tsx": "the shared piece",
-      "src/components/dashboard/stats-cards.tsx": "old Leads StatCard grid (KpiTile now uses StatTile)",
       "src/components/dashboard/orca/": "Orca overview pages: own design, not part of this clean-up",
       "src/components/dashboard/org-structure/org-structure-hierarchy.tsx": "layer count badge inside a diagram",
       "src/components/dashboard/lead/ai-insights-tab.tsx": "score inside a gauge",

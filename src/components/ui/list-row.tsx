@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 
 /** The box that holds a list of rows (EDGEX-211 step 6b): rounded, hairline dividers. */
 export function ListBox({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn("divide-y overflow-hidden rounded-xl border bg-card", className)}>{children}</div>;
+  return <div data-look="v2" className={cn("divide-y overflow-hidden rounded-xl border bg-card", className)}>{children}</div>;
 }
 
 /**
@@ -27,7 +27,7 @@ export function ListRow({ icon, title, status, details, actions, href, prefetch,
     </>
   );
   return (
-    <div onClick={onClick} className={cn("flex items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/40", onClick && "cursor-pointer", className)}>
+    <div data-look="v2" onClick={onClick} className={cn("flex items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/40", onClick && "cursor-pointer", className)}>
       {href ? <Link href={href} prefetch={prefetch} className="flex min-w-0 flex-1 items-center gap-3">{main}</Link> : <div className="flex min-w-0 flex-1 items-center gap-3">{main}</div>}
       {actions ? <div className="flex shrink-0 items-center gap-1">{actions}</div> : null}
     </div>

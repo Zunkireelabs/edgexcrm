@@ -17,7 +17,7 @@ export function FilterChips({ items, value, onValueChange, "aria-label": ariaLab
   items: FilterChipItem[]; value: string; onValueChange: (value: string) => void; "aria-label": string; className?: string;
 }) {
   return (
-    <div role="group" aria-label={ariaLabel} className={cn("flex flex-wrap gap-1.5", className)}>
+    <div data-look="v2" role="group" aria-label={ariaLabel} className={cn("flex flex-wrap gap-1.5", className)}>
       {items.map((it) => {
         const on = it.value === value;
         return (
