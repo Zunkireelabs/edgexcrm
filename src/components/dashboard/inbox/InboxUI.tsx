@@ -304,6 +304,7 @@ export function InboxUI({
           currentUserId={userId}
           ownerNames={ownerNames}
           onAccept={handleRowAccept}
+          userRole={userRole}
         />
       </div>
 

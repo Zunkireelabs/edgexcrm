@@ -18,6 +18,7 @@ import { ViewSwitch } from "@/components/ui/view-switch";
 import { InboxFilterMenu } from "./InboxFilterMenu";
 import { matchesSearch } from "@/lib/inbox/conversation-search";
 import { groupConversations } from "@/lib/inbox/group-conversations";
+import { brandChannelName, visibleChannels, visibleConversations } from "@/lib/inbox/channel-display";
 
 type ConversationRow = Record<string, unknown>;
 
@@ -45,6 +46,8 @@ interface ConversationListProps {
   ownerNames?: Record<string, string>;
   /** Accept a waiting website chat straight from its row (rows in "Needs you" only). */
   onAccept?: (id: string) => Promise<void>;
+  /** The person's role. Sandbox (test) channels and their chats show only to owners and admins. */
+  userRole?: string;
 }
 
 function formatRelative(ts: string | null | undefined): string {
@@ -76,7 +79,15 @@ export function ConversationList({
   currentUserId,
   ownerNames,
   onAccept,
+  userRole,
 }: ConversationListProps) {
+  // Hide test (sandbox) channels and chats from everyone but owners/admins; spell brand names right. Display only.
+  const shownChannels = useMemo(
+    () => visibleChannels(channels, userRole).map((ch) => ({ ...ch, label: brandChannelName(ch.display_name) })),
+    [channels, userRole],
+  );
+  const shownConversations = useMemo(() => visibleConversations(conversations, userRole), [conversations, userRole]);
+
   const [query, setQuery] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
 
@@ -94,11 +105,11 @@ export function ConversationList({
   }, []);
 
   const filtered = useMemo(() => {
-    return conversations.filter((c) => {
+    return shownConversations.filter((c) => {
       if (filterChannel !== "all" && c.channel_id !== filterChannel) return false;
       return matchesSearch(c, query);
     });
-  }, [conversations, filterChannel, query]);
+  }, [shownConversations, filterChannel, query]);
 
   // Open: grouped by what needs doing. Closed / All: one flat list, newest first (server order).
   const sections = useMemo(
@@ -110,7 +121,7 @@ export function ConversationList({
   );
 
   // Open conversations currently loaded (the number next to "Open").
-  const openCount = useMemo(() => conversations.filter((c) => c.status === "open").length, [conversations]);
+  const openCount = useMemo(() => shownConversations.filter((c) => c.status === "open").length, [shownConversations]);
 
   // One chip per filter that is on. Status lives in the switch, not here.
   const activeFilters: { key: string; label: string; clear: () => void }[] = [];
@@ -118,8 +129,8 @@ export function ConversationList({
     activeFilters.push({ key: "assignee", label: filterAssignee === "mine" ? "Me" : "Unassigned", clear: () => onFilterAssignee("all") });
   }
   if (filterChannel !== "all") {
-    const ch = channels.find((c) => c.id === filterChannel);
-    activeFilters.push({ key: "channel", label: ch?.display_name ?? "Channel", clear: () => onFilterChannel("all") });
+    const ch = shownChannels.find((c) => c.id === filterChannel);
+    activeFilters.push({ key: "channel", label: ch?.label ?? "Channel", clear: () => onFilterChannel("all") });
   }
   const clearFilters = () => {
     onFilterAssignee("all");
@@ -173,7 +184,7 @@ export function ConversationList({
           <InboxFilterMenu
             assignee={filterAssignee}
             onAssignee={onFilterAssignee}
-            channels={channels.map((ch) => ({ id: ch.id, label: ch.display_name }))}
+            channels={shownChannels}
             channel={filterChannel}
             onChannel={onFilterChannel}
             onClearAll={clearFilters}

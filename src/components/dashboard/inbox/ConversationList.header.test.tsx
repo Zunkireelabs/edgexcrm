@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // EDGEX-218: the Inbox list header. Status switch, search, Filter button count and the chip row (only when a filter is on).
 
-import { describe, it, expect, vi, afterEach } from "vitest";
+import { describe, it, expect, vi, afterEach, beforeAll } from "vitest";
 import { render, cleanup, screen, fireEvent, act } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { ConversationList } from "./ConversationList";
@@ -180,5 +180,39 @@ describe("Inline Accept (EDGEX-218 part 2e)", () => {
     expect(btn).toBeDisabled();
     await act(async () => finish());
     expect(btn).not.toBeDisabled();
+  });
+});
+
+describe("Channel names and sandbox (EDGEX-218 part 2f)", () => {
+  const channels = [
+    { id: "ch1", provider: "whatsapp", display_name: "Whatsapp", external_account_id: "1", status: "active" },
+    { id: "ch2", provider: "chatwoot", display_name: "Website chat", external_account_id: "2", status: "active" },
+    { id: "sb", provider: "sandbox", display_name: "Sandbox (dev)", external_account_id: "3", status: "active" },
+  ];
+  const rows = [row({ id: "a", contact_display_name: "Real Person" }), row({ id: "s", provider: "sandbox", channel_id: "sb", contact_display_name: "Test Bot" })];
+  const openMenu = () => fireEvent.click(screen.getByRole("button", { name: /Filter/ }));
+  beforeAll(() => {
+    globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver;
+  });
+
+  it("a counselor never sees the sandbox channel or its chats, and brand names are spelled right", () => {
+    show({ conversations: rows, channels, userRole: "counselor" });
+    expect(screen.queryByText("Test Bot")).toBeNull();
+    expect(screen.getByTestId("open-count")).toHaveTextContent("1");
+    openMenu();
+    expect(screen.getByRole("checkbox", { name: "WhatsApp" })).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: "Sandbox (dev)" })).toBeNull();
+  });
+
+  it("an owner sees them", () => {
+    show({ conversations: rows, channels, userRole: "owner" });
+    expect(screen.getByText("Test Bot")).toBeInTheDocument();
+    openMenu();
+    expect(screen.getByRole("checkbox", { name: "Sandbox (dev)" })).toBeInTheDocument();
+  });
+
+  it("the channel chip uses the fixed name", () => {
+    show({ conversations: rows, channels, filterChannel: "ch1" });
+    expect(screen.getByRole("button", { name: "Remove filter WhatsApp" })).toBeInTheDocument();
   });
 });
