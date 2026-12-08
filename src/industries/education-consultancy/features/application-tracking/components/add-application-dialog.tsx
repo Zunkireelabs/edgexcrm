@@ -5,6 +5,7 @@ import { CircleNotchIcon, MagnifyingGlassIcon } from "@/components/icons";
 import { profileIncompleteNotice } from "@/lib/blocking-notice";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { useChangeSnapshot, useDiscardGuard } from "@/components/ui/discard-guard";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogKeyHint, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -130,7 +131,11 @@ export function AddApplicationDialog({
   const selectedStageId = statusStages.some((s) => s.id === stageId) ? stageId : (defaultStage?.id ?? "");
   const presetStageId = initialStageId && statusStages.some((s) => s.id === initialStageId) ? initialStageId : null;
 
+  // EDGEX-224: bumped on every reset, so the fresh form (after close or "Add another") is the starting point for "changed".
+  const [fillCount, setFillCount] = useState(0);
+
   function resetForm() {
+    setFillCount((n) => n + 1);
     setUniversityName("");
     setUniversityId(null);
     setAddUniversityDialogOpen(false);
@@ -326,10 +331,22 @@ export function AddApplicationDialog({
   const canSubmit = !submitting && !!universityName.trim() && !!programName.trim()
     && (!pickMode || (!!selectedLead && !consentBlocked && profileMissing.length === 0));
 
+  // EDGEX-224: closing with typed values asks "Discard your changes?". The status counts only when someone picked one other
+  // than the default (the default arrives after opening and moves with the destination).
+  const autoStageId = presetStageId ?? defaultStage?.id ?? "";
+  const { isDirty } = useChangeSnapshot(
+    {
+      universityName, programName, intakeMonth, intakeYear, countries, degreeLevel, fieldOfStudy, deadline, agentId, appliedDate,
+      intakeStartDate, leadSearch, student: selectedLead?.id ?? "", stage: selectedStageId !== autoStageId ? selectedStageId : "",
+    },
+    `${open}:${fillCount}`,
+  );
+  const guard = useDiscardGuard({ isDirty, onClose: () => onOpenChange(false), onOpen: () => onOpenChange(true) });
+
   if (pickMode && !canManageApplications) return null;
 
   return (
-    <Dialog open={open} onOpenChange={(next) => { if (!submitting) onOpenChange(next); }}>
+    <Dialog open={open} onOpenChange={(next) => { if (!submitting) guard.onOpenChange(next); }}>
       <DialogContent size="md">
         <DialogHeader>
           <DialogTitle>Add application</DialogTitle>
@@ -580,7 +597,7 @@ export function AddApplicationDialog({
             </button>
             Add another
           </label>
-          <Button variant="outline" type="button" onClick={() => onOpenChange(false)} disabled={submitting}>Cancel</Button>
+          <Button variant="outline" type="button" onClick={() => void guard.requestClose()} disabled={submitting}>Cancel</Button>
           <Button type="submit" form="add-application-form" disabled={!canSubmit}>
             {submitting && <CircleNotchIcon className="h-4 w-4 animate-spin" />}
             Add application <DialogKeyHint>⌘↵</DialogKeyHint>
@@ -604,6 +621,7 @@ export function AddApplicationDialog({
       />
 
       {noticeDialog}
+      {guard.dialog}
     </Dialog>
   );
 }

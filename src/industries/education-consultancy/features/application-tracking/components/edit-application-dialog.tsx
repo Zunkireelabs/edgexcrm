@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { CircleNotchIcon } from "@/components/icons";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { useChangeSnapshot, useDiscardGuard } from "@/components/ui/discard-guard";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogKeyHint, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -110,10 +111,14 @@ export function EditApplicationDialog({
   const [addUniversityDialogOpen, setAddUniversityDialogOpen] = useState(false);
   const [pendingUniversityName, setPendingUniversityName] = useState("");
 
+  // EDGEX-224: bumped by the prefill below, so the application's saved values are the starting point for "changed".
+  const [fillCount, setFillCount] = useState(0);
+
   // Prefill each time the dialog opens (this is the old startEdit()). Deliberately keyed on `open` only, so a late
   // reference-data load never wipes what the admin has already typed.
   useEffect(() => {
     if (!open) return;
+    setFillCount((n) => n + 1);
     setUniversityName(application.university_name ?? "");
     setProgramName(application.program_name ?? "");
     // Best-effort: existing intake_term values are inconsistent free text
@@ -245,8 +250,15 @@ export function EditApplicationDialog({
 
   const canSubmit = !saving && !!universityName.trim() && !!programName.trim();
 
+  // EDGEX-224: closing with changed values asks "Discard your changes?"; after a save it closes with no question.
+  const { isDirty } = useChangeSnapshot(
+    { universityName, programName, intakeMonth, intakeYear, countries, degreeLevel, fieldOfStudy, deadline, offerType, offerLetterUrl, notes, agentId, appliedDate, intakeStartDate },
+    `${open}:${application.id}:${fillCount}`,
+  );
+  const guard = useDiscardGuard({ isDirty, onClose: () => onOpenChange(false), onOpen: () => onOpenChange(true) });
+
   return (
-    <Dialog open={open} onOpenChange={(next) => { if (!saving) onOpenChange(next); }}>
+    <Dialog open={open} onOpenChange={(next) => { if (!saving) guard.onOpenChange(next); }}>
       <DialogContent size="md">
         <DialogHeader>
           <DialogTitle>Edit application</DialogTitle>
@@ -421,7 +433,7 @@ export function EditApplicationDialog({
         </form>
 
         <DialogFooter>
-          <Button variant="outline" type="button" onClick={() => onOpenChange(false)} disabled={saving}>Cancel</Button>
+          <Button variant="outline" type="button" onClick={() => void guard.requestClose()} disabled={saving}>Cancel</Button>
           <Button type="submit" form="edit-application-form" disabled={!canSubmit}>
             {saving && <CircleNotchIcon className="h-4 w-4 animate-spin" />}
             Save changes <DialogKeyHint>⌘↵</DialogKeyHint>
@@ -442,6 +454,7 @@ export function EditApplicationDialog({
           if (programs.length === 1) setProgramName(programs[0].name);
         }}
       />
+      {guard.dialog}
     </Dialog>
   );
 }

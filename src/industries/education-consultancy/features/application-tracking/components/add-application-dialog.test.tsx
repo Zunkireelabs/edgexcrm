@@ -69,3 +69,40 @@ describe("AddApplicationDialog", () => {
     expect(screen.getByRole("switch", { name: "Add another" })).toHaveAttribute("aria-checked", "true");
   });
 });
+
+// EDGEX-224 part 3e: the shared "Discard your changes?" question.
+describe("AddApplicationDialog — discard question", () => {
+  const cancel = () => fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+  it("nothing typed (the default status is set on open): Cancel closes with no question", async () => {
+    const { onOpenChange } = renderDialog();
+    cancel();
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("typed values: Cancel asks; Keep editing keeps them; Discard closes with no POST", async () => {
+    const { onOpenChange } = renderDialog();
+    fill();
+    cancel();
+    expect(await screen.findByRole("alertdialog")).toHaveTextContent("Discard your changes?");
+    fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect((document.getElementById("app-program") as HTMLInputElement).value).toBe("Bachelor of Nursing");
+    cancel();
+    fireEvent.click(await screen.findByRole("button", { name: "Discard" }));
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    expect(posts()).toHaveLength(0);
+  });
+
+  it("'Add another' after a save: the cleared form is the new start, so Cancel closes with no question", async () => {
+    const { onOpenChange, onSaved } = renderDialog();
+    fireEvent.click(screen.getByRole("switch", { name: "Add another" }));
+    fill();
+    fireEvent.click(screen.getByRole("button", { name: /Add application/ }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+    cancel();
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+});

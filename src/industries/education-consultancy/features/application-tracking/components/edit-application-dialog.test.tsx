@@ -145,3 +145,64 @@ describe("EditApplicationDialog", () => {
     await waitFor(() => expect(save()).toBeEnabled()); // can retry
   });
 });
+
+// EDGEX-224 part 3e: the shared "Discard your changes?" question. The application's saved values are the starting point.
+describe("EditApplicationDialog — discard question", () => {
+  const props = {
+    studentName: "Asha Karki", onSaved: vi.fn(), agents: [], partnerColleges: [], countryOptions: [],
+    intakeMonths: ["January", "September"], intakeYears: ["2026", "2027"], studyLevels: ["Masters"], fieldsOfStudy: [],
+    createPartnerCollege: vi.fn(), createProgram: vi.fn(), fetchDistinctProgramNames: vi.fn(),
+  };
+  /** Esc on the pop-up. The focused University box may have its suggestion list open (its own layer): Esc closes that first. */
+  const esc = async () => {
+    if (screen.getAllByRole("dialog").length > 1) {
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+      await waitFor(() => expect(screen.getAllByRole("dialog")).toHaveLength(1));
+    }
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+  };
+
+  it("opening an application (its data filled in on open) does not count as a change: Esc closes with no question", async () => {
+    const onOpenChange = vi.fn();
+    const { rerender } = render(<EditApplicationDialog open={false} onOpenChange={onOpenChange} application={app()} {...props} />);
+    rerender(<EditApplicationDialog open onOpenChange={onOpenChange} application={app({ id: "a2", university_name: "Coventry" })} {...props} />);
+    await waitFor(() => expect(university().value).toBe("Coventry"));
+    await esc();
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("a changed field asks on Esc and on Cancel; Keep editing keeps it; Discard closes", async () => {
+    const { onOpenChange } = renderDialog();
+    fireEvent.change(program(), { target: { value: "MSc Finance" } });
+    await esc();
+    const ask = await screen.findByRole("alertdialog");
+    expect(ask).toHaveTextContent("Discard your changes?");
+    expect(ask).toHaveTextContent("What you typed will be lost.");
+    fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(program().value).toBe("MSc Finance");
+    expect(onOpenChange).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Discard" }));
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    expect(patches()).toHaveLength(0);
+  });
+
+  it("changing a field back to its saved value counts as unchanged", async () => {
+    const { onOpenChange } = renderDialog();
+    fireEvent.change(program(), { target: { value: "MSc" } });
+    fireEvent.change(program(), { target: { value: "MBA" } });
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("after a successful save it closes with no question", async () => {
+    const { onOpenChange } = renderDialog();
+    fireEvent.change(program(), { target: { value: "MSc Finance" } });
+    fireEvent.click(save());
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+});
