@@ -13,6 +13,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ApplicationsToolbar } from "../components/applications-toolbar";
+import { applicationSuggestionLoader } from "../lib/filter-suggestions";
 import {
   ApplicationsBoard,
   type ColumnPage,
@@ -254,6 +255,8 @@ export function ApplicationsWorkspace({
           ? (f.options ?? []).map((o) => ({ value: o.value, label: withCount("offer_type", o.value, o.label) }))
           : f.options?.map((o) => ({ value: o.value, label: o.label })) ?? []),
       countSources: counts,
+      // EDGEX-228: University / Program value boxes suggest names as you type (loaded on first open).
+      suggestionLoader: applicationSuggestionLoader,
     };
   }, [facets, filteredStages, teamMembers]);
 
