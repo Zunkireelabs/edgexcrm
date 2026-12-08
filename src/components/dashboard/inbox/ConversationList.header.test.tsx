@@ -74,3 +74,22 @@ describe("Inbox list header", () => {
     expect(screen.getByText("Bishal")).toBeInTheDocument();
   });
 });
+
+describe("Inbox list groups (EDGEX-218 part 2c)", () => {
+  const rows = [
+    row({ id: "w1", provider: "chatwoot", contact_display_name: "Waiting Web" }),
+    row({ id: "m1", contact_display_name: "Mine WA", assigned_to_user_id: "me", assignee_type: "human" }),
+    row({ id: "o1", contact_display_name: "Other WA" }),
+  ];
+  const headings = (c: HTMLElement) => Array.from(c.querySelectorAll("[data-group-heading]")).map((e) => e.textContent);
+
+  it("Open is grouped, with counts, empty groups left out", () => {
+    const { container } = show({ conversations: rows });
+    expect(headings(container)).toEqual(["Needs you1", "You're handling1", "Other1"]);
+  });
+  it("Closed and All are one flat list with no headings", () => {
+    expect(headings(show({ conversations: rows, filterStatus: "closed" }).container)).toEqual([]);
+    cleanup();
+    expect(headings(show({ conversations: rows, filterStatus: "all" }).container)).toEqual([]);
+  });
+});

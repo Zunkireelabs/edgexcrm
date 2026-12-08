@@ -11,6 +11,7 @@ import { formatDate } from "@/lib/date";
 import { ViewSwitch } from "@/components/ui/view-switch";
 import { InboxFilterMenu } from "./InboxFilterMenu";
 import { matchesSearch } from "@/lib/inbox/conversation-search";
+import { groupConversations } from "@/lib/inbox/group-conversations";
 
 type ConversationRow = Record<string, unknown>;
 
@@ -89,6 +90,15 @@ export function ConversationList({
       return matchesSearch(c, query);
     });
   }, [conversations, filterChannel, query]);
+
+  // Open: grouped by what needs doing. Closed / All: one flat list, newest first (server order).
+  const sections = useMemo(
+    () =>
+      filterStatus === "open"
+        ? groupConversations(filtered, currentUserId).map((g) => ({ key: g.key as string, title: g.title as string | null, rows: g.rows }))
+        : [{ key: "all", title: null as string | null, rows: filtered }],
+    [filtered, filterStatus, currentUserId],
+  );
 
   // Open conversations currently loaded (the number next to "Open").
   const openCount = useMemo(() => conversations.filter((c) => c.status === "open").length, [conversations]);
@@ -191,7 +201,15 @@ export function ConversationList({
             <p>No conversations</p>
           </div>
         ) : (
-          filtered.map((conv) => {
+          sections.map((sec) => (
+            <section key={sec.key} aria-label={sec.title ?? undefined}>
+              {sec.title && (
+                <div className="sticky top-0 z-[1] flex items-center gap-1.5 bg-ds-surface px-3 pt-3 pb-1.5 text-[12px] font-medium text-ds-muted" data-group-heading>
+                  {sec.title}
+                  <span className="rounded-[4px] bg-ds-hover px-[5px] text-[11px] leading-4 tabular-nums">{sec.rows.length}</span>
+                </div>
+              )}
+              {sec.rows.map((conv) => {
             const id = conv.id as string;
             const displayName = (conv.contact_display_name as string | null) || (conv.contact_phone as string | null) || "Unknown";
             const preview = conv.last_message_preview as string | null;
@@ -260,7 +278,9 @@ export function ConversationList({
                 </div>
               </button>
             );
-          })
+              })}
+            </section>
+          ))
         )}
       </div>
     </div>
