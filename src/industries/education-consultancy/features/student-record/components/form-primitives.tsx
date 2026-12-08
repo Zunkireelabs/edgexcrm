@@ -6,6 +6,8 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PhoneInput } from "@/components/ui/phone-input";
+import { LeadValueInput } from "@/components/dashboard/lead-value-suggestions";
+import type { LeadSuggestField } from "@/lib/leads/value-suggestions";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
@@ -131,6 +133,8 @@ export interface FieldDef {
   span?: 1 | 2;
   /** Required when type === "select" — the field's own options, e.g. Marital Status vs. a future field's own list. */
   options?: readonly { value: string; label: string }[];
+  /** A text box only (EDGEX-229): suggest values already in the tenant's leads from this column, e.g. City. */
+  suggestFrom?: LeadSuggestField;
 }
 
 /** Reserved dropdown value for the "+ Add new option…" row (never stored). */
@@ -249,6 +253,18 @@ export function EditableField({
         ) : (
           <>
             <Label htmlFor={field.key} className="sr-only">{label}</Label>
+            {field.suggestFrom && !readOnlyNote ? (
+              <LeadValueInput
+                field={field.suggestFrom}
+                id={field.key}
+                value={value}
+                onChange={onChange}
+                placeholder={compact ? `Set ${label.toLowerCase()}` : field.placeholder ?? `Enter ${field.label.toLowerCase()}`}
+                inputClassName={`h-9 text-sm ${redBorder}`}
+                disabled={!!disabled}
+                icon="none"
+              />
+            ) : (
             <Input
               id={field.key}
               type={field.type}
@@ -260,6 +276,7 @@ export function EditableField({
               readOnly={!!readOnlyNote}
               disabled={!!readOnlyNote || !!disabled}
             />
+            )}
             {readOnlyNote && <p className="mt-1 text-xs text-muted-foreground">{readOnlyNote}</p>}
             {warning && <p role="status" className="mt-1 text-xs font-medium text-[#b25e09]">{warning}</p>}
           </>

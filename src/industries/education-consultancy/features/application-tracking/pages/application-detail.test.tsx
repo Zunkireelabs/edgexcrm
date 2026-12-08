@@ -29,8 +29,9 @@ vi.mock("../components/stage-stepper-horizontal", () => ({
 }));
 vi.mock("../components/add-university-with-programs-dialog", () => ({ AddUniversityWithProgramsDialog: () => null }));
 vi.mock("../components/autocomplete-input", () => ({
-  AutocompleteInput: ({ value, onChange }: { value: string; onChange: (v: string) => void }) => (
-    <input aria-label="University" value={value} onChange={(e) => onChange(e.target.value)} />
+  // EDGEX-228: Program uses the suggestion box too; label each box by its id.
+  AutocompleteInput: ({ id, value, onChange }: { id?: string; value: string; onChange: (v: string) => void }) => (
+    <input aria-label={id === "edit-app-program" ? "Program" : "University"} value={value} onChange={(e) => onChange(e.target.value)} />
   ),
 }));
 vi.mock("@/components/dashboard/destinations-multi-select", () => ({ DestinationsMultiSelect: () => <div>DESTINATIONS</div> }));
@@ -39,6 +40,7 @@ vi.mock("../hooks/use-application-reference-data", () => ({
   useApplicationReferenceData: () => ({
     agents: [], partnerColleges: [], countries: [], intakeMonths: [], intakeYears: [],
     createPartnerCollege: vi.fn(), createProgram: vi.fn(), fetchDistinctProgramNames: vi.fn(),
+    programsByUniversity: {}, fetchPrograms: vi.fn(),
   }),
   getCollegeSuggestions: () => [],
 }));

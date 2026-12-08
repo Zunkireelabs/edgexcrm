@@ -232,14 +232,25 @@ export function InboxUI({
     return json?.error?.message ?? fallback;
   };
 
-  // "Accept this chat": the first person wins. If someone was faster, say who.
-  const handleAccept = async () => {
-    if (!selectedId) return;
-    const res = await fetch(`/api/v1/inbox/conversations/${selectedId}/claim`, { method: "POST" });
+  // "Accept this chat": the first person wins. If someone was faster, say who. Used by the thread's button and the list row.
+  const acceptChat = async (id: string): Promise<boolean> => {
+    const res = await fetch(`/api/v1/inbox/conversations/${id}/claim`, { method: "POST" });
     if (res.ok) toast.success("You're handling this chat");
     else toast.error(await apiMessage(res, "Couldn't accept this chat"));
     await reloadConversations();
-    await refreshOpenChat(selectedId).catch(() => {});
+    if (selectedIdRef.current === id) await refreshOpenChat(id).catch(() => {});
+    return res.ok;
+  };
+
+  const handleAccept = async () => {
+    if (!selectedId) return;
+    await acceptChat(selectedId);
+  };
+
+  // Accept from the list: then open that chat (a newly opened chat loads its messages on its own).
+  const handleRowAccept = async (id: string) => {
+    await acceptChat(id);
+    setSelectedId(id);
   };
 
   const moveChat = async (toUserId: string, success: string): Promise<boolean> => {
@@ -292,6 +303,8 @@ export function InboxUI({
           onFilterChannel={setFilterChannel}
           currentUserId={userId}
           ownerNames={ownerNames}
+          onAccept={handleRowAccept}
+          userRole={userRole}
         />
       </div>
 

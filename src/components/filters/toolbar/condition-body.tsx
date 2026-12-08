@@ -10,6 +10,7 @@ import { useEffect, useMemo, useState } from "react";
 import { FilterConditionEditor } from "@/components/filters/filter-condition-editor";
 import { newConditionForField } from "@/components/filters/condition-defaults";
 import type { FilterOption } from "@/components/ui/filter-dropdown";
+import type { SuggestGroup } from "@/components/ui/suggest-input";
 import type { FieldDef, FilterCondition, FilterTree } from "@/lib/filters/types";
 import { conditionForPickedValues, isOptionField, selectedValues, toggleValue } from "./chip-parts";
 import { toOptionRows, type CountSources } from "./option-view";
@@ -22,6 +23,16 @@ export interface CountLoader {
   load(fieldKey: string, signal: AbortSignal): Promise<ReadonlyMap<string, number> | null>;
 }
 
+/**
+ * EDGEX-228: lazily supplies "suggestions as you type" for a free-text field (Applications University /
+ * Program). Loaded only when that field's value box opens, like CountLoader. A field it doesn't support
+ * keeps the plain text box.
+ */
+export interface SuggestionLoader {
+  supports(fieldKey: string): boolean;
+  load(fieldKey: string, signal: AbortSignal): Promise<SuggestGroup[]>;
+}
+
 /** Everything the popovers need that comes from leads-table (kept as one object to avoid prop sprawl). */
 export interface OptionContext {
   getOptions: (field: FieldDef) => FilterOption[];
@@ -29,6 +40,7 @@ export interface OptionContext {
   countLoader?: CountLoader;
   /** Dot colours that live outside the option (a lead list's own colour), keyed field -> value -> colour. */
   optionColors?: Record<string, ReadonlyMap<string, string>>;
+  suggestionLoader?: SuggestionLoader;
 }
 
 export interface ConditionBodyProps {
@@ -71,6 +83,24 @@ export function ConditionBody({ field, conditionId, tree, onChange, onDone, ctx,
   const countsLoading = wantsLoaded && loaded?.key !== field.key;
   const extraCounts = loaded?.key === field.key ? loaded.map : null;
 
+  // Typed-value suggestions (text fields only). [] while loading or on failure: the box still takes free text.
+  const suggester = field.type === "text" && ctx.suggestionLoader?.supports(field.key) ? ctx.suggestionLoader : undefined;
+  const [suggested, setSuggested] = useState<{ key: string; groups: SuggestGroup[] } | null>(null);
+  useEffect(() => {
+    if (!suggester) return;
+    const controller = new AbortController();
+    suggester
+      .load(field.key, controller.signal)
+      .then((groups) => {
+        if (!controller.signal.aborted) setSuggested({ key: field.key, groups });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setSuggested({ key: field.key, groups: [] });
+      });
+    return () => controller.abort();
+  }, [suggester, field.key]);
+  const suggestions = suggester ? (suggested?.key === field.key ? suggested.groups : []) : undefined;
+
   const rows = useMemo(
     () => toOptionRows(field.key, options, ctx.countSources, extraCounts, ctx.optionColors?.[field.key]),
     [field.key, options, ctx.countSources, extraCounts, ctx.optionColors],
@@ -105,6 +135,7 @@ export function ConditionBody({ field, conditionId, tree, onChange, onDone, ctx,
       options={rows.map((r) => ({ value: r.value, label: r.label, color: r.color }))}
       initial={initial}
       canAdd={canAdd}
+      suggestions={suggestions}
     />
   );
 }
@@ -118,6 +149,7 @@ function GenericEditor({
   options,
   initial,
   canAdd,
+  suggestions,
 }: {
   field: FieldDef;
   conditionId: string;
@@ -127,10 +159,11 @@ function GenericEditor({
   options: FilterOption[];
   initial?: FilterCondition;
   canAdd: boolean;
+  suggestions?: SuggestGroup[];
 }) {
   const existing = findCondition(tree, conditionId);
   const [draft, setDraft] = useState<FilterCondition>(
-    () => initial ?? existing ?? { ...newConditionForField(field), id: conditionId },
+    () => initial ?? existing ?? { ...newConditionForField(field, { suggests: suggestions !== undefined }), id: conditionId },
   );
   return (
     <FilterConditionEditor
@@ -138,6 +171,7 @@ function GenericEditor({
       condition={draft}
       options={options}
       onChange={setDraft}
+      suggestions={suggestions}
       onApply={() => {
         if (!existing && !canAdd) return;
         onChange(upsertCondition(tree, draft));

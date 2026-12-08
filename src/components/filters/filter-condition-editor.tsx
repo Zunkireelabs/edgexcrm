@@ -7,6 +7,7 @@ import { CaretLeftIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import type { FieldDef, FilterCondition, FilterOperator, FilterValue } from "@/lib/filters/types";
 import type { FilterOption } from "@/components/ui/filter-dropdown";
+import type { SuggestGroup } from "@/components/ui/suggest-input";
 import { conditionSchema } from "@/lib/filters/schema";
 import { FilterOperatorPicker } from "./filter-operator-picker";
 import { FilterValueEditor } from "./filter-value-editor";
@@ -25,9 +26,11 @@ export interface FilterConditionEditorProps {
   // is already fixed. When present, the field label becomes a clickable
   // "‹ Field" back-navigation header instead of plain text.
   onBack?: () => void;
+  /** EDGEX-228: typed-value suggestions for a text field (see FilterValueEditor). */
+  suggestions?: SuggestGroup[];
 }
 
-export function FilterConditionEditor({ field, condition, options, onChange, onApply, onBack }: FilterConditionEditorProps) {
+export function FilterConditionEditor({ field, condition, options, onChange, onApply, onBack, suggestions }: FilterConditionEditorProps) {
   function handleOperatorChange(nextOp: FilterOperator) {
     onChange({ ...condition, op: nextOp, value: reshapeValueForOperator(field, condition.op, nextOp, condition.value) });
   }
@@ -66,7 +69,7 @@ export function FilterConditionEditor({ field, condition, options, onChange, onA
         <p className="px-1 text-xs font-medium text-muted-foreground">{headingLabel}</p>
       )}
       <FilterOperatorPicker field={field} value={condition.op} onChange={handleOperatorChange} />
-      <FilterValueEditor field={field} op={condition.op} value={condition.value} options={options} onChange={handleValueChange} />
+      <FilterValueEditor field={field} op={condition.op} value={condition.value} options={options} onChange={handleValueChange} suggestions={suggestions} />
       <div className="flex justify-end px-1 pt-1">
         <Button type="button" size="sm" className="h-7 text-xs" onClick={onApply} disabled={!isValid}>
           Apply

@@ -49,10 +49,12 @@ describe("ApplicationPipelineSettingsModal (buffered edits)", () => {
     fireEvent.change(screen.getAllByLabelText("Stage name")[1], { target: { value: "Offer made" } });
     fireEvent.blur(screen.getAllByLabelText("Stage name")[1]);
     fireEvent.click(screen.getByText("Cancel"));
-    expect(await screen.findByText("Discard changes?")).toBeInTheDocument();
+    // EDGEX-224: the shared question and wording.
+    expect(await screen.findByText("Discard your changes?")).toBeInTheDocument();
+    expect(screen.getByText("What you typed will be lost.")).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByText("Discard"));
-    expect(onClose).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
     expect(writes()).toEqual([]);
   });
 

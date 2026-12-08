@@ -3,7 +3,7 @@
 // EDGEX-192: Edit application is a Dialogs v1 form dialog (was inline editing on the detail page). The prefill and the
 // save were MOVED here from the page with every guard unchanged — these tests pin that behaviour.
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, cleanup, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, cleanup, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 
 class RO { observe() {} unobserve() {} disconnect() {} }
@@ -14,6 +14,14 @@ const { toast } = vi.hoisted(() => ({ toast: { success: vi.fn(), error: vi.fn() 
 vi.mock("sonner", () => ({ toast }));
 vi.mock("@/components/dashboard/destinations-multi-select", () => ({ DestinationsMultiSelect: () => <div>DESTINATIONS</div> }));
 vi.mock("./add-university-with-programs-dialog", () => ({ AddUniversityWithProgramsDialog: () => null }));
+// EDGEX-228: the dialog reads the per-university programs from the shared hook (module-cached on the page).
+const { refData } = vi.hoisted(() => ({
+  refData: { programsByUniversity: {} as Record<string, { id: string; university_id: string; name: string }[]>, fetchPrograms: vi.fn() },
+}));
+vi.mock("../hooks/use-application-reference-data", async (orig) => ({
+  ...(await orig<typeof import("../hooks/use-application-reference-data")>()),
+  useApplicationReferenceData: () => refData,
+}));
 // Native selects: Radix Select is awkward in jsdom, and only the values matter here.
 vi.mock("@/components/ui/select", () => ({
   Select: ({ value, onValueChange, children }: { value?: string; onValueChange?: (v: string) => void; children: React.ReactNode }) => (
@@ -143,5 +151,93 @@ describe("EditApplicationDialog", () => {
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
     expect(screen.getByRole("dialog", { name: "Edit application" })).toBeInTheDocument();
     await waitFor(() => expect(save()).toBeEnabled()); // can retry
+  });
+});
+
+// EDGEX-224 part 3e: the shared "Discard your changes?" question. The application's saved values are the starting point.
+describe("EditApplicationDialog — discard question", () => {
+  const props = {
+    studentName: "Asha Karki", onSaved: vi.fn(), agents: [], partnerColleges: [], countryOptions: [],
+    intakeMonths: ["January", "September"], intakeYears: ["2026", "2027"], studyLevels: ["Masters"], fieldsOfStudy: [],
+    createPartnerCollege: vi.fn(), createProgram: vi.fn(), fetchDistinctProgramNames: vi.fn(),
+  };
+  /** Esc on the pop-up. The focused University box may have its suggestion list open (its own layer): Esc closes that first. */
+  const esc = async () => {
+    if (screen.getAllByRole("dialog").length > 1) {
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+      await waitFor(() => expect(screen.getAllByRole("dialog")).toHaveLength(1));
+    }
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+  };
+
+  it("opening an application (its data filled in on open) does not count as a change: Esc closes with no question", async () => {
+    const onOpenChange = vi.fn();
+    const { rerender } = render(<EditApplicationDialog open={false} onOpenChange={onOpenChange} application={app()} {...props} />);
+    rerender(<EditApplicationDialog open onOpenChange={onOpenChange} application={app({ id: "a2", university_name: "Coventry" })} {...props} />);
+    await waitFor(() => expect(university().value).toBe("Coventry"));
+    await esc();
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("a changed field asks on Esc and on Cancel; Keep editing keeps it; Discard closes", async () => {
+    const { onOpenChange } = renderDialog();
+    fireEvent.change(program(), { target: { value: "MSc Finance" } });
+    await esc();
+    const ask = await screen.findByRole("alertdialog");
+    expect(ask).toHaveTextContent("Discard your changes?");
+    expect(ask).toHaveTextContent("What you typed will be lost.");
+    fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(program().value).toBe("MSc Finance");
+    expect(onOpenChange).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Discard" }));
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    expect(patches()).toHaveLength(0);
+  });
+
+  it("changing a field back to its saved value counts as unchanged", async () => {
+    const { onOpenChange } = renderDialog();
+    fireEvent.change(program(), { target: { value: "MSc" } });
+    fireEvent.change(program(), { target: { value: "MBA" } });
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("after a successful save it closes with no question", async () => {
+    const { onOpenChange } = renderDialog();
+    fireEvent.change(program(), { target: { value: "MSc Finance" } });
+    fireEvent.click(save());
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+});
+
+// EDGEX-228: Program suggests as you type, like Add application — the university's programs first.
+describe("EditApplicationDialog — Program suggestions (EDGEX-228)", () => {
+  it("lists the chosen university's programs first, then other programs, and keeps a typed value", async () => {
+    refData.programsByUniversity = {
+      u1: [{ id: "p1", university_id: "u1", name: "BTech in Computer Science" }],
+    };
+    const fetchDistinctProgramNames = vi.fn(async () => ["BTech in Civil Engineering", "BTech in Computer Science", "MSc Data Science"]);
+    renderDialog(app(), { partnerColleges: [{ id: "u1", name: "Arden", country: null }], fetchDistinctProgramNames });
+    await waitFor(() => expect(refData.fetchPrograms).toHaveBeenCalledWith("u1"));
+
+    const program = document.getElementById("edit-app-program") as HTMLInputElement;
+    fireEvent.focus(program);
+    fireEvent.change(program, { target: { value: "bt" } });
+
+    const list = await screen.findByRole("listbox");
+    await waitFor(() => expect(list.textContent).toContain("Other programs"));
+    expect(list.textContent).toContain("Programs at Arden");
+    const options = within(list).getAllByRole("option").map((o) => o.textContent);
+    // University's own program first; the catalog duplicate is not repeated; MSc doesn't match "bt".
+    expect(options).toEqual(["BTech in Computer Science", "BTech in Civil Engineering", 'Use "bt"']);
+    expect(list.querySelector("b")?.textContent).toBe("BT");
+
+    fireEvent.click(within(list).getByRole("option", { name: "BTech in Civil Engineering" }));
+    expect(program.value).toBe("BTech in Civil Engineering");
   });
 });

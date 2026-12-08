@@ -34,6 +34,7 @@ import { TemplateMarketplace } from "@/industries/education-consultancy/features
 import { TemplateComposeBody } from "@/industries/education-consultancy/features/email-templates/components/template-compose-body";
 import { useTemplateValues } from "@/industries/education-consultancy/features/email-templates/hooks/use-template-values";
 import { initialTemplateState, renderInputOf, type TemplateState } from "@/industries/education-consultancy/features/email-templates/lib/state";
+import { richTextKey, useChangeSnapshot, useDiscardGuard } from "@/components/ui/discard-guard";
 import { fillInsByPart, fillPlaceholders, missingByPart, renderTemplateEmail, type TemplateBrand } from "@/industries/education-consultancy/features/email-templates/lib/render";
 import { cn } from "@/lib/utils";
 import { readyEmail, DESIGNS } from "@/industries/education-consultancy/features/email-templates/lib/templates";
@@ -155,9 +156,13 @@ export function ComposeEmailDialog({
   const attachSummary = attachmentSummary([...attached.map((d) => ({ file_size: d.file_size })), ...deviceFiles.map((f) => ({ file_size: f.size }))]);
   const attachBlocked = attachSummary.tooMany || attachSummary.tooBig;
 
+  // EDGEX-224: bumped whenever the fields are (re)filled, so what the pop-up opened with is the starting point for "changed".
+  const [fillCount, setFillCount] = useState(0);
+
   // Sync fields when dialog opens (fresh compose) or replyContext changes
   useEffect(() => {
     if (open) {
+      setFillCount((n) => n + 1);
       if (replyContext) {
         setFromAccountId(replyFromAccountId(replyContext.thread));
         setTo(replyContext.lastMessage.from_email);
@@ -413,7 +418,25 @@ export function ComposeEmailDialog({
     setDeviceFiles([]);
     setTpl(initialTemplateState());
     setPlainReply(false);
+    setFillCount((n) => n + 1);
   };
+
+  // EDGEX-224: "changed" = To / Cc / Bcc / Subject / message / attachments differ from how the pop-up opened. The template
+  // (which ready email, its design and words) counts too; its internal counters (rev, edited) do not. Files compare by name.
+  // The message and the template words compare by their VISIBLE text (+ pictures): the editors re-emit the same words in
+  // different markup, which must not look like a change. A formatting-only edit (bold, no new words) is not a change.
+  const draftNow = {
+    to, cc, bcc, subject,
+    body: richTextKey(bodyHtml),
+    tpl: {
+      emailId: tpl.emailId, design: tpl.design, ctaUrl: tpl.ctaUrl,
+      eyebrow: richTextKey(tpl.eyebrow), heading: richTextKey(tpl.heading), bodyHtml: richTextKey(tpl.bodyHtml),
+      ctaLabel: richTextKey(tpl.ctaLabel), signoff: richTextKey(tpl.signoff),
+    },
+    attachments: [...attached.map((d) => `doc:${d.id}`), ...deviceFiles.map((f) => `file:${f.name}`)],
+  };
+  const { isDirty: draftChanged } = useChangeSnapshot(draftNow, `${open}:${fillCount}`);
+  const guard = useDiscardGuard({ isDirty: draftChanged && !sending, onClose: () => onOpenChange(false), onOpen: () => onOpenChange(true) });
 
   // Locked "From" display for reply mode
   const lockedInbox = isReply ? senders.find((i) => i.id === replyFromAccountId(replyContext.thread)) : null;
@@ -422,7 +445,7 @@ export function ComposeEmailDialog({
     : "Loading…";
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={guard.onOpenChange}>
       <DialogContent
         className={cn(
           "flex flex-col",
@@ -744,7 +767,7 @@ export function ComposeEmailDialog({
               Preview
             </Button>
           )}
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
+          <Button variant="outline" onClick={() => void guard.requestClose()}>
             Cancel
           </Button>
           <Button onClick={handleSend} disabled={!canSend || sending}>
@@ -764,6 +787,7 @@ export function ComposeEmailDialog({
           html={previewHtml}
         />
       )}
+      {guard.dialog}
     </Dialog>
   );
 }
