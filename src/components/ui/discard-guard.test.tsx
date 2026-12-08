@@ -4,7 +4,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
-import { Dialog, DialogContent, DialogTitle } from "./dialog";
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "./dialog";
 import { Button } from "./button";
 import { sameValues, useChangeSnapshot, useDiscardGuard } from "./discard-guard";
 
@@ -111,5 +111,39 @@ describe("useDiscardGuard", () => {
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Save" })); });
     expect(question()).toBeNull();
     expect(screen.getByText("state:closed")).toBeTruthy();
+  });
+});
+
+/** A form that opens through its own trigger button (Radix asks to open via onOpenChange(true)). */
+function TriggerForm() {
+  const [open, setOpen] = useState(false);
+  const [note, setNote] = useState("");
+  const { isDirty } = useChangeSnapshot({ note }, open);
+  const guard = useDiscardGuard({ isDirty, onClose: () => setOpen(false), onOpen: () => setOpen(true) });
+  return (
+    <>
+      <Dialog open={open} onOpenChange={guard.onOpenChange}>
+        <DialogTrigger asChild><Button>Add note</Button></DialogTrigger>
+        <DialogContent aria-describedby={undefined}>
+          <DialogTitle>Add note</DialogTitle>
+          <input aria-label="Note" value={note} onChange={(e) => setNote(e.target.value)} />
+        </DialogContent>
+      </Dialog>
+      {guard.dialog}
+    </>
+  );
+}
+
+describe("useDiscardGuard with a DialogTrigger", () => {
+  it("opens on the trigger and still asks on Esc when dirty", async () => {
+    render(<TriggerForm />);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Add note" })); });
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    type("Note", "something");
+    await esc();
+    expect(screen.getByText("Discard your changes?")).toBeTruthy();
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Discard" })); });
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });

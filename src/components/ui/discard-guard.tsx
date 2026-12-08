@@ -9,6 +9,7 @@ import { useConfirm } from "@/components/ui/confirm-dialog";
  *   const { isDirty } = useChangeSnapshot(values, open);           // changed = differs from how it opened
  *   const guard = useDiscardGuard({ isDirty, onClose });
  *   <Dialog open={open} onOpenChange={guard.onOpenChange}>          // Esc and × ask when dirty
+ *   (opened by its own <DialogTrigger>? pass onOpen: () => setOpen(true))
  *   <Button onClick={guard.requestClose}>Cancel</Button>            // Cancel asks when dirty
  *   onSaved → onClose()                                             // after Save/Send/Create: no question
  *   {guard.dialog}                                                  // render once
@@ -65,9 +66,14 @@ export interface DiscardGuardOptions {
   isDirty: boolean | (() => boolean);
   /** Really close the pop-up. Also call it directly after a successful Save / Send / Create. */
   onClose: () => void;
+  /**
+   * Open the pop-up. Needed when it opens through its own <DialogTrigger> / <SheetTrigger> (Radix then asks to open
+   * via onOpenChange(true)); a pop-up opened only from outside can leave it out.
+   */
+  onOpen?: () => void;
 }
 
-export function useDiscardGuard({ isDirty, onClose }: DiscardGuardOptions) {
+export function useDiscardGuard({ isDirty, onClose, onOpen }: DiscardGuardOptions) {
   const { confirm, confirmDialog } = useConfirm();
 
   /** Resolves true when it's fine to throw the changes away (nothing changed, or the user chose Discard). */
@@ -89,10 +95,11 @@ export function useDiscardGuard({ isDirty, onClose }: DiscardGuardOptions) {
     if (await confirmDiscard()) onClose();
   }, [confirmDiscard, onClose]);
 
-  /** Pass to <Dialog onOpenChange> / <Sheet onOpenChange>: Esc and × go through the question. */
+  /** Pass to <Dialog onOpenChange> / <Sheet onOpenChange>: opening goes to onOpen; Esc and × go through the question. */
   const onOpenChange = useCallback((open: boolean) => {
-    if (!open) void requestClose();
-  }, [requestClose]);
+    if (open) onOpen?.();
+    else void requestClose();
+  }, [onOpen, requestClose]);
 
   return { onOpenChange, requestClose, confirmDiscard, dialog: confirmDialog };
 }
