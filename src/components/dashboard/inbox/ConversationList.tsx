@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChatTextIcon, FunnelSimpleIcon, MagnifyingGlassIcon, PhoneIcon, UserIcon, XIcon } from "@/components/icons";
+import { ChatTextIcon, MagnifyingGlassIcon, PhoneIcon, UserIcon, XIcon } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { providerLabel } from "@/lib/inbox/provider-label";
@@ -9,6 +9,7 @@ import { ownerOf, requiresClaim } from "@/lib/inbox/claim-rules";
 import { readNeedsHuman } from "@/lib/inbox/ai-reply/config";
 import { formatDate } from "@/lib/date";
 import { ViewSwitch } from "@/components/ui/view-switch";
+import { InboxFilterMenu } from "./InboxFilterMenu";
 import { matchesSearch } from "@/lib/inbox/conversation-search";
 
 type ConversationRow = Record<string, unknown>;
@@ -150,18 +151,15 @@ export function ConversationList({
             />
             <kbd aria-hidden className="rounded-[4px] border border-ds-border px-1 text-[11px] leading-4 text-ds-muted">/</kbd>
           </label>
-          <button
-            type="button"
-            className="flex h-8 shrink-0 items-center gap-1.5 rounded-[8px] border border-ds-border bg-ds-surface px-2.5 text-[13px] font-medium text-ds-ink hover:bg-ds-hover/50"
-          >
-            <FunnelSimpleIcon aria-hidden className="size-3.5 text-ds-muted" />
-            Filter
-            {activeFilters.length > 0 && (
-              <span data-testid="filter-count" className="rounded-[4px] bg-ds-ink px-[5px] text-[11px] leading-4 text-white tabular-nums">
-                {activeFilters.length}
-              </span>
-            )}
-          </button>
+          <InboxFilterMenu
+            assignee={filterAssignee}
+            onAssignee={onFilterAssignee}
+            channels={channels.map((ch) => ({ id: ch.id, label: ch.display_name }))}
+            channel={filterChannel}
+            onChannel={onFilterChannel}
+            onClearAll={clearFilters}
+            activeCount={activeFilters.length}
+          />
         </div>
 
         {activeFilters.length > 0 && (
