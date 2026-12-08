@@ -80,7 +80,8 @@ export const CORE_IDENTITY_FIELDS = [
   { key: "email", label: "Email", type: "email" },
   { key: "phone", label: "Phone", type: "tel" },
   { key: "nationality", label: "Nationality", type: "select", options: NATIONALITY_OPTIONS },
-  { key: "city", label: "City", type: "text" },
+  // EDGEX-229: suggests cities already in the tenant's leads; any typed city is kept.
+  { key: "city", label: "City", type: "text", suggestFrom: "city" },
 ] as const;
 
 // Owner/admin-only on the server (applyLeadPatch rejects these fields for anyone else), so

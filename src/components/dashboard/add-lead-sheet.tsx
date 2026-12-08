@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { LeadValueInput } from "@/components/dashboard/lead-value-suggestions";
 import { PhoneInput } from "@/components/ui/phone-input";
 import { Label } from "@/components/ui/label";
 import {
@@ -527,10 +528,11 @@ export function AddLeadSheet({
       <Label htmlFor="city" className="text-xs text-gray-600">
         City
       </Label>
-      <Input
+      <LeadValueInput
+        field="city"
         id="city"
         value={formData.city}
-        onChange={(e) => updateField("city", e.target.value)}
+        onChange={(v) => updateField("city", v)}
         placeholder="Set city"
         disabled={isSubmitting}
       />
@@ -789,12 +791,15 @@ export function AddLeadSheet({
                         academicsError && level.gateEligible ? "border-red-500 ring-2 ring-red-200" : ""
                       }`}
                     />
-                    <Input
+                    <LeadValueInput
+                      field={`${level.key}_institution`}
+                      aria-label={`${level.label} school / college`}
                       placeholder="School / College"
                       value={academics[`${level.key}_institution`] || ""}
-                      onChange={(e) => updateAcademic(`${level.key}_institution`, e.target.value)}
+                      onChange={(v) => updateAcademic(`${level.key}_institution`, v)}
                       disabled={isSubmitting}
-                      className="h-9 text-sm"
+                      inputClassName="h-9 text-sm"
+                      icon="none"
                     />
                     <Input
                       placeholder="Passed year"
@@ -1004,10 +1009,11 @@ export function AddLeadSheet({
             <Label htmlFor="city" className="text-xs text-gray-600">
               City
             </Label>
-            <Input
+            <LeadValueInput
+              field="city"
               id="city"
               value={formData.city}
-              onChange={(e) => updateField("city", e.target.value)}
+              onChange={(v) => updateField("city", v)}
               placeholder="New York"
               disabled={isSubmitting}
             />

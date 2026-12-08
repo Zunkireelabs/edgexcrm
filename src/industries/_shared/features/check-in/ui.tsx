@@ -4,6 +4,7 @@ import { useState, useRef, useEffect, useCallback } from "react";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { useRouter } from "next/navigation";
 import { Input } from "@/components/ui/input";
+import { LeadValueInput } from "@/components/dashboard/lead-value-suggestions";
 import { PhoneInput } from "@/components/ui/phone-input";
 import { isValidPhoneForCountry, normalizePhoneForStorage } from "@/lib/phone-utils";
 import { Button } from "@/components/ui/button";
@@ -940,12 +941,13 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
                     {industryId === "education_consultancy" && (
                       <div className="space-y-1">
                         <Label htmlFor="city" className="text-xs">City</Label>
-                        <Input
+                        <LeadValueInput
+                          field="city"
                           id="city"
                           value={city}
-                          onChange={(e) => setCity(e.target.value)}
+                          onChange={setCity}
                           placeholder="Kathmandu"
-                          className="h-9"
+                          inputClassName="h-9"
                         />
                       </div>
                     )}
@@ -1095,11 +1097,14 @@ export function CheckInPage({ tenantId, pipelines, stages, teamMembers, allBranc
                                         : ""
                                     }`}
                                   />
-                                  <Input
+                                  <LeadValueInput
+                                    field={`${level.key}_institution`}
+                                    aria-label={`${level.label} school / college`}
                                     placeholder="School / College"
                                     value={academics[`${level.key}_institution`] || ""}
-                                    onChange={(e) => updateAcademic(`${level.key}_institution`, e.target.value)}
-                                    className="h-8 text-xs"
+                                    onChange={(v) => updateAcademic(`${level.key}_institution`, v)}
+                                    inputClassName="h-8 text-xs"
+                                    icon="none"
                                   />
                                   <Input
                                     placeholder="Passed year"
