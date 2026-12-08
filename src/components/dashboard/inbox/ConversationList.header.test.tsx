@@ -2,7 +2,7 @@
 // EDGEX-218: the Inbox list header. Status switch, search, Filter button count and the chip row (only when a filter is on).
 
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, cleanup, screen, fireEvent } from "@testing-library/react";
+import { render, cleanup, screen, fireEvent, act } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { ConversationList } from "./ConversationList";
 
@@ -140,5 +140,45 @@ describe("Inbox rows (EDGEX-218 part 2d)", () => {
     expect(screen.getByRole("button", { name: /Sita/ })).toHaveAttribute("aria-current", "true");
     fireEvent.click(screen.getByRole("button", { name: /Bishal/ }));
     expect(props.onSelect).toHaveBeenCalledWith("b");
+  });
+});
+
+describe("Inline Accept (EDGEX-218 part 2e)", () => {
+  const meta = { needs_human: { at: "2026-11-25T10:00:00Z", reason: "out_of_knowledge" } };
+  const rows = [
+    row({ id: "wait", provider: "chatwoot", contact_display_name: "Waiting" }),
+    row({ id: "human", provider: "chatwoot", contact_display_name: "Human", meta }),
+    row({ id: "ai", provider: "chatwoot", contact_display_name: "Bot", ai_autonomy: "autonomous" }),
+    row({ id: "mine", provider: "chatwoot", contact_display_name: "Mine", assignee_type: "human", assigned_to_user_id: "me" }),
+    row({ id: "wa", provider: "whatsapp", contact_display_name: "WA" }),
+  ];
+  const acceptButtons = () => screen.queryAllByRole("button", { name: /^Accept chat with/ }).map((b) => b.getAttribute("aria-label"));
+
+  it("shows Accept only on Needs you rows (waiting or needs a human), never on AI, owned or other-channel rows", () => {
+    show({ conversations: rows, onAccept: vi.fn(async () => {}) });
+    expect(acceptButtons()).toEqual(["Accept chat with Human", "Accept chat with Waiting"]);
+  });
+
+  it("no Accept in the flat Closed / All lists, or without an onAccept handler", () => {
+    show({ conversations: rows, onAccept: vi.fn(async () => {}), filterStatus: "all" });
+    expect(acceptButtons()).toEqual([]);
+    cleanup();
+    show({ conversations: rows });
+    expect(acceptButtons()).toEqual([]);
+  });
+
+  it("calls onAccept once with that chat, does not also select the row, and is disabled while it runs", async () => {
+    let finish!: () => void;
+    const onAccept = vi.fn(() => new Promise<void>((r) => { finish = r; }));
+    const { props } = show({ conversations: [rows[0]], onAccept });
+    const btn = screen.getByRole("button", { name: "Accept chat with Waiting" });
+    fireEvent.click(btn);
+    fireEvent.click(btn);
+    expect(onAccept).toHaveBeenCalledTimes(1);
+    expect(onAccept).toHaveBeenCalledWith("wait");
+    expect(props.onSelect).not.toHaveBeenCalled();
+    expect(btn).toBeDisabled();
+    await act(async () => finish());
+    expect(btn).not.toBeDisabled();
   });
 });

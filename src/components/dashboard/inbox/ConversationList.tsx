@@ -6,6 +6,7 @@ import {
   MessengerLogoIcon, WhatsappLogoIcon, XIcon,
 } from "@/components/icons";
 import { StatusDot } from "@/components/ui/status-dot";
+import { Button } from "@/components/ui/button";
 import { getInitials, memberInitialsColor, memberTint } from "@/lib/ui/member-gradient";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
@@ -42,6 +43,8 @@ interface ConversationListProps {
   currentUserId: string;
   /** user id -> name, to say who is handling a website chat. Optional. */
   ownerNames?: Record<string, string>;
+  /** Accept a waiting website chat straight from its row (rows in "Needs you" only). */
+  onAccept?: (id: string) => Promise<void>;
 }
 
 function formatRelative(ts: string | null | undefined): string {
@@ -72,6 +75,7 @@ export function ConversationList({
   onFilterChannel,
   currentUserId,
   ownerNames,
+  onAccept,
 }: ConversationListProps) {
   const [query, setQuery] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
@@ -222,6 +226,7 @@ export function ConversationList({
                   onSelect={onSelect}
                   currentUserId={currentUserId}
                   ownerNames={ownerNames}
+                  onAccept={sec.key === "needs_you" ? onAccept : undefined}
                 />
               ))}
             </section>
@@ -255,10 +260,12 @@ function claimTag(conv: ConversationRow, currentUserId: string, ownerNames?: Rec
 }
 
 function ConversationRowItem({
-  conv, selected, onSelect, currentUserId, ownerNames,
+  conv, selected, onSelect, currentUserId, ownerNames, onAccept,
 }: {
   conv: ConversationRow; selected: boolean; onSelect: (id: string) => void; currentUserId: string; ownerNames?: Record<string, string>;
+  onAccept?: (id: string) => Promise<void>;
 }) {
+  const [accepting, setAccepting] = useState(false);
   const id = conv.id as string;
   const name = conv.contact_display_name as string | null;
   const phone = conv.contact_phone as string | null;
@@ -270,6 +277,20 @@ function ConversationRowItem({
   const isLinked = !!conv.lead_id;
   const tag = claimTag(conv, currentUserId, ownerNames);
   const channel = CHANNEL_ICONS[provider] ?? { Icon: ChatCircleIcon, cls: "text-ds-text" };
+  // Only a website chat nobody owns can be accepted (the claim route enforces the same).
+  const canAccept =
+    !!onAccept &&
+    requiresClaim(provider) &&
+    ownerOf({ assignee_type: conv.assignee_type as string | null, assigned_to_user_id: conv.assigned_to_user_id as string | null }) === null;
+  const accept = async () => {
+    if (!onAccept || accepting) return;
+    setAccepting(true);
+    try {
+      await onAccept(id);
+    } finally {
+      setAccepting(false);
+    }
+  };
 
   return (
     <div data-conversation-row={id} className={cn("rounded-ds-sm transition-colors", selected ? "bg-ds-selected" : "hover:bg-ds-hover")}>
@@ -332,6 +353,22 @@ function ConversationRowItem({
           )}
         </span>
       </button>
+      {/* A sibling of the row button (never inside it), lined up under the tag */}
+      {canAccept && (
+        <div className="-mt-1 pr-2 pb-2.5 pl-[52px]">
+          <Button
+            look="v2"
+            variant="primary"
+            size="sm"
+            disabled={accepting}
+            onClick={accept}
+            aria-label={`Accept chat with ${displayName}`}
+            data-row-accept
+          >
+            Accept
+          </Button>
+        </div>
+      )}
     </div>
   );
 }
