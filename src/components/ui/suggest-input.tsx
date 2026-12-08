@@ -56,9 +56,12 @@ export interface SuggestInputProps {
   keepTyped?: boolean;
   /** Shown when the typed text matches nothing (filters: "Apply still searches for what you typed"). */
   emptyText?: string;
-  /** Caret on the right (form field, default) or a search glass on the left (filter value). */
-  icon?: "caret" | "search";
+  /** Caret on the right (form field, default), a search glass on the left (filter value), or none (tight grid cells). */
+  icon?: "caret" | "search" | "none";
   autoFocus?: boolean;
+  /** Runs when the box gets focus (e.g. to load suggestions lazily on first focus). */
+  onFocus?: () => void;
+  disabled?: boolean;
   className?: string;
   inputClassName?: string;
   "aria-label"?: string;
@@ -144,6 +147,8 @@ export function SuggestInput({
   emptyText,
   icon = "caret",
   autoFocus,
+  onFocus,
+  disabled,
   className,
   inputClassName,
   "aria-label": ariaLabel,
@@ -228,11 +233,12 @@ export function SuggestInput({
                 setActive(0);
                 if (!open && e.target.value) setOpen(true);
               }}
-              onFocus={() => setOpen(true)}
+              onFocus={() => { setOpen(true); onFocus?.(); }}
+              disabled={disabled}
               onClick={() => setOpen(true)}
               onKeyDown={onKeyDown}
               placeholder={placeholder}
-              className={cn(icon === "search" ? "pl-8" : "pr-8", inputClassName)}
+              className={cn(icon === "search" && "pl-8", icon === "caret" && "pr-8", inputClassName)}
               autoComplete="off"
             />
             {icon === "caret" && (
