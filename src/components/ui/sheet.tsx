@@ -88,6 +88,8 @@ function SheetContent({
   showOverlay = true,
   look = "legacy",
   size = "md",
+  dismissOnOutsideClick = false,
+  onInteractOutside,
   ...props
 }: React.ComponentProps<typeof SheetPrimitive.Content> & {
   side?: "top" | "right" | "bottom" | "left"
@@ -97,6 +99,11 @@ function SheetContent({
   size?: "md" | "lg"
   showCloseButton?: boolean
   showOverlay?: boolean
+  /**
+   * EDGEX-224: an outside click never closes a sheet; only ×, Cancel and Esc do. Set true only for a read-only
+   * preview, and add the file to the allowlist in dismiss-outside-guard.test.ts.
+   */
+  dismissOnOutsideClick?: boolean
 }) {
   return (
     <SheetPortal>
@@ -105,6 +112,10 @@ function SheetContent({
         data-slot="sheet-content"
         className={sheetContentClasses(side, look, size, className)}
         {...props}
+        onInteractOutside={(e) => {
+          onInteractOutside?.(e)
+          if (!dismissOnOutsideClick) e.preventDefault()
+        }}
       >
         {children}
         {showCloseButton && look === "v2" && (
