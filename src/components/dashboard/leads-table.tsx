@@ -13,6 +13,7 @@ import { isLeadsToolbarV2 } from "@/lib/leads/toolbar-v2";
 import type { LeadsBoardConfig } from "@/components/dashboard/leads/board-config";
 import { PipelineSettingsModal } from "@/components/pipeline/PipelineSettingsModal";
 import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Select,
@@ -3220,17 +3221,28 @@ export function LeadsTable({
                 </button>
               )}
               {view === "board" ? (
-                <button
-                  type="button"
-                  disabled
-                  title="Columns are set in the List view"
-                  className={`${CTRL} cursor-not-allowed opacity-50`}
-                  data-testid="view-settings-trigger"
-                >
-                  <SlidersHorizontalIcon className="size-4" />
-                  View settings
-                  <CaretDownIcon className="size-3.5 text-ds-faint" />
-                </button>
+                // A disabled button fires no pointer events, so the tooltip hangs off a
+                // focusable wrapper span instead (EDGEX-216).
+                <TooltipProvider>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <span tabIndex={0} className="inline-flex" data-testid="view-settings-disabled-hint">
+                        <button
+                          type="button"
+                          disabled
+                          aria-label="View settings (List view only)"
+                          className={`${CTRL} pointer-events-none cursor-not-allowed opacity-50`}
+                          data-testid="view-settings-trigger"
+                        >
+                          <SlidersHorizontalIcon className="size-4" />
+                          View settings
+                          <CaretDownIcon className="size-3.5 text-ds-faint" />
+                        </button>
+                      </span>
+                    </TooltipTrigger>
+                    <TooltipContent>List view only</TooltipContent>
+                  </Tooltip>
+                </TooltipProvider>
               ) : (
               <ColumnsPopover
                 trigger={

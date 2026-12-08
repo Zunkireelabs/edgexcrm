@@ -124,6 +124,15 @@ describe("Leads Board | List toggle", () => {
     expect(screen.queryByTestId("manage-statuses")).toBeNull();
   });
 
+  it("board view: greyed-out View settings explains itself with a 'List view only' tooltip", async () => {
+    render(<LeadsTable {...base} boardConfig={BOARD} initialView="board" pageHeading="Applications" />);
+    await screen.findByTestId("leads-board-body");
+    expect(screen.getByTestId("view-settings-trigger")).toBeDisabled();
+    const hint = screen.getByTestId("view-settings-disabled-hint");
+    fireEvent.focus(hint);
+    expect((await screen.findAllByText("List view only")).length).toBeGreaterThan(0);
+  });
+
   it("list view: no board, View settings enabled, no Manage statuses", async () => {
     render(<LeadsTable {...base} boardConfig={BOARD} initialView="list" pageHeading="Applications" />);
     expect(await screen.findByTestId("view-list")).toHaveAttribute("aria-pressed", "true");
