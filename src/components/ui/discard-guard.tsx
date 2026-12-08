@@ -71,9 +71,11 @@ export interface DiscardGuardOptions {
    * via onOpenChange(true)); a pop-up opened only from outside can leave it out.
    */
   onOpen?: () => void;
+  /** Where focus goes when the question closes (e.g. a page's own focus-return helper). */
+  onCloseAutoFocus?: (e: Event) => void;
 }
 
-export function useDiscardGuard({ isDirty, onClose, onOpen }: DiscardGuardOptions) {
+export function useDiscardGuard({ isDirty, onClose, onOpen, onCloseAutoFocus }: DiscardGuardOptions) {
   const { confirm, confirmDialog } = useConfirm();
 
   /** Resolves true when it's fine to throw the changes away (nothing changed, or the user chose Discard). */
@@ -87,8 +89,9 @@ export function useDiscardGuard({ isDirty, onClose, onOpen }: DiscardGuardOption
       cancelLabel: "Keep editing",
       tone: "danger",
       showKeyHint: false,
+      onCloseAutoFocus,
     });
-  }, [isDirty, confirm]);
+  }, [isDirty, confirm, onCloseAutoFocus]);
 
   /** For Cancel and custom close buttons. */
   const requestClose = useCallback(async () => {

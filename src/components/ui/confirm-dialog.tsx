@@ -22,11 +22,13 @@ export interface ConfirmDialogProps {
   icon?: ReactNode;
   /** The "↵" hint on the confirm button. Turn off when the safe button has focus (Enter does not confirm). */
   showKeyHint?: boolean;
+  /** Where focus goes when the box closes (e.g. a page's own focus-return helper). Default: Radix's own. */
+  onCloseAutoFocus?: (e: Event) => void;
   onConfirm: () => void | Promise<void>;
 }
 
 export function ConfirmDialog({
-  open, onOpenChange, title, description, confirmLabel = "Delete", cancelLabel = "Cancel", busyLabel, tone = "danger", icon, showKeyHint = true, onConfirm,
+  open, onOpenChange, title, description, confirmLabel = "Delete", cancelLabel = "Cancel", busyLabel, tone = "danger", icon, showKeyHint = true, onCloseAutoFocus, onConfirm,
 }: ConfirmDialogProps) {
   const [busy, setBusy] = useState(false);
   const busyText = busyLabel ?? (confirmLabel === "Delete" ? "Deleting…" : `${confirmLabel}…`);
@@ -46,7 +48,7 @@ export function ConfirmDialog({
 
   return (
     <AlertDialog open={open} onOpenChange={(o) => { if (!busy) onOpenChange(o); }}>
-      <AlertDialogContent>
+      <AlertDialogContent onCloseAutoFocus={onCloseAutoFocus}>
         <AlertDialogHeader icon={icon ?? (tone === "danger" ? <XIcon aria-hidden /> : undefined)} tone={tone === "danger" ? "danger" : undefined}>
           <AlertDialogTitle>{title}</AlertDialogTitle>
           {description && <AlertDialogDescription>{description}</AlertDialogDescription>}
@@ -75,6 +77,7 @@ export interface ConfirmOptions {
   tone?: "danger" | "default";
   icon?: ReactNode;
   showKeyHint?: boolean;
+  onCloseAutoFocus?: (e: Event) => void;
 }
 
 /** `if (!(await confirm({ title: "Delete this?" }))) return;` — render `confirmDialog` once. */

@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { restoreOrigin } from "../../lead-detail/focus-origin";
+import { useDiscardGuard } from "@/components/ui/discard-guard";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -545,8 +546,20 @@ export function PersonalDetailsDialog({ lead, open, onOpenChange, submissionHist
   };
 
   // Which question is on screen: confirm a save, or confirm throwing away typed changes (by the Cancel button, or by closing the pop-up).
-  const [confirm, setConfirm] = useState<null | "save" | "discard" | "discard-close" | "discard-nav">(null);
-  const [navDir, setNavDir] = useState<"next" | "prev" | null>(null);
+  // EDGEX-224: "Save these changes?" stays this dialog's own box; every discard case asks the shared question instead.
+  const [confirm, setConfirm] = useState<null | "save">(null);
+  const discardGuard = useDiscardGuard({
+    isDirty: () => computeChanges().hasChanges,
+    onClose: () => onOpenChange(false),
+    onCloseAutoFocus: layout === "sections" ? restoreOrigin : undefined,
+  });
+  /** Discard (close, or J / K to the next / previous lead): leave edit mode, close, then carry on to the lead asked for. */
+  const discardAndClose = async (nav?: "next" | "prev") => {
+    if (!(await discardGuard.confirmDiscard())) return;
+    cancelEditing();
+    onOpenChange(false);
+    if (nav) onNavKey?.(nav);
+  };
   // Edit profile: the section on show (null = the first with a gap) and what the consent form still needs.
   const [section, setSection] = useState<ProfileSectionId | null>(null);
   const [gaps, setGaps] = useState<{ missing: string[]; total: number; filled: number } | null>(null);
@@ -569,8 +582,8 @@ export function PersonalDetailsDialog({ lead, open, onOpenChange, submissionHist
     else setConfirm("save");
   };
   const requestCancel = () => {
-    if (computeChanges().hasChanges) setConfirm("discard");
-    else cancelEditing();
+    if (!computeChanges().hasChanges) return cancelEditing();
+    void discardGuard.confirmDiscard().then((ok) => { if (ok) cancelEditing(); });
   };
 
   const save = async () => {
@@ -697,7 +710,7 @@ export function PersonalDetailsDialog({ lead, open, onOpenChange, submissionHist
       if (isSaving) return; // never let a close interrupt an in-flight save
       // Closing (X, Esc, click outside) while editing would silently drop what was typed: ask first.
       if (isEditing && computeChanges().hasChanges) {
-        setConfirm("discard-close");
+        void discardAndClose();
         return;
       }
       setIsEditing(false);
@@ -705,37 +718,22 @@ export function PersonalDetailsDialog({ lead, open, onOpenChange, submissionHist
     onOpenChange(next);
   };
 
-  const changedCount = layout === "sections" && confirm !== null ? (() => { const c = computeChanges(); return Object.keys(c.patch).length + Object.keys(c.listsPayload).length; })() : 0;
-  const leadDisplayName = [coreIdentity.firstName, coreIdentity.lastName].filter(Boolean).join(" ") || "this student";
   const discardConfirm = (
     <AlertDialog open={confirm !== null} onOpenChange={(next) => { if (!next) setConfirm(null); }}>
       <AlertDialogContent className={layout === "sections" ? "max-w-[min(460px,calc(100%-2rem))]" : undefined} onCloseAutoFocus={layout === "sections" ? restoreOrigin : undefined}>
         <AlertDialogHeader>
-          <AlertDialogTitle>{confirm === "save" ? "Save these changes?" : "Discard your changes?"}</AlertDialogTitle>
-          <AlertDialogDescription>
-            {confirm === "save"
-              ? "The changes you made will be saved to this student's record."
-              : layout === "sections"
-                ? <>You edited {changedCount} field{changedCount === 1 ? "" : "s"} on <b className="font-semibold text-ds-ink">{leadDisplayName}</b>. They won&apos;t be saved.</>
-                : "You have unsaved changes. If you leave now, what you typed will be lost."}
-          </AlertDialogDescription>
+          <AlertDialogTitle>Save these changes?</AlertDialogTitle>
+          <AlertDialogDescription>The changes you made will be saved to this student&apos;s record.</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Keep editing</AlertDialogCancel>
           <AlertDialogAction
             onClick={() => {
-              const which = confirm;
               setConfirm(null);
-              if (which === "save") void save();
-              else if (which === "discard") cancelEditing();
-              else if (which === "discard-close" || which === "discard-nav") {
-                cancelEditing();
-                onOpenChange(false);
-                if (which === "discard-nav" && navDir) onNavKey?.(navDir);
-              }
+              void save();
             }}
           >
-            {confirm === "save" ? "Save" : <>Discard{layout === "sections" && <DialogKeyHint>↵</DialogKeyHint>}</>}
+            Save
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
@@ -939,7 +937,7 @@ export function PersonalDetailsDialog({ lead, open, onOpenChange, submissionHist
               return;
             }
             if (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable || t.getAttribute("role") === "combobox") return;
-            if (computeChanges().hasChanges) { e.preventDefault(); setNavDir(e.key.toLowerCase() === "j" ? "next" : "prev"); setConfirm("discard-nav"); }
+            if (computeChanges().hasChanges) { e.preventDefault(); void discardAndClose(e.key.toLowerCase() === "j" ? "next" : "prev"); }
           }}
         >
           <DialogHeader className="min-h-11 flex-row items-center justify-start gap-2 py-0">
@@ -974,6 +972,7 @@ export function PersonalDetailsDialog({ lead, open, onOpenChange, submissionHist
           </DialogFooter>
         </DialogContent>
         {discardConfirm}
+        {discardGuard.dialog}
       </Dialog>
     );
   }
@@ -1065,6 +1064,7 @@ export function PersonalDetailsDialog({ lead, open, onOpenChange, submissionHist
       </DialogContent>
 
       {discardConfirm}
+      {discardGuard.dialog}
     </Dialog>
   );
 }
