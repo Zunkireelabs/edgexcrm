@@ -25,6 +25,7 @@ import { SearchField } from "@/components/filters/toolbar/search-field";
 import { UnsavedBar } from "./unsaved-bar";
 import { DEFAULT_SORT, baselineFromState, discardToBaseline, isViewDirty, type SortState, type ViewBaseline } from "./view-state";
 import { PageTitle } from "@/components/ui/page-title";
+import { LIST_PAGE_FRAME } from "@/components/dashboard/list-page-frame";
 
 /** Registry keys offered first in the Filter menu. */
 export const MOST_USED_FILTER_KEYS = ["stage", "assignees", "last_activity_at"];
@@ -213,12 +214,12 @@ export function LeadsToolbar({
   return (
     <div className="shrink-0 bg-ds-surface" data-testid="leads-toolbar-v2">
       {/* Row 1 — title */}
-      <div className="flex min-h-[52px] items-center py-2 pl-4 pr-3">
+      <div className={LIST_PAGE_FRAME.titleRow}>
         <PageTitle className="w-full" count={total.toLocaleString()} description={description} actions={titleActions}>{title}</PageTitle>
       </div>
 
       {/* Row 2 — view tabs */}
-      <div className="flex h-10 items-center gap-0.5 border-b border-ds-border px-3">
+      <div className={LIST_PAGE_FRAME.tabsRow}>
         {viewTabs}
         <ViewTabs
           views={builtin}
@@ -256,7 +257,7 @@ export function LeadsToolbar({
       </div>
 
       {/* Row 3 — search · sort · filters */}
-      <div className="flex min-h-12 flex-wrap items-center gap-2 py-1.5 pl-4 pr-3">
+      <div className={LIST_PAGE_FRAME.toolbarRow}>
         <SearchField ref={searchRef} value={search.value} onChange={search.onChange} loading={search.loading} />
         {sortControl}
         <FilterChips fields={filter.fields} tree={filter.tree} onChange={filter.onChange} ctx={filter.ctx} maxConditions={filter.maxConditions} />
