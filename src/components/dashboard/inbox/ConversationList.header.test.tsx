@@ -216,3 +216,41 @@ describe("Channel names and sandbox (EDGEX-218 part 2f)", () => {
     expect(screen.getByRole("button", { name: "Remove filter WhatsApp" })).toBeInTheDocument();
   });
 });
+
+describe("'/' shortcut safety (EDGEX-218 review fix)", () => {
+  it("does nothing while a dialog or popover is open", () => {
+    show();
+    const box = screen.getByRole("searchbox", { name: "Search conversations" });
+    const dialog = document.createElement("div");
+    dialog.setAttribute("role", "dialog");
+    dialog.setAttribute("data-state", "open");
+    document.body.appendChild(dialog);
+    fireEvent.keyDown(document.body, { key: "/" });
+    expect(box).not.toHaveFocus();
+    dialog.remove();
+
+    const popper = document.createElement("div");
+    popper.setAttribute("data-radix-popper-content-wrapper", "");
+    document.body.appendChild(popper);
+    fireEvent.keyDown(document.body, { key: "/" });
+    expect(box).not.toHaveFocus();
+    popper.remove();
+  });
+
+  it("does nothing when another handler already used the key, or while typing in a field", () => {
+    show();
+    const box = screen.getByRole("searchbox", { name: "Search conversations" });
+    const other = (e: KeyboardEvent) => e.preventDefault();
+    document.addEventListener("keydown", other, { capture: true });
+    fireEvent.keyDown(document.body, { key: "/" });
+    expect(box).not.toHaveFocus();
+    document.removeEventListener("keydown", other, { capture: true });
+
+    const ta = document.createElement("textarea");
+    document.body.appendChild(ta);
+    ta.focus();
+    fireEvent.keyDown(ta, { key: "/" });
+    expect(ta).toHaveFocus();
+    ta.remove();
+  });
+});

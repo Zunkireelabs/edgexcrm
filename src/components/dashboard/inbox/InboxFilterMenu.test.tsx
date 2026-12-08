@@ -73,3 +73,12 @@ describe("InboxFilterMenu", () => {
     await waitFor(() => expect(screen.queryByText("Filters")).toBeNull());
   });
 });
+
+describe("InboxFilterMenu screen-reader hint (review fix)", () => {
+  it("each group's options sit in a group that says only one can be picked", () => {
+    show();
+    openMenu();
+    expect(screen.getByRole("group", { name: "Assigned to (pick one)" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Channel (pick one)" })).toBeInTheDocument();
+  });
+});

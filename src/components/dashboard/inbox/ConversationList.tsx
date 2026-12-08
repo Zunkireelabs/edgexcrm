@@ -94,7 +94,9 @@ export function ConversationList({
   // "/" anywhere on the Inbox page jumps to search, unless the person is already typing somewhere.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key !== "/" || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
+      // Never reach behind an open dialog (Hand over) or popover (Filter menu).
+      if (document.querySelector('[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"], [data-radix-popper-content-wrapper]')) return;
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
       e.preventDefault();
@@ -168,7 +170,7 @@ export function ConversationList({
         />
 
         <div className="flex gap-2">
-          <label className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-[8px] border border-ds-border px-2.5 focus-within:border-ds-muted">
+          <label className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-ds-sm border border-ds-border px-2.5 focus-within:border-ds-muted">
             <MagnifyingGlassIcon aria-hidden className="size-3.5 shrink-0 text-ds-muted" />
             <input
               ref={searchRef}
@@ -200,7 +202,7 @@ export function ConversationList({
                 type="button"
                 onClick={f.clear}
                 aria-label={`Remove filter ${f.label}`}
-                className="group flex items-center gap-1 rounded-[6px] bg-ds-hover py-[3px] pr-1.5 pl-2 text-[12px] font-medium text-ds-ink"
+                className="group flex items-center gap-1 rounded-ds-xs bg-ds-hover py-[3px] pr-1.5 pl-2 text-[12px] font-medium text-ds-ink"
               >
                 {f.label}
                 <XIcon aria-hidden className="size-3 text-ds-muted group-hover:text-ds-ink" />

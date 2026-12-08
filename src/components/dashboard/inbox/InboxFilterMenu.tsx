@@ -38,7 +38,7 @@ export function InboxFilterMenu({ assignee, onAssignee, channels, channel, onCha
         <button
           type="button"
           className={cn(
-            "flex h-8 shrink-0 items-center gap-1.5 rounded-[8px] border border-ds-border bg-ds-surface px-2.5 text-[13px] font-medium text-ds-ink hover:bg-ds-hover/50",
+            "flex h-8 shrink-0 items-center gap-1.5 rounded-ds-sm border border-ds-border bg-ds-surface px-2.5 text-[13px] font-medium text-ds-ink hover:bg-ds-hover/50",
             open && "bg-ds-hover/50",
           )}
         >
@@ -93,14 +93,19 @@ function FilterGroup({ title, optionCount, picked, children }: { title: string; 
         <span className="font-normal text-ds-faint">{optionCount}</span>
         {picked && <span className="ml-auto text-[12px] font-normal text-ds-muted">1 filter</span>}
       </button>
-      {expanded && <div className="pr-2 pb-2 pl-[30px]">{children}</div>}
+      {/* Looks like checkboxes (as the design), but only one can be on: say so to screen readers */}
+      {expanded && (
+        <div role="group" aria-label={`${title} (pick one)`} className="pr-2 pb-2 pl-[30px]">
+          {children}
+        </div>
+      )}
     </div>
   );
 }
 
 function Option({ label, checked, onToggle }: { label: string; checked: boolean; onToggle: (on: boolean) => void }) {
   return (
-    <label className="flex cursor-pointer items-center gap-2.5 rounded-[6px] p-1.5 text-[13px] text-ds-ink hover:bg-ds-hover">
+    <label className="flex cursor-pointer items-center gap-2.5 rounded-ds-xs p-1.5 text-[13px] text-ds-ink hover:bg-ds-hover">
       <Checkbox checked={checked} onCheckedChange={(v) => onToggle(v === true)} />
       {label}
     </label>
