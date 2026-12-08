@@ -218,7 +218,7 @@ export function ConversationList({
       </div>
 
       {/* List */}
-      <div className="flex-1 overflow-y-auto px-2 pt-1 pb-3">
+      <div className="flex-1 overflow-y-auto px-2 pb-3">
         {filtered.length === 0 ? (
           isFiltering ? (
             <EmptyState
