@@ -19,6 +19,7 @@ import {
 import { AutocompleteInput } from "./autocomplete-input";
 import { AddUniversityWithProgramsDialog } from "./add-university-with-programs-dialog";
 import { useApplicationReferenceData, getCollegeSuggestions } from "../hooks/use-application-reference-data";
+import { findCollegeId, programSuggestionGroups } from "../lib/program-suggestions";
 import { useEduTaxonomy } from "@/hooks/use-edu-taxonomy";
 import { useApplicationStatusOptions } from "../hooks/use-application-status-options";
 import { useBlockingNotice } from "@/components/dashboard/blocking-notice";
@@ -234,8 +235,7 @@ export function AddApplicationDialog({
   useEffect(() => {
     const trimmed = universityName.trim().toLowerCase();
     if (!trimmed) { setUniversityId(null); return; }
-    const match = partnerColleges.find((c) => c.name.toLowerCase() === trimmed);
-    setUniversityId(match?.id ?? null);
+    setUniversityId(findCollegeId(trimmed, partnerColleges));
   }, [universityName, partnerColleges]);
 
   useEffect(() => {
@@ -246,15 +246,16 @@ export function AddApplicationDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [universityId]);
 
-  // Empty until a university is chosen; catalog-filtered once the name resolves to
-  // an id. No applications-history dataset exists on this sheet, so an unresolved
-  // (legacy free-typed) university falls back to free text — never blocks entry.
-  const catalogProgramSuggestions = universityId
-    ? (programsByUniversity[universityId] ?? []).map((p) => p.name)
-    : [];
-  const effectiveProgramSuggestions = !universityName.trim()
-    ? []
-    : (universityId ? catalogProgramSuggestions : (pickMode ? programSuggestions : []));
+  // Empty until a university is chosen; catalog programs of that university once the name resolves to an id.
+  // No applications-history dataset exists on this sheet, so an unresolved (legacy free-typed) university
+  // falls back to free text (picker mode: programs from past applications) — never blocks entry.
+  // Same rule as Edit application (EDGEX-228, lib/program-suggestions.ts).
+  const programGroups = programSuggestionGroups({
+    universityName,
+    universityId,
+    programsByUniversity,
+    otherPrograms: universityId ? [] : pickMode ? programSuggestions : [],
+  });
 
   async function handleCreateCollege(name: string) {
     setPendingUniversityName(name);
@@ -451,7 +452,7 @@ export function AddApplicationDialog({
                 id="app-program"
                 value={programName}
                 onChange={setProgramName}
-                suggestions={effectiveProgramSuggestions}
+                groups={programGroups}
                 placeholder={!universityName.trim() ? "Select a university first" : "e.g. Master of Computer Science"}
                 onCreateNew={handleCreateProgram}
                 createLabel="program"

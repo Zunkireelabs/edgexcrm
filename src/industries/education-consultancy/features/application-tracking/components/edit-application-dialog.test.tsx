@@ -3,7 +3,7 @@
 // EDGEX-192: Edit application is a Dialogs v1 form dialog (was inline editing on the detail page). The prefill and the
 // save were MOVED here from the page with every guard unchanged — these tests pin that behaviour.
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, cleanup, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, cleanup, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 
 class RO { observe() {} unobserve() {} disconnect() {} }
@@ -14,6 +14,14 @@ const { toast } = vi.hoisted(() => ({ toast: { success: vi.fn(), error: vi.fn() 
 vi.mock("sonner", () => ({ toast }));
 vi.mock("@/components/dashboard/destinations-multi-select", () => ({ DestinationsMultiSelect: () => <div>DESTINATIONS</div> }));
 vi.mock("./add-university-with-programs-dialog", () => ({ AddUniversityWithProgramsDialog: () => null }));
+// EDGEX-228: the dialog reads the per-university programs from the shared hook (module-cached on the page).
+const { refData } = vi.hoisted(() => ({
+  refData: { programsByUniversity: {} as Record<string, { id: string; university_id: string; name: string }[]>, fetchPrograms: vi.fn() },
+}));
+vi.mock("../hooks/use-application-reference-data", async (orig) => ({
+  ...(await orig<typeof import("../hooks/use-application-reference-data")>()),
+  useApplicationReferenceData: () => refData,
+}));
 // Native selects: Radix Select is awkward in jsdom, and only the values matter here.
 vi.mock("@/components/ui/select", () => ({
   Select: ({ value, onValueChange, children }: { value?: string; onValueChange?: (v: string) => void; children: React.ReactNode }) => (
@@ -204,5 +212,32 @@ describe("EditApplicationDialog — discard question", () => {
     fireEvent.click(save());
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
     expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+});
+
+// EDGEX-228: Program suggests as you type, like Add application — the university's programs first.
+describe("EditApplicationDialog — Program suggestions (EDGEX-228)", () => {
+  it("lists the chosen university's programs first, then other programs, and keeps a typed value", async () => {
+    refData.programsByUniversity = {
+      u1: [{ id: "p1", university_id: "u1", name: "BTech in Computer Science" }],
+    };
+    const fetchDistinctProgramNames = vi.fn(async () => ["BTech in Civil Engineering", "BTech in Computer Science", "MSc Data Science"]);
+    renderDialog(app(), { partnerColleges: [{ id: "u1", name: "Arden", country: null }], fetchDistinctProgramNames });
+    await waitFor(() => expect(refData.fetchPrograms).toHaveBeenCalledWith("u1"));
+
+    const program = document.getElementById("edit-app-program") as HTMLInputElement;
+    fireEvent.focus(program);
+    fireEvent.change(program, { target: { value: "bt" } });
+
+    const list = await screen.findByRole("listbox");
+    await waitFor(() => expect(list.textContent).toContain("Other programs"));
+    expect(list.textContent).toContain("Programs at Arden");
+    const options = within(list).getAllByRole("option").map((o) => o.textContent);
+    // University's own program first; the catalog duplicate is not repeated; MSc doesn't match "bt".
+    expect(options).toEqual(["BTech in Computer Science", "BTech in Civil Engineering", 'Use "bt"']);
+    expect(list.querySelector("b")?.textContent).toBe("BT");
+
+    fireEvent.click(within(list).getByRole("option", { name: "BTech in Civil Engineering" }));
+    expect(program.value).toBe("BTech in Civil Engineering");
   });
 });

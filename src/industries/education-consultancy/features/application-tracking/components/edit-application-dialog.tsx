@@ -19,7 +19,8 @@ import {
 import { DestinationsMultiSelect } from "@/components/dashboard/destinations-multi-select";
 import { AutocompleteInput } from "./autocomplete-input";
 import { AddUniversityWithProgramsDialog } from "./add-university-with-programs-dialog";
-import { getCollegeSuggestions, type useApplicationReferenceData } from "../hooks/use-application-reference-data";
+import { getCollegeSuggestions, useApplicationReferenceData } from "../hooks/use-application-reference-data";
+import { findCollegeId, programSuggestionGroups } from "../lib/program-suggestions";
 import type { Application } from "@/types/database";
 
 type ReferenceData = ReturnType<typeof useApplicationReferenceData>;
@@ -172,6 +173,29 @@ export function EditApplicationDialog({
   // misses one — see getCollegeSuggestions().
   const collegeSuggestions = getCollegeSuggestions(partnerColleges, countries);
 
+  // EDGEX-228: Program suggests like Add application (lib/program-suggestions.ts): the chosen university's
+  // catalog programs first, then every other catalog program. The page passes no programs list, so the
+  // shared hook supplies it; its module cache means the page's reference lists are not fetched again.
+  const { programsByUniversity, fetchPrograms } = useApplicationReferenceData(open);
+  const universityId = findCollegeId(universityName, partnerColleges);
+  useEffect(() => {
+    if (open && universityId) fetchPrograms(universityId);
+    // fetchPrograms is a new closure each render and reads a module cache; universityId is the trigger.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, universityId]);
+  const [catalogPrograms, setCatalogPrograms] = useState<string[]>([]);
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    Promise.resolve(fetchDistinctProgramNames())
+      .then((names) => { if (!cancelled) setCatalogPrograms(names ?? []); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+    // The page hands a new fetchDistinctProgramNames each render; refetching on that would loop. Once per open.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+  const programGroups = programSuggestionGroups({ universityName, universityId, programsByUniversity, otherPrograms: catalogPrograms });
+
   // Settings' normal rolling window, plus the current application's own
   // out-of-window legacy year if it has one — so it's an actual selectable
   // option (see intakeYearLegacyOutOfRange above) instead of silently unable
@@ -299,7 +323,14 @@ export function EditApplicationDialog({
               <Label htmlFor="edit-app-program">
                 Program <span className="text-destructive">*</span>
               </Label>
-              <Input id="edit-app-program" value={programName} onChange={(e) => setProgramName(e.target.value)} placeholder="e.g. Master of Computer Science" />
+              <AutocompleteInput
+                id="edit-app-program"
+                value={programName}
+                onChange={setProgramName}
+                groups={programGroups}
+                placeholder="e.g. Master of Computer Science"
+                keepTyped
+              />
             </div>
           </div>
 
