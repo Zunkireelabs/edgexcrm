@@ -10,11 +10,19 @@ import { ComposeEmailDialog } from "./compose-email-dialog";
 import type { EmailThread } from "../hooks/use-email-threads";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
-vi.mock("./tiptap-editor", () => ({
-  TipTapEditor: ({ value, onChange }: { value: string; onChange: (v: string) => void }) => (
-    <textarea data-testid="body" value={value} onChange={(e) => onChange(e.target.value)} />
-  ),
-}));
+// Like the real editor, it re-emits its content on mount in its own markup (empty -> a trailing-break paragraph,
+// spaces -> &nbsp;). That must never look like a change.
+vi.mock("./tiptap-editor", async () => {
+  const { useEffect } = await import("react");
+  function TipTapEditor({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+    useEffect(() => {
+      onChange(value === "" ? '<p><br class="ProseMirror-trailingBreak"></p>' : `<p>${value.replace(/ /g, "&nbsp;")}</p><p></p>`);
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+    return <textarea data-testid="body" value={value} onChange={(e) => onChange(e.target.value)} />;
+  }
+  return { TipTapEditor };
+});
 
 const BRAND = { name: "Admizz Education", logoUrl: null, color: "#0D1282", accent: "#FDED22", helpEmail: "hello@admizz.com" };
 const COMPANY = {
@@ -145,13 +153,14 @@ describe("New email: outside click and the discard question (EDGEX-224)", () => 
     expect(question()).toBeNull();
   });
 
-  it("a Reply opens prefilled (To, Re: subject) and closes with no question when nothing was typed", async () => {
+  it("a Reply opens prefilled (To, Re: subject); the editor re-emits its empty body in its own markup; Esc closes with no question", async () => {
     const thread = {
       id: "t1", lead_id: "lead-1", contact_id: null, connected_email_account_id: null, subject: "Hi",
       emails: [{ id: "e1", direction: "inbound", provider: "resend", from_email: "sita@example.com", subject: "Hi", rfc_references: [], rfc_message_id: "m" }],
     } as unknown as EmailThread;
     const onOpenChange = renderDialog({ replyContext: { thread, lastMessage: thread.emails[0] } });
     await waitFor(() => expect(screen.getByPlaceholderText("Subject")).toHaveValue("Re: Hi"));
+    await waitFor(() => expect(screen.getByTestId("body")).toHaveValue('<p><br class="ProseMirror-trailingBreak"></p>'));
     await esc();
     expect(question()).toBeNull();
     expect(onOpenChange).toHaveBeenCalledWith(false);
@@ -181,6 +190,23 @@ describe("New email with templates (education)", () => {
     await waitFor(() => expect(screen.queryByTestId("template-marketplace")).not.toBeInTheDocument());
     expect(question()).toBeNull();
     await esc(); // now the draft: asks
+    expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
+    expect(onOpenChange).not.toHaveBeenCalled();
+  });
+});
+
+describe("message compared by its visible words (EDGEX-224 part 3d fix)", () => {
+  it("re-typing the same words in different markup is unchanged; one changed word asks", async () => {
+    const onOpenChange = renderDialog();
+    await ready();
+    fireEvent.change(screen.getByTestId("body"), { target: { value: "<p>Hi&nbsp;</p>" } });
+    fireEvent.change(screen.getByTestId("body"), { target: { value: "<p><br></p><p></p>" } });
+    await esc();
+    expect(question()).toBeNull();
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    onOpenChange.mockClear();
+    fireEvent.change(screen.getByTestId("body"), { target: { value: "<p>Hi Sita</p>" } });
+    await esc();
     expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
     expect(onOpenChange).not.toHaveBeenCalled();
   });

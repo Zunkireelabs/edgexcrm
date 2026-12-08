@@ -34,7 +34,7 @@ import { TemplateMarketplace } from "@/industries/education-consultancy/features
 import { TemplateComposeBody } from "@/industries/education-consultancy/features/email-templates/components/template-compose-body";
 import { useTemplateValues } from "@/industries/education-consultancy/features/email-templates/hooks/use-template-values";
 import { initialTemplateState, renderInputOf, type TemplateState } from "@/industries/education-consultancy/features/email-templates/lib/state";
-import { useChangeSnapshot, useDiscardGuard } from "@/components/ui/discard-guard";
+import { richTextKey, useChangeSnapshot, useDiscardGuard } from "@/components/ui/discard-guard";
 import { fillInsByPart, fillPlaceholders, missingByPart, renderTemplateEmail, type TemplateBrand } from "@/industries/education-consultancy/features/email-templates/lib/render";
 import { cn } from "@/lib/utils";
 import { readyEmail, DESIGNS } from "@/industries/education-consultancy/features/email-templates/lib/templates";
@@ -423,10 +423,16 @@ export function ComposeEmailDialog({
 
   // EDGEX-224: "changed" = To / Cc / Bcc / Subject / message / attachments differ from how the pop-up opened. The template
   // (which ready email, its design and words) counts too; its internal counters (rev, edited) do not. Files compare by name.
+  // The message and the template words compare by their VISIBLE text (+ pictures): the editors re-emit the same words in
+  // different markup, which must not look like a change. A formatting-only edit (bold, no new words) is not a change.
   const draftNow = {
     to, cc, bcc, subject,
-    body: bodyHtml === "<p></p>" ? "" : bodyHtml,
-    tpl: { emailId: tpl.emailId, design: tpl.design, eyebrow: tpl.eyebrow, heading: tpl.heading, bodyHtml: tpl.bodyHtml, ctaLabel: tpl.ctaLabel, ctaUrl: tpl.ctaUrl, signoff: tpl.signoff },
+    body: richTextKey(bodyHtml),
+    tpl: {
+      emailId: tpl.emailId, design: tpl.design, ctaUrl: tpl.ctaUrl,
+      eyebrow: richTextKey(tpl.eyebrow), heading: richTextKey(tpl.heading), bodyHtml: richTextKey(tpl.bodyHtml),
+      ctaLabel: richTextKey(tpl.ctaLabel), signoff: richTextKey(tpl.signoff),
+    },
     attachments: [...attached.map((d) => `doc:${d.id}`), ...deviceFiles.map((f) => `file:${f.name}`)],
   };
   const { isDirty: draftChanged } = useChangeSnapshot(draftNow, `${open}:${fillCount}`);

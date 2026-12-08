@@ -6,7 +6,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { useState } from "react";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "./dialog";
 import { Button } from "./button";
-import { sameValues, useChangeSnapshot, useDiscardGuard } from "./discard-guard";
+import { richTextKey, sameText, sameValues, useChangeSnapshot, useDiscardGuard, visibleText } from "./discard-guard";
 
 afterEach(cleanup);
 
@@ -145,5 +145,33 @@ describe("useDiscardGuard with a DialogTrigger", () => {
     expect(screen.getByText("Discard your changes?")).toBeTruthy();
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Discard" })); });
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+describe("visibleText / sameText (rich text compares by its words)", () => {
+  it("the same words in different markup count as the same", () => {
+    const a = "<p>Hi Sita,</p><p></p>";
+    expect(sameText(a, "<p>Hi&nbsp;Sita,</p>")).toBe(true);
+    expect(sameText(a, "<p>Hi Sita,<br></p>")).toBe(true);
+    expect(sameText(a, '<p class="x" data-a="1">Hi <span>Sita</span>,</p><p><br class="ProseMirror-trailingBreak"></p>')).toBe(true);
+    expect(sameText("", "<p></p>")).toBe(true);
+    expect(sameText(null, "<p><br></p>")).toBe(true);
+  });
+  it("block boundaries become a space, inline tags do not split words", () => {
+    expect(visibleText("<p>Hi</p><p>Sita</p>")).toBe("Hi Sita");
+    expect(visibleText("Hi <b>Si</b>ta &amp; co &#39;24")).toBe("Hi Sita & co '24");
+  });
+  it("one changed word is a change", () => {
+    expect(sameText("<p>Hi Sita,</p>", "<p>Hi Ram,</p>")).toBe(false);
+  });
+  it("adding a picture is a change even with no new words", () => {
+    expect(sameText("<p>Hi</p>", '<p>Hi</p><img src="https://x/a.png">')).toBe(false);
+    expect(richTextKey('<img alt="" src="https://x/a.png">').images).toEqual(["https://x/a.png"]);
+  });
+  it("a formatting-only edit is not a change (accepted trade-off)", () => {
+    expect(sameText("<p>Hi Sita</p>", "<p>Hi <strong>Sita</strong></p>")).toBe(true);
+  });
+  it("works inside sameValues", () => {
+    expect(sameValues({ body: richTextKey("<p>a</p>") }, { body: richTextKey("a<br>") })).toBe(true);
   });
 });

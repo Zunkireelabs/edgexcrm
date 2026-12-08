@@ -44,6 +44,47 @@ export function sameValues(a: unknown, b: unknown): boolean {
   return JSON.stringify(normalise(a)) === JSON.stringify(normalise(b));
 }
 
+const BLOCK_TAGS = "p|div|br|li|ul|ol|h[1-6]|blockquote|pre|tr|td|th|table|hr|section|article|header|footer";
+const ENTITIES: Record<string, string> = { nbsp: " ", amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", "#39": "'" };
+
+/**
+ * The words a person sees in a piece of rich-text HTML: tags stripped (block tags and <br> become a space, inline tags
+ * vanish), entities decoded, &nbsp; as a space, whitespace collapsed, trimmed. Editors (TipTap, the template editor's
+ * read-back) re-emit the same words with different markup; comparing this text keeps that from looking like a change.
+ * Trade-off (accepted): a formatting-only edit (bolding a word, no text change) does not count as a change.
+ */
+export function visibleText(html: string | null | undefined): string {
+  if (!html) return "";
+  return html
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(new RegExp(`<\\/?(?:${BLOCK_TAGS})\\b[^>]*>`, "gi"), " ")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&(#x[0-9a-f]+|#\d+|[a-z]+\d*|#39);/gi, (m, e: string) => {
+      const k = e.toLowerCase();
+      if (k in ENTITIES) return ENTITIES[k];
+      if (k.startsWith("#x")) return String.fromCodePoint(parseInt(k.slice(2), 16));
+      if (k.startsWith("#")) return String.fromCodePoint(parseInt(k.slice(1), 10));
+      return m;
+    })
+    .replace(/[\s\u00a0]+/g, " ")
+    .trim();
+}
+
+/**
+ * A rich-text value reduced to what matters for "changed": its visible words plus the pictures in it (by src), so
+ * inserting or removing an image still counts even though it adds no words. Use inside the values given to
+ * useChangeSnapshot / sameValues.
+ */
+export function richTextKey(html: string | null | undefined): { text: string; images: string[] } {
+  const images = Array.from((html ?? "").matchAll(/<img\b[^>]*?\bsrc\s*=\s*["']([^"']*)["']/gi), (m) => m[1]);
+  return { text: visibleText(html), images };
+}
+
+/** True when two pieces of rich text show the same words and the same pictures. */
+export function sameText(a: string | null | undefined, b: string | null | undefined): boolean {
+  return sameValues(richTextKey(a), richTextKey(b));
+}
+
 /**
  * Remembers the values a form had when `key` last changed (pass `open`, or e.g. `${open}:${loadedId}` when Edit
  * data arrives after opening) and says whether the current values differ. Prefilled values are the starting point.
