@@ -35,6 +35,29 @@ describe("statusTint", () => {
     expect(statusTint("#ea7a2b").bg).toBe("#fef7f2");
   });
 
+  it("strong reds: the name is neutral dark ink, only the dot stays red", () => {
+    for (const hex of ["#e5484d", "#ff0000", "#ef4444"]) {
+      const t = statusTint(hex);
+      expect(t.text).toBe("#101112");
+      expect(t.text).toBe(NEUTRAL_TINT.text);
+      expect(t.dot).toBe(hex);
+      expect(contrastRatio(t.text, t.bg)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it("soft reds / pinks (low saturation) and orange keep a darkened own-colour text", () => {
+    for (const hex of ["#d4a5a5", "#c9a0a8", "#f76b15"]) {
+      const t = statusTint(hex);
+      expect(t.text).not.toBe(NEUTRAL_TINT.text);
+      expect(t.text).not.toBe(hex);
+      expect(contrastRatio(t.text, t.bg)).toBeGreaterThanOrEqual(4.5);
+      // Same hue family: the darkened text keeps the colour's own channel order (red highest).
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(t.text.slice(i, i + 2), 16));
+      expect(r).toBeGreaterThan(g);
+      expect(r).toBeGreaterThanOrEqual(b);
+    }
+  });
+
   it("yellow and other light colours get a dark, readable text shade", () => {
     const y = statusTint("#facc15");
     expect(y.text).not.toBe("#facc15");

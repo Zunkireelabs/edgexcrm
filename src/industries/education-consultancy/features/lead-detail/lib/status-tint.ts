@@ -1,13 +1,14 @@
 // EDGEX-225: the soft colour set behind the student page's status selector. Status colours are tenant-chosen (bright red,
 // yellow, near-black, even white), so the tint must always stay calm: red must never read as an error, and the status
-// name must always be readable (WCAG AA, contrast >= 4.5:1 on the tint).
+// name must always be readable (WCAG AA, contrast >= 4.5:1 on the tint). For strong reds only the dot stays red: the
+// name is in neutral dark ink, so a red status never looks like an error message.
 
 export interface StatusTint {
   /** Card-top background: the colour mixed into white at ~6% (~4% for strong reds), always very light. */
   bg: string;
   /** 1px borders (selector, divider): the colour mixed into white at ~28%. */
   border: string;
-  /** Status name: the colour darkened until it reads at >= 4.5:1 on `bg`. */
+  /** Status name: the colour darkened until it reads at >= 4.5:1 on `bg`; neutral dark ink (#101112) for strong reds. */
   text: string;
   /** The colour itself. */
   dot: string;
@@ -66,7 +67,7 @@ function hueSat([r, g, b]: RGB): { h: number; s: number } {
   return { h: (h * 60 + 360) % 360, s };
 }
 
-/** A strong red: the card top gets a lower mix so it never reads as an alarm. */
+/** A strong red: the card top gets a lower mix and the name is in dark ink, so it never reads as an alarm. */
 function isStrongRed(c: RGB): boolean {
   const { h, s } = hueSat(c);
   return (h >= 345 || h <= 15) && s >= 0.5;
@@ -87,11 +88,15 @@ export function statusTint(hex: string | null | undefined): StatusTint {
     bg = mixWhite(c, amount);
   }
 
+  const border = toHex(mixWhite(c, 0.28));
+  // Strong red: the name is neutral dark ink; only the dot carries the red.
+  if (isStrongRed(c)) return { bg: toHex(bg), border, text: NEUTRAL_TINT.text, dot: toHex(c) };
+
   let text = c;
   for (let t = 0; contrastRatio(text, bg) < TEXT_MIN_CONTRAST && t < 1; ) {
     t = Math.min(1, t + 0.04);
     text = darken(c, t);
   }
 
-  return { bg: toHex(bg), border: toHex(mixWhite(c, 0.28)), text: toHex(text), dot: toHex(c) };
+  return { bg: toHex(bg), border, text: toHex(text), dot: toHex(c) };
 }
