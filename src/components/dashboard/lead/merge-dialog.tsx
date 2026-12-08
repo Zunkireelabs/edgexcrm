@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import type { Lead } from "@/types/database";
-import {  } from "@/lib/date";
+import { formatDate } from "@/lib/date";
 
 interface MergeDialogProps {
   leadA: Lead;
@@ -42,10 +42,6 @@ function formatFieldValue(lead: Lead, key: keyof Lead): string {
     return entries.length ? entries.map(([k, v]) => `${k}: ${v}`).join(", ") : "—";
   }
   return String(val);
-}
-
-function formatDate(iso: string): string {
-  return formatDate(iso);
 }
 
 export function MergeDialog({ leadA, leadB, open, onOpenChange, onMerged }: MergeDialogProps) {
