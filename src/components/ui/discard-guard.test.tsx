@@ -161,6 +161,10 @@ describe("visibleText / sameText (rich text compares by its words)", () => {
     expect(visibleText("<p>Hi</p><p>Sita</p>")).toBe("Hi Sita");
     expect(visibleText("Hi <b>Si</b>ta &amp; co &#39;24")).toBe("Hi Sita & co '24");
   });
+  it("an out-of-range numeric entity never throws (kept as typed)", () => {
+    expect(() => visibleText("<p>a &#99999999; &#x110000; b</p>")).not.toThrow();
+    expect(visibleText("<p>a &#99999999; b &#x41;</p>")).toBe("a &#99999999; b A");
+  });
   it("one changed word is a change", () => {
     expect(sameText("<p>Hi Sita,</p>", "<p>Hi Ram,</p>")).toBe(false);
   });

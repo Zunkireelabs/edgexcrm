@@ -62,8 +62,11 @@ export function visibleText(html: string | null | undefined): string {
     .replace(/&(#x[0-9a-f]+|#\d+|[a-z]+\d*|#39);/gi, (m, e: string) => {
       const k = e.toLowerCase();
       if (k in ENTITIES) return ENTITIES[k];
-      if (k.startsWith("#x")) return String.fromCodePoint(parseInt(k.slice(2), 16));
-      if (k.startsWith("#")) return String.fromCodePoint(parseInt(k.slice(1), 10));
+      if (k.startsWith("#")) {
+        const code = k.startsWith("#x") ? parseInt(k.slice(2), 16) : parseInt(k.slice(1), 10);
+        // An out-of-range code point (e.g. a pasted "&#99999999;") would make fromCodePoint throw during render: keep the text.
+        return Number.isInteger(code) && code >= 0 && code <= 0x10ffff ? String.fromCodePoint(code) : m;
+      }
       return m;
     })
     .replace(/[\s\u00a0]+/g, " ")
