@@ -1,17 +1,20 @@
 "use client";
 
-import { useState } from "react";
 import { TrophyIcon, XCircleIcon, CircleNotchIcon } from "@/components/icons";
-import { toast } from "sonner";
 import type { ApplicationStage } from "@/types/database";
 import { formatDate } from "@/lib/date";
 
 interface StageStepperHorizontalProps {
   stages: ApplicationStage[];
   currentStageId: string;
-  applicationId: string;
   canManage: boolean;
-  onStageChange: (newStageId: string, newStatus: string) => void;
+  /**
+   * EDGEX-216 item 4: a click asks the page's one stage-move path (hooks/use-stage-move) to move there; that path owns
+   * the request, the "Move to X?" check and the Undo toast. The bar no longer sends its own request.
+   */
+  onRequestMove: (stage: ApplicationStage) => void;
+  /** Stage id a move is running for: shows the spinner and locks the bar. */
+  movingTo?: string | null;
   /** stage id -> ISO date the application reached that stage (lib/stage-dates.ts). Optional: no date = tick + name only. */
   stageDates?: Record<string, string>;
 }
@@ -35,48 +38,29 @@ const CHEVRON =
 export function StageStepperHorizontal({
   stages,
   currentStageId,
-  applicationId,
   canManage,
-  onStageChange,
+  onRequestMove,
+  movingTo = null,
   stageDates,
 }: StageStepperHorizontalProps) {
-  const [advancingTo, setAdvancingTo] = useState<string | null>(null);
-
+  const advancingTo = movingTo;
   const currentStage = stages.find((s) => s.id === currentStageId);
   const currentPosition = currentStage?.position ?? 0;
 
-  async function handleStageClick(stage: ApplicationStage) {
-    if (!canManage) return;
-    if (stage.id === currentStageId) return;
-    if (advancingTo) return;
-
-    setAdvancingTo(stage.id);
-    try {
-      const res = await fetch(`/api/v1/applications/${applicationId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ stage_id: stage.id }),
-      });
-      if (!res.ok) throw new Error("Couldn't update stage. Try again.");
-
-      const { data } = await res.json();
-      const newStatus: string = data?.status ?? stage.slug;
-
-      onStageChange(stage.id, newStatus);
-
-      if (stage.terminal_type === "won") toast.success("Application enrolled!");
-      else if (stage.terminal_type === "lost") toast.error("Application ended.");
-    } catch {
-      toast.error("Couldn't update stage. Please try again.");
-    } finally {
-      setAdvancingTo(null);
-    }
+  function handleStageClick(stage: ApplicationStage) {
+    if (!canManage || stage.id === currentStageId || advancingTo) return;
+    onRequestMove(stage);
   }
 
   const currentIndex = stages.findIndex((s) => s.id === currentStageId);
 
   return (
     <div>
+      {canManage && (
+        <p className="m-0 mb-1.5 text-[12px] leading-4 text-[#6b6f76] max-[899px]:hidden" data-testid="stage-bar-hint">
+          Click any stage to move this application there
+        </p>
+      )}
       <div role="group" aria-label="Application stage" className="relative flex w-full overflow-hidden">
         {stages.map((stage) => {
           const isPast = stage.position < currentPosition;
@@ -106,6 +90,7 @@ export function StageStepperHorizontal({
               title={isClickable ? `Move to ${stage.name}` : stage.name}
               className={[
                 CHEVRON,
+                "group/stage",
                 tone,
                 isCurrent ? "flex-[1.7] max-[899px]:flex-[3]" : "",
                 isClickable ? "cursor-pointer hover:brightness-95" : "cursor-default",
@@ -125,6 +110,11 @@ export function StageStepperHorizontal({
                   </small>
                 )}
                 {!isCurrent && isLoading && <CircleNotchIcon className="mt-0.5 h-3 w-3 animate-spin" aria-hidden />}
+                {isClickable && (
+                  <small aria-hidden data-testid="stage-move-here" className="hidden text-[9px] font-semibold leading-tight group-hover/stage:block group-focus-visible/stage:block max-[899px]:!hidden">
+                    Move here
+                  </small>
+                )}
                 {isPast && !isCurrent && stageDates?.[stage.id] && (
                   <small data-testid="stage-reached" title={`Reached ${formatReached(stageDates[stage.id])}`} className="text-[9px] font-medium leading-tight opacity-80 max-[899px]:hidden">
                     {formatReachedShort(stageDates[stage.id])}

@@ -96,6 +96,8 @@ interface CardProps {
   editable?: boolean;
   /** Read-only card that explains why on hover (lock icon + title). */
   lockedTitle?: string;
+  /** Optional hover title for the whole card (no lock icon), e.g. exact dates behind a relative value. */
+  cardTitle?: string;
   open?: boolean;
   onClick?: () => void;
   onSubClick?: () => void;
@@ -108,7 +110,7 @@ export function HighlightCard(p: CardProps & { className?: string }) {
     <div
       role={interactive ? "button" : undefined}
       tabIndex={interactive ? 0 : undefined}
-      title={p.lockedTitle}
+      title={p.lockedTitle ?? p.cardTitle}
       onClick={interactive ? p.onClick : undefined}
       onKeyDown={interactive ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); p.onClick?.(); } } : undefined}
       className={cn(

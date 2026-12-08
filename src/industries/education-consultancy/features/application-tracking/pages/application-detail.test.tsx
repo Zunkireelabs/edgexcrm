@@ -2,6 +2,7 @@
 
 // EDGEX-183 restyle: the application page uses the Lead page's frame (strip + 3 columns) and gains prev/next.
 // Behaviour under test is unchanged: the edit PATCH payload, the delete -> back navigation.
+// EDGEX-216 item 4: stage button in the header, notes out of the left column, each fact once, no "—" rows.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, cleanup, waitFor, within } from "@testing-library/react";
@@ -55,6 +56,9 @@ const app = (id: string) =>
     countries: ["UK"], application_deadline: null, offer_type: null, notes: "a note", created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-02T00:00:00Z",
     leads: { id: "lead-1", first_name: "Asha", last_name: "K", email: "a@x.com" }, pipeline_id: "p1",
   }) as unknown as Application;
+const filled = {
+  ...app("a2"), offer_type: "conditional", degree_level: "Master's", field_of_study: "Computing", applied_date: "2026-05-25", intake_start_date: "2026-09-15",
+} as unknown as Application;
 const lead = { id: "lead-1", tenant_id: "t1", first_name: "Asha", last_name: "K", email: "a@x.com" } as unknown as Lead;
 
 let fetchMock: ReturnType<typeof vi.fn>;
@@ -92,8 +96,9 @@ describe("ApplicationDetailPage layout", () => {
     expect(screen.getByTestId("application-header-strip")).toBeInTheDocument();
     const left = screen.getByTestId("application-left");
     expect(within(left).getByRole("heading", { name: "Asha K" })).toBeInTheDocument();
-    expect(within(left).getByText("Created by")).toBeInTheDocument();
-    expect(within(left).getByText("a note")).toBeInTheDocument();
+    // EDGEX-216: notes left the left column; Pre-application moved in.
+    expect(within(left).queryByText("a note")).toBeNull();
+    expect(within(left).getByText("CONSENT CARD")).toBeInTheDocument();
     // The student link sits INSIDE the student card, not floating between cards.
     expect(within(within(left).getByTestId("application-student-card")).getByText(/View student record/)).toBeInTheDocument();
     const mid = screen.getByTestId("application-middle");
@@ -103,25 +108,18 @@ describe("ApplicationDetailPage layout", () => {
     expect(within(mid).getByText("TABS CONTENT")).toBeInTheDocument();
     const right = screen.getByTestId("application-right");
     expect(within(right).getByText("Details")).toBeInTheDocument();
-    expect(within(right).getByText("CONSENT CARD")).toBeInTheDocument();
+    expect(within(right).queryByText("CONSENT CARD")).toBeNull();
   });
 
-  it("empty Created By / Notes collapse to one compact line instead of an empty card", () => {
-    render(<ApplicationDetailPage application={{ ...app("a2"), notes: null } as never} stages={stages} fullLead={lead} activityTimeline={[]} canEdit canDelete canManageFee currentUserId="u1" />);
-    const left = screen.getByTestId("application-left");
-    expect(within(left).getByText("Created by").closest("[data-slot=card]")).toBeNull();
-    expect(within(left).getByText("Notes").closest("[data-slot=card]")).toBeNull();
-  });
-
-  it("hides the offer-type pill when the stage badge already says it, keeps it when they differ", () => {
+  it("hides the offer-type pill when the stage already says it, keeps it when they differ (no status pill in the header)", () => {
     const offerStages = [{ id: "s1", pipeline_id: "p1", name: "Conditional Offer", slug: "conditional-offer", color: "#000", position: 3, terminal_type: null, is_default: true }] as unknown as ApplicationStage[];
     const { unmount } = render(<ApplicationDetailPage application={{ ...app("a2"), offer_type: "conditional" } as never} stages={offerStages} fullLead={lead} activityTimeline={[]} canEdit canDelete canManageFee currentUserId="u1" />);
-    expect(within(screen.getByTestId("application-middle")).getAllByText("Conditional Offer")).toHaveLength(1); // the stage badge only
+    expect(within(screen.getByTestId("application-middle")).queryByText("Conditional Offer")).toBeNull(); // stage bar + Stage tile say it
     unmount();
     // different stage name -> the pill stays (case-insensitive compare, so a differently cased match would still hide it)
     render(<ApplicationDetailPage application={{ ...app("a2"), offer_type: "unconditional" } as never} stages={offerStages} fullLead={lead} activityTimeline={[]} canEdit canDelete canManageFee currentUserId="u1" />);
     expect(within(screen.getByTestId("application-middle")).getByText("Unconditional Offer")).toBeInTheDocument();
-    expect(within(screen.getByTestId("application-middle")).getByText("Conditional Offer")).toBeInTheDocument();
+    expect(within(screen.getByTestId("application-middle")).queryByText("Conditional Offer")).toBeNull();
   });
 
   it("Edit opens the dialog, and the page itself has no inline inputs", async () => {
@@ -208,43 +206,54 @@ describe("ApplicationDetailPage layout", () => {
   });
 
   it("A6: labels are sentence case", () => {
-    render(<ApplicationDetailPage application={{ ...app("a2"), offer_type: "conditional" } as never} stages={[{ ...stages[0], position: 3 }] as never} fullLead={lead} activityTimeline={[]} canEdit canDelete canManageFee currentUserId="u1" />);
+    render(<ApplicationDetailPage application={filled} stages={[{ ...stages[0], position: 3 }] as never} fullLead={lead} activityTimeline={[]} canEdit canDelete canManageFee currentUserId="u1" />);
     const right = screen.getByTestId("application-right");
-    for (const t of ["Degree level", "Field of study", "Offer type", "Applied date", "Intake / start", "Agent & dates"]) expect(within(right).getByText(t)).toBeInTheDocument();
+    for (const t of ["Degree level", "Field of study", "Offer type", "Applied date", "Intake / start"]) expect(within(right).getByText(t)).toBeInTheDocument();
     for (const t of ["Degree Level", "Field of Study", "Offer Type", "Applied Date", "Intake / Start"]) expect(within(right).queryByText(t)).toBeNull();
   });
 
-  it("A2: each right-column section has its heading outside the box", () => {
+  it("A2: the Details heading sits outside its box; 'Agent & dates' is merged in (no second section)", () => {
     renderPage();
-    for (const id of ["app-details", "app-agent-dates"]) {
-      const sec = screen.getByTestId(id);
-      const box = sec.querySelector("div.rounded-\\[12px\\]");
-      expect(box).not.toBeNull();
-      expect(box!.textContent).not.toContain(id === "app-details" ? "Details" : "Agent & dates");
-    }
+    const sec = screen.getByTestId("app-details");
+    const box = sec.querySelector("div.rounded-\\[12px\\]");
+    expect(box).not.toBeNull();
+    expect(box!.textContent).not.toContain("Details");
+    expect(screen.queryByTestId("app-agent-dates")).toBeNull();
+    expect(screen.queryByText("Agent & dates")).toBeNull();
   });
 
-  it("1b: Pre-application is a section like the others: title outside, the card below (its own title hidden)", () => {
+  it("1b: Pre-application is a section like the others, now in the left column under the student (EDGEX-216 E)", () => {
     renderPage();
     const sec = screen.getByTestId("app-consent");
+    expect(within(screen.getByTestId("application-left")).getByTestId("app-consent")).toBe(sec);
+    expect(screen.getByTestId("application-student-card").compareDocumentPosition(sec) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(sec).getByText("Pre-application")).toBeInTheDocument();
     expect(within(sec).getByTestId("consent-mock")).toHaveAttribute("data-hide-title", "true");
     expect(sec.querySelector("[data-testid=consent-mock]")!.textContent).not.toContain("Pre-application");
   });
 
-  it("A7: Created by and a short note are property rows; a long note gets a Notes heading and open text", () => {
+  it("Created by is a property row when someone is recorded, and hidden when nobody is (no '—' row)", async () => {
     const { unmount } = renderPage();
-    const left = screen.getByTestId("application-left");
-    expect(within(left).getByText("Created by").closest("[class*=min-h-8]")).not.toBeNull();
-    expect(within(left).getByText("a note").closest("[class*=min-h-8]")).not.toBeNull();
+    expect(within(screen.getByTestId("application-left")).queryByText("Created by")).toBeNull();
+    expect(screen.queryByText("—")).toBeNull();
     unmount();
+    fetchMock.mockImplementation(async (url: string) =>
+      String(url).startsWith("/api/v1/team")
+        ? { ok: true, json: async () => ({ data: [{ user_id: "u9", email: "maya@x.com", name: "Maya" }] }) }
+        : { ok: true, json: async () => ({ data: {} }) });
+    const timeline = [{ id: "t1", action: "application.created", user_id: "u9", created_at: "2026-01-01T00:00:00Z" }] as never;
+    render(<ApplicationDetailPage application={app("a2")} stages={stages} fullLead={lead} activityTimeline={timeline} canEdit canDelete canManageFee currentUserId="u1" />);
+    const left = screen.getByTestId("application-left");
+    expect(await within(left).findByText("Maya")).toBeInTheDocument();
+    expect(within(left).getByText("Created by").closest("[class*=min-h-8]")).not.toBeNull();
+  });
+
+  it("no notes in the left column, short or long (they live in the Notes tab / Overview)", () => {
     const long = "Line one of a long note.\nLine two keeps its break.";
     render(<ApplicationDetailPage application={{ ...app("a2"), notes: long } as never} stages={stages} fullLead={lead} activityTimeline={[]} canEdit canDelete canManageFee currentUserId="u1" />);
-    const left2 = screen.getByTestId("application-left");
-    expect(within(left2).getByRole("heading", { name: "Notes" })).toBeInTheDocument();
-    const text = within(left2).getByText(/Line one of a long note/);
-    expect(text.className).toContain("whitespace-pre-wrap");
-    expect(text.closest("[data-slot=card]")).toBeNull();
+    const left = screen.getByTestId("application-left");
+    expect(within(left).queryByText(/Line one of a long note/)).toBeNull();
+    expect(within(left).queryByRole("heading", { name: "Notes" })).toBeNull();
   });
 
   it("A9: the ID line reads 'ADM-xxx · Added <date> · <source>' from the loaded lead, and leaves out what is missing", () => {
@@ -342,7 +351,7 @@ describe("unchanged behaviour", () => {
     fireEvent.change(await screen.findByLabelText("University"), { target: { value: "Arden Two" } });
     fireEvent.click(screen.getByRole("button", { name: /Save changes/ }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(within(screen.getByTestId("application-right")).getByText("Arden Two")).toBeInTheDocument();
+    expect(within(screen.getByTestId("application-middle")).getByRole("heading", { name: "Arden Two" })).toBeInTheDocument();
   });
 
   it("delete goes back to the board URL with its filters", async () => {
@@ -369,7 +378,7 @@ describe("stage bar placement + one pipeline only (EDGEX-183)", () => {
     expect(screen.getByTestId("application-header-strip").compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("an application with no pipeline shows only the pipeline of its current stage (no repeated names) and a correct progress %", () => {
+  it("an application with no pipeline shows only the pipeline of its current stage (no repeated names)", () => {
     const mk = (id: string, pipeline: string, name: string, position: number, terminal: string | null = null) =>
       ({ id, pipeline_id: pipeline, name, slug: id, color: "#000", position, terminal_type: terminal, is_default: position === 0 }) as unknown as ApplicationStage;
     const all = [
@@ -379,7 +388,55 @@ describe("stage bar placement + one pipeline only (EDGEX-183)", () => {
     const noPipeline = { ...app("a2"), pipeline_id: null, stage_id: "b1" } as unknown as Application;
     render(<ApplicationDetailPage application={noPipeline} stages={all} fullLead={lead} activityTimeline={[]} canEdit canDelete canManageFee currentUserId="u1" />);
     expect(screen.getByTestId("stepper")).toHaveTextContent("Need to Start|Applied|Offer|Enrolled");
-    // 1 of 2 non-terminal max position (2) -> 50%
-    expect(screen.getByText("50")).toBeInTheDocument();
+    // ...and the header's "Move to <next>" uses that same pipeline.
+    expect(screen.getByTestId("stage-move-next")).toHaveTextContent("Move to Offer");
+  });
+});
+
+// EDGEX-216 item 4
+describe("application page clean-up (EDGEX-216)", () => {
+  it("Details shows each fact once: no University / Program / Destination / Intake / Deadline / Agent rows, only filled rows", () => {
+    render(<ApplicationDetailPage application={{ ...filled, application_deadline: "2026-09-01" } as never} stages={[{ ...stages[0], position: 3 }] as never} fullLead={lead} activityTimeline={[]} canEdit canDelete canManageFee currentUserId="u1" />);
+    const right = screen.getByTestId("application-right");
+    for (const t of ["University", "Program", "Destination", "Intake", "Deadline", "Agent"]) expect(within(right).queryByText(t)).toBeNull();
+    expect(within(right).getByText("Master's")).toBeInTheDocument();
+    expect(within(right).queryByText("—")).toBeNull();
+    // A partly filled application: the empty rows are left out, not dashed.
+    cleanup();
+    render(<ApplicationDetailPage application={{ ...app("a2"), degree_level: "Master's" } as never} stages={stages} fullLead={lead} activityTimeline={[]} canEdit canDelete canManageFee currentUserId="u1" />);
+    const r2 = screen.getByTestId("application-right");
+    expect(within(r2).getByText("Degree level")).toBeInTheDocument();
+    for (const t of ["Field of study", "Applied date", "Intake / start"]) expect(within(r2).queryByText(t)).toBeNull();
+  });
+
+  it("empty Details: one line + '+ Add details', which opens the Edit dialog; read-only users get the line only", async () => {
+    const { unmount } = renderPage();
+    const empty = screen.getByTestId("app-details-empty");
+    expect(empty).toHaveTextContent("No extra details yet");
+    fireEvent.click(within(empty).getByRole("button", { name: "+ Add details" }));
+    expect(await screen.findByRole("dialog", { name: "Edit application" })).toBeInTheDocument();
+    unmount();
+    render(<ApplicationDetailPage application={app("a2")} stages={stages} fullLead={lead} activityTimeline={[]} canEdit={false} canDelete={false} canManageFee={false} currentUserId="u1" />);
+    expect(within(screen.getByTestId("app-details-empty")).queryByRole("button")).toBeNull();
+  });
+
+  it("the header has no status pill, no progress %, and no 'Created · Updated' line", () => {
+    renderPage();
+    const mid = screen.getByTestId("application-middle");
+    expect(within(mid).queryByText("New")).toBeNull();
+    expect(within(mid).queryByText("progress")).toBeNull();
+    expect(within(mid).queryByText(/^Created .* · Updated /)).toBeNull();
+  });
+
+  it("the stage button sits in the header before Edit, and only for people who can edit", () => {
+    const three = [0, 1, 2].map((i) => ({ ...stages[0], id: `s${i}`, name: ["New", "Shortlisted", "Applied"][i], slug: `s${i}`, position: i, is_default: i === 0 })) as never;
+    const { unmount } = render(<ApplicationDetailPage application={{ ...app("a2"), stage_id: "s0" } as never} stages={three} fullLead={lead} activityTimeline={[]} canEdit canDelete canManageFee currentUserId="u1" />);
+    const strip = screen.getByTestId("application-header-strip");
+    const btn = within(strip).getByTestId("stage-move-next");
+    expect(btn).toHaveTextContent("Move to Shortlisted");
+    expect(btn.compareDocumentPosition(within(strip).getByRole("button", { name: "Edit application" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    unmount();
+    render(<ApplicationDetailPage application={{ ...app("a2"), stage_id: "s0" } as never} stages={three} fullLead={lead} activityTimeline={[]} canEdit={false} canDelete={false} canManageFee={false} currentUserId="u1" />);
+    expect(screen.queryByTestId("stage-move-button")).toBeNull();
   });
 });

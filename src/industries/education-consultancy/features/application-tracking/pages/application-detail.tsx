@@ -13,9 +13,7 @@ import {
   MapPinIcon,
   CalendarIcon,
   UserPlusIcon,
-  NotePencilIcon,
   FileTextIcon,
-  CalendarBlankIcon,
   ShieldCheckIcon,
 } from "@/components/icons";
 import { toast } from "sonner";
@@ -27,8 +25,10 @@ import { StudentContactHeader } from "../../lead-detail/student-contact-header";
 import { ApplicationDeleteMenu, ApplicationMoreMenu } from "../components/application-more-menu";
 import { consentProfileKey } from "@/lib/consent/readiness";
 import { ConsentCard } from "../components/consent-card";
-import { StatusBadge } from "../components/status-badge";
 import { StageStepperHorizontal } from "../components/stage-stepper-horizontal";
+import { StageMoveButton, StageMoveConfirm } from "../components/stage-move-controls";
+import { useStageMove } from "../hooks/use-stage-move";
+import { nextStage } from "../lib/stage-move";
 import { resolvePipelineStages } from "../lib/pipeline-stages";
 import { ApplicationTabs } from "../components/application-tabs";
 import { useApplicationReferenceData } from "../hooks/use-application-reference-data";
@@ -49,15 +49,16 @@ import { RailSection } from "../../lead-detail/right-rail";
 import type { Application, ApplicationStage, Lead } from "@/types/database";
 import type { LeadActivity } from "@/lib/supabase/queries";
 import { normalizeDestinations, normalizeFieldOfStudy, normalizeDegreeLevel } from "@/lib/leads/destination-normalize";
+import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/date";
 
 // EDGEX-191 one spacing scale for the three columns: columns p-3, cards p-4 (Card's own py-6 removed), space-y-3 between cards.
 // Same type scale as the lead page (right rail section titles, Details grid keys / values), EDGEX-193.
 const LABEL = "block text-[12px] font-medium leading-4 text-black/[.63]";
 const VALUE = "text-[14px] font-medium leading-5 text-[#101112]";
-/** A Details value; the empty dash is dimmed like the lead page's empty rows. */
+/** A Details value (EDGEX-216: only filled rows are shown, so there is no empty dash any more). */
 function V({ children, className }: { children: React.ReactNode; className?: string }) {
-  return <p className={`${VALUE} ${children === "—" ? "!text-black/50" : ""} ${className ?? ""}`}>{children}</p>;
+  return <p className={`${VALUE} ${className ?? ""}`}>{children}</p>;
 }
 const THIN_SCROLL = "[scrollbar-color:#d0d3d7_transparent] [scrollbar-width:thin]";
 const SECTION_BOX = "rounded-[12px] p-3 shadow-[inset_0_0_0_1px_#eeeff1]";
@@ -65,18 +66,6 @@ const CARD_CLASS = "rounded-lg border py-0 shadow-none";
 
 // Stages at or beyond conditional_offer where offer_type becomes prominent
 const OFFER_STAGE_POSITIONS = new Set([3, 4, 5, 6, 7, 8]);
-
-function computeProgress(stages: ApplicationStage[], currentStageId: string): number {
-  const current = stages.find((s) => s.id === currentStageId);
-  if (!current) return 0;
-  if (current.terminal_type === "won") return 100;
-  if (current.terminal_type === "lost") return 0;
-  const nonTerminal = stages.filter((s) => !s.terminal_type);
-  if (nonTerminal.length === 0) return 0;
-  const maxPos = Math.max(...nonTerminal.map((s) => s.position));
-  if (maxPos === 0) return 0;
-  return Math.round((current.position / maxPos) * 100);
-}
 
 interface ApplicationDetailPageProps {
   application: Application;
@@ -140,7 +129,6 @@ export function ApplicationDetailPage({
     () => resolvePipelineStages(stages, appPipelineId, application.stage_id, defaultPipelineId),
     [stages, appPipelineId, application.stage_id, defaultPipelineId],
   );
-  const progress = computeProgress(pipelineStages, application.stage_id);
   const showOfferType = currentStage != null && OFFER_STAGE_POSITIONS.has(currentStage.position);
   const leadId =
     (application.leads as { id?: string } | null)?.id ?? application.lead_id;
@@ -168,7 +156,7 @@ export function ApplicationDetailPage({
     router.refresh();
   }
 
-  function handleStageChange(newStageId: string, newStatus: string) {
+  const handleStageChange = useCallback((newStageId: string, newStatus: string) => {
     setApplication((prev) => ({
       ...prev,
       stage_id: newStageId,
@@ -176,7 +164,13 @@ export function ApplicationDetailPage({
       application_stages: stages.find((s) => s.id === newStageId) ?? prev.application_stages,
     }));
     router.refresh();
-  }
+  }, [stages, router]);
+
+  // EDGEX-216 item 4: the ONE stage-move path for the button, its menu, the Stage tile link and the stage bar.
+  const stageMove = useStageMove({
+    applicationId: application.id, stages: pipelineStages, currentStageId: application.stage_id, canManage: canEdit, onStageChange: handleStageChange,
+  });
+  const next = nextStage(pipelineStages, application.stage_id);
 
   async function handleDelete() {
     setDeleting(true);
@@ -210,8 +204,18 @@ export function ApplicationDetailPage({
   // "Added Nov 5 · Manual entry" under the name, from the student lead already loaded (no extra fetch; a missing part is left out).
   const studentSource = fullLead?.intake_source ? fullLead.intake_source.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase()) : null;
   const studentCreated = fullLead?.created_at ? `Added ${addedLabel(fullLead.created_at)}${studentSource ? ` · ${studentSource}` : ""}` : studentSource;
-  // A few words sit in a property row; anything longer (or with line breaks) gets a heading and open text.
-  const longNotes = !!application.notes && (application.notes.length > 48 || application.notes.includes("\n"));
+  const createdBy = createdByName ?? createdByEmail;
+  const agentName = application.agent_id ? (agents.find((a) => a.id === application.agent_id)?.name ?? null) : null;
+
+  // Details (EDGEX-216 C/D): only the facts the header does NOT already show, and only rows with a value.
+  type DetailItem = { label: string; value: string | null; className?: string };
+  const detailRows = ([
+    { label: "Degree level", value: normalizeDegreeLevel(application.degree_level) ?? null },
+    { label: "Field of study", value: normalizeFieldOfStudy(application.field_of_study) ?? null },
+    ...(showOfferType ? [{ label: "Offer type", value: application.offer_type ?? null, className: "capitalize" }] : []),
+    { label: "Applied date", value: application.applied_date ? formatDate(application.applied_date) : null },
+    { label: "Intake / start", value: application.intake_start_date ? formatDate(application.intake_start_date) : null },
+  ] as DetailItem[]).filter((r): r is DetailItem & { value: string } => !!r.value);
 
   // ── prev / next (edgex.applicationNav): arrows + counter only when THIS application is in the stored context ──
   const [navCtx, setNavCtx] = useState<ApplicationNavContext | null>(null);
@@ -276,6 +280,11 @@ export function ApplicationDetailPage({
           </>
         )}
         <span className="flex-1" />
+        {canEdit && pipelineStages.length > 0 && (
+          <span className="mr-1 flex min-w-0">
+            <StageMoveButton stages={pipelineStages} currentStageId={application.stage_id} move={stageMove} />
+          </span>
+        )}
         {(canEdit || canDelete) && (
           <>
             {canEdit && (
@@ -297,9 +306,9 @@ export function ApplicationDetailPage({
         <StageStepperHorizontal
           stages={pipelineStages}
           currentStageId={application.stage_id}
-          applicationId={application.id}
           canManage={canEdit}
-          onStageChange={handleStageChange}
+          onRequestMove={stageMove.request}
+          movingTo={stageMove.movingTo}
           stageDates={stageDates}
         />
       </section>
@@ -341,23 +350,34 @@ export function ApplicationDetailPage({
             </div>
           )}
 
-          {/* Created by (+ short notes): property rows like Assignee / Collaborators on the lead page. */}
-          <div className="mt-2.5 px-2.5" role="list" aria-label="Application properties">
-            <DetailRow icon={<UserPlusIcon />} label="Created by" empty={!(createdByName || createdByEmail)}>
-              {createdByName ?? createdByEmail ?? "—"}
-            </DetailRow>
-            {!longNotes && (
-              <DetailRow icon={<NotePencilIcon />} label="Notes" empty={!application.notes}>
-                {application.notes ? application.notes : "—"}
-              </DetailRow>
-            )}
-          </div>
+          {/* Created by: a property row like Assignee on the lead page, only when someone is recorded (EDGEX-216 D1).
+              Notes are no longer here: they live in the Notes tab and the Overview's Notes section (EDGEX-216 B). */}
+          {createdBy && (
+            <div className="mt-2.5 px-2.5" role="list" aria-label="Application properties">
+              <DetailRow icon={<UserPlusIcon />} label="Created by">{createdBy}</DetailRow>
+            </div>
+          )}
 
-          {/* Long notes: a "Notes" heading like the lead page's "Details", then the text (no box). */}
-          {longNotes && (
-            <div className="mt-2.5">
-              <h2 className="m-0 flex h-9 items-center px-4 text-[14px] font-medium leading-5 text-[#101112]">Notes</h2>
-              <p className="m-0 whitespace-pre-wrap break-words px-4 text-[14px] leading-5 text-[#2b2d2f]">{application.notes}</p>
+          {fullLead && (
+            // Pre-application sits under the student (EDGEX-216 E): same section pattern, title outside, the card below.
+            <div className="mt-2.5 px-3">
+              <RailSection icon={<ShieldCheckIcon />} title="Pre-application" testId="app-consent">
+                <ConsentCard
+                  leadId={leadId}
+                  tenantId={fullLead.tenant_id}
+                  consentEnabled={true}
+                  consentSigned={false}
+                  canManage={canEdit}
+                  canManageFee={canManageFee}
+                  canOverrideProfileCheck={canOverrideProfileCheck}
+                  showCollapsedStatus
+                  hideTitle
+                  profileKey={consentProfileKey(fullLead)}
+                  feeStatus={fullLead.pre_app_fee_status}
+                  feeAmount={fullLead.pre_app_fee_amount}
+                  feeNotes={fullLead.pre_app_fee_notes}
+                />
+              </RailSection>
             </div>
           )}
         </aside>
@@ -373,14 +393,6 @@ export function ApplicationDetailPage({
                   </div>
                   <p className="m-0 mt-0.5 line-clamp-2 text-[14px] leading-5 text-black/[.63]" title={application.program_name}>{application.program_name}</p>
                   <div className="flex items-center gap-3 mt-2 flex-wrap">
-                    {currentStage && (
-                      <StatusBadge
-                        slug={currentStage.slug}
-                        name={currentStage.name}
-                        color={currentStage.color}
-                        terminalType={currentStage.terminal_type}
-                      />
-                    )}
                     {application.intake_term && (
                       <span className="text-xs text-muted-foreground">{application.intake_term}</span>
                     )}
@@ -398,13 +410,6 @@ export function ApplicationDetailPage({
                     )}
                   </div>
                 </div>
-
-                {/* Progress % */}
-                <div className="shrink-0 text-right">
-                  <span className="text-2xl font-bold tabular-nums">{progress}</span>
-                  <span className="text-xs text-muted-foreground ml-0.5">%</span>
-                  <p className="text-[10px] text-muted-foreground">progress</p>
-                </div>
               </div>
 
               {/* Offer type badge */}
@@ -421,10 +426,6 @@ export function ApplicationDetailPage({
                     : "Conditional Offer"}
                 </span>
               )}
-
-              <div className="text-xs text-muted-foreground border-t pt-2">
-                Created {formatDate(application.created_at)} · Updated {formatDate(application.updated_at)}
-              </div>
           </div>
 
           <div className="flex min-h-0 flex-1 flex-col">
@@ -444,112 +445,40 @@ export function ApplicationDetailPage({
                 assigneeId={application.assigned_to ?? fullLead?.assigned_to ?? null}
                 canEdit={canEdit}
                 request={tabRequest}
+                nextStageName={canEdit ? next?.name ?? null : null}
+                onMoveNext={() => { if (next) stageMove.request(next); }}
+                onEditApplication={canEdit ? () => setEditOpen(true) : undefined}
+                agentName={agentName}
             />
           </div>
         </main>
 
         {/* ── RIGHT: details + consent ── */}
         <aside aria-label="Application details" data-testid="application-right" className={`w-[296px] flex-none overflow-y-auto border-l border-[#e8e9eb] px-3 pb-4 pt-1 min-[1440px]:w-[340px] ${THIN_SCROLL} max-[1199px]:w-full max-[1199px]:overflow-visible max-[1199px]:border-l-0`}>
-          {/* Same section pattern as the lead page's right rail: icon + title outside, a light box with the rows inside. */}
+          {/* Same section pattern as the lead page's right rail: icon + title outside, a light box with the rows inside.
+              EDGEX-216 C/D: one box ("Agent & dates" merged in; the agent itself is the Overview's Agent tile); university,
+              program, destination, intake and deadline are left out (the header shows them); only rows with a value. */}
           <RailSection icon={<FileTextIcon />} title="Details" testId="app-details">
             <div className={SECTION_BOX}>
-              {/* Study details: two compact columns (long fields span both). */}
-              <div className="grid grid-cols-2 gap-x-4 gap-y-3">
-                <div className="col-span-2 space-y-1">
-                  <span className={LABEL}>University</span>
-                  <V>{application.university_name}</V>
+              {detailRows.length > 0 ? (
+                <div className="grid grid-cols-2 gap-x-4 gap-y-3">
+                  {detailRows.map((r) => (
+                    <div key={r.label} className="space-y-1">
+                      <span className={LABEL}>{r.label}</span>
+                      <V className={r.className}>{r.value}</V>
+                    </div>
+                  ))}
                 </div>
-
-                <div className="col-span-2 space-y-1">
-                  <span className={LABEL}>Program</span>
-                  <V>{application.program_name}</V>
+              ) : (
+                <div className="flex flex-col items-start gap-2" data-testid="app-details-empty">
+                  <p className="m-0 text-[13px] leading-5 text-[#6b6f76]">No extra details yet</p>
+                  {canEdit && (
+                    <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>+ Add details</Button>
+                  )}
                 </div>
-
-                <div className="space-y-1">
-                  <span className={LABEL}>Destination</span>
-                  <V>
-                    {application.countries && application.countries.length > 0
-                      ? normalizeDestinations(application.countries).join(", ")
-                      : "—"}
-                  </V>
-                </div>
-
-                <div className="col-span-2 space-y-1">
-                  <span className={LABEL}>Intake</span>
-                  <V>{application.intake_term ?? "—"}</V>
-                </div>
-
-                <div className="space-y-1">
-                  <span className={LABEL}>Degree level</span>
-                  <V>{normalizeDegreeLevel(application.degree_level) ?? "—"}</V>
-                </div>
-
-                <div className="space-y-1">
-                  <span className={LABEL}>Field of study</span>
-                  <V>{normalizeFieldOfStudy(application.field_of_study) ?? "—"}</V>
-                </div>
-
-                <div className="space-y-1">
-                  <span className={LABEL}>Deadline</span>
-                  <V>{formatDate(application.application_deadline)}</V>
-                </div>
-
-                {showOfferType && (
-                  <div className="space-y-1">
-                    <span className={LABEL}>Offer type</span>
-                    <V className="capitalize">{application.offer_type ?? "—"}</V>
-                  </div>
-                )}
-              </div>
+              )}
             </div>
           </RailSection>
-
-          <RailSection icon={<CalendarBlankIcon />} title="Agent & dates" testId="app-agent-dates">
-            <div className={SECTION_BOX}>
-              <div className="space-y-3">
-                <div className="space-y-1">
-                  <span className={LABEL}>Agent</span>
-                  <V>
-                    {application.agent_id
-                      ? (agents.find((a) => a.id === application.agent_id)?.name ?? "—")
-                      : "—"}
-                  </V>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2">
-                  <div className="space-y-1">
-                    <span className={LABEL}>Applied date</span>
-                    <V>{formatDate(application.applied_date ?? null)}</V>
-                  </div>
-                  <div className="space-y-1">
-                    <span className={LABEL}>Intake / start</span>
-                    <V>{formatDate(application.intake_start_date ?? null)}</V>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </RailSection>
-
-          {fullLead && (
-            // Same pattern as the other sections: title outside, the card below; its header row keeps only the status chip + toggle.
-            <RailSection icon={<ShieldCheckIcon />} title="Pre-application" testId="app-consent">
-              <ConsentCard
-                leadId={leadId}
-                tenantId={fullLead.tenant_id}
-                consentEnabled={true}
-                consentSigned={false}
-                canManage={canEdit}
-                canManageFee={canManageFee}
-                canOverrideProfileCheck={canOverrideProfileCheck}
-                showCollapsedStatus
-                hideTitle
-                profileKey={consentProfileKey(fullLead)}
-                feeStatus={fullLead.pre_app_fee_status}
-                feeAmount={fullLead.pre_app_fee_amount}
-                feeNotes={fullLead.pre_app_fee_notes}
-              />
-            </RailSection>
-          )}
         </aside>
       </div>
 
@@ -571,6 +500,8 @@ export function ApplicationDetailPage({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <StageMoveConfirm stages={pipelineStages} currentStageId={application.stage_id} move={stageMove} />
 
       <EditApplicationDialog
         open={editOpen}

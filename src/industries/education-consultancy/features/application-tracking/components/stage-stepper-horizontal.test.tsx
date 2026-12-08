@@ -1,13 +1,11 @@
 // @vitest-environment jsdom
 
-// EDGEX-183: the Application Stage bar is now a chevron bar with the reached dates inside it (EDGEX-211). Behaviour is unchanged.
+// EDGEX-183: the Application Stage bar is a chevron bar with the reached dates inside it (EDGEX-211).
+// EDGEX-216 item 4: clicks go to the page's one stage-move path; the bar adds a hint line and "Move here" on hover.
 
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, cleanup, waitFor, within } from "@testing-library/react";
+import { describe, it, expect, vi, afterEach } from "vitest";
+import { render, screen, fireEvent, cleanup, within } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
-
-const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
-vi.mock("sonner", () => ({ toast }));
 
 import { StageStepperHorizontal } from "./stage-stepper-horizontal";
 import type { ApplicationStage } from "@/types/database";
@@ -15,24 +13,17 @@ import type { ApplicationStage } from "@/types/database";
 const mk = (n: number, extra: Partial<Record<number, Partial<ApplicationStage>>> = {}): ApplicationStage[] =>
   Array.from({ length: n }, (_, i) => ({ id: `s${i}`, name: `Stage ${i}`, slug: `stage-${i}`, color: "#123456", position: i, terminal_type: null, ...extra[i] }) as unknown as ApplicationStage);
 
-let fetchMock: ReturnType<typeof vi.fn>;
-let resolveFetch: (v: unknown) => void;
-beforeEach(() => {
-  toast.success.mockClear(); toast.error.mockClear();
-  fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({ data: { status: "from-server" } }) }));
-  vi.stubGlobal("fetch", fetchMock);
-});
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); });
 
-function renderBar(o: { stages?: ApplicationStage[]; current?: string; canManage?: boolean; stageDates?: Record<string, string> } = {}) {
-  const onStageChange = vi.fn();
-  render(
+function renderBar(o: { stages?: ApplicationStage[]; current?: string; canManage?: boolean; stageDates?: Record<string, string>; movingTo?: string | null } = {}) {
+  const onRequestMove = vi.fn();
+  const utils = render(
     <StageStepperHorizontal
-      stages={o.stages ?? mk(5)} currentStageId={o.current ?? "s2"} applicationId="app-1" canManage={o.canManage ?? true}
-      onStageChange={onStageChange} stageDates={o.stageDates}
+      stages={o.stages ?? mk(5)} currentStageId={o.current ?? "s2"} canManage={o.canManage ?? true}
+      onRequestMove={onRequestMove} movingTo={o.movingTo} stageDates={o.stageDates}
     />,
   );
-  return { onStageChange };
+  return { onRequestMove, ...utils };
 }
 const bar = () => within(screen.getByRole("group", { name: "Application stage" })).getAllByRole("button");
 
@@ -76,62 +67,51 @@ describe("chevrons", () => {
   });
 });
 
-describe("clicking (behaviour unchanged)", () => {
-  it("PATCHes {stage_id} once and calls onStageChange with the response status", async () => {
-    const { onStageChange } = renderBar();
+// EDGEX-216 item 4: the bar no longer sends its own request; it asks the page's one move path (useStageMove,
+// tested in hooks/use-stage-move.test.tsx) and only shows that path's lock / spinner.
+describe("clicking", () => {
+  it("asks the page to move to the clicked stage (no request of its own)", () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const { onRequestMove } = renderBar();
     expect(bar()[4]).toHaveAttribute("title", "Move to Stage 4");
     fireEvent.click(bar()[4]);
-    await waitFor(() => expect(onStageChange).toHaveBeenCalledWith("s4", "from-server"));
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(url).toBe("/api/v1/applications/app-1");
-    expect(init.method).toBe("PATCH");
-    expect(JSON.parse(init.body as string)).toEqual({ stage_id: "s4" });
+    expect(onRequestMove).toHaveBeenCalledTimes(1);
+    expect(onRequestMove.mock.calls[0][0]).toMatchObject({ id: "s4" });
+    expect(fetchMock).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
   });
 
-  it("falls back to the stage slug when the response has no status; won/lost toast", async () => {
-    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ data: {} }) });
-    const stages = mk(4, { 3: { terminal_type: "won" }, 1: { terminal_type: "lost" } });
-    const { onStageChange } = renderBar({ stages, current: "s2" });
-    fireEvent.click(bar()[3]);
-    await waitFor(() => expect(onStageChange).toHaveBeenCalledWith("s3", "stage-3"));
-    expect(toast.success).toHaveBeenCalledWith("Application enrolled!");
-    fireEvent.click(bar()[1]);
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Application ended."));
-  });
-
-  it("no request when canManage is false or when clicking the current stage", () => {
-    renderBar({ canManage: false });
+  it("nothing happens without edit rights or on the current stage", () => {
+    const a = renderBar({ canManage: false });
     expect(bar()[4]).toBeDisabled();
     expect(bar()[4]).toHaveAttribute("title", "Stage 4");
     fireEvent.click(bar()[4]);
+    expect(a.onRequestMove).not.toHaveBeenCalled();
     cleanup();
-    renderBar();
+    const b = renderBar();
     expect(bar()[2]).toBeDisabled();
     fireEvent.click(bar()[2]);
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(b.onRequestMove).not.toHaveBeenCalled();
   });
 
-  it("while advancing everything is locked: a double click is one request", async () => {
-    fetchMock.mockImplementation(() => new Promise((r) => { resolveFetch = r; }));
-    const { onStageChange } = renderBar();
-    fireEvent.click(bar()[4]);
-    fireEvent.click(bar()[4]);
+  it("while a move is running everything is locked and the target shows a spinner", () => {
+    const { onRequestMove } = renderBar({ movingTo: "s4" });
+    for (const b of bar()) expect(b).toBeDisabled();
     fireEvent.click(bar()[3]);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(bar()[3]).toBeDisabled();
-    resolveFetch({ ok: true, json: async () => ({ data: { status: "ok" } }) });
-    await waitFor(() => expect(onStageChange).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(bar()[3]).toBeEnabled());
+    expect(onRequestMove).not.toHaveBeenCalled();
+    expect(bar()[4].querySelector(".animate-spin")).not.toBeNull();
   });
 
-  it("a failure shows the error toast and does not call onStageChange", async () => {
-    fetchMock.mockResolvedValue({ ok: false, json: async () => ({}) });
-    const { onStageChange } = renderBar();
-    fireEvent.click(bar()[4]);
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Couldn't update stage. Please try again."));
-    expect(onStageChange).not.toHaveBeenCalled();
-    await waitFor(() => expect(bar()[4]).toBeEnabled());
+  it("hint line and 'Move here' only when the user can move stages; never 'Move here' on the current one", () => {
+    const { unmount } = renderBar();
+    expect(screen.getByTestId("stage-bar-hint")).toHaveTextContent("Click any stage to move this application there");
+    expect(within(bar()[4]).getByTestId("stage-move-here")).toHaveTextContent("Move here");
+    expect(within(bar()[2]).queryByTestId("stage-move-here")).toBeNull();
+    unmount();
+    renderBar({ canManage: false });
+    expect(screen.queryByTestId("stage-bar-hint")).toBeNull();
+    expect(screen.queryAllByTestId("stage-move-here")).toHaveLength(0);
   });
 });
 

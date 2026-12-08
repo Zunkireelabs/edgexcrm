@@ -27,9 +27,10 @@ import { uploadApplicantDocument } from "../../applicant-documents/upload-docume
 import { NoteAddDocuments, NoteAttachmentPicker, NoteDocumentList, type NoteDocument } from "./note-attachment-ui";
 import { ApplicationDocumentsList, type ApplicationDocument } from "./application-documents-list";
 import { defaultAttachmentType, noteContentFor, type PendingAttachment } from "./note-attachments";
+import { EarlierNote, earlierNoteText } from "./earlier-note";
 import type { LeadActivity } from "@/lib/supabase/queries";
 
-interface ApplicationNote {
+export interface ApplicationNote {
   id: string;
   application_id: string;
   user_id: string;
@@ -66,6 +67,13 @@ interface ApplicationTabsProps {
    * tab and puts the cursor in that tab's add box, exactly like the Overview's "add a task" already does.
    */
   request?: { kind: "note" | "task"; nonce: number } | null;
+  /** EDGEX-216 item 4: the Overview Stage tile's "Move to <next> →" link (null = no next stage, or no edit rights). */
+  nextStageName?: string | null;
+  onMoveNext?: () => void;
+  /** Opens the application's Edit dialog ("Edit" on the Earlier note, "+ Add agent"). Absent = can't edit. */
+  onEditApplication?: () => void;
+  /** The application's agent, for the Overview's Agent tile. */
+  agentName?: string | null;
 }
 
 type Tab = "overview" | "activity" | "tasks" | "notes" | "emails" | "documents" | "calls" | "meetings";
@@ -96,6 +104,10 @@ export function ApplicationTabs({
   assigneeId = null,
   canEdit = false,
   request = null,
+  nextStageName = null,
+  onMoveNext = noop,
+  onEditApplication,
+  agentName = null,
 }: ApplicationTabsProps) {
   const phone = usePhone();
   const hasEmail = getFeatureAccess("education_consultancy", FEATURES.EMAIL);
@@ -186,14 +198,16 @@ export function ApplicationTabs({
   const feed = useMemo(() => applicationFeed(timeline, teamMemberNames, teamMemberEmails), [timeline, teamMemberNames, teamMemberEmails]);
   const memberNames = useMemo(() => ({ ...teamMemberEmails, ...teamMemberNames }), [teamMemberEmails, teamMemberNames]);
   const openTasks = merged ? merged.filter((t) => !t.done).length : null;
+  // The note saved on the application itself, pinned first in Notes and counted there (EDGEX-216 B2).
+  const earlierNote = earlierNoteText(application?.notes);
 
   // Same rule as the lead page: a loaded zero shows as 0, only "still loading" (null) shows no count.
   const defs: TabDef<Tab>[] = useMemo(() => {
     const count: Partial<Record<Tab, number | null>> = {
-      activity: feed.length, tasks: openTasks, notes: loadingNotes ? null : notes.length, documents: loadingDocs ? null : docs.length,
+      activity: feed.length, tasks: openTasks, notes: loadingNotes ? null : notes.length + (earlierNote ? 1 : 0), documents: loadingDocs ? null : docs.length,
     };
     return TAB_ORDER.map((id) => ({ id, label: TAB_LABELS[id], icon: TAB_ICONS[id], count: count[id] ?? null }));
-  }, [feed.length, openTasks, notes.length, docs.length, loadingNotes, loadingDocs]);
+  }, [feed.length, openTasks, notes.length, docs.length, loadingNotes, loadingDocs, earlierNote]);
 
   function addFiles(files: File[]) {
     setPending((prev) => [
@@ -290,7 +304,7 @@ export function ApplicationTabs({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <TabBar<Tab> tabs={defs} active={activeTab} onSelect={setActiveTab} scroll={phone} ariaLabel="Application sections" />
+      <TabBar<Tab> tabs={defs} active={activeTab} onSelect={setActiveTab} scroll={phone} ariaLabel="Application sections" maxVisible={4} />
       <div id={PANEL_ID} role="tabpanel" aria-labelledby={tabId(activeTab)} tabIndex={0} className="min-h-0 flex-1 outline-none">
         {activeTab === "overview" && application && (
           <ApplicationOverview
@@ -298,6 +312,9 @@ export function ApplicationTabs({
             assigneeId={assigneeId} currentUserId={currentUserId} memberNames={memberNames}
             goTab={setActiveTab} onAddTask={goTask}
             onCompleteTask={(key) => { const t = merged?.find((x) => x.key === key); if (t) void toggleTask(t, true); }}
+            nextStageName={nextStageName} onMoveNext={onMoveNext}
+            earlierNote={earlierNote} notes={loadingNotes ? null : notes} onAddNote={goNote} onEditApplication={onEditApplication}
+            agentName={agentName}
           />
         )}
 
@@ -360,9 +377,12 @@ export function ApplicationTabs({
             </div>
           </div>
 
+          {earlierNote && <EarlierNote text={earlierNote} onEdit={onEditApplication} />}
+
           {loadingNotes ? (
             <p className="m-0 py-4 text-center text-[13px] text-black/50">Loading…</p>
           ) : notes.length === 0 ? (
+            earlierNote ? null : 
             <EmptyState icon={<NoteIcon />} title="No notes yet" line="Notes you add stay with this application for your whole team." />
           ) : (
             <div className="space-y-2">
