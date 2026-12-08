@@ -294,7 +294,7 @@ export function ApplicationDetailPage({
         )}
       </header>
 
-      {/* Stage bar: its own full-width card above the three columns (was cramped inside the middle column). */}
+      {/* Stage bar: its own full-width card above the two columns (was cramped inside the middle column). */}
       <section
         aria-label="Application stage"
         data-testid="application-stage-card"
@@ -377,6 +377,39 @@ export function ApplicationDetailPage({
               </RailSection>
             </div>
           )}
+
+          {/* Details sits under Pre-application (EDGEX-216 item 5: two columns, the right column is gone). Same rules as
+              before: only the facts the header does NOT already show, and only rows with a value. */}
+          <div className="mt-2.5 px-3">
+            <RailSection icon={<FileTextIcon />} title="Details" testId="app-details">
+              {detailRows.length > 0 ? (
+                <div className={SECTION_BOX}>
+                  <div className="grid grid-cols-2 gap-x-4 gap-y-3">
+                    {detailRows.map((r) => (
+                      <div key={r.label} className="space-y-1">
+                        <span className={LABEL}>{r.label}</span>
+                        <V className={r.className}>{r.value}</V>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                // Empty state: icon tile, title, one line, and "+ Add details" for people who can edit.
+                <div className={`${SECTION_BOX} flex flex-col items-start gap-2`} data-testid="app-details-empty">
+                  <span aria-hidden className="flex size-8 items-center justify-center rounded-[8px] bg-[#f3f4f6] text-[#6b6f76]">
+                    <FileTextIcon className="size-4" />
+                  </span>
+                  <div>
+                    <p className="m-0 text-[13px] font-semibold leading-5 text-[#101112]">No extra details yet</p>
+                    <p className="m-0 text-[12px] leading-4 text-[#6b6f76]">Degree level, field of study, applied date and start date.</p>
+                  </div>
+                  {canEdit && (
+                    <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>+ Add details</Button>
+                  )}
+                </div>
+              )}
+            </RailSection>
+          </div>
         </aside>
 
         {/* ── MIDDLE: header + tabs ── */}
@@ -450,33 +483,6 @@ export function ApplicationDetailPage({
           </div>
         </main>
 
-        {/* ── RIGHT: details + consent ── */}
-        <aside aria-label="Application details" data-testid="application-right" className={`w-[296px] flex-none overflow-y-auto border-l border-[#e8e9eb] px-3 pb-4 pt-1 min-[1440px]:w-[340px] ${THIN_SCROLL} max-[1199px]:w-full max-[1199px]:overflow-visible max-[1199px]:border-l-0`}>
-          {/* Same section pattern as the lead page's right rail: icon + title outside, a light box with the rows inside.
-              EDGEX-216 C/D: one box ("Agent & dates" merged in; the agent itself is the Overview's Agent tile); university,
-              program, destination, intake and deadline are left out (the header shows them); only rows with a value. */}
-          <RailSection icon={<FileTextIcon />} title="Details" testId="app-details">
-            <div className={SECTION_BOX}>
-              {detailRows.length > 0 ? (
-                <div className="grid grid-cols-2 gap-x-4 gap-y-3">
-                  {detailRows.map((r) => (
-                    <div key={r.label} className="space-y-1">
-                      <span className={LABEL}>{r.label}</span>
-                      <V className={r.className}>{r.value}</V>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="flex flex-col items-start gap-2" data-testid="app-details-empty">
-                  <p className="m-0 text-[13px] leading-5 text-[#6b6f76]">No extra details yet</p>
-                  {canEdit && (
-                    <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>+ Add details</Button>
-                  )}
-                </div>
-              )}
-            </div>
-          </RailSection>
-        </aside>
       </div>
 
       {/* Delete dialog: same alert-dialog look as the lead page's "Delete lead?" (danger icon, ↵ hint) */}

@@ -45,14 +45,20 @@ export function StageStepperHorizontal({
 }: StageStepperHorizontalProps) {
   const advancingTo = movingTo;
   const currentStage = stages.find((s) => s.id === currentStageId);
+  // EDGEX-216 item 5: the bar is the path only. Ended (lost) stages such as Rejected / Withdrawn are exits: they are in
+  // the ⌄ stage menu, and an ended application shows an "Ended: <stage>" pill after the bar instead.
+  const path = stages.filter((s) => s.terminal_type !== "lost");
+  const ended = currentStage?.terminal_type === "lost" ? currentStage : null;
   const currentPosition = currentStage?.position ?? 0;
+  // When ended: the path is drawn as reached up to the last stage it has a reached date for (none without dates).
+  const lastReached = ended ? path.reduce((last, s, i) => (stageDates?.[s.id] ? i : last), -1) : -1;
 
   function handleStageClick(stage: ApplicationStage) {
     if (!canManage || stage.id === currentStageId || advancingTo) return;
     onRequestMove(stage);
   }
 
-  const currentIndex = stages.findIndex((s) => s.id === currentStageId);
+  const currentIndex = path.findIndex((s) => s.id === currentStageId);
 
   return (
     <div>
@@ -61,20 +67,18 @@ export function StageStepperHorizontal({
           Click any stage to move this application there
         </p>
       )}
-      <div role="group" aria-label="Application stage" className="relative flex w-full overflow-hidden">
-        {stages.map((stage) => {
-          const isPast = stage.position < currentPosition;
+      <div className="flex w-full items-center">
+      <div role="group" aria-label="Application stage" className="relative flex min-w-0 flex-1 overflow-hidden">
+        {path.map((stage, i) => {
+          const isPast = ended ? i <= lastReached : stage.position < currentPosition;
           const isCurrent = stage.id === currentStageId;
           const isLoading = advancingTo === stage.id;
           const isClickable = canManage && !isCurrent && !advancingTo;
           const isTerminalWon = stage.terminal_type === "won";
-          const isTerminalLost = stage.terminal_type === "lost";
 
           const tone = isCurrent
             ? isTerminalWon
               ? "bg-[#1e7b34] font-semibold text-white"
-              : isTerminalLost
-              ? "bg-[#b3261e] font-semibold text-white"
               : "bg-[#141414] font-semibold text-white"
             : isPast
             ? "bg-[#dcdcdc] text-[#5a5d63]"
@@ -101,7 +105,6 @@ export function StageStepperHorizontal({
               <span className="flex min-w-0 flex-col items-center">
                 <span className={`line-clamp-2 break-words ${isCurrent ? "" : "max-[899px]:sr-only"}`}>
                   {isCurrent && isTerminalWon && <TrophyIcon className="mr-1 inline h-3 w-3 align-[-1px]" aria-hidden />}
-                  {isCurrent && isTerminalLost && <XCircleIcon className="mr-1 inline h-3 w-3 align-[-1px]" aria-hidden />}
                   {stage.name}
                 </span>
                 {isCurrent && (
@@ -123,19 +126,26 @@ export function StageStepperHorizontal({
                 {isTerminalWon && (
                   <em className={`text-[9px] font-semibold leading-tight not-italic max-[899px]:hidden ${isCurrent ? "text-white" : "text-[#1e7b34]"}`}>Enrolled</em>
                 )}
-                {isTerminalLost && (
-                  <em className={`text-[9px] font-semibold leading-tight not-italic max-[899px]:hidden ${isCurrent ? "text-white" : "text-[#b3261e]"}`}>Ended</em>
-                )}
               </span>
             </button>
           );
         })}
       </div>
+      {ended && (
+        <span
+          data-testid="stage-ended-pill"
+          className="ml-2.5 inline-flex flex-none items-center gap-1 rounded-[8px] border border-[#fecaca] bg-[#fef2f2] px-2.5 py-[7px] text-[12px] font-semibold leading-4 text-[#b91c1c]"
+        >
+          <XCircleIcon className="h-3 w-3" aria-hidden />
+          Ended: {ended.name}
+        </span>
+      )}
+      </div>
 
       {/* Phone: only the current name is on the bar, so say where we are. */}
-      {currentStage && (
+      {currentStage && !ended && (
         <p className="mt-2 hidden text-xs text-[#6b6f76] max-[899px]:block" data-testid="stage-position">
-          <b className="font-semibold text-[#101112]">{currentStage.name}</b> · stage {currentIndex + 1} of {stages.length}
+          <b className="font-semibold text-[#101112]">{currentStage.name}</b> · stage {currentIndex + 1} of {path.length}
         </p>
       )}
     </div>

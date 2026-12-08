@@ -106,9 +106,13 @@ describe("ApplicationDetailPage layout", () => {
     // The stage bar moved out of the middle column into its own card above the columns.
     expect(within(screen.getByTestId("application-stage-card")).getByTestId("stepper")).toBeInTheDocument();
     expect(within(mid).getByText("TABS CONTENT")).toBeInTheDocument();
-    const right = screen.getByTestId("application-right");
-    expect(within(right).getByText("Details")).toBeInTheDocument();
-    expect(within(right).queryByText("CONSENT CARD")).toBeNull();
+    // EDGEX-216 item 5: two columns. No right column; Details sits in the left column, under Pre-application.
+    expect(screen.queryByTestId("application-right")).toBeNull();
+    expect(screen.queryByRole("complementary", { name: "Application details" })).toBeNull();
+    const details = within(left).getByTestId("app-details");
+    expect(within(details).getByText("Details")).toBeInTheDocument();
+    expect(within(details).queryByText("CONSENT CARD")).toBeNull();
+    expect(within(left).getByTestId("app-consent").compareDocumentPosition(details) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("hides the offer-type pill when the stage already says it, keeps it when they differ (no status pill in the header)", () => {
@@ -125,7 +129,7 @@ describe("ApplicationDetailPage layout", () => {
   it("Edit opens the dialog, and the page itself has no inline inputs", async () => {
     renderPage();
     expect(screen.queryByRole("dialog")).toBeNull();
-    for (const id of ["application-left", "application-middle", "application-right"]) {
+    for (const id of ["application-left", "application-middle"]) {
       expect(within(screen.getByTestId(id)).queryAllByRole("textbox")).toHaveLength(0);
       expect(within(screen.getByTestId(id)).queryAllByRole("combobox")).toHaveLength(0);
     }
@@ -207,7 +211,7 @@ describe("ApplicationDetailPage layout", () => {
 
   it("A6: labels are sentence case", () => {
     render(<ApplicationDetailPage application={filled} stages={[{ ...stages[0], position: 3 }] as never} fullLead={lead} activityTimeline={[]} canEdit canDelete canManageFee currentUserId="u1" />);
-    const right = screen.getByTestId("application-right");
+    const right = screen.getByTestId("app-details");
     for (const t of ["Degree level", "Field of study", "Applied date", "Intake / start"]) expect(within(right).getByText(t)).toBeInTheDocument();
     // Offer type is said once, by the header's pill / the stage name (EDGEX-216), never in Details.
     expect(within(right).queryByText(/^Offer type$/i)).toBeNull();
@@ -369,12 +373,12 @@ describe("unchanged behaviour", () => {
 });
 
 describe("stage bar placement + one pipeline only (EDGEX-183)", () => {
-  it("the stage bar sits in its own full-width card above the three columns, not in the middle column", () => {
+  it("the stage bar sits in its own full-width card above the two columns, not in the middle column", () => {
     renderPage();
     const card = screen.getByTestId("application-stage-card");
     expect(within(card).getByTestId("stepper")).toBeInTheDocument();
     expect(within(screen.getByTestId("application-middle")).queryByTestId("stepper")).toBeNull();
-    for (const id of ["application-left", "application-middle", "application-right"]) {
+    for (const id of ["application-left", "application-middle"]) {
       expect(card.compareDocumentPosition(screen.getByTestId(id)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     }
     // below the header strip
@@ -400,27 +404,31 @@ describe("stage bar placement + one pipeline only (EDGEX-183)", () => {
 describe("application page clean-up (EDGEX-216)", () => {
   it("Details shows each fact once: no University / Program / Destination / Intake / Deadline / Agent rows, only filled rows", () => {
     render(<ApplicationDetailPage application={{ ...filled, application_deadline: "2026-09-01" } as never} stages={[{ ...stages[0], position: 3 }] as never} fullLead={lead} activityTimeline={[]} canEdit canDelete canManageFee currentUserId="u1" />);
-    const right = screen.getByTestId("application-right");
+    const right = screen.getByTestId("app-details");
     for (const t of ["University", "Program", "Destination", "Intake", "Deadline", "Agent"]) expect(within(right).queryByText(t)).toBeNull();
     expect(within(right).getByText("Master's")).toBeInTheDocument();
     expect(within(right).queryByText("—")).toBeNull();
     // A partly filled application: the empty rows are left out, not dashed.
     cleanup();
     render(<ApplicationDetailPage application={{ ...app("a2"), degree_level: "Master's" } as never} stages={stages} fullLead={lead} activityTimeline={[]} canEdit canDelete canManageFee currentUserId="u1" />);
-    const r2 = screen.getByTestId("application-right");
+    const r2 = screen.getByTestId("app-details");
     expect(within(r2).getByText("Degree level")).toBeInTheDocument();
     for (const t of ["Field of study", "Applied date", "Intake / start"]) expect(within(r2).queryByText(t)).toBeNull();
   });
 
-  it("empty Details: one line + '+ Add details', which opens the Edit dialog; read-only users get the line only", async () => {
+  it("empty Details: empty state (title, one line, '+ Add details', which opens the Edit dialog); read-only users get no button", async () => {
     const { unmount } = renderPage();
     const empty = screen.getByTestId("app-details-empty");
+    expect(within(screen.getByTestId("application-left")).getByTestId("app-details-empty")).toBe(empty);
     expect(empty).toHaveTextContent("No extra details yet");
+    expect(empty).toHaveTextContent("Degree level, field of study, applied date and start date.");
+    expect(empty.querySelector("svg")).not.toBeNull(); // the icon tile
     fireEvent.click(within(empty).getByRole("button", { name: "+ Add details" }));
     expect(await screen.findByRole("dialog", { name: "Edit application" })).toBeInTheDocument();
     unmount();
     render(<ApplicationDetailPage application={app("a2")} stages={stages} fullLead={lead} activityTimeline={[]} canEdit={false} canDelete={false} canManageFee={false} currentUserId="u1" />);
     expect(within(screen.getByTestId("app-details-empty")).queryByRole("button")).toBeNull();
+    expect(screen.getByTestId("app-details-empty")).toHaveTextContent("No extra details yet");
   });
 
   it("the header has no status pill, no progress %, and no 'Created · Updated' line", () => {

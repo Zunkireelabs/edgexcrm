@@ -33,6 +33,8 @@ export function StageMoveButton({ stages, currentStageId, move }: { stages: Appl
         className={cn("h-8 gap-2 px-2 text-[14px] font-medium", s.terminal_type === "lost" && "text-[#b3261e] data-[highlighted]:text-[#b3261e]", isNext && "bg-[#f6f7f9]")}
       >
         <span className="flex size-4 shrink-0 items-center justify-center">{isCurrent && <CheckIcon className="size-4" aria-hidden />}</span>
+        {/* The stage's own colour (the same one the board uses), EDGEX-216 item 5. */}
+        <span aria-hidden data-testid="stage-menu-dot" className="size-2 shrink-0 rounded-full" style={{ backgroundColor: s.color || "#9ca3af" }} />
         <span className="min-w-0 truncate">{s.name}</span>
         {isCurrent && <span className="ml-auto text-[12px] text-black/50">now</span>}
         {isNext && <span className="ml-auto text-[12px] text-black/50">next</span>}

@@ -3,7 +3,7 @@
 // fetch is mocked: no network, no database.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, cleanup, waitFor, act } from "@testing-library/react";
+import { render, screen, fireEvent, cleanup, waitFor, act, within } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { useState } from "react";
 
@@ -145,6 +145,17 @@ describe("⌄ menu + check before big moves", () => {
     expect(items[0]).toHaveAttribute("data-disabled");
     expect(items[4].className).toContain("text-[#b3261e]");
     expect(screen.getByRole("separator")).toBeInTheDocument();
+  });
+
+  it("each item shows the stage's own colour dot (EDGEX-216 item 5)", async () => {
+    render(<Harness />);
+    await openMenu();
+    const items = screen.getAllByRole("menuitem");
+    for (const i of items) {
+      const dot = within(i).getByTestId("stage-menu-dot");
+      expect(dot.style.backgroundColor).toBe("rgb(0, 0, 0)"); // STAGES use color "#000"
+      expect(dot.className).toContain("size-2");
+    }
   });
 
   it("Rejected asks first; Cancel sends nothing; confirming moves", async () => {
