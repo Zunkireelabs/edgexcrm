@@ -6,8 +6,10 @@ describe("brandChannelName", () => {
     expect(brandChannelName("Whatsapp")).toBe("WhatsApp");
     expect(brandChannelName("WHATSAPP business")).toBe("WhatsApp business");
     expect(brandChannelName("admizz instagram")).toBe("admizz Instagram");
-    expect(brandChannelName("messenger / EMAIL")).toBe("Messenger / Email");
+    expect(brandChannelName("messenger / EMAIL")).toBe("Messenger / EMAIL");
     expect(brandChannelName("Sandbox (dev)")).toBe("Sandbox (dev)");
+    // ordinary words are not brands
+    expect(brandChannelName("Admissions email")).toBe("Admissions email");
   });
   it("leaves other words and partial matches alone", () => {
     expect(brandChannelName("Website chat")).toBe("Website chat");

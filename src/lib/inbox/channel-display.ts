@@ -3,8 +3,9 @@
 type ChannelLike = { provider: string };
 type ConversationLike = Record<string, unknown>;
 
-// Brand names typed in any case get their real spelling ("Whatsapp" → "WhatsApp"). Single words from providerLabel().
-const BRANDS = ["WhatsApp", "Messenger", "Instagram", "Email", "Sandbox"];
+// Brand names typed in any case get their real spelling ("Whatsapp" → "WhatsApp"). Only real brand names from providerLabel():
+// "email" / "sandbox" are ordinary words, so "Admissions email" stays as typed.
+const BRANDS = ["WhatsApp", "Messenger", "Instagram"];
 const BRAND_RE = new RegExp(`\\b(${BRANDS.join("|")})\\b`, "gi");
 
 /** A channel's display_name with brand names spelled right, whole words only, any case. */
