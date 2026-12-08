@@ -1,14 +1,15 @@
 "use client";
 
-import { useMemo } from "react";
-import { ChatTextIcon, PhoneIcon, UserIcon } from "@/components/icons";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ChatTextIcon, FunnelSimpleIcon, MagnifyingGlassIcon, PhoneIcon, UserIcon, XIcon } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { providerLabel } from "@/lib/inbox/provider-label";
 import { ownerOf, requiresClaim } from "@/lib/inbox/claim-rules";
 import { readNeedsHuman } from "@/lib/inbox/ai-reply/config";
 import { formatDate } from "@/lib/date";
-import { FilterChips } from "@/components/ui/filter-chips";
+import { ViewSwitch } from "@/components/ui/view-switch";
+import { matchesSearch } from "@/lib/inbox/conversation-search";
 
 type ConversationRow = Record<string, unknown>;
 
@@ -65,51 +66,122 @@ export function ConversationList({
   currentUserId,
   ownerNames,
 }: ConversationListProps) {
+  const [query, setQuery] = useState("");
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  // "/" anywhere on the Inbox page jumps to search, unless the person is already typing somewhere.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
+      e.preventDefault();
+      searchRef.current?.focus();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
+
   const filtered = useMemo(() => {
     return conversations.filter((c) => {
       if (filterChannel !== "all" && c.channel_id !== filterChannel) return false;
-      return true;
+      return matchesSearch(c, query);
     });
-  }, [conversations, filterChannel]);
+  }, [conversations, filterChannel, query]);
+
+  // Open conversations currently loaded (the number next to "Open").
+  const openCount = useMemo(() => conversations.filter((c) => c.status === "open").length, [conversations]);
+
+  // One chip per filter that is on. Status lives in the switch, not here.
+  const activeFilters: { key: string; label: string; clear: () => void }[] = [];
+  if (filterAssignee !== "all") {
+    activeFilters.push({ key: "assignee", label: filterAssignee === "mine" ? "Me" : "Unassigned", clear: () => onFilterAssignee("all") });
+  }
+  if (filterChannel !== "all") {
+    const ch = channels.find((c) => c.id === filterChannel);
+    activeFilters.push({ key: "channel", label: ch?.display_name ?? "Channel", clear: () => onFilterChannel("all") });
+  }
+  const clearFilters = () => {
+    onFilterAssignee("all");
+    onFilterChannel("all");
+  };
 
   return (
     <div className="flex flex-col h-full">
-      {/* Header */}
-      <div className="p-3 border-b">
-        <div className="flex items-center gap-2 mb-2">
-          <ChatTextIcon className="w-4 h-4 text-muted-foreground" />
-          <h2 className="font-semibold text-sm">Inbox</h2>
-          {filtered.length > 0 && (
-            <Badge variant="secondary" className="ml-auto text-xs h-5 rounded-full px-1.5">
-              {filtered.length}
-            </Badge>
-          )}
-        </div>
+      {/* Header: title, status switch, search + Filter, then chips only when a filter is on */}
+      <div className="flex flex-col gap-3 border-b px-4 pt-4 pb-3">
+        <h2 className="m-0 text-[16px] font-semibold leading-6 text-ds-ink">Inbox</h2>
 
-        {/* Filters */}
-        <FilterChips
+        <ViewSwitch
           aria-label="Status"
           value={filterStatus}
           onValueChange={(v) => onFilterStatus(v as "open" | "closed" | "all")}
-          items={[{ value: "open", label: "Open" }, { value: "closed", label: "Closed" }, { value: "all", label: "All" }]}
+          className="w-full [&>*]:flex-1"
+          items={[
+            {
+              value: "open",
+              label: (
+                <>
+                  Open
+                  {openCount > 0 && (
+                    <span data-testid="open-count" className="rounded-[4px] bg-ds-hover px-[5px] text-[11px] leading-4 font-medium text-ds-muted tabular-nums">
+                      {openCount}
+                    </span>
+                  )}
+                </>
+              ),
+            },
+            { value: "closed", label: "Closed" },
+            { value: "all", label: "All" },
+          ]}
         />
 
-        <FilterChips
-          className="mt-1"
-          aria-label="Assignee"
-          value={filterAssignee}
-          onValueChange={(v) => onFilterAssignee(v as "all" | "mine" | "unassigned")}
-          items={[{ value: "all", label: "All" }, { value: "mine", label: "Mine" }, { value: "unassigned", label: "Unassigned" }]}
-        />
+        <div className="flex gap-2">
+          <label className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-[8px] border border-ds-border px-2.5 focus-within:border-ds-muted">
+            <MagnifyingGlassIcon aria-hidden className="size-3.5 shrink-0 text-ds-muted" />
+            <input
+              ref={searchRef}
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              aria-label="Search conversations"
+              placeholder="Search"
+              className="min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-ds-muted [&::-webkit-search-cancel-button]:hidden"
+            />
+            <kbd aria-hidden className="rounded-[4px] border border-ds-border px-1 text-[11px] leading-4 text-ds-muted">/</kbd>
+          </label>
+          <button
+            type="button"
+            className="flex h-8 shrink-0 items-center gap-1.5 rounded-[8px] border border-ds-border bg-ds-surface px-2.5 text-[13px] font-medium text-ds-ink hover:bg-ds-hover/50"
+          >
+            <FunnelSimpleIcon aria-hidden className="size-3.5 text-ds-muted" />
+            Filter
+            {activeFilters.length > 0 && (
+              <span data-testid="filter-count" className="rounded-[4px] bg-ds-ink px-[5px] text-[11px] leading-4 text-white tabular-nums">
+                {activeFilters.length}
+              </span>
+            )}
+          </button>
+        </div>
 
-        {channels.length > 1 && (
-          <FilterChips
-            className="mt-1"
-            aria-label="Channel"
-            value={filterChannel}
-            onValueChange={onFilterChannel}
-            items={[{ value: "all", label: "All channels" }, ...channels.map((ch) => ({ value: ch.id, label: ch.display_name }))]}
-          />
+        {activeFilters.length > 0 && (
+          <div data-testid="filter-chips" className="flex flex-wrap items-center gap-1.5">
+            {activeFilters.map((f) => (
+              <button
+                key={f.key}
+                type="button"
+                onClick={f.clear}
+                aria-label={`Remove filter ${f.label}`}
+                className="group flex items-center gap-1 rounded-[6px] bg-ds-hover py-[3px] pr-1.5 pl-2 text-[12px] font-medium text-ds-ink"
+              >
+                {f.label}
+                <XIcon aria-hidden className="size-3 text-ds-muted group-hover:text-ds-ink" />
+              </button>
+            ))}
+            <button type="button" onClick={clearFilters} className="ml-auto text-[12px] text-ds-muted hover:text-ds-ink">
+              Clear all
+            </button>
+          </div>
         )}
       </div>
 
