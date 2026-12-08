@@ -76,13 +76,13 @@ export interface DiscardGuardOptions {
 }
 
 export function useDiscardGuard({ isDirty, onClose, onOpen, onCloseAutoFocus }: DiscardGuardOptions) {
-  const { confirm, confirmDialog } = useConfirm();
+  const { confirm: ask, confirmDialog } = useConfirm();
 
   /** Resolves true when it's fine to throw the changes away (nothing changed, or the user chose Discard). */
   const confirmDiscard = useCallback(async () => {
     const dirty = typeof isDirty === "function" ? isDirty() : isDirty;
     if (!dirty) return true;
-    return confirm({
+    return ask({
       title: DISCARD_TITLE,
       description: DISCARD_LINE,
       confirmLabel: "Discard",
@@ -91,7 +91,7 @@ export function useDiscardGuard({ isDirty, onClose, onOpen, onCloseAutoFocus }: 
       showKeyHint: false,
       onCloseAutoFocus,
     });
-  }, [isDirty, confirm, onCloseAutoFocus]);
+  }, [isDirty, ask, onCloseAutoFocus]);
 
   /** For Cancel and custom close buttons. */
   const requestClose = useCallback(async () => {
