@@ -1,7 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChatTextIcon, MagnifyingGlassIcon, PhoneIcon, UserIcon, XIcon } from "@/components/icons";
+import {
+  ChatCircleIcon, ChatTextIcon, EnvelopeSimpleIcon, FlaskIcon, GlobeIcon, InstagramLogoIcon, LinkSimpleIcon, MagnifyingGlassIcon,
+  MessengerLogoIcon, WhatsappLogoIcon, XIcon,
+} from "@/components/icons";
+import { StatusDot } from "@/components/ui/status-dot";
+import { getInitials, memberInitialsColor, memberTint } from "@/lib/ui/member-gradient";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { providerLabel } from "@/lib/inbox/provider-label";
@@ -194,7 +199,7 @@ export function ConversationList({
       </div>
 
       {/* List */}
-      <div className="flex-1 overflow-y-auto">
+      <div className="flex-1 overflow-y-auto px-2 pt-1 pb-3">
         {filtered.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-full text-muted-foreground text-sm gap-1 py-8">
             <ChatTextIcon className="w-6 h-6 opacity-30" />
@@ -204,85 +209,129 @@ export function ConversationList({
           sections.map((sec) => (
             <section key={sec.key} aria-label={sec.title ?? undefined}>
               {sec.title && (
-                <div className="sticky top-0 z-[1] flex items-center gap-1.5 bg-ds-surface px-3 pt-3 pb-1.5 text-[12px] font-medium text-ds-muted" data-group-heading>
+                <div className="sticky top-0 z-[1] flex items-center gap-1.5 bg-ds-surface px-2 pt-3 pb-1.5 text-[12px] font-medium text-ds-muted" data-group-heading>
                   {sec.title}
                   <span className="rounded-[4px] bg-ds-hover px-[5px] text-[11px] leading-4 tabular-nums">{sec.rows.length}</span>
                 </div>
               )}
-              {sec.rows.map((conv) => {
-            const id = conv.id as string;
-            const displayName = (conv.contact_display_name as string | null) || (conv.contact_phone as string | null) || "Unknown";
-            const preview = conv.last_message_preview as string | null;
-            const ts = conv.last_message_at as string | null;
-            const unread = (conv.unread_count as number | null) ?? 0;
-            const provider = conv.provider as string;
-            const isLinked = !!conv.lead_id;
-            // Website chats must be accepted: show whether this one is waiting, mine, or someone else's.
-            const claimOwner = requiresClaim(provider)
-              ? ownerOf({ assignee_type: conv.assignee_type as string | null, assigned_to_user_id: conv.assigned_to_user_id as string | null })
-              : undefined;
-            const needsHuman = readNeedsHuman(conv.meta) !== null;
-            const aiReplying = (conv.ai_autonomy as string | null) === "autonomous";
-            const claimChip =
-              claimOwner === undefined ? null
-              : claimOwner === null && needsHuman ? { text: "Needs a human", cls: "bg-red-100 text-red-800" }
-              : claimOwner === null && aiReplying ? { text: "AI replying", cls: "bg-blue-100 text-blue-800" }
-              : claimOwner === null ? { text: "Waiting to accept", cls: "bg-amber-100 text-amber-800" }
-              : claimOwner === currentUserId ? { text: "You're handling", cls: "bg-green-100 text-green-800" }
-              : { text: `${ownerNames?.[claimOwner] ?? "A teammate"} handling`, cls: "bg-muted text-muted-foreground" };
-
-            return (
-              <button
-                key={id}
-                onClick={() => onSelect(id)}
-                className={cn(
-                  "w-full text-left px-3 py-3 border-b hover:bg-muted/50 transition-colors flex gap-2",
-                  selectedId === id && "bg-muted"
-                )}
-              >
-                {/* Avatar */}
-                <div className="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center shrink-0 mt-0.5">
-                  <UserIcon className="w-4 h-4 text-gray-400" />
-                </div>
-
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="text-sm font-medium truncate">{displayName}</span>
-                    <span className="text-xs text-muted-foreground shrink-0">{formatRelative(ts)}</span>
-                  </div>
-                  <div className="flex items-center gap-1 mt-0.5">
-                    <span className="text-xs text-muted-foreground truncate flex-1">
-                      {preview ?? "No messages yet"}
-                    </span>
-                    {unread > 0 && (
-                      <Badge className="text-xs h-4 rounded-full px-1 shrink-0 bg-primary text-primary-foreground">
-                        {unread}
-                      </Badge>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-1 mt-0.5">
-                    <span className="text-xs text-muted-foreground/70 bg-muted px-1 rounded">
-                      {providerLabel(provider)}
-                    </span>
-                    {claimChip && (
-                      <span className={cn("text-xs px-1.5 rounded-full font-medium", claimChip.cls)} data-claim-chip>
-                        {claimChip.text}
-                      </span>
-                    )}
-                    {isLinked && (
-                      <span title="Linked to lead">
-                        <PhoneIcon className="w-3 h-3 text-green-600" />
-                      </span>
-                    )}
-                  </div>
-                </div>
-              </button>
-            );
-              })}
+              {sec.rows.map((conv) => (
+                <ConversationRowItem
+                  key={conv.id as string}
+                  conv={conv}
+                  selected={selectedId === conv.id}
+                  onSelect={onSelect}
+                  currentUserId={currentUserId}
+                  ownerNames={ownerNames}
+                />
+              ))}
             </section>
           ))
         )}
       </div>
+    </div>
+  );
+}
+
+const CHANNEL_ICONS: Record<string, { Icon: typeof GlobeIcon; cls: string }> = {
+  chatwoot: { Icon: GlobeIcon, cls: "text-ds-text" },
+  whatsapp: { Icon: WhatsappLogoIcon, cls: "text-green-600" },
+  email: { Icon: EnvelopeSimpleIcon, cls: "text-ds-text" },
+  messenger: { Icon: MessengerLogoIcon, cls: "text-blue-600" },
+  instagram: { Icon: InstagramLogoIcon, cls: "text-pink-600" },
+  sandbox: { Icon: FlaskIcon, cls: "text-ds-muted" },
+};
+
+/** The one tag on a website-chat row (same words as before EDGEX-218). Other channels get none. */
+function claimTag(conv: ConversationRow, currentUserId: string, ownerNames?: Record<string, string>) {
+  if (!requiresClaim(conv.provider as string)) return null;
+  const owner = ownerOf({ assignee_type: conv.assignee_type as string | null, assigned_to_user_id: conv.assigned_to_user_id as string | null });
+  const needsHuman = readNeedsHuman(conv.meta) !== null;
+  const aiReplying = (conv.ai_autonomy as string | null) === "autonomous";
+  if (owner === null && needsHuman) return { text: "Needs a human", tone: "danger" as const };
+  if (owner === null && aiReplying) return { text: "AI replying", tone: "ai" as const };
+  if (owner === null) return { text: "Waiting to accept", tone: "warning" as const };
+  if (owner === currentUserId) return { text: "You're handling", tone: "success" as const };
+  return { text: `${ownerNames?.[owner] ?? "A teammate"} handling`, tone: "neutral" as const };
+}
+
+function ConversationRowItem({
+  conv, selected, onSelect, currentUserId, ownerNames,
+}: {
+  conv: ConversationRow; selected: boolean; onSelect: (id: string) => void; currentUserId: string; ownerNames?: Record<string, string>;
+}) {
+  const id = conv.id as string;
+  const name = conv.contact_display_name as string | null;
+  const phone = conv.contact_phone as string | null;
+  const displayName = name || phone || "Unknown";
+  const preview = conv.last_message_preview as string | null;
+  const ts = conv.last_message_at as string | null;
+  const unread = (conv.unread_count as number | null) ?? 0;
+  const provider = conv.provider as string;
+  const isLinked = !!conv.lead_id;
+  const tag = claimTag(conv, currentUserId, ownerNames);
+  const channel = CHANNEL_ICONS[provider] ?? { Icon: ChatCircleIcon, cls: "text-ds-text" };
+
+  return (
+    <div data-conversation-row={id} className={cn("rounded-ds-sm transition-colors", selected ? "bg-ds-selected" : "hover:bg-ds-hover")}>
+      <button
+        type="button"
+        onClick={() => onSelect(id)}
+        aria-current={selected || undefined}
+        className="flex w-full gap-2.5 rounded-ds-sm px-2 py-2.5 text-left outline-none focus-visible:ring-1 focus-visible:ring-ds-ghost"
+      >
+        {/* Avatar: initials on a soft colour (seeded by the conversation), channel icon on the corner */}
+        <span className="relative size-[34px] shrink-0 self-start">
+          <span
+            aria-hidden
+            className="flex size-[34px] items-center justify-center rounded-full text-[12px] font-semibold select-none"
+            style={{ background: memberTint(id), color: memberInitialsColor(id) }}
+          >
+            {name ? getInitials(name) : "#"}
+          </span>
+          <span
+            title={providerLabel(provider)}
+            aria-label={providerLabel(provider)}
+            role="img"
+            className="absolute -right-[3px] -bottom-[3px] flex size-4 items-center justify-center rounded-full bg-ds-surface shadow-[0_0_0_1px_var(--ds-border)]"
+          >
+            <channel.Icon aria-hidden className={cn("size-2.5", channel.cls)} />
+          </span>
+        </span>
+
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="flex items-center gap-2">
+            <span className={cn("flex-1 truncate text-[13px] text-ds-ink", unread > 0 ? "font-semibold" : "font-medium")}>{displayName}</span>
+            <span className="shrink-0 text-[12px] text-ds-faint">{formatRelative(ts)}</span>
+          </span>
+          <span className="flex items-center gap-2">
+            <span className={cn("flex-1 truncate text-[13px]", unread > 0 ? "text-ds-text" : "text-ds-muted")}>{preview ?? "No messages yet"}</span>
+            {unread > 0 && (
+              <span data-testid="unread-count" className="flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full bg-ds-ink px-[5px] text-[11px] font-semibold text-white tabular-nums">
+                {unread}
+              </span>
+            )}
+          </span>
+          {(tag || isLinked) && (
+            <span className="mt-1 flex items-center gap-1.5">
+              {tag &&
+                (tag.tone === "ai" ? (
+                  <Badge look="v2" variant="ai" data-claim-chip className="motion-safe:[&>svg]:animate-pulse">
+                    {tag.text}
+                  </Badge>
+                ) : (
+                  <StatusDot tone={tag.tone} data-claim-chip>
+                    {tag.text}
+                  </StatusDot>
+                ))}
+              {isLinked && (
+                <span title="Linked to lead" aria-label="Linked to lead" role="img" className="inline-flex text-ds-faint">
+                  <LinkSimpleIcon aria-hidden className="size-3.5" />
+                </span>
+              )}
+            </span>
+          )}
+        </span>
+      </button>
     </div>
   );
 }

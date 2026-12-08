@@ -93,3 +93,52 @@ describe("Inbox list groups (EDGEX-218 part 2c)", () => {
     expect(headings(show({ conversations: rows, filterStatus: "all" }).container)).toEqual([]);
   });
 });
+
+describe("Inbox rows (EDGEX-218 part 2d)", () => {
+  it("initials avatar ('#' for a phone-only contact) with the channel named on the corner icon", () => {
+    const { container } = show({
+      conversations: [row({ id: "a", contact_display_name: "Sita Gurung" }), row({ id: "b", provider: "chatwoot", contact_display_name: null, contact_phone: "+9779801" })],
+    });
+    expect(screen.getByText("SG")).toBeInTheDocument();
+    expect(screen.getByText("#")).toBeInTheDocument();
+    expect(screen.getByText("+9779801")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "WhatsApp" })).toHaveAttribute("title", "WhatsApp");
+    expect(screen.getByRole("img", { name: "Website chat" })).toBeInTheDocument();
+    // the old grey provider text box is gone
+    expect(container.querySelector(".bg-muted")).toBeNull();
+  });
+
+  it("unread rows show a count, and a linked lead is a muted icon with a tooltip", () => {
+    show({ conversations: [row({ id: "a", unread_count: 3, lead_id: "L1" })] });
+    expect(screen.getByTestId("unread-count")).toHaveTextContent("3");
+    expect(screen.getByRole("img", { name: "Linked to lead" })).toHaveAttribute("title", "Linked to lead");
+  });
+
+  it("tags use the shared StatusDot tones; AI replying uses the AI badge", () => {
+    const meta = { needs_human: { at: "2026-11-25T10:00:00Z", reason: "out_of_knowledge" } };
+    const { container } = show({
+      conversations: [
+        row({ id: "h", provider: "chatwoot", meta }),
+        row({ id: "w", provider: "chatwoot" }),
+        row({ id: "ai", provider: "chatwoot", ai_autonomy: "autonomous" }),
+        row({ id: "m", provider: "chatwoot", assignee_type: "human", assigned_to_user_id: "me" }),
+        row({ id: "t", provider: "chatwoot", assignee_type: "human", assigned_to_user_id: "x" }),
+      ],
+    });
+    const tags = Array.from(container.querySelectorAll("[data-claim-chip]")).map((e) => [e.textContent, e.getAttribute("data-tone") ?? e.getAttribute("data-variant")]);
+    expect(tags).toEqual([
+      ["Needs a human", "danger"],
+      ["Waiting to accept", "warning"],
+      ["You're handling", "success"],
+      ["A teammate handling", "neutral"],
+      ["AI replying", "ai"],
+    ]);
+  });
+
+  it("clicking a row selects it and marks it current", () => {
+    const { props } = show({ selectedId: "a", conversations: [row({ id: "a", contact_display_name: "Sita" }), row({ id: "b", contact_display_name: "Bishal" })] });
+    expect(screen.getByRole("button", { name: /Sita/ })).toHaveAttribute("aria-current", "true");
+    fireEvent.click(screen.getByRole("button", { name: /Bishal/ }));
+    expect(props.onSelect).toHaveBeenCalledWith("b");
+  });
+});
