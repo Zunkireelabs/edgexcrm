@@ -254,3 +254,27 @@ describe("'/' shortcut safety (EDGEX-218 review fix)", () => {
     ta.remove();
   });
 });
+
+describe("Empty state (EDGEX-218 part 2g)", () => {
+  it("nothing filtered and no chats: 'No conversations yet', no button", () => {
+    show({ conversations: [] });
+    expect(screen.getByText("No conversations yet")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull();
+  });
+
+  it("a search with no match: friendly message, and Clear filters empties the search and the filters", () => {
+    const { props } = show({ filterAssignee: "mine" });
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "zzz-nobody" } });
+    expect(screen.getByText("No conversations here")).toBeInTheDocument();
+    expect(screen.getByText("Try another filter, or clear them.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(screen.getByRole("searchbox")).toHaveValue("");
+    expect(props.onFilterAssignee).toHaveBeenCalledWith("all");
+    expect(props.onFilterChannel).toHaveBeenCalledWith("all");
+  });
+
+  it("a filter on with no chats shows the Clear filters button too", () => {
+    show({ conversations: [], filterChannel: "ch2" });
+    expect(screen.getByRole("button", { name: "Clear filters" })).toBeInTheDocument();
+  });
+});

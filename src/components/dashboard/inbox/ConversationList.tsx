@@ -7,6 +7,7 @@ import {
 } from "@/components/icons";
 import { StatusDot } from "@/components/ui/status-dot";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { getInitials, memberInitialsColor, memberTint } from "@/lib/ui/member-gradient";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
@@ -134,6 +135,7 @@ export function ConversationList({
     const ch = shownChannels.find((c) => c.id === filterChannel);
     activeFilters.push({ key: "channel", label: ch?.label ?? "Channel", clear: () => onFilterChannel("all") });
   }
+  const isFiltering = activeFilters.length > 0 || query.trim() !== "";
   const clearFilters = () => {
     onFilterAssignee("all");
     onFilterChannel("all");
@@ -218,10 +220,20 @@ export function ConversationList({
       {/* List */}
       <div className="flex-1 overflow-y-auto px-2 pt-1 pb-3">
         {filtered.length === 0 ? (
-          <div className="flex flex-col items-center justify-center h-full text-muted-foreground text-sm gap-1 py-8">
-            <ChatTextIcon className="w-6 h-6 opacity-30" />
-            <p>No conversations</p>
-          </div>
+          isFiltering ? (
+            <EmptyState
+              icon={<ChatTextIcon />}
+              title="No conversations here"
+              line="Try another filter, or clear them."
+              cta="Clear filters"
+              onCta={() => {
+                clearFilters();
+                setQuery("");
+              }}
+            />
+          ) : (
+            <EmptyState icon={<ChatTextIcon />} title="No conversations yet" />
+          )
         ) : (
           sections.map((sec) => (
             <section key={sec.key} aria-label={sec.title ?? undefined}>
