@@ -4,8 +4,9 @@
 // link and the stage bar all call `request(stage)`; big moves (ended stage, skip, back) wait for `confirm()`.
 // Every move: PATCH /api/v1/applications/[id] { stage_id } → onStageChange → "Moved to X" toast with Undo (~8 s).
 // Undo is the same PATCH back to the previous stage (known: activity then shows both moves, "days in stage" restarts).
+// Leaving the application (another id, or the page unmounts) closes that toast, and a late Undo does nothing.
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { TrophyIcon } from "@/components/icons";
 import type { ApplicationStage } from "@/types/database";
@@ -47,6 +48,18 @@ export function useStageMove({
   const [pending, setPending] = useState<StageMove["pending"]>(null);
   // A ref as well as state: a second click in the same tick must already see the lock.
   const busy = useRef(false);
+  // The open "Moved to X" toast, and the application this page shows now (a late Undo must not touch another one).
+  const toastId = useRef<string | number | null>(null);
+  const liveAppId = useRef<string | null>(applicationId);
+  useEffect(() => {
+    liveAppId.current = applicationId;
+    return () => {
+      // Another application, or the page closed: nothing may act on the old one any more.
+      liveAppId.current = null;
+      if (toastId.current !== null) toast.dismiss(toastId.current);
+      toastId.current = null;
+    };
+  }, [applicationId]);
 
   const run = useCallback(async (target: ApplicationStage) => {
     if (busy.current) return;
@@ -59,7 +72,8 @@ export function useStageMove({
       onStageChange(target.id, status ?? target.slug);
 
       const undo = async () => {
-        if (busy.current || !from) return;
+        toastId.current = null;
+        if (busy.current || !from || liveAppId.current !== applicationId) return;
         busy.current = true;
         setMovingTo(from.id);
         try {
@@ -74,7 +88,7 @@ export function useStageMove({
         }
       };
       const won = target.terminal_type === "won";
-      toast.success(won ? `Moved to ${target.name}. Application enrolled!` : `Moved to ${target.name}`, {
+      toastId.current = toast.success(won ? `Moved to ${target.name}. Application enrolled!` : `Moved to ${target.name}`, {
         duration: UNDO_MS,
         icon: won ? <TrophyIcon className="size-4 text-[#1e7b34]" aria-hidden /> : undefined,
         action: from ? { label: "Undo", onClick: () => void undo() } : undefined,

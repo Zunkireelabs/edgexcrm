@@ -41,6 +41,8 @@ describe("no literal UTC CompileCtx", () => {
     "src/industries/education-consultancy/features/pulse/ui/pulse-page.tsx",
     "src/industries/education-consultancy/features/application-tracking/pages/applications-workspace.tsx",
     "src/app/(main)/api/v1/applications/route.ts",
+    // EDGEX-216 by-leads summaries: EMPTY_TREE, no date filters, so tz is unused.
+    "src/industries/education-consultancy/features/application-tracking/lib/lead-application-summaries.ts",
   ]);
   const root = join(process.cwd(), "src");
   const walk = (dir: string): string[] =>

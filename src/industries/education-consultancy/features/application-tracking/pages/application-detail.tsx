@@ -64,8 +64,6 @@ const THIN_SCROLL = "[scrollbar-color:#d0d3d7_transparent] [scrollbar-width:thin
 const SECTION_BOX = "rounded-[12px] p-3 shadow-[inset_0_0_0_1px_#eeeff1]";
 const CARD_CLASS = "rounded-lg border py-0 shadow-none";
 
-// Stages at or beyond conditional_offer where offer_type becomes prominent
-const OFFER_STAGE_POSITIONS = new Set([3, 4, 5, 6, 7, 8]);
 
 interface ApplicationDetailPageProps {
   application: Application;
@@ -129,7 +127,6 @@ export function ApplicationDetailPage({
     () => resolvePipelineStages(stages, appPipelineId, application.stage_id, defaultPipelineId),
     [stages, appPipelineId, application.stage_id, defaultPipelineId],
   );
-  const showOfferType = currentStage != null && OFFER_STAGE_POSITIONS.has(currentStage.position);
   const leadId =
     (application.leads as { id?: string } | null)?.id ?? application.lead_id;
 
@@ -208,11 +205,11 @@ export function ApplicationDetailPage({
   const agentName = application.agent_id ? (agents.find((a) => a.id === application.agent_id)?.name ?? null) : null;
 
   // Details (EDGEX-216 C/D): only the facts the header does NOT already show, and only rows with a value.
+  // No "Offer type" row: the header's offer pill (or the stage name, when they match) already says it.
   type DetailItem = { label: string; value: string | null; className?: string };
   const detailRows = ([
     { label: "Degree level", value: normalizeDegreeLevel(application.degree_level) ?? null },
     { label: "Field of study", value: normalizeFieldOfStudy(application.field_of_study) ?? null },
-    ...(showOfferType ? [{ label: "Offer type", value: application.offer_type ?? null, className: "capitalize" }] : []),
     { label: "Applied date", value: application.applied_date ? formatDate(application.applied_date) : null },
     { label: "Intake / start", value: application.intake_start_date ? formatDate(application.intake_start_date) : null },
   ] as DetailItem[]).filter((r): r is DetailItem & { value: string } => !!r.value);

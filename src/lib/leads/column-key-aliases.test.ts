@@ -47,7 +47,8 @@ describe("old saved column layouts still load (education)", () => {
   it("legacy Edit-columns prefs: medium / form_source come back as Source channel / Source page / account", () => {
     store.set("leads_columns_t1_u1", JSON.stringify({ v: 1, columns: ["email", "source", "form_source", "medium", "campaign"] }));
     expect(loadColumnPrefs("t1", "u1", validKeys, ["email"], undefined, EDUCATION_COLUMN_KEY_ALIASES)).toEqual([
-      "email", "source", "source_account", "source_channel", "campaign",
+      // EDGEX-216: an old saved layout gets the new "applications" column once (lib/leads/introduced-columns.ts; no lead_type here, so at the end).
+      "email", "source", "source_account", "source_channel", "campaign", "applications",
     ]);
   });
 

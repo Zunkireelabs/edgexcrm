@@ -208,7 +208,10 @@ describe("ApplicationDetailPage layout", () => {
   it("A6: labels are sentence case", () => {
     render(<ApplicationDetailPage application={filled} stages={[{ ...stages[0], position: 3 }] as never} fullLead={lead} activityTimeline={[]} canEdit canDelete canManageFee currentUserId="u1" />);
     const right = screen.getByTestId("application-right");
-    for (const t of ["Degree level", "Field of study", "Offer type", "Applied date", "Intake / start"]) expect(within(right).getByText(t)).toBeInTheDocument();
+    for (const t of ["Degree level", "Field of study", "Applied date", "Intake / start"]) expect(within(right).getByText(t)).toBeInTheDocument();
+    // Offer type is said once, by the header's pill / the stage name (EDGEX-216), never in Details.
+    expect(within(right).queryByText(/^Offer type$/i)).toBeNull();
+    expect(within(screen.getByTestId("application-middle")).getByText("Conditional Offer")).toBeInTheDocument();
     for (const t of ["Degree Level", "Field of Study", "Offer Type", "Applied Date", "Intake / Start"]) expect(within(right).queryByText(t)).toBeNull();
   });
 

@@ -11,7 +11,7 @@ class RO { observe() {} unobserve() {} disconnect() {} }
 (globalThis as unknown as { ResizeObserver: typeof RO }).ResizeObserver = RO;
 
 type ToastOpts = { action?: { label: string; onClick: () => void }; duration?: number };
-const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
+const toast = vi.hoisted(() => ({ success: vi.fn<(...args: unknown[]) => string>(() => "toast-1"), error: vi.fn(), dismiss: vi.fn() }));
 vi.mock("sonner", () => ({ toast }));
 
 import { useStageMove, UNDO_MS } from "./use-stage-move";
@@ -24,16 +24,16 @@ const STAGES = [st("s0", "Need to Start", 0), st("s1", "Shortlisted", 1), st("s2
 
 let fetchMock: ReturnType<typeof vi.fn>;
 beforeEach(() => {
-  toast.success.mockClear(); toast.error.mockClear();
+  toast.success.mockClear(); toast.error.mockClear(); toast.dismiss.mockClear();
   fetchMock = vi.fn(async (_u: string, init?: RequestInit) => ({ ok: true, json: async () => ({ data: { status: JSON.parse(String(init?.body)).stage_id } }) }));
   vi.stubGlobal("fetch", fetchMock);
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-function Harness({ start = "s0", canManage = true, onChange = vi.fn() }: { start?: string; canManage?: boolean; onChange?: (id: string, status: string) => void }) {
+function Harness({ start = "s0", canManage = true, onChange = vi.fn(), appId = "app-1" }: { start?: string; canManage?: boolean; onChange?: (id: string, status: string) => void; appId?: string }) {
   const [stageId, setStageId] = useState(start);
   const move = useStageMove({
-    applicationId: "app-1", stages: STAGES, currentStageId: stageId, canManage,
+    applicationId: appId, stages: STAGES, currentStageId: stageId, canManage,
     onStageChange: (id, status) => { setStageId(id); onChange(id, status); },
   });
   return (
@@ -106,6 +106,33 @@ describe("Undo", () => {
     await act(async () => { lastToast()[1].action!.onClick(); });
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Couldn't undo. Move it back from the stage bar."));
     expect(screen.getByTestId("current")).toHaveTextContent("s1");
+  });
+});
+
+describe("leaving the application", () => {
+  it("another application: the Undo toast closes and a late Undo sends nothing", async () => {
+    const onChange = vi.fn();
+    const { rerender } = render(<Harness onChange={onChange} />);
+    fireEvent.click(screen.getByTestId("stage-move-next"));
+    await waitFor(() => expect(onChange).toHaveBeenCalledTimes(1));
+    const undo = lastToast()[1].action!.onClick;
+    rerender(<Harness onChange={onChange} appId="app-2" />);
+    expect(toast.dismiss).toHaveBeenCalledWith("toast-1");
+    await act(async () => { undo(); });
+    expect(fetchMock).toHaveBeenCalledTimes(1); // only the original move
+    expect(onChange).toHaveBeenCalledTimes(1);
+  });
+
+  it("the page closes: the toast closes and a late Undo sends nothing", async () => {
+    const { unmount } = render(<Harness />);
+    fireEvent.click(screen.getByTestId("stage-move-next"));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+    const undo = lastToast()[1].action!.onClick;
+    unmount();
+    expect(toast.dismiss).toHaveBeenCalledWith("toast-1");
+    await act(async () => { undo(); });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
 
