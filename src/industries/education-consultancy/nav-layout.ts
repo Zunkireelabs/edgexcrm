@@ -24,7 +24,6 @@ export type EducationNavEntryKey =
   | "/insights/dashboards"
   | "universal:/knowledge-bases"
   | "slot:lead-lists"
-  | "universal:/pipeline"
   | "slot:leads-organise"
   | "universal:/contacts"
   | "/applications"
@@ -55,7 +54,7 @@ export const EDUCATION_NAV_LAYOUT: readonly EducationNavSection[] = [
   {
     id: "leads",
     label: "Leads",
-    entries: ["slot:lead-lists", "universal:/pipeline", "slot:leads-organise", "universal:/contacts"],
+    entries: ["slot:lead-lists", "slot:leads-organise", "universal:/contacts"],
   },
   {
     id: "students",

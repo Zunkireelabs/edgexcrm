@@ -57,7 +57,13 @@ export function useKanbanColumns(
   columnDefs: KanbanColumnDef[],
   filterSignature: string,
   initial: Record<string, { cards: PipelineLead[]; total: number }>,
+  /** `fetchOnMount` (EDGEX-216, the Leads page board): there is no SSR seed, so fetch page 1 of every column on
+   * mount and expose `loading` until it lands. Omitted = the original behaviour, byte for byte. */
+  opts?: { fetchOnMount?: boolean },
 ) {
+  const fetchOnMount = opts?.fetchOnMount === true;
+  const [appliedSig, setAppliedSig] = useState<string | null>(null);
+  const appliedSigRef = useRef<string | null>(null);
   const [columns, setColumns] = useState<KanbanColumnsState>(() => {
     const out: KanbanColumnsState = {};
     for (const { key } of columnDefs) out[key] = seedColumn(initial[key]);
@@ -87,14 +93,20 @@ export function useKanbanColumns(
   }, [filterSignature]);
 
   useEffect(() => {
-    if (isFirstRef.current) {
-      // Page 1 is already SSR-seeded via `initial` — skip the redundant fetch on mount.
-      isFirstRef.current = false;
+    if (fetchOnMount) {
+      // No SSR seed: fetch whenever the signature differs from the one already applied (React strict mode's
+      // double effect run aborts the first fetch, so "applied" - not "started" - is what must be compared).
+      if (appliedSigRef.current === filterSignature) return;
+    } else {
+      if (isFirstRef.current) {
+        // Page 1 is already SSR-seeded via `initial` — skip the redundant fetch on mount.
+        isFirstRef.current = false;
+        prevSigRef.current = filterSignature;
+        return;
+      }
+      if (filterSignature === prevSigRef.current) return;
       prevSigRef.current = filterSignature;
-      return;
     }
-    if (filterSignature === prevSigRef.current) return;
-    prevSigRef.current = filterSignature;
 
     abortRef.current?.abort();
     const controller = new AbortController();
@@ -115,6 +127,8 @@ export function useKanbanColumns(
     )
       .then((results) => {
         if (controller.signal.aborted) return;
+        appliedSigRef.current = filterSignature;
+        setAppliedSig(filterSignature);
         setColumns((prev) => {
           const next = { ...prev };
           for (const [key, state] of results) next[key] = state;
@@ -127,7 +141,7 @@ export function useKanbanColumns(
       });
 
     return () => controller.abort();
-  }, [filterSignature, columnDefs]);
+  }, [filterSignature, columnDefs, fetchOnMount]);
 
   const loadMore = useCallback((key: string, baseParams: URLSearchParams | null) => {
     if (!baseParams) return;
@@ -176,5 +190,7 @@ export function useKanbanColumns(
     });
   }, []);
 
-  return { columns, setColumns, loadMore };
+  // True from mount (and from any query change) until that query's page 1 has landed. Only meaningful with fetchOnMount.
+  const loading = fetchOnMount && appliedSig !== filterSignature;
+  return { columns, setColumns, loadMore, loading };
 }

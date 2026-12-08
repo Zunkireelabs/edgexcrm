@@ -19,6 +19,8 @@ import { getLeadCity } from "@/lib/leads/lead-location";
 import type { SortField } from "@/lib/leads/sort-fields";
 import { sourceDisplayLabel, type SourceLabelMaps } from "@/lib/leads/source-options";
 import { formatDate, formatDateTime } from "@/lib/date";
+import { LeadApplicationsCell } from "@/industries/education-consultancy/features/application-tracking/components/lead-applications-cell";
+import type { LeadApplicationSummary } from "@/industries/education-consultancy/features/application-tracking/lib/lead-application-summaries";
 
 // Fixed cap for the mobile card-style sub-block (not part of desktop column resize).
 export const EMAIL_MOBILE_WIDTH = 140;
@@ -57,6 +59,22 @@ export interface LeadColumnCtx {
   assignableMembers?: { user_id: string; name: string; email: string }[];
   /** Inline lead reassignment from the Assigned column (non-education industries, normal view, admin/owner only). */
   onAssignChange?: (leadId: string, memberId: string | null) => Promise<void>;
+  /** EDGEX-216 (education): each visible lead's applications. undefined = not loaded for this industry, null = loading. */
+  applicationsByLead?: Map<string, LeadApplicationSummary[]> | null;
+  /** EDGEX-216: the applications request failed (the cell shows "—", never "None"). */
+  applicationsError?: boolean;
+}
+
+/** EDGEX-216: the Applications cell for one lead (shared by the legacy table td and the v2 grid). Trash shows "—". */
+export function leadApplicationsCell(lead: Lead, ctx: LeadColumnCtx): React.ReactNode {
+  if (ctx.viewMode === "trash") return <span className="text-ds-faint">—</span>;
+  return (
+    <LeadApplicationsCell
+      applications={ctx.applicationsByLead === undefined ? undefined : ctx.applicationsByLead === null ? null : (ctx.applicationsByLead.get(lead.id) ?? [])}
+      error={ctx.applicationsError}
+      studentName={getLeadFullName(lead)}
+    />
+  );
 }
 
 /** Sort keys the table's sort state understands (leads-table.tsx SortField). */
@@ -362,6 +380,25 @@ const STATIC_COLUMNS: LeadColumn[] = [
         </td>
       );
     },
+  },
+
+  // ── applications (EDGEX-216, education_consultancy only): count + universities + pop-up, right after Stage
+  {
+    key: "applications",
+    label: "Applications",
+    group: "standard",
+    industries: ["education_consultancy"],
+    defaultVisible: true,
+    renderTh: () => (
+      <th key="applications" className="px-3 py-2 text-left text-xs font-medium text-gray-600 hidden md:table-cell min-w-[200px]">
+        Applications
+      </th>
+    ),
+    renderTd: (lead, ctx) => (
+      <td key="applications" className="px-3 py-1.5 hidden md:table-cell">
+        {leadApplicationsCell(lead, ctx)}
+      </td>
+    ),
   },
 
   // ── email

@@ -38,7 +38,11 @@ function Badge({ t }: { t: TabDef<string> }) {
  * `scroll` (phone): ONE row of every tab that scrolls sideways inside itself: no measuring and no "+N more". The active tab is
  * scrolled into view whenever it changes.
  */
-export function TabBar<T extends string = TabId>({ tabs, active, onSelect, scroll = false, ariaLabel = "Lead sections" }: { tabs: TabDef<T>[]; active: T; onSelect: (id: T) => void; scroll?: boolean; ariaLabel?: string }) {
+export function TabBar<T extends string = TabId>({ tabs, active, onSelect, scroll = false, ariaLabel = "Lead sections", maxVisible }: {
+  tabs: TabDef<T>[]; active: T; onSelect: (id: T) => void; scroll?: boolean; ariaLabel?: string;
+  /** Optional cap on the tabs shown before "+N more" (the Application page keeps Overview · Activity · Tasks · Notes). Default: as many as fit. */
+  maxVisible?: number;
+}) {
   const navRef = useRef<HTMLElement>(null);
   const measureRef = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(tabs.length);
@@ -72,8 +76,9 @@ export function TabBar<T extends string = TabId>({ tabs, active, onSelect, scrol
     document.getElementById(tabId(active))?.scrollIntoView?.({ inline: "center", block: "nearest" });
   }, [scroll, active]);
 
-  const shown = scroll ? tabs : tabs.slice(0, visible);
-  const hidden = scroll ? [] : tabs.slice(visible);
+  const cap = maxVisible === undefined ? visible : Math.min(visible, maxVisible);
+  const shown = scroll ? tabs : tabs.slice(0, cap);
+  const hidden = scroll ? [] : tabs.slice(cap);
   const activeHidden = hidden.some((t) => t.id === active);
 
   const focusTab = (id: string) => document.getElementById(tabId(id))?.focus();

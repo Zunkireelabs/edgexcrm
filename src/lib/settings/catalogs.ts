@@ -42,5 +42,7 @@ export function buildNavCatalog(industryId: string | null | undefined): NavCatal
     }
     return [{ key: entry.href, label: entry.label }];
   });
-  return [...UNIVERSAL_NAV, ...industryNav];
+  // EDGEX-216: education has no Pipeline page, so Positions doesn't offer it. Saved "/pipeline" permissions stay in the data, unused.
+  const universal = industryId === "education_consultancy" ? UNIVERSAL_NAV.filter((i) => i.key !== "/pipeline") : UNIVERSAL_NAV;
+  return [...universal, ...industryNav];
 }

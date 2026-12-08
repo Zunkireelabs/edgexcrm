@@ -16,6 +16,7 @@ import {
   ClockIcon,
   EnvelopeSimpleIcon,
   GlobeIcon,
+  GraduationCapIcon,
   HashIcon,
   LinkIcon,
   MapPinIcon,
@@ -38,6 +39,7 @@ import {
   FALLBACK_FOLLOW_UP_STALE_DAYS,
   followUpBadgeLabel,
   isCallbackDue,
+  leadApplicationsCell,
   nextStepFor,
   type LeadColumn,
   type LeadColumnCtx,
@@ -48,6 +50,13 @@ import { formatDateTime } from "@/lib/date";
 
 /** Default visible columns, in order (Name is always first and is not listed). */
 export const V2_DEFAULT_KEYS = ["lead_type", "assigned", "email", "location", "display_id", "last_activity"];
+
+/** EDGEX-216: education also shows Applications by default, right after Stage. Every other industry gets V2_DEFAULT_KEYS as before. */
+export function v2DefaultKeysFor(industryId: string | null | undefined): string[] {
+  if (industryId !== "education_consultancy") return V2_DEFAULT_KEYS;
+  const at = V2_DEFAULT_KEYS.indexOf("lead_type") + 1;
+  return [...V2_DEFAULT_KEYS.slice(0, at), "applications", ...V2_DEFAULT_KEYS.slice(at)];
+}
 
 export const FALLBACK_COLUMN_ICON = TextAaIcon;
 
@@ -270,6 +279,8 @@ function locationText(lead: Lead): string | null {
 const V2: Record<string, LeadColumnV2> = {
   name: { width: 210, icon: UserIcon, cell: (lead, ctx) => <NameCell lead={lead} ctx={ctx} />, sort: "name", filterFieldKey: "first_name" },
   lead_type: { width: 150, icon: CircleDashedIcon, cell: (lead, ctx) => <StageCell lead={lead} ctx={ctx} />, filterFieldKey: "stage" },
+  // EDGEX-216 (education): count + universities + pop-up. Not sortable or filterable (out of scope for now).
+  applications: { width: 260, icon: GraduationCapIcon, cell: (lead, ctx) => leadApplicationsCell(lead, ctx) },
   assigned: { width: 160, icon: UserCircleIcon, label: "Assigned to", cell: (lead, ctx) => <AssignedCell lead={lead} ctx={ctx} />, filterFieldKey: "assignees" },
   email: { width: 240, icon: EnvelopeSimpleIcon, cell: (lead) => <EmailCell lead={lead} />, sort: "email", filterFieldKey: "email" },
   location: {

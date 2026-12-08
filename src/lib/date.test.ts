@@ -74,3 +74,13 @@ describe("toLocalDateString", () => {
     expect(toLocalDateString(new Date(2026, 8, 5))).toBe("2026-09-05");
   });
 });
+
+describe("formatMonthYear", () => {
+  it("shows month and year, treats a date-only string as that calendar day, and dashes a bad value", async () => {
+    const { formatMonthYear } = await import("./date");
+    expect(formatMonthYear("2027-02-01")).toBe("Feb 2027");
+    expect(formatMonthYear("2026-12-31")).toBe("Dec 2026");
+    expect(formatMonthYear(null)).toBe("—");
+    expect(formatMonthYear("garbage")).toBe("—");
+  });
+});

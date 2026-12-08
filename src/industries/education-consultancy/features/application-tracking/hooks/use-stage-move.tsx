@@ -1,0 +1,120 @@
+"use client";
+
+// EDGEX-216 item 4: the ONE stage-change path for the Application page. The header button, its ⌄ menu, the Stage tile
+// link and the stage bar all call `request(stage)`; big moves (ended stage, skip, back) wait for `confirm()`.
+// Every move: PATCH /api/v1/applications/[id] { stage_id } → onStageChange → "Moved to X" toast with Undo (~8 s).
+// Undo is the same PATCH back to the previous stage (known: activity then shows both moves, "days in stage" restarts).
+// Leaving the application (another id, or the page unmounts) closes that toast, and a late Undo does nothing.
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
+import { TrophyIcon } from "@/components/icons";
+import type { ApplicationStage } from "@/types/database";
+import { confirmKind, type ConfirmKind } from "../lib/stage-move";
+
+export const UNDO_MS = 8000;
+
+export interface StageMove {
+  /** Stage id a request is running for (everything is locked meanwhile). */
+  movingTo: string | null;
+  /** The move waiting for the confirm dialog. */
+  pending: { stage: ApplicationStage; kind: ConfirmKind } | null;
+  request: (stage: ApplicationStage) => void;
+  confirm: () => void;
+  cancel: () => void;
+}
+
+async function patchStage(applicationId: string, stageId: string): Promise<string | null> {
+  const res = await fetch(`/api/v1/applications/${applicationId}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ stage_id: stageId }),
+  });
+  if (!res.ok) throw new Error("stage update failed");
+  const { data } = await res.json();
+  return (data?.status as string | undefined) ?? null;
+}
+
+export function useStageMove({
+  applicationId, stages, currentStageId, canManage, onStageChange,
+}: {
+  applicationId: string;
+  stages: ApplicationStage[];
+  currentStageId: string;
+  canManage: boolean;
+  onStageChange: (newStageId: string, newStatus: string) => void;
+}): StageMove {
+  const [movingTo, setMovingTo] = useState<string | null>(null);
+  const [pending, setPending] = useState<StageMove["pending"]>(null);
+  // A ref as well as state: a second click in the same tick must already see the lock.
+  const busy = useRef(false);
+  // The open "Moved to X" toast, and the application this page shows now (a late Undo must not touch another one).
+  const toastId = useRef<string | number | null>(null);
+  const liveAppId = useRef<string | null>(applicationId);
+  useEffect(() => {
+    liveAppId.current = applicationId;
+    return () => {
+      // Another application, or the page closed: nothing may act on the old one any more.
+      liveAppId.current = null;
+      if (toastId.current !== null) toast.dismiss(toastId.current);
+      toastId.current = null;
+    };
+  }, [applicationId]);
+
+  const run = useCallback(async (target: ApplicationStage) => {
+    if (busy.current) return;
+    busy.current = true;
+    setMovingTo(target.id);
+    const fromId = currentStageId;
+    const from = stages.find((s) => s.id === fromId) ?? null;
+    try {
+      const status = await patchStage(applicationId, target.id);
+      onStageChange(target.id, status ?? target.slug);
+
+      const undo = async () => {
+        toastId.current = null;
+        if (busy.current || !from || liveAppId.current !== applicationId) return;
+        busy.current = true;
+        setMovingTo(from.id);
+        try {
+          const back = await patchStage(applicationId, from.id);
+          onStageChange(from.id, back ?? from.slug);
+          toast.success(`Moved back to ${from.name}`);
+        } catch {
+          toast.error("Couldn't undo. Move it back from the stage bar.");
+        } finally {
+          busy.current = false;
+          setMovingTo(null);
+        }
+      };
+      const won = target.terminal_type === "won";
+      toastId.current = toast.success(won ? `Moved to ${target.name}. Application enrolled!` : `Moved to ${target.name}`, {
+        duration: UNDO_MS,
+        icon: won ? <TrophyIcon className="size-4 text-[#1e7b34]" aria-hidden /> : undefined,
+        action: from ? { label: "Undo", onClick: () => void undo() } : undefined,
+      });
+    } catch {
+      toast.error("Couldn't update stage. Please try again.");
+    } finally {
+      busy.current = false;
+      setMovingTo(null);
+    }
+  }, [applicationId, currentStageId, stages, onStageChange]);
+
+  const request = useCallback((stage: ApplicationStage) => {
+    if (!canManage || busy.current || stage.id === currentStageId) return;
+    const kind = confirmKind(stages, currentStageId, stage.id);
+    if (kind) setPending({ stage, kind });
+    else void run(stage);
+  }, [canManage, currentStageId, stages, run]);
+
+  const confirm = useCallback(() => {
+    const p = pending;
+    setPending(null);
+    if (p) void run(p.stage);
+  }, [pending, run]);
+
+  const cancel = useCallback(() => setPending(null), []);
+
+  return { movingTo, pending, request, confirm, cancel };
+}

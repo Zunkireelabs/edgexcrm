@@ -29,6 +29,13 @@ describe("TabBar", () => {
     expect(screen.getByRole("button", { name: "6 more tabs" }).textContent).toContain("+6 more");
   });
 
+  it("maxVisible caps the shown tabs even on a wide row (Application page); without it nothing changes", () => {
+    rowWidth = 1200;
+    render(<TabBar tabs={defs(ALL)} active="overview" onSelect={() => {}} maxVisible={4} />);
+    expect(within(screen.getByRole("tablist")).getAllByRole("tab").map((t) => t.textContent)).toEqual(["Overview", "Activity", "Tasks", "Notes"]);
+    expect(screen.getByRole("button", { name: "6 more tabs" })).toBeTruthy();
+  });
+
   it("wide row: everything fits, no +N more", () => {
     rowWidth = 1200;
     render(<TabBar tabs={defs(ALL)} active="overview" onSelect={() => {}} />);
