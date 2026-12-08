@@ -15,14 +15,18 @@ export interface ConfirmDialogProps {
   title: ReactNode;
   description?: ReactNode;
   confirmLabel?: string;
+  /** The safe button (focused when the box opens). Default "Cancel". */
+  cancelLabel?: string;
   busyLabel?: string;
   tone?: "danger" | "default";
   icon?: ReactNode;
+  /** The "↵" hint on the confirm button. Turn off when the safe button has focus (Enter does not confirm). */
+  showKeyHint?: boolean;
   onConfirm: () => void | Promise<void>;
 }
 
 export function ConfirmDialog({
-  open, onOpenChange, title, description, confirmLabel = "Delete", busyLabel, tone = "danger", icon, onConfirm,
+  open, onOpenChange, title, description, confirmLabel = "Delete", cancelLabel = "Cancel", busyLabel, tone = "danger", icon, showKeyHint = true, onConfirm,
 }: ConfirmDialogProps) {
   const [busy, setBusy] = useState(false);
   const busyText = busyLabel ?? (confirmLabel === "Delete" ? "Deleting…" : `${confirmLabel}…`);
@@ -48,13 +52,13 @@ export function ConfirmDialog({
           {description && <AlertDialogDescription>{description}</AlertDialogDescription>}
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
+          <AlertDialogCancel disabled={busy}>{cancelLabel}</AlertDialogCancel>
           <AlertDialogAction
             variant={tone === "danger" ? "destructive" : undefined}
             disabled={busy}
             onClick={(e) => { e.preventDefault(); void run(); }}
           >
-            {busy ? busyText : <>{confirmLabel} <DialogKeyHint>↵</DialogKeyHint></>}
+            {busy ? busyText : showKeyHint ? <>{confirmLabel} <DialogKeyHint>↵</DialogKeyHint></> : confirmLabel}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
@@ -66,9 +70,11 @@ export interface ConfirmOptions {
   title: ReactNode;
   description?: ReactNode;
   confirmLabel?: string;
+  cancelLabel?: string;
   busyLabel?: string;
   tone?: "danger" | "default";
   icon?: ReactNode;
+  showKeyHint?: boolean;
 }
 
 /** `if (!(await confirm({ title: "Delete this?" }))) return;` — render `confirmDialog` once. */
