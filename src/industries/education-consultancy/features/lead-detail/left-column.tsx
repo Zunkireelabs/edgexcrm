@@ -212,7 +212,7 @@ export function LeftColumn(p: LeftColumnProps) {
         onStatus={(s) => void p.actions.patchLead(
           { stage_id: s.id, ...(s.pipeline_id && s.pipeline_id !== lead.pipeline_id ? { pipeline_id: s.pipeline_id } : {}) },
           "status", { status: s.slug },
-        )}
+        ).then((ok) => { if (ok) toast.success(`Status set to ${s.name}`); })}
         onMain={goMain} onRequirement={onRequirement}
         actionAllowed={(a) => (a === "record-fee" ? p.file.fee.canManageFee || p.file.fee.canReportFee : a === "copy-consent" ? p.canManageConsent : true)}
         wrapRecord={(trigger) => <FeePopover fee={p.file.fee}>{trigger}</FeePopover>}
