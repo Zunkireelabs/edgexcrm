@@ -60,15 +60,25 @@ const renderTabs = () =>
     />,
   );
 
+
+// EDGEX-216 item 4: the Application page shows Overview · Activity · Tasks · Notes, the rest sits under "+4 more".
+const openMore = async () => {
+  fireEvent.pointerDown(await screen.findByRole("button", { name: /more tabs$/ }), { button: 0, ctrlKey: false });
+  return screen.findAllByRole("menuitem");
+};
+const openTab = async (name: string) => {
+  const items = await openMore();
+  fireEvent.click(items.find((i) => (i.textContent ?? "").startsWith(name))!);
+};
+
 describe("Application page tabs reuse the lead page", () => {
-  it("uses the lead page's tab bar, Overview first, every old tab still there", () => {
+  it("uses the lead page's tab bar: Overview · Activity · Tasks · Notes, then '+4 more' with every other old tab", async () => {
     renderTabs();
     const tabs = screen.getAllByRole("tab").map((t) => t.textContent ?? "");
-    expect(tabs[0]).toMatch(/^Overview/);
-    for (const name of ["Activity", "Tasks", "Notes", "Emails", "Documents", "Calls", "Meetings"]) {
-      expect(tabs.some((t) => t.startsWith(name))).toBe(true);
-    }
+    expect(tabs.map((t) => t.replace(/\d+$/, ""))).toEqual(["Overview", "Activity", "Tasks", "Notes"]);
     expect(screen.getByRole("tab", { name: /^Overview/ })).toHaveAttribute("aria-selected", "true");
+    const more = (await openMore()).map((i) => (i.textContent ?? "").replace(/\d+$/, ""));
+    expect(more).toEqual(["Emails", "Documents", "Calls", "Meetings"]);
   });
 
   it("A4 (EDGEX-211): counts follow the lead page's rule: a loaded zero shows as 0, like Tasks 0 / Notes 0", async () => {
@@ -77,20 +87,41 @@ describe("Application page tabs reuse the lead page", () => {
     expect(label("Activity")).toBe("Activity2"); // the two audit rows
     await waitFor(() => expect(label("Tasks")).toBe("Tasks0"));
     await waitFor(() => expect(label("Notes")).toBe("Notes0"));
-    await waitFor(() => expect(label("Documents")).toBe("Documents1"));
-    expect(label("Emails")).toBe("Emails"); // like the lead page: unread count only
+    await waitFor(async () => {
+      const items = (await openMore()).map((i) => i.textContent ?? "");
+      expect(items).toContain("Documents1");
+      expect(items).toContain("Emails"); // like the lead page: unread count only
+    });
+  });
+
+  it("the Earlier note (saved on the application) is pinned first in Notes and counted", async () => {
+    render(
+      <ApplicationTabs
+        applicationId={APP} timeline={timeline} teamMemberEmails={{}} currentUserId="u9" leadId={LEAD} application={{ ...application, notes: "Old line one\nOld line two" } as never}
+        stage={stage} lead={lead} canEdit onEditApplication={vi.fn()}
+      />,
+    );
+    await waitFor(() => expect(screen.getByRole("tab", { name: /^Notes/ }).textContent).toBe("Notes1"));
+    fireEvent.click(screen.getByRole("tab", { name: /^Notes/ }));
+    const pinned = await screen.findByTestId("earlier-note");
+    expect(pinned).toHaveTextContent("Earlier note");
+    expect(pinned).toHaveTextContent("saved on the application");
+    expect(within(pinned).getByText(/Old line one/).className).toContain("whitespace-pre-wrap");
+    expect(screen.queryByText("No notes yet")).toBeNull();
   });
 
   it("Overview shows Highlights cards filled with the APPLICATION's data and an Activity section", async () => {
     renderTabs();
     const panel = within(screen.getByRole("tabpanel"));
     expect(panel.getByText("Highlights")).toBeInTheDocument();
-    for (const label of ["Stage · status", "Next step", "Last touch", "Assignee", "Plan", "Documents"]) {
+    for (const label of ["Stage · status", "Next step", "Last touch", "Assignee", "Agent", "Documents"]) {
       expect(panel.getByText(label)).toBeInTheDocument();
     }
     expect(panel.getByText("Applied")).toBeInTheDocument();           // the application's stage
-    expect(panel.getByText("Arden University")).toBeInTheDocument();   // plan card
-    expect(panel.getByText(/MBA · September 2027 · UK/)).toBeInTheDocument();
+    // EDGEX-216: "Plan" became "Agent" (the header already shows university, program, intake and country).
+    expect(panel.queryByText("Plan")).toBeNull();
+    expect(panel.queryByText("Arden University")).toBeNull();
+    expect(panel.getByText("No agent")).toBeInTheDocument();
     expect(panel.getByText("Dev")).toBeInTheDocument();                // assignee (the student's, as the application has none)
     await waitFor(() => expect(panel.getByText("1 file")).toBeInTheDocument()); // documents on THIS application
     expect(panel.getByText("Activity")).toBeInTheDocument();
@@ -104,9 +135,9 @@ describe("Application page tabs reuse the lead page", () => {
     expect(screen.getByText(/application created/i)).toBeInTheDocument();
   });
 
-  it("Emails tab opens the lead's email panel for THIS application's student (emails are recorded on the lead)", () => {
+  it("Emails tab opens the lead's email panel for THIS application's student (emails are recorded on the lead)", async () => {
     renderTabs();
-    fireEvent.click(screen.getByRole("tab", { name: /^Emails/ }));
+    await openTab("Emails");
     expect(within(screen.getByTestId("student-panel")).getByText(`emails for ${LEAD}`)).toBeInTheDocument();
     const props = panelProps.mock.calls.at(-1)![0] as Record<string, unknown>;
     expect(props.leadId).toBe(LEAD);          // threads, composer and the Attach picker (the lead's documents) all key off this id
@@ -115,11 +146,11 @@ describe("Application page tabs reuse the lead page", () => {
     expect(threadsFor).toHaveBeenCalledWith(LEAD);
   });
 
-  it("Calls and Meetings use the same student panel", () => {
+  it("Calls and Meetings use the same student panel", async () => {
     renderTabs();
-    fireEvent.click(screen.getByRole("tab", { name: /^Calls/ }));
+    await openTab("Calls");
     expect(screen.getByText(`calls for ${LEAD}`)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("tab", { name: /^Meetings/ }));
+    await openTab("Meetings");
     expect(screen.getByText(`meetings for ${LEAD}`)).toBeInTheDocument();
   });
 

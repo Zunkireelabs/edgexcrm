@@ -491,8 +491,6 @@ export function DashboardShell({
               />
             </Suspense>
           );
-        case "universal:/pipeline":
-          return navAllowed("/pipeline") ? renderNavItem({ href: "/pipeline", label: "Pipeline", icon: shellIcon("Kanban") }) : null;
         case "slot:leads-organise":
           return stagingLists.length > 0 && navAllowed("/leads-organise") ? (
             <Suspense key="leads-organise-nav" fallback={<NavFallback label="Organize" />}>

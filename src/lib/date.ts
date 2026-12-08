@@ -50,6 +50,13 @@ export function formatDateTime(value: DateInput, timeZone?: string): string {
   return p.date.toLocaleString("en-US", { ...dayOptions(p.date, timeZone), hour: "numeric", minute: "2-digit", timeZone });
 }
 
+/** "Feb 2027": a month + year (an intake start date). Same input rules as formatDate; "—" for a missing or unparseable value. */
+export function formatMonthYear(value: DateInput): string {
+  const p = toDate(value);
+  if (!p) return "—";
+  return p.date.toLocaleDateString("en-US", { month: "short", year: "numeric" });
+}
+
 export function formatTime(value: DateInput, timeZone?: string): string {
   const p = toDate(value);
   if (!p || p.dateOnly) return "—";

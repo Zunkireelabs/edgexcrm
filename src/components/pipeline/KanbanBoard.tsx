@@ -55,6 +55,7 @@ import {
 } from "@/components/ui/popover";
 import { AddLeadSheet } from "@/components/dashboard/add-lead-sheet";
 import type { TenantEntity } from "@/types/database";
+import { NO_STATUS_COLUMN_ID, decideDrop, noStatusFilterParam, noStatusStage } from "@/lib/leads/no-status";
 import { countSuffix, isOfferedByCount, sortByCountDesc, formerCollaboratorOptions } from "@/lib/leads/facet-labels";
 
 interface TeamMemberData {
@@ -99,6 +100,14 @@ interface KanbanBoardProps {
    * caller gates that) in the same slot the list view's "Edit columns" button occupies. */
   onManageStages?: () => void;
   manageStagesLabel?: string;
+  /** EDGEX-216: render inside the Leads page frame. Hides this board's own toolbar + Add lead (the page has them),
+   * skips its facet fetch, and builds every column request from `embeddedParams` (the page's own search / f /
+   * sort / order) instead of this board's own filter state. Page 1 is fetched on mount (no SSR seed). */
+  embedded?: boolean;
+  embeddedParams?: URLSearchParams;
+  /** Embedded list board only: add a leading "No status" column for leads whose status matches none of `stages`
+   * (hidden while it has 0 leads; leads can be dragged out of it, not into it). */
+  embeddedNoStatus?: boolean;
 }
 
 function findLeadColumn(columns: KanbanColumnsState, leadId: string): string | null {
@@ -129,6 +138,9 @@ export function KanbanBoard({
   listViewHref,
   onManageStages,
   manageStagesLabel = "Manage stages",
+  embedded = false,
+  embeddedParams,
+  embeddedNoStatus = false,
 }: KanbanBoardProps) {
   const [mounted, setMounted] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -188,33 +200,62 @@ export function KanbanBoard({
     ],
   );
 
+  const embeddedKey = embedded ? (embeddedParams?.toString() ?? "") : "";
+  // "No status": the page's query AND status is none of this list's stage slugs. Null = can't be built = not offered.
+  const noStatusF = useMemo(
+    () => (embedded && embeddedNoStatus && mode === "list" ? noStatusFilterParam(new URLSearchParams(embeddedKey).get("f"), stages.map((s) => s.slug)) : null),
+    [embedded, embeddedNoStatus, mode, embeddedKey, stages],
+  );
+  const noStatus = useMemo(() => noStatusStage(), []);
+  // Every column the board renders, in order — the No-status column (when offered) first.
+  const boardStages = useMemo(() => (noStatusF ? [noStatus, ...stages] : stages), [noStatusF, noStatus, stages]);
   const columnDefs = useMemo<KanbanColumnDef[]>(
     () =>
-      stages.map((stage) => ({
-        key: stage.id,
-        params: resolveKanbanColumnParams(
-          filterState,
-          statusFilter,
-          stage.slug,
-          mode === "list" ? { status: stage.slug } : { stage: stage.id },
-        ),
-      })),
-    [stages, statusFilter, filterState, mode],
+      boardStages.map((stage) => {
+        if (embedded && stage.id === NO_STATUS_COLUMN_ID) {
+          const p = new URLSearchParams(embeddedKey);
+          if (listSlug) p.set("list", listSlug);
+          p.set("f", noStatusF as string);
+          return { key: stage.id, params: p };
+        }
+        if (embedded) {
+          // The page's own query + this column's identity (list board: list + status).
+          const p = new URLSearchParams(embeddedKey);
+          if (listSlug) p.set("list", listSlug);
+          p.set("status", stage.slug);
+          return { key: stage.id, params: p };
+        }
+        return {
+          key: stage.id,
+          params: resolveKanbanColumnParams(
+            filterState,
+            statusFilter,
+            stage.slug,
+            mode === "list" ? { status: stage.slug } : { stage: stage.id },
+          ),
+        };
+      }),
+    [boardStages, statusFilter, filterState, mode, embedded, embeddedKey, listSlug, noStatusF],
   );
 
   const filterSignature = useMemo(
     () =>
-      JSON.stringify([
+      embedded ? JSON.stringify(["embedded", listSlug, embeddedKey, noStatusF !== null]) : JSON.stringify([
         mode, listSlug, debouncedSearch, counselorFilter, sourceFilter, collaboratorFilter, tagFilter,
         statusFilter, formFilter, createdFilter, industryFilter, sortField, sortDirection,
       ]),
     [
       mode, listSlug, debouncedSearch, counselorFilter, sourceFilter, collaboratorFilter, tagFilter,
-      statusFilter, formFilter, createdFilter, industryFilter, sortField, sortDirection,
+      statusFilter, formFilter, createdFilter, industryFilter, sortField, sortDirection, embedded, embeddedKey, noStatusF,
     ],
   );
 
-  const { columns, setColumns, loadMore } = useKanbanColumns(columnDefs, filterSignature, initialColumns);
+  const { columns, setColumns, loadMore, loading: columnsLoading } = useKanbanColumns(
+    columnDefs,
+    filterSignature,
+    initialColumns,
+    embedded ? { fetchOnMount: true } : undefined,
+  );
 
   // Sync new/removed stages (e.g. after adding/removing a stage in settings).
   useEffect(() => {
@@ -228,6 +269,7 @@ export function KanbanBoard({
         }
       }
       for (const stageId of Object.keys(next)) {
+        if (stageId === NO_STATUS_COLUMN_ID) continue; // the synthetic column is not a pipeline stage
         if (!stages.find((s) => s.id === stageId)) {
           const orphaned = next[stageId];
           delete next[stageId];
@@ -296,6 +338,7 @@ export function KanbanBoard({
   const [lastSourceNames, setLastSourceNames] = useState<string[]>([]);
   const facetPipelineId = mode === "stage" ? (pipelineId ?? stages[0]?.pipeline_id) : undefined;
   useEffect(() => {
+    if (embedded) return; // the page's toolbar owns the facets
     const params = buildKanbanColumnParams(filterState, {});
     if (statusFilter !== "all") params.set("status", statusFilter);
     if (facetPipelineId) params.set("pipeline", facetPipelineId);
@@ -334,7 +377,7 @@ export function KanbanBoard({
       });
     return () => controller.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, listSlug, facetPipelineId, statusFilter, debouncedSearch, counselorFilter, sourceFilter, collaboratorFilter, tagFilter, formFilter, createdFilter, industryFilter]);
+  }, [embedded, mode, listSlug, facetPipelineId, statusFilter, debouncedSearch, counselorFilter, sourceFilter, collaboratorFilter, tagFilter, formFilter, createdFilter, industryFilter]);
 
   const sourceOptions = useMemo<{ name: string; count: number | null }[]>(
     () => (sourceFacet ?? lastSourceNames.map((name) => ({ name, count: null }))),
@@ -461,6 +504,7 @@ export function KanbanBoard({
     const toCol = stageMap.has(overId) ? overId : findLeadColumn(columns, overId);
 
     if (!fromCol || !toCol || fromCol === toCol) return;
+    if (toCol === NO_STATUS_COLUMN_ID) return; // leads can be dragged out of "No status", never into it
 
     setColumns((prev) => {
       const fromState = prev[fromCol];
@@ -507,8 +551,22 @@ export function KanbanBoard({
     }
 
     const lead = Object.values(prevColumnsRef.current || columns).flatMap((c) => c.cards).find((l) => l.id === leadId);
+    const decision = decideDrop({
+      targetCol,
+      fromCol: findLeadColumn(prevColumnsRef.current || columns, leadId),
+      leadStageId: lead?.stage_id,
+    });
+    if (decision === "refuse") {
+      // No "clear status" action exists, so a drop INTO "No status" is refused: put the card back.
+      if (prevColumnsRef.current) setColumns(prevColumnsRef.current);
+      prevColumnsRef.current = null;
+      return;
+    }
+    // A lead leaving "No status" is saved by STATUS (the API resolves stage_id from it), even if its stage_id
+    // already equals the target's — its status is what didn't match.
+    const fromNoStatus = decision === "save-status";
 
-    if (!lead || lead.stage_id === targetCol) {
+    if (!lead || decision === "noop") {
       prevColumnsRef.current = null;
       return;
     }
@@ -517,7 +575,7 @@ export function KanbanBoard({
       const res = await fetch(`/api/v1/leads/${leadId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ stage_id: targetCol }),
+        body: JSON.stringify(fromNoStatus ? { status: stageMap.get(targetCol)?.slug } : { stage_id: targetCol }),
       });
 
       if (!res.ok) {
@@ -533,7 +591,7 @@ export function KanbanBoard({
           ...prev,
           [targetCol]: {
             ...col,
-            cards: col.cards.map((l) => (l.id === leadId ? { ...l, stage_id: targetCol } : l)),
+            cards: col.cards.map((l) => (l.id === leadId ? { ...l, stage_id: targetCol, ...(fromNoStatus ? { status: stageMap.get(targetCol)?.slug } : {}) } : l)),
           },
         };
       });
@@ -744,7 +802,8 @@ export function KanbanBoard({
 
   return (
     <div className="flex flex-col flex-1 min-h-0 gap-1">
-      {/* Enhanced Toolbar */}
+      {/* Enhanced Toolbar (not rendered when embedded in the Leads page frame) */}
+      {!embedded && (
       <div className="shrink-0">
         {/* Top Row: Search + Actions */}
         <div className="flex flex-wrap items-center gap-3 p-3">
@@ -877,9 +936,10 @@ export function KanbanBoard({
 
         {activeFiltersCount > 0 && <FilterChips filters={filterDefs} onClearAll={clearFilters} />}
       </div>
+      )}
 
       {/* Kanban Board */}
-      <div className="flex-1 min-h-0 overflow-hidden">
+      <div className={embedded ? `flex-1 min-h-0 overflow-hidden transition-opacity ${columnsLoading ? "opacity-60" : ""}` : "flex-1 min-h-0 overflow-hidden"} aria-busy={embedded && columnsLoading ? true : undefined} data-testid={embedded ? "leads-board" : undefined}>
         <DndContext
           sensors={sensors}
           collisionDetection={closestCorners}
@@ -888,10 +948,15 @@ export function KanbanBoard({
           onDragEnd={handleDragEnd}
         >
           <div className="flex gap-4 overflow-x-auto pb-4 pl-3 h-full scrollbar-thin scrollbar-thumb-muted-foreground/20 hover:scrollbar-thumb-muted-foreground/40">
-            {stages.map((stage) => {
+            {boardStages.map((stage) => {
               const col = columns[stage.id] ?? { cards: [], loaded: 0, total: 0, page: 1, isLoadingMore: false };
+              const isNoStatus = stage.id === NO_STATUS_COLUMN_ID;
+              // "No status" shows only while it has leads (and stays put during a drag so it can't vanish under the card).
+              if (isNoStatus && col.total === 0 && col.cards.length === 0 && !activeId) return null;
               return (
                 <PipelineColumn
+                  tone={isNoStatus ? "attention" : undefined}
+                  note={isNoStatus ? "Status doesn't match a column — drag to sort" : undefined}
                   key={stage.id}
                   stage={stage}
                   leads={col.cards}
@@ -920,7 +985,7 @@ export function KanbanBoard({
       </div>
 
       {/* Add lead Sheet */}
-      {canCreateLead && (
+      {canCreateLead && !embedded && (
         <AddLeadSheet
           open={addLeadOpen}
           onOpenChange={setAddLeadOpen}

@@ -1,16 +1,19 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { ArrowRightIcon, CircleDashedIcon, ClockIcon, FileTextIcon, GraduationCapIcon, UserIcon } from "@/components/icons";
+import { ArrowRightIcon, CircleDashedIcon, ClockIcon, FileTextIcon, HandshakeIcon, UserIcon } from "@/components/icons";
 import type { Application, ApplicationStage } from "@/types/database";
-import { normalizeDestinations } from "@/lib/leads/destination-normalize";
-import { Avatar, Dot, HighlightCard, Section, ValueText, ViewAll, initialsOf } from "../../record-preview/parts";
+import { formatDate } from "@/lib/date";
+import { Avatar, Dot, HighlightCard, Section, SkeletonRows, ValueText, ViewAll, initialsOf } from "../../record-preview/parts";
 import { EmptyRow } from "../../lead-detail/right-rail";
 import { Timeline, TimelineSkeleton } from "../../record-preview/timeline";
 import { TasksSection } from "../../record-preview/tasks-section";
 import { daysInStage, dueLabel, pickNextTask, relativeDays } from "../../record-preview/lib/labels";
 import type { FeedItem } from "../../lead-detail/lib/activity-merge";
 import type { UnifiedTask } from "../../lead-detail/lib/tasks-merge";
+import { EarlierNote } from "./earlier-note";
+import type { ApplicationNote } from "./application-tabs";
+import { formatTime } from "./application-activity-timeline";
 
 export type ApplicationOverviewTab = "activity" | "tasks" | "notes" | "documents";
 
@@ -28,6 +31,16 @@ export interface ApplicationOverviewProps {
   goTab: (t: ApplicationOverviewTab) => void;
   onAddTask: () => void;
   onCompleteTask: (key: string) => void;
+  /** EDGEX-216 item 4: the Stage tile's "Move to <next> →" link (null = hidden: no next stage or no edit rights). */
+  nextStageName?: string | null;
+  onMoveNext?: () => void;
+  /** The note saved on the application (pinned "Earlier note"), and the feed notes (null while loading). */
+  earlierNote?: string | null;
+  notes?: ApplicationNote[] | null;
+  onAddNote?: () => void;
+  /** Opens the Edit dialog ("+ Add agent", the Earlier note's Edit). Absent = can't edit. */
+  onEditApplication?: () => void;
+  agentName?: string | null;
 }
 
 /**
@@ -48,8 +61,8 @@ export function ApplicationOverview(p: ApplicationOverviewProps) {
   const lastStageMove = (p.feed ?? []).find((f) => f.kind === "stage");
   const latest = p.feed?.[0] ?? null;
   const assignee = nameOf(p.assigneeId);
-  const destinations = normalizeDestinations(app.countries ?? []).join(", ");
-  const planSub = [app.intake_term, destinations].filter(Boolean).join(" · ");
+  const inStage = daysInStage(lastStageMove?.at ?? app.created_at);
+  const latestNotes = (p.notes ?? []).slice(0, 2);
 
   return (
     <div className="px-4 pb-4 pt-1">
@@ -58,7 +71,19 @@ export function ApplicationOverview(p: ApplicationOverviewProps) {
         <HighlightCard
           className="max-[430px]:order-3 max-[430px]:col-span-2" label="Stage · status" icon={<CircleDashedIcon />} valueTitle={stage?.name ?? "No stage"}
           value={<>{stage && <Dot color={stage.color} />}<ValueText>{stage?.name ?? "No stage"}</ValueText></>}
-          sub={daysInStage(lastStageMove?.at ?? app.created_at)}
+          sub={p.nextStageName ? (
+            <span className="flex min-w-0 items-center gap-1">
+              <span className="shrink-0">{inStage}</span>
+              <span aria-hidden>·</span>
+              <button
+                type="button" onClick={p.onMoveNext} data-testid="stage-tile-move-next" title={`Move to ${p.nextStageName}`}
+                className="min-w-0 truncate rounded-[4px] text-[#266df0] outline-none hover:underline focus-visible:ring-2 focus-visible:ring-[#266df0]/50"
+              >
+                Move to {p.nextStageName} →
+              </button>
+            </span>
+          ) : inStage}
+          subTitle={p.nextStageName ? `${inStage} · Move to ${p.nextStageName}` : undefined}
         />
 
         {p.tasks ? (
@@ -83,6 +108,7 @@ export function ApplicationOverview(p: ApplicationOverviewProps) {
 
         <HighlightCard
           className="max-[430px]:order-2" label="Last touch" icon={<ClockIcon />}
+          cardTitle={`Created ${formatDate(app.created_at)} · Updated ${formatDate(app.updated_at)}`}
           value={<ValueText>{latest ? relativeDays(latest.at) : relativeDays(app.created_at)}</ValueText>}
           sub={latest ? [latest.actor_id ? nameOf(latest.actor_id) ?? latest.actor_name : latest.source, latest.verb].filter(Boolean).join(" · ") : "Created"}
         />
@@ -93,9 +119,17 @@ export function ApplicationOverview(p: ApplicationOverviewProps) {
           sub=""
         />
 
+        {/* "Agent" replaces "Plan" (the header already shows university, program, intake and country). */}
         <HighlightCard
-          className="max-[430px]:order-5 max-[430px]:col-span-2" label="Plan" icon={<GraduationCapIcon />} valueTitle={`${app.university_name} · ${app.program_name}`}
-          value={<ValueText>{app.university_name}</ValueText>} sub={[app.program_name, planSub].filter(Boolean).join(" · ")}
+          className="max-[430px]:order-5 max-[430px]:col-span-2" label="Agent" icon={<HandshakeIcon />}
+          tone={app.agent_id ? "ink" : "empty"} valueTitle={p.agentName ?? undefined}
+          value={<ValueText>{app.agent_id ? p.agentName ?? "Unknown agent" : "No agent"}</ValueText>}
+          sub={!app.agent_id && p.onEditApplication ? (
+            <button type="button" onClick={p.onEditApplication} data-testid="add-agent" className="rounded-[4px] outline-none hover:underline focus-visible:ring-2 focus-visible:ring-[#266df0]/50">
+              + Add agent
+            </button>
+          ) : ""}
+          subTone="add"
         />
 
         <HighlightCard
@@ -104,6 +138,31 @@ export function ApplicationOverview(p: ApplicationOverviewProps) {
           value={p.documentCount === null ? undefined : <ValueText>{p.documentCount === 0 ? "None yet" : `${p.documentCount} ${p.documentCount === 1 ? "file" : "files"}`}</ValueText>}
           sub={app.offer_type ? `${app.offer_type === "unconditional" ? "Unconditional" : "Conditional"} offer` : "on this application"}
         />
+      </div>
+
+      {/* Notes (EDGEX-216 B4): the Earlier note + the latest 2 notes; everything else is in the Notes tab. */}
+      <Section title="Notes" right={<ViewAll onClick={() => p.goTab("notes")} />} />
+      <div className="space-y-2" data-testid="overview-notes">
+        {p.earlierNote && <EarlierNote text={p.earlierNote} onEdit={p.onEditApplication} />}
+        {p.notes === null || p.notes === undefined ? (
+          <SkeletonRows widths={["55%", "40%"]} />
+        ) : latestNotes.length > 0 ? (
+          latestNotes.map((n) => (
+            <div key={n.id} className="rounded-[12px] p-3 shadow-[inset_0_0_0_1px_#eeeff1]">
+              <p className="m-0 line-clamp-3 whitespace-pre-wrap break-words text-[14px] leading-5 text-[#101112]">{n.content}</p>
+              <p className="m-0 mt-1.5 text-[12px] text-black/50">{nameOf(n.user_id) ?? n.user_email} · {formatTime(n.created_at)}</p>
+            </div>
+          ))
+        ) : !p.earlierNote ? (
+          <div className="flex h-8 items-center rounded-[8px] px-2 text-[14px] font-medium text-black/50 shadow-[inset_0_0_0_1px_#eeeff1]" data-testid="overview-notes-empty">
+            No notes yet
+            {p.onAddNote && (
+              <button type="button" onClick={p.onAddNote} className="ml-auto rounded-[4px] text-[13px] text-[#266df0] outline-none hover:underline focus-visible:ring-2 focus-visible:ring-[#266df0]/50">
+                + Add note
+              </button>
+            )}
+          </div>
+        ) : null}
       </div>
 
       <Section title="Activity" right={<ViewAll onClick={() => p.goTab("activity")} />} />

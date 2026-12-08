@@ -22,7 +22,7 @@ describe("EDUCATION_NAV_LAYOUT", () => {
     ]);
     expect(keysOf("top")).toEqual(["universal:/home", "universal:/inbox"]);
     expect(keysOf("insights")).toEqual(["/pulse", "/processes", "/insights/dashboards", "universal:/knowledge-bases"]);
-    expect(keysOf("leads")).toEqual(["slot:lead-lists", "universal:/pipeline", "slot:leads-organise", "universal:/contacts"]);
+    expect(keysOf("leads")).toEqual(["slot:lead-lists", "slot:leads-organise", "universal:/contacts"]);
     expect(keysOf("students")).toEqual(["/applications", "/classes", "/check-in"]);
     expect(keysOf("grow")).toEqual(["/forms", "/campaigns", "/sms", "/email-campaigns", "/outreach"]);
     expect(keysOf("team")).toEqual(["universal:/team", "universal:/leave", "universal:/attendance"]);

@@ -1,4 +1,5 @@
 import { applyColumnKeyAliases } from "./column-key-aliases";
+import { applyIntroducedColumns } from "./introduced-columns";
 
 const PREFS_VERSION = 1;
 
@@ -26,13 +27,23 @@ export function loadColumnPrefs(
   aliases?: Readonly<Record<string, string>>,
 ): string[] {
   try {
+    const valid = new Set(validKeys);
+    // A column introduced after the user saved their layout is added once (see introduced-columns.ts).
+    const introduce = (keys: string[] | null) =>
+      applyIntroducedColumns({
+        store: "legacy", tenantId, userId, scope, keys, valid,
+        persist: (cols) => localStorage.setItem(prefsKey(tenantId, userId, scope), JSON.stringify({ v: PREFS_VERSION, columns: cols } satisfies StoredPrefs)),
+      });
     const raw = localStorage.getItem(prefsKey(tenantId, userId, scope));
-    if (!raw) return defaults;
+    if (!raw) {
+      introduce(null);
+      return defaults;
+    }
     const parsed = JSON.parse(raw) as Partial<StoredPrefs>;
     if (parsed.v !== PREFS_VERSION || !Array.isArray(parsed.columns)) return defaults;
-    const valid = new Set(validKeys);
     const filtered = applyColumnKeyAliases(parsed.columns, aliases).filter((k) => valid.has(k));
-    return filtered.length > 0 ? filtered : defaults;
+    if (filtered.length === 0) return defaults;
+    return introduce(filtered) ?? filtered;
   } catch {
     return defaults;
   }

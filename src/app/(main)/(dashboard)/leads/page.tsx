@@ -5,6 +5,9 @@ import { getLeadCollaboratorsMapForLeads } from "@/lib/leads/collaborators";
 import { getLeadAggregates, listStatusKey, type AggregateScope } from "@/lib/leads/aggregates";
 import { createServiceClient } from "@/lib/supabase/server";
 import { LeadsTable } from "@/components/dashboard/leads-table";
+import { isLeadsToolbarV2 } from "@/lib/leads/toolbar-v2";
+import { parseViewParam } from "@/lib/view-param";
+import type { LeadsBoardConfig } from "@/components/dashboard/leads/board-config";
 import { ListKanbanView } from "@/components/dashboard/leads/list-kanban-view";
 import { FunnelKanbanBoard } from "@/components/dashboard/leads/funnel-kanban-board";
 import { canSeeNav, canAccessList, leadQueryScope, isSharedPoolList, resolveEffectiveBranch } from "@/lib/api/permissions";
@@ -35,7 +38,11 @@ export default async function LeadsPage({
   if (!canSeeNav(tenantData.permissions, "/leads")) redirect("/dashboard");
 
   const { list: listSlug, view, funnel: funnelParam, f: filterParam } = await searchParams;
-  const viewMode2 = view === "kanban" ? "kanban" : "list";
+  // EDGEX-216: on the v2 toolbar path (education + advanced filters) a board request is NOT a separate page — it is
+  // the same LeadsTable with its Board view on (?view=board, or the legacy ?view=kanban). Every other path keeps
+  // today's separate Kanban pages exactly as they were.
+  const toolbarV2 = isLeadsToolbarV2(tenantData.tenant.industry_id);
+  const viewMode2 = view === "kanban" && !toolbarV2 ? "kanban" : "list";
 
   const [serviceClient, cookieStore] = await Promise.all([
     createServiceClient(),
@@ -153,6 +160,28 @@ export default async function LeadsPage({
     canShowKanban && activeList
       ? await getListPipeline(activeList.id, tenantData.tenant.id)
       : null;
+
+  // EDGEX-216 (v2 toolbar only): the Board's column definitions, so the page's own toggle can show a board
+  // without leaving the page. The columns' cards are fetched client-side from the page's own query.
+  let boardConfig: LeadsBoardConfig | undefined;
+  if (toolbarV2 && tableViewMode === "normal") {
+    const bypass = canBypassProspectQualification(tenantData.permissions.baseTier, tenantData.positionSlug);
+    const restrictToSelf = tenantData.permissions.leadScope === "own";
+    if (activeList && activeList.pipeline_id) {
+      const lp = await getListPipeline(activeList.id, tenantData.tenant.id);
+      if (lp) {
+        boardConfig = {
+          kind: "list",
+          listSlug: activeList.slug,
+          pipeline: { ...lp.pipeline, stage_count: lp.stages.length, lead_count: 0 },
+          stages: lp.stages,
+          restrictToSelf,
+        };
+      }
+    } else if (activeList === null && activeFunnelLists.length > 0) {
+      boardConfig = { kind: "funnel", lists: activeFunnelLists, restrictToSelf, bypassQualification: bypass };
+    }
+  }
 
   const excludeOtherType = tenantData.tenant.industry_id === "education_consultancy";
   const LIST_PAGE_SIZE = 25;
@@ -441,6 +470,8 @@ export default async function LeadsPage({
         activeListSlug={activeList?.slug ?? null}
         activeFunnelKey={activeFunnelLists.length > 0 ? funnelParam ?? null : null}
         hasListPipeline={hasListPipeline}
+        boardConfig={boardConfig}
+        initialView={boardConfig && parseViewParam(view) === "board" ? "board" : "list"}
         isTeamScoped={tenantData.permissions.leadScope === "team"}
         roleMap={roleMap}
         positionSlugMap={positionSlugMap}

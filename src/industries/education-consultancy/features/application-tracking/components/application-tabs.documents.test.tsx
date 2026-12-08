@@ -52,10 +52,21 @@ const renderTabs = (over: { canAttach?: boolean } = {}) =>
     />,
   );
 
+
+// EDGEX-216 item 4: the Application page shows Overview · Activity · Tasks · Notes, the rest sits under "+4 more".
+const openMore = async () => {
+  fireEvent.pointerDown(await screen.findByRole("button", { name: /more tabs$/ }), { button: 0, ctrlKey: false });
+  return screen.findAllByRole("menuitem");
+};
+const openTab = async (name: string) => {
+  const items = await openMore();
+  fireEvent.click(items.find((i) => (i.textContent ?? "").startsWith(name))!);
+};
+
 describe("Documents tab", () => {
   it("lists only the files on THIS application — not other applications' or general documents", async () => {
     renderTabs();
-    fireEvent.click(await screen.findByRole("tab", { name: /^Documents/ }));
+    await openTab("Documents");
     const list = await screen.findByRole("list", { name: "Application documents" });
     expect(within(list).getByText("Arden conditional offer")).toBeInTheDocument();
     expect(within(list).getByText("Arden unconditional offer")).toBeInTheDocument();
@@ -63,23 +74,26 @@ describe("Documents tab", () => {
     expect(within(list).queryByText("My passport")).toBeNull();
   });
 
-  it("shows a count on the tab", async () => {
+  it("shows a count on the tab (in the +4 more menu)", async () => {
     renderTabs();
-    const tab = await screen.findByRole("tab", { name: /^Documents/ });
-    await waitFor(() => expect(within(tab).getByText("2")).toBeInTheDocument());
+    await screen.findByRole("tab", { name: /^Notes/ });
+    await waitFor(async () => {
+      const items = await openMore();
+      expect(items.find((i) => (i.textContent ?? "").startsWith("Documents"))?.textContent).toBe("Documents2");
+    });
   });
 
   it("explains how to add documents when there are none", async () => {
     studentDocs = [];
     renderTabs();
-    fireEvent.click(await screen.findByRole("tab", { name: /^Documents/ }));
+    await openTab("Documents");
     expect(await screen.findByText(/Attach files to a note/)).toBeInTheDocument();
   });
 
   it("does not tell a view-only user to attach anything", async () => {
     studentDocs = [];
     renderTabs({ canAttach: false });
-    fireEvent.click(await screen.findByRole("tab", { name: /^Documents/ }));
+    await openTab("Documents");
     const empty = await screen.findByText(/Files attached to this application show up here/);
     expect(empty.textContent).not.toMatch(/Attach files to a note/);
   });

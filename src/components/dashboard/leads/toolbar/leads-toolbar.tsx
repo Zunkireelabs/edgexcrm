@@ -8,6 +8,7 @@
 // leads-table.tsx still owns every piece of state (filter tree in the URL, sort, search, fetch);
 // this component only lays it out and runs the active-view baseline (dirty / discard / save).
 
+import { ViewToggle, type ViewMode } from "@/components/dashboard/view-toggle";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { isEmptyTree } from "@/lib/filters/serialize";
@@ -41,6 +42,9 @@ export interface LeadsToolbarProps {
   viewTabs?: ReactNode;
   /** Row 2, right: Kanban toggle, View settings. */
   viewActions: ReactNode;
+  /** EDGEX-216: Board | List toggle — desktop at the right end of the search row, icon-only in the tabs row on
+   * phones (same placement as /applications). Omit where there is no board. */
+  viewToggle?: { value: ViewMode; onChange: (v: ViewMode) => void };
   search: { value: string; onChange: (value: string) => void; loading: boolean };
   /** The sort control (chip + popover). */
   sortControl: ReactNode;
@@ -85,6 +89,7 @@ export function LeadsToolbar({
   titleActions,
   viewTabs,
   viewActions,
+  viewToggle,
   search,
   sortControl,
   filter,
@@ -243,6 +248,11 @@ export function LeadsToolbar({
         />
         <span className="flex-1" />
         <div className="flex items-center gap-1">{viewActions}</div>
+        {viewToggle && (
+          <span className="ml-1 md:hidden">
+            <ViewToggle value={viewToggle.value} onChange={viewToggle.onChange} compact />
+          </span>
+        )}
       </div>
 
       {/* Row 3 — search · sort · filters */}
@@ -264,6 +274,7 @@ export function LeadsToolbar({
         />
         <span className="flex-1" />
         {dirty && <UnsavedBar canSave={savedViewsEnabled && hasFilters} onDiscard={discard} onSave={saveView} />}
+        {viewToggle && <ViewToggle value={viewToggle.value} onChange={viewToggle.onChange} className="max-md:hidden" />}
       </div>
     </div>
   );

@@ -39,6 +39,10 @@ interface PipelinePageProps {
 export default async function PipelinePage({ searchParams }: PipelinePageProps) {
   const tenantData = await getCurrentUserTenant();
   if (!tenantData) redirect("/login");
+  // EDGEX-216: education tenants don't have a Pipeline page (leads live on /leads); covers bookmarks and old links.
+  // (a separate variable, so TypeScript doesn't narrow the tenant's industry for the rest of the page.)
+  const tenantIndustry: string | null = tenantData.tenant.industry_id;
+  if (tenantIndustry === "education_consultancy") redirect("/leads");
   if (!canSeeNav(tenantData.permissions, "/pipeline")) redirect("/dashboard");
 
   const params = await searchParams;

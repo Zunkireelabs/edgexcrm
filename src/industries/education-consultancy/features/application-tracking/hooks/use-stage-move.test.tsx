@@ -1,0 +1,197 @@
+// @vitest-environment jsdom
+// EDGEX-216 item 4: the Application page's ONE stage-move path, through the real controls (button, ⌄ menu, confirm).
+// fetch is mocked: no network, no database.
+
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { render, screen, fireEvent, cleanup, waitFor, act } from "@testing-library/react";
+import "@testing-library/jest-dom/vitest";
+import { useState } from "react";
+
+class RO { observe() {} unobserve() {} disconnect() {} }
+(globalThis as unknown as { ResizeObserver: typeof RO }).ResizeObserver = RO;
+
+type ToastOpts = { action?: { label: string; onClick: () => void }; duration?: number };
+const toast = vi.hoisted(() => ({ success: vi.fn<(...args: unknown[]) => string>(() => "toast-1"), error: vi.fn(), dismiss: vi.fn() }));
+vi.mock("sonner", () => ({ toast }));
+
+import { useStageMove, UNDO_MS } from "./use-stage-move";
+import { StageMoveButton, StageMoveConfirm } from "../components/stage-move-controls";
+import type { ApplicationStage } from "@/types/database";
+
+const st = (id: string, name: string, position: number, terminal_type: "won" | "lost" | null = null) =>
+  ({ id, name, slug: id, color: "#000", position, terminal_type }) as unknown as ApplicationStage;
+const STAGES = [st("s0", "Need to Start", 0), st("s1", "Shortlisted", 1), st("s2", "Applied", 2), st("won", "Enrolled", 3, "won"), st("rej", "Rejected", 4, "lost")];
+
+let fetchMock: ReturnType<typeof vi.fn>;
+beforeEach(() => {
+  toast.success.mockClear(); toast.error.mockClear(); toast.dismiss.mockClear();
+  fetchMock = vi.fn(async (_u: string, init?: RequestInit) => ({ ok: true, json: async () => ({ data: { status: JSON.parse(String(init?.body)).stage_id } }) }));
+  vi.stubGlobal("fetch", fetchMock);
+});
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+function Harness({ start = "s0", canManage = true, onChange = vi.fn(), appId = "app-1" }: { start?: string; canManage?: boolean; onChange?: (id: string, status: string) => void; appId?: string }) {
+  const [stageId, setStageId] = useState(start);
+  const move = useStageMove({
+    applicationId: appId, stages: STAGES, currentStageId: stageId, canManage,
+    onStageChange: (id, status) => { setStageId(id); onChange(id, status); },
+  });
+  return (
+    <>
+      <span data-testid="current">{stageId}</span>
+      <StageMoveButton stages={STAGES} currentStageId={stageId} move={move} />
+      <StageMoveConfirm stages={STAGES} currentStageId={stageId} move={move} />
+    </>
+  );
+}
+const patches = () => fetchMock.mock.calls.map(([u, i]) => [u, (i as RequestInit).method, JSON.parse(String((i as RequestInit).body))]);
+const openMenu = async () => {
+  fireEvent.pointerDown(screen.getByTestId("stage-move-menu"), { button: 0, ctrlKey: false });
+  await screen.findAllByRole("menuitem");
+};
+const lastToast = () => toast.success.mock.calls.at(-1) as [string, ToastOpts];
+
+describe("next-stage button", () => {
+  it("moves one step with no check: one PATCH, then 'Moved to X' with Undo for about 8 s", async () => {
+    const onChange = vi.fn();
+    render(<Harness onChange={onChange} />);
+    expect(screen.getByTestId("stage-move-next")).toHaveTextContent("Move to Shortlisted");
+    fireEvent.click(screen.getByTestId("stage-move-next"));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("s1", "s1"));
+    expect(screen.queryByTestId("stage-move-confirm")).toBeNull();
+    expect(patches()).toEqual([["/api/v1/applications/app-1", "PATCH", { stage_id: "s1" }]]);
+    const [msg, opts] = lastToast();
+    expect(msg).toBe("Moved to Shortlisted");
+    expect(opts.action?.label).toBe("Undo");
+    expect(opts.duration).toBe(UNDO_MS);
+  });
+
+  it("a double click is one request", async () => {
+    let resolve!: (v: unknown) => void;
+    fetchMock.mockImplementationOnce(() => new Promise((r) => { resolve = r; }));
+    render(<Harness />);
+    fireEvent.click(screen.getByTestId("stage-move-next"));
+    fireEvent.click(screen.getByTestId("stage-move-next"));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await act(async () => { resolve({ ok: true, json: async () => ({ data: { status: "s1" } }) }); });
+    await waitFor(() => expect(screen.getByTestId("current")).toHaveTextContent("s1"));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("a failed move: error toast, stage unchanged", async () => {
+    fetchMock.mockResolvedValueOnce({ ok: false, json: async () => ({}) });
+    render(<Harness />);
+    fireEvent.click(screen.getByTestId("stage-move-next"));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Couldn't update stage. Please try again."));
+    expect(screen.getByTestId("current")).toHaveTextContent("s0");
+  });
+});
+
+describe("Undo", () => {
+  it("PATCHes back to the previous stage", async () => {
+    render(<Harness />);
+    fireEvent.click(screen.getByTestId("stage-move-next"));
+    await waitFor(() => expect(screen.getByTestId("current")).toHaveTextContent("s1"));
+    await act(async () => { lastToast()[1].action!.onClick(); });
+    await waitFor(() => expect(screen.getByTestId("current")).toHaveTextContent("s0"));
+    expect(patches().map((p) => p[2])).toEqual([{ stage_id: "s1" }, { stage_id: "s0" }]);
+    expect(toast.success).toHaveBeenLastCalledWith("Moved back to Need to Start");
+  });
+
+  it("a failed undo says how to fix it", async () => {
+    render(<Harness />);
+    fireEvent.click(screen.getByTestId("stage-move-next"));
+    await waitFor(() => expect(screen.getByTestId("current")).toHaveTextContent("s1"));
+    fetchMock.mockResolvedValueOnce({ ok: false, json: async () => ({}) });
+    await act(async () => { lastToast()[1].action!.onClick(); });
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Couldn't undo. Move it back from the stage bar."));
+    expect(screen.getByTestId("current")).toHaveTextContent("s1");
+  });
+});
+
+describe("leaving the application", () => {
+  it("another application: the Undo toast closes and a late Undo sends nothing", async () => {
+    const onChange = vi.fn();
+    const { rerender } = render(<Harness onChange={onChange} />);
+    fireEvent.click(screen.getByTestId("stage-move-next"));
+    await waitFor(() => expect(onChange).toHaveBeenCalledTimes(1));
+    const undo = lastToast()[1].action!.onClick;
+    rerender(<Harness onChange={onChange} appId="app-2" />);
+    expect(toast.dismiss).toHaveBeenCalledWith("toast-1");
+    await act(async () => { undo(); });
+    expect(fetchMock).toHaveBeenCalledTimes(1); // only the original move
+    expect(onChange).toHaveBeenCalledTimes(1);
+  });
+
+  it("the page closes: the toast closes and a late Undo sends nothing", async () => {
+    const { unmount } = render(<Harness />);
+    fireEvent.click(screen.getByTestId("stage-move-next"));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+    const undo = lastToast()[1].action!.onClick;
+    unmount();
+    expect(toast.dismiss).toHaveBeenCalledWith("toast-1");
+    await act(async () => { undo(); });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("⌄ menu + check before big moves", () => {
+  it("lists every stage; current ticked and disabled, next marked, Rejected last in red after a divider", async () => {
+    render(<Harness />);
+    await openMenu();
+    const items = screen.getAllByRole("menuitem");
+    expect(items.map((i) => i.textContent)).toEqual(["Need to Startnow", "Shortlistednext", "Applied", "Enrolled", "Rejected"]);
+    expect(items[0]).toHaveAttribute("data-disabled");
+    expect(items[4].className).toContain("text-[#b3261e]");
+    expect(screen.getByRole("separator")).toBeInTheDocument();
+  });
+
+  it("Rejected asks first; Cancel sends nothing; confirming moves", async () => {
+    const onChange = vi.fn();
+    render(<Harness onChange={onChange} />);
+    await openMenu();
+    fireEvent.click(screen.getByTestId("stage-menu-rej"));
+    const dialog = await screen.findByTestId("stage-move-confirm");
+    expect(dialog).toHaveTextContent("Move to Rejected?");
+    expect(dialog).toHaveTextContent("This ends the application. You can move it back later.");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByTestId("stage-move-confirm")).toBeNull());
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    await openMenu();
+    fireEvent.click(screen.getByTestId("stage-menu-rej"));
+    await screen.findByTestId("stage-move-confirm");
+    fireEvent.click(screen.getByRole("button", { name: "Move to Rejected" }));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("rej", "rej"));
+    expect(patches().map((p) => p[2])).toEqual([{ stage_id: "rej" }]);
+  });
+
+  it("a skip and a step back ask first with their own line", async () => {
+    const { unmount } = render(<Harness />);
+    await openMenu();
+    fireEvent.click(screen.getByTestId("stage-menu-s2"));
+    expect(await screen.findByTestId("stage-move-confirm")).toHaveTextContent("This skips from Need to Start to Applied.");
+    unmount();
+    render(<Harness start="s2" />);
+    await openMenu();
+    fireEvent.click(screen.getByTestId("stage-menu-s0"));
+    expect(await screen.findByTestId("stage-move-confirm")).toHaveTextContent("This goes back from Applied to Need to Start.");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("on an ended stage the button is 'Change stage ⌄' only (menu only)", () => {
+    render(<Harness start="rej" />);
+    expect(screen.queryByTestId("stage-move-next")).toBeNull();
+    expect(screen.getByTestId("stage-move-menu")).toHaveTextContent("Change stage");
+    cleanup();
+    render(<Harness start="won" />);
+    expect(screen.queryByTestId("stage-move-next")).toBeNull();
+  });
+
+  it("without edit rights a request does nothing", () => {
+    render(<Harness canManage={false} />);
+    fireEvent.click(screen.getByTestId("stage-move-next"));
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});

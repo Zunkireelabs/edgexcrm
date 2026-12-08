@@ -88,6 +88,8 @@ export function buildNavIndex({
 
   for (const page of universalPages) {
     if (!navAllowed(page.href, allowedNavKeys)) continue;
+    // EDGEX-216: education has no Pipeline page.
+    if (page.href === "/pipeline" && industryId === "education_consultancy") continue;
     results.push({
       id: `nav-${page.href}`,
       label: page.label,
