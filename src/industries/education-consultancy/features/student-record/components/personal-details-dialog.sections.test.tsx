@@ -124,13 +124,14 @@ describe("Edit profile (sections layout)", () => {
     expect(screen.getByText("1 field changed")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     const box = await screen.findByRole("alertdialog");
+    // EDGEX-224: the one shared question and wording; Keep editing has focus, so Discard carries no Enter hint.
     expect(within(box).getByText("Discard your changes?")).toBeInTheDocument();
-    expect(box).toHaveTextContent("You edited 1 field on Aarav Shrestha. They won't be saved.");
-    expect(within(box).getByText("Aarav Shrestha").tagName).toBe("B");
-    expect(within(box).getByRole("button", { name: /^Discard/ })).toHaveTextContent("↵");
+    expect(within(box).getByText("What you typed will be lost.")).toBeInTheDocument();
+    expect(within(box).getByRole("button", { name: "Keep editing" })).toBeInTheDocument();
+    expect(within(box).getByRole("button", { name: /^Discard/ })).not.toHaveTextContent("↵");
     expect(onOpenChange).not.toHaveBeenCalled();
     fireEvent.click(within(box).getByRole("button", { name: /^Discard/ }));
-    expect(onOpenChange).toHaveBeenCalledWith(false);
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
   });
 
   it("closing with nothing typed just closes", async () => {
@@ -152,7 +153,7 @@ describe("Edit profile (sections layout)", () => {
     const box = await screen.findByRole("alertdialog");
     expect(onNavKey).not.toHaveBeenCalled();
     fireEvent.click(within(box).getByRole("button", { name: /^Discard/ }));
-    expect(onNavKey).toHaveBeenCalledWith("next");
+    await waitFor(() => expect(onNavKey).toHaveBeenCalledWith("next"));
   });
 
   it("J with nothing typed does nothing (it never silently leaves the dialog)", async () => {

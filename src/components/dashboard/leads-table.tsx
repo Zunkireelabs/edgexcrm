@@ -33,6 +33,7 @@ import { AdvancedFilterBar, DEFAULT_MAX_CONDITIONS } from "@/components/filters/
 // Leads toolbar v2 (EDGEX-116): new layout lives in its own folder; this file only feeds it state.
 import { LeadsToolbar } from "@/components/dashboard/leads/toolbar/leads-toolbar";
 import type { CountLoader, OptionContext } from "@/components/filters/toolbar/condition-body";
+import { leadSuggestionLoader } from "@/components/dashboard/lead-value-suggestions";
 import { fetchLeadCount, treeWithoutField } from "@/components/dashboard/leads/toolbar/lead-count";
 import { CTRL, CTRL_BORDERED } from "@/components/filters/toolbar/tokens";
 import { LEADS_V2_DEFAULT_SORT } from "@/lib/leads/default-sort";
@@ -152,6 +153,7 @@ import { POSITION_ROUTE_MAP_WITH_ADMIN } from "@/industries/education-consultanc
 import { DESTINATION_SYNONYM_KEYS } from "@/lib/leads/destination-normalize";
 import { useEduTaxonomy } from "@/hooks/use-edu-taxonomy";
 import { DEFAULT_FOLLOW_UP_STALE_DAYS } from "@/industries/education-consultancy/features/team-performance/lib/thresholds";
+import { LIST_PAGE_FRAME } from "@/components/dashboard/list-page-frame";
 
 type SortDirection = "asc" | "desc";
 
@@ -3172,6 +3174,8 @@ export function LeadsTable({
         destinations: destinationCounts,
       },
       countLoader: toolbarStageCountLoader,
+      // EDGEX-229: City / Country / Location suggest values already in the visible leads (no counts).
+      suggestionLoader: leadSuggestionLoader,
       optionColors: {
         stage: new Map(leadLists.map((l) => [l.id, stageDotColor(l)])),
       },
@@ -3620,7 +3624,7 @@ export function LeadsTable({
       )}
 
       {useToolbarV2 && boardConfig && view === "board" && (
-        <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-ds-surface pt-3" data-testid="leads-board-body">
+        <div className={`${LIST_PAGE_FRAME.body} ${LIST_PAGE_FRAME.boardTop}`} data-testid="leads-board-body">
           {boardConfig.kind === "list" ? (
             <EmbeddedKanbanBoard
               mode="list"
@@ -3671,7 +3675,7 @@ export function LeadsTable({
       )}
 
       {useToolbarV2 && v2NameColumn && view !== "board" && (
-        <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-ds-surface">
+        <div className={LIST_PAGE_FRAME.body} data-testid="leads-list-body">
           <LeadsGrid
             leads={displayLeads}
             nameColumn={v2NameColumn}

@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { ArrowRightIcon, CircleDashedIcon, ClockIcon, FileTextIcon, HandshakeIcon, UserIcon } from "@/components/icons";
 import type { Application, ApplicationStage } from "@/types/database";
 import { formatDate } from "@/lib/date";
+import { cn } from "@/lib/utils";
 import { Avatar, Dot, HighlightCard, Section, SkeletonRows, ValueText, ViewAll, initialsOf } from "../../record-preview/parts";
 import { EmptyRow } from "../../lead-detail/right-rail";
 import { Timeline, TimelineSkeleton } from "../../record-preview/timeline";
@@ -69,15 +70,17 @@ export function ApplicationOverview(p: ApplicationOverviewProps) {
       <Section title="Highlights" />
       <div className="grid grid-cols-3 gap-2 max-[560px]:grid-cols-2">
         <HighlightCard
-          className="max-[430px]:order-3 max-[430px]:col-span-2" label="Stage · status" icon={<CircleDashedIcon />} valueTitle={stage?.name ?? "No stage"}
+          // EDGEX-216 item 5: "Move to <next> →" gets its own line under "<n> days in stage" (it was cut off as "Mo…"),
+          // so this tile grows a little instead of truncating; the shared card keeps its fixed height everywhere else.
+          className={cn("max-[430px]:order-3 max-[430px]:col-span-2", p.nextStageName && "h-auto min-h-[86px] max-[430px]:h-auto max-[430px]:min-h-[74px]")}
+          label="Stage · status" icon={<CircleDashedIcon />} valueTitle={stage?.name ?? "No stage"}
           value={<>{stage && <Dot color={stage.color} />}<ValueText>{stage?.name ?? "No stage"}</ValueText></>}
           sub={p.nextStageName ? (
-            <span className="flex min-w-0 items-center gap-1">
-              <span className="shrink-0">{inStage}</span>
-              <span aria-hidden>·</span>
+            <span className="flex flex-col items-start">
+              <span>{inStage}</span>
               <button
                 type="button" onClick={p.onMoveNext} data-testid="stage-tile-move-next" title={`Move to ${p.nextStageName}`}
-                className="min-w-0 truncate rounded-[4px] text-[#266df0] outline-none hover:underline focus-visible:ring-2 focus-visible:ring-[#266df0]/50"
+                className="max-w-full whitespace-normal break-words rounded-[4px] text-left text-[#266df0] outline-none hover:underline focus-visible:ring-2 focus-visible:ring-[#266df0]/50"
               >
                 Move to {p.nextStageName} →
               </button>

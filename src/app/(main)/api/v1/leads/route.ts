@@ -10,6 +10,7 @@ import { leadQueryScope, canSeeNav, canAccessList, isSharedPoolList, resolveEffe
 import { getFeatureAccess } from "@/industries/_loader";
 import { FEATURES } from "@/industries/_registry";
 import {
+  apiError,
   apiSuccess,
   apiPaginated,
   apiValidationError,
@@ -41,6 +42,7 @@ import { visibleLeadsBase } from "@/lib/leads/visibility-query";
 import { splitCollaboratorAnyOf, splitCollaboratorNoneOf } from "@/lib/filters/collaborator-split";
 import { getSourceFacet, getDestinationFacet, getCollaboratorFacet, getListFacet } from "@/lib/leads/aggregates";
 import { countFacetOptions, type FacetOption } from "@/lib/leads/facet-counts";
+import { isLeadSuggestField, LEAD_SUGGEST_FIELDS, rankSuggestValues, SUGGEST_PAGE_SIZE, SUGGEST_SAMPLE_SIZE } from "@/lib/leads/value-suggestions";
 import { DEFAULT_SOURCE_OPTIONS } from "@/lib/leads/source-options";
 import { normalizeLegacySource } from "@/lib/leads/source-mapping";
 
@@ -506,7 +508,7 @@ export async function GET(request: NextRequest) {
   // predicate below is shared, never re-implemented.
   const buildScopedQuery = (
     execOpts: { count?: "exact"; head?: boolean },
-    variant?: { tree: FilterTree },
+    variant?: { tree: FilterTree; select?: string },
   ) => {
     // Own / branch scope: the Collaborators "is any of" condition is applied in SQL, not as an
     // embedded-resource filter over the RPC (see listSplit above). The list reuses the split computed
@@ -533,7 +535,8 @@ export async function GET(request: NextRequest) {
       // than ever count with a filter silently dropped.
       if (!variantPlan.ok) throw new Error(`facet tree failed to plan: ${JSON.stringify(variantPlan.errors)}`);
       // A head:true count never reads rows, so select only what the embeds need.
-      cols = ["id", ...variantPlan.embeds].join(",");
+      // (EDGEX-229: ?suggest= reads one value column instead of the id.)
+      cols = [variant.select ?? "id", ...variantPlan.embeds].join(",");
     }
     let q = useVisibilityRpc || exclusion
       ? visibleLeadsBase(
@@ -608,6 +611,38 @@ export async function GET(request: NextRequest) {
     // Chained filters AND, so this narrows the list, the count and every facet built from this query.
     return fModeSearchTree ? compileFilter(compiled, fModeSearchTree, filterRegistry, compileCtx) : compiled;
   };
+
+  // EDGEX-229: ?suggest=<field>[&suggest_q=…] — values already in the leads this user can see, for "suggestions as
+  // you type". Early return; nothing below runs. The field is an allowlist mapped to a column server-side, the query
+  // is the list's own buildScopedQuery (same visibility), reading only that column from the most recent
+  // SUGGEST_SAMPLE_SIZE leads (see the SAMPLE CAP note in lib/leads/value-suggestions.ts). No counts are returned.
+  const suggestField = searchParams.get("suggest");
+  if (suggestField !== null) {
+    if (!isLeadSuggestField(suggestField)) return apiError("INVALID_FIELD", "Unknown suggestion field", 400);
+    try {
+      const pages = Array.from({ length: Math.ceil(SUGGEST_SAMPLE_SIZE / SUGGEST_PAGE_SIZE) }, (_, i) => i);
+      const values: unknown[] = [];
+      for (const column of LEAD_SUGGEST_FIELDS[suggestField]) {
+        const results = await Promise.all(
+          pages.map((i) =>
+            buildScopedQuery({}, { tree: filterTree, select: column })
+              .not(column, "is", null)
+              .order("created_at", { ascending: false })
+              .order("id", { ascending: false })
+              .range(i * SUGGEST_PAGE_SIZE, (i + 1) * SUGGEST_PAGE_SIZE - 1),
+          ),
+        );
+        for (const { data, error } of results) {
+          if (error) throw new Error(`suggest ${suggestField} failed: ${error.message}`);
+          for (const row of (data ?? []) as unknown as Array<Record<string, unknown>>) values.push(row[column]);
+        }
+      }
+      return apiSuccess({ field: suggestField, values: rankSuggestValues(values, searchParams.get("suggest_q")) });
+    } catch (err) {
+      log.error({ err }, "Failed to fetch lead value suggestions");
+      return apiServiceUnavailable("Failed to fetch suggestions");
+    }
+  }
 
   const DAY_MS = 24 * 60 * 60 * 1000;
   const CREATED_WINDOW_MS: Record<string, number> = { today: DAY_MS, week: 7 * DAY_MS, month: 30 * DAY_MS };

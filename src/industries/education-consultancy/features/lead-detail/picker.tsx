@@ -22,7 +22,7 @@ export interface PickerOption {
  * level. `selected` rows get the tick; `keepOpen` (collaborators) leaves it open after Enter.
  */
 export function Picker({
-  open, onOpenChange, options, selected, onPick, placeholder = "Search…", keepOpen = false, footer, emptyText = "No results", width = 260, children,
+  open, onOpenChange, options, selected, onPick, placeholder = "Search…", keepOpen = false, footer, emptyText = "No results", width = 260, header, selectedRowClassName, children,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
@@ -35,6 +35,10 @@ export function Picker({
   footer?: (query: string) => { label: string; onSelect: () => void; icon?: ReactNode } | null;
   emptyText?: string;
   width?: number;
+  /** Optional line above the search (EDGEX-225: "Status in <stage>"). Default: none. */
+  header?: ReactNode;
+  /** Optional extra classes for ticked rows (EDGEX-225: a light tint). Default: none. */
+  selectedRowClassName?: string;
   children: ReactNode;
 }) {
   const [query, setQuery] = useState("");
@@ -56,6 +60,7 @@ export function Picker({
     <Popover open={open} onOpenChange={(o) => { if (!o) setQuery(""); onOpenChange(o); }}>
       <PopoverAnchor asChild>{children}</PopoverAnchor>
       <PopoverContent align="start" sideOffset={6} className="overflow-hidden p-0 outline-none ring-0" style={{ width }} onCloseAutoFocus={(e) => e.preventDefault()}>
+        {header && <div className="border-b border-ds-divider px-3 py-2 text-[12px] font-medium leading-4 text-ds-muted" data-testid="picker-header">{header}</div>}
         <Command shouldFilter={false} className="bg-transparent outline-none focus-visible:ring-0">
           <CommandInput value={query} onValueChange={setQuery} placeholder={placeholder} aria-label={placeholder} />
           <CommandList role="listbox" className="max-h-[260px] p-1">
@@ -71,6 +76,7 @@ export function Picker({
                       role="option"
                       disabled={o.disabled}
                       aria-selected={selected.includes(o.value)}
+                      className={selectedRowClassName && selected.includes(o.value) ? selectedRowClassName : undefined}
                       onSelect={() => { onPick(o.value); if (!keepOpen) onOpenChange(false); }}
                     >
                       {o.icon}

@@ -872,7 +872,6 @@ export function ApplicationsList(p: ApplicationsListProps) {
         pageSize={pageSize}
         sizes={LIST_PAGE_SIZES}
         testId="list-showing"
-        padLeft16
         onPage={p.onPage}
         onPageSize={p.onPageSize}
       />

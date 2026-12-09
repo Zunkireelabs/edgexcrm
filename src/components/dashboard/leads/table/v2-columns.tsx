@@ -122,7 +122,9 @@ function NameCell({ lead, ctx }: { lead: Lead; ctx: LeadColumnCtx }) {
     ctx.onPreviewToggle(lead.id);
   };
   return (
-    <div className="flex min-w-0 items-center gap-2">
+    // EDGEX-226: py-1 gives the unread dot (2px above the avatar + its 2px ring) room inside the cell's overflow-hidden
+    // clip box. 20px avatar (24px touch button) + 8px = at most 32px, inside the 36px row.
+    <div className="flex min-w-0 items-center gap-2 py-1" data-name-cell>
       <span className="relative shrink-0">
         <span className="flex size-5 items-center justify-center rounded-full bg-ds-selected text-[9px] font-semibold leading-none text-ds-text">
           {getLeadInitials(lead)}

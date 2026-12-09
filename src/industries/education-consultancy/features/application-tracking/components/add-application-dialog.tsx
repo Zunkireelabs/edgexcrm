@@ -5,6 +5,7 @@ import { CircleNotchIcon, MagnifyingGlassIcon } from "@/components/icons";
 import { profileIncompleteNotice } from "@/lib/blocking-notice";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { useChangeSnapshot, useDiscardGuard } from "@/components/ui/discard-guard";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogKeyHint, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -18,6 +19,7 @@ import {
 import { AutocompleteInput } from "./autocomplete-input";
 import { AddUniversityWithProgramsDialog } from "./add-university-with-programs-dialog";
 import { useApplicationReferenceData, getCollegeSuggestions } from "../hooks/use-application-reference-data";
+import { findCollegeId, programSuggestionGroups } from "../lib/program-suggestions";
 import { useEduTaxonomy } from "@/hooks/use-edu-taxonomy";
 import { useApplicationStatusOptions } from "../hooks/use-application-status-options";
 import { useBlockingNotice } from "@/components/dashboard/blocking-notice";
@@ -130,7 +132,11 @@ export function AddApplicationDialog({
   const selectedStageId = statusStages.some((s) => s.id === stageId) ? stageId : (defaultStage?.id ?? "");
   const presetStageId = initialStageId && statusStages.some((s) => s.id === initialStageId) ? initialStageId : null;
 
+  // EDGEX-224: bumped on every reset, so the fresh form (after close or "Add another") is the starting point for "changed".
+  const [fillCount, setFillCount] = useState(0);
+
   function resetForm() {
+    setFillCount((n) => n + 1);
     setUniversityName("");
     setUniversityId(null);
     setAddUniversityDialogOpen(false);
@@ -229,8 +235,7 @@ export function AddApplicationDialog({
   useEffect(() => {
     const trimmed = universityName.trim().toLowerCase();
     if (!trimmed) { setUniversityId(null); return; }
-    const match = partnerColleges.find((c) => c.name.toLowerCase() === trimmed);
-    setUniversityId(match?.id ?? null);
+    setUniversityId(findCollegeId(trimmed, partnerColleges));
   }, [universityName, partnerColleges]);
 
   useEffect(() => {
@@ -241,15 +246,16 @@ export function AddApplicationDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [universityId]);
 
-  // Empty until a university is chosen; catalog-filtered once the name resolves to
-  // an id. No applications-history dataset exists on this sheet, so an unresolved
-  // (legacy free-typed) university falls back to free text — never blocks entry.
-  const catalogProgramSuggestions = universityId
-    ? (programsByUniversity[universityId] ?? []).map((p) => p.name)
-    : [];
-  const effectiveProgramSuggestions = !universityName.trim()
-    ? []
-    : (universityId ? catalogProgramSuggestions : (pickMode ? programSuggestions : []));
+  // Empty until a university is chosen; catalog programs of that university once the name resolves to an id.
+  // No applications-history dataset exists on this sheet, so an unresolved (legacy free-typed) university
+  // falls back to free text (picker mode: programs from past applications) — never blocks entry.
+  // Same rule as Edit application (EDGEX-228, lib/program-suggestions.ts).
+  const programGroups = programSuggestionGroups({
+    universityName,
+    universityId,
+    programsByUniversity,
+    otherPrograms: universityId ? [] : pickMode ? programSuggestions : [],
+  });
 
   async function handleCreateCollege(name: string) {
     setPendingUniversityName(name);
@@ -326,10 +332,22 @@ export function AddApplicationDialog({
   const canSubmit = !submitting && !!universityName.trim() && !!programName.trim()
     && (!pickMode || (!!selectedLead && !consentBlocked && profileMissing.length === 0));
 
+  // EDGEX-224: closing with typed values asks "Discard your changes?". The status counts only when someone picked one other
+  // than the default (the default arrives after opening and moves with the destination).
+  const autoStageId = presetStageId ?? defaultStage?.id ?? "";
+  const { isDirty } = useChangeSnapshot(
+    {
+      universityName, programName, intakeMonth, intakeYear, countries, degreeLevel, fieldOfStudy, deadline, agentId, appliedDate,
+      intakeStartDate, leadSearch, student: selectedLead?.id ?? "", stage: selectedStageId !== autoStageId ? selectedStageId : "",
+    },
+    `${open}:${fillCount}`,
+  );
+  const guard = useDiscardGuard({ isDirty, onClose: () => onOpenChange(false), onOpen: () => onOpenChange(true) });
+
   if (pickMode && !canManageApplications) return null;
 
   return (
-    <Dialog open={open} onOpenChange={(next) => { if (!submitting) onOpenChange(next); }}>
+    <Dialog open={open} onOpenChange={(next) => { if (!submitting) guard.onOpenChange(next); }}>
       <DialogContent size="md">
         <DialogHeader>
           <DialogTitle>Add application</DialogTitle>
@@ -434,7 +452,7 @@ export function AddApplicationDialog({
                 id="app-program"
                 value={programName}
                 onChange={setProgramName}
-                suggestions={effectiveProgramSuggestions}
+                groups={programGroups}
                 placeholder={!universityName.trim() ? "Select a university first" : "e.g. Master of Computer Science"}
                 onCreateNew={handleCreateProgram}
                 createLabel="program"
@@ -580,7 +598,7 @@ export function AddApplicationDialog({
             </button>
             Add another
           </label>
-          <Button variant="outline" type="button" onClick={() => onOpenChange(false)} disabled={submitting}>Cancel</Button>
+          <Button variant="outline" type="button" onClick={() => void guard.requestClose()} disabled={submitting}>Cancel</Button>
           <Button type="submit" form="add-application-form" disabled={!canSubmit}>
             {submitting && <CircleNotchIcon className="h-4 w-4 animate-spin" />}
             Add application <DialogKeyHint>⌘↵</DialogKeyHint>
@@ -604,6 +622,7 @@ export function AddApplicationDialog({
       />
 
       {noticeDialog}
+      {guard.dialog}
     </Dialog>
   );
 }

@@ -13,6 +13,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ApplicationsToolbar } from "../components/applications-toolbar";
+import { applicationSuggestionLoader } from "../lib/filter-suggestions";
 import {
   ApplicationsBoard,
   type ColumnPage,
@@ -44,6 +45,8 @@ import type { FilterOption } from "@/components/ui/filter-dropdown";
 import type { FieldDef, FilterTree } from "@/lib/filters/types";
 import type { Application, ApplicationStage, ApplicationPipelineWithCounts, UserRole } from "@/types/database";
 import { PageTitle } from "@/components/ui/page-title";
+import { cn } from "@/lib/utils";
+import { LIST_PAGE_FRAME } from "@/components/dashboard/list-page-frame";
 
 interface ApplicationsWorkspaceTeamMember {
   user_id: string;
@@ -254,6 +257,8 @@ export function ApplicationsWorkspace({
           ? (f.options ?? []).map((o) => ({ value: o.value, label: withCount("offer_type", o.value, o.label) }))
           : f.options?.map((o) => ({ value: o.value, label: o.label })) ?? []),
       countSources: counts,
+      // EDGEX-228: University / Program value boxes suggest names as you type (loaded on first open).
+      suggestionLoader: applicationSuggestionLoader,
     };
   }, [facets, filteredStages, teamMembers]);
 
@@ -367,13 +372,15 @@ export function ApplicationsWorkspace({
   const settingsPipeline = settingsState ? allPipelines.find((p) => p.id === settingsState.pipelineId) ?? null : null;
 
   return (
-    <div className="flex flex-col flex-1 min-h-0 gap-3 max-md:gap-0">
+    // EDGEX-227: the shared list-page frame (same rows and spacing as /leads). Below md the phone layout keeps its own
+    // spacing (the max-md: overrides), unchanged.
+    <div className="flex flex-col flex-1 min-h-0">
       {/* Header (phone: title, pipeline button, 32px ink "+"; count pill and gear hidden) */}
-      <div className="flex items-center gap-2.5 shrink-0 max-md:h-8 max-md:gap-2">
+      <div className={cn(LIST_PAGE_FRAME.titleRow, "shrink-0 gap-2.5 max-md:h-8 max-md:min-h-0 max-md:gap-2 max-md:p-0")} data-testid="applications-title-row">
         <PageTitle>Applications</PageTitle>
         <span
           data-testid="header-count"
-          className="rounded-full bg-[#f6f7f9] px-2 py-0.5 text-[12px] text-[#6b6f76] tabular-nums max-md:hidden"
+          className="rounded-full bg-[#f6f7f9] px-2 py-0.5 text-[12px] leading-4 text-[#6b6f76] tabular-nums max-md:hidden"
         >
           {(() => {
             const n = `${board.total.toLocaleString()}${board.truncated ? "+" : ""}`;
@@ -469,7 +476,8 @@ export function ApplicationsWorkspace({
       {isDefaultSelected && noPipelineTotal > 0 && (
         <div
           data-testid="no-pipeline-note"
-          className={`flex shrink-0 items-center gap-2 rounded-[8px] bg-[#fafaf9] px-2.5 py-[7px] text-[12px] text-[#6b6f76] shadow-[0_0_0_1px_rgba(0,0,0,.06)] max-md:mt-2 max-md:h-[30px] max-md:py-0 max-md:whitespace-nowrap${filtersActive ? " max-md:hidden" : ""}`}
+          // Same horizontal padding as the toolbar row above it (pl-4 pr-3), with a small gap before the body.
+          className={`mb-2 ml-4 mr-3 flex shrink-0 items-center gap-2 rounded-[8px] bg-[#fafaf9] px-2.5 py-[7px] text-[12px] text-[#6b6f76] shadow-[0_0_0_1px_rgba(0,0,0,.06)] max-md:mx-0 max-md:mb-0 max-md:mt-2 max-md:h-[30px] max-md:py-0 max-md:whitespace-nowrap${filtersActive ? " max-md:hidden" : ""}`}
         >
           <InfoIcon className="h-[14px] w-[14px] shrink-0 text-[#9a9ea5] max-md:size-[13px]" />
           <span className="min-w-0 truncate md:hidden" data-testid="no-pipeline-note-phone">
@@ -485,7 +493,7 @@ export function ApplicationsWorkspace({
 
       {/* Content */}
       {view === "board" ? (
-        <div ref={boardAreaRef} className="relative flex-1 min-h-0 overflow-hidden max-md:flex-none max-md:overflow-visible">
+        <div ref={boardAreaRef} data-testid="board-area" className={cn(LIST_PAGE_FRAME.body, LIST_PAGE_FRAME.boardTop, LIST_PAGE_FRAME.boardInsetX, "max-md:flex-none max-md:overflow-visible max-md:p-0")}>
           <ApplicationsBoard
             key={selectedPipelineId}
             stages={filteredStages}
@@ -594,7 +602,7 @@ export function ApplicationsWorkspace({
           )}
         </div>
       ) : (
-        <div className="flex min-h-0 flex-1 flex-col -mx-0 max-md:flex-none" data-testid="list-area">
+        <div className={cn(LIST_PAGE_FRAME.body, "max-md:flex-none max-md:overflow-visible")} data-testid="list-area">
           {prefsReady && (
             <ApplicationsList
               key={selectedPipelineId}

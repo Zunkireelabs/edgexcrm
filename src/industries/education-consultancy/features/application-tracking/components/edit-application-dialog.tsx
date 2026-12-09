@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { CircleNotchIcon } from "@/components/icons";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { useChangeSnapshot, useDiscardGuard } from "@/components/ui/discard-guard";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogKeyHint, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -18,7 +19,8 @@ import {
 import { DestinationsMultiSelect } from "@/components/dashboard/destinations-multi-select";
 import { AutocompleteInput } from "./autocomplete-input";
 import { AddUniversityWithProgramsDialog } from "./add-university-with-programs-dialog";
-import { getCollegeSuggestions, type useApplicationReferenceData } from "../hooks/use-application-reference-data";
+import { getCollegeSuggestions, useApplicationReferenceData } from "../hooks/use-application-reference-data";
+import { findCollegeId, programSuggestionGroups } from "../lib/program-suggestions";
 import type { Application } from "@/types/database";
 
 type ReferenceData = ReturnType<typeof useApplicationReferenceData>;
@@ -110,10 +112,14 @@ export function EditApplicationDialog({
   const [addUniversityDialogOpen, setAddUniversityDialogOpen] = useState(false);
   const [pendingUniversityName, setPendingUniversityName] = useState("");
 
+  // EDGEX-224: bumped by the prefill below, so the application's saved values are the starting point for "changed".
+  const [fillCount, setFillCount] = useState(0);
+
   // Prefill each time the dialog opens (this is the old startEdit()). Deliberately keyed on `open` only, so a late
   // reference-data load never wipes what the admin has already typed.
   useEffect(() => {
     if (!open) return;
+    setFillCount((n) => n + 1);
     setUniversityName(application.university_name ?? "");
     setProgramName(application.program_name ?? "");
     // Best-effort: existing intake_term values are inconsistent free text
@@ -166,6 +172,29 @@ export function EditApplicationDialog({
   // every college stays selectable so the autocomplete's dedupe check never
   // misses one — see getCollegeSuggestions().
   const collegeSuggestions = getCollegeSuggestions(partnerColleges, countries);
+
+  // EDGEX-228: Program suggests like Add application (lib/program-suggestions.ts): the chosen university's
+  // catalog programs first, then every other catalog program. The page passes no programs list, so the
+  // shared hook supplies it; its module cache means the page's reference lists are not fetched again.
+  const { programsByUniversity, fetchPrograms } = useApplicationReferenceData(open);
+  const universityId = findCollegeId(universityName, partnerColleges);
+  useEffect(() => {
+    if (open && universityId) fetchPrograms(universityId);
+    // fetchPrograms is a new closure each render and reads a module cache; universityId is the trigger.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, universityId]);
+  const [catalogPrograms, setCatalogPrograms] = useState<string[]>([]);
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    Promise.resolve(fetchDistinctProgramNames())
+      .then((names) => { if (!cancelled) setCatalogPrograms(names ?? []); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+    // The page hands a new fetchDistinctProgramNames each render; refetching on that would loop. Once per open.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+  const programGroups = programSuggestionGroups({ universityName, universityId, programsByUniversity, otherPrograms: catalogPrograms });
 
   // Settings' normal rolling window, plus the current application's own
   // out-of-window legacy year if it has one — so it's an actual selectable
@@ -245,8 +274,15 @@ export function EditApplicationDialog({
 
   const canSubmit = !saving && !!universityName.trim() && !!programName.trim();
 
+  // EDGEX-224: closing with changed values asks "Discard your changes?"; after a save it closes with no question.
+  const { isDirty } = useChangeSnapshot(
+    { universityName, programName, intakeMonth, intakeYear, countries, degreeLevel, fieldOfStudy, deadline, offerType, offerLetterUrl, notes, agentId, appliedDate, intakeStartDate },
+    `${open}:${application.id}:${fillCount}`,
+  );
+  const guard = useDiscardGuard({ isDirty, onClose: () => onOpenChange(false), onOpen: () => onOpenChange(true) });
+
   return (
-    <Dialog open={open} onOpenChange={(next) => { if (!saving) onOpenChange(next); }}>
+    <Dialog open={open} onOpenChange={(next) => { if (!saving) guard.onOpenChange(next); }}>
       <DialogContent size="md">
         <DialogHeader>
           <DialogTitle>Edit application</DialogTitle>
@@ -287,7 +323,14 @@ export function EditApplicationDialog({
               <Label htmlFor="edit-app-program">
                 Program <span className="text-destructive">*</span>
               </Label>
-              <Input id="edit-app-program" value={programName} onChange={(e) => setProgramName(e.target.value)} placeholder="e.g. Master of Computer Science" />
+              <AutocompleteInput
+                id="edit-app-program"
+                value={programName}
+                onChange={setProgramName}
+                groups={programGroups}
+                placeholder="e.g. Master of Computer Science"
+                keepTyped
+              />
             </div>
           </div>
 
@@ -421,7 +464,7 @@ export function EditApplicationDialog({
         </form>
 
         <DialogFooter>
-          <Button variant="outline" type="button" onClick={() => onOpenChange(false)} disabled={saving}>Cancel</Button>
+          <Button variant="outline" type="button" onClick={() => void guard.requestClose()} disabled={saving}>Cancel</Button>
           <Button type="submit" form="edit-application-form" disabled={!canSubmit}>
             {saving && <CircleNotchIcon className="h-4 w-4 animate-spin" />}
             Save changes <DialogKeyHint>⌘↵</DialogKeyHint>
@@ -442,6 +485,7 @@ export function EditApplicationDialog({
           if (programs.length === 1) setProgramName(programs[0].name);
         }}
       />
+      {guard.dialog}
     </Dialog>
   );
 }

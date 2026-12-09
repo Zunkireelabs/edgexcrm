@@ -25,11 +25,16 @@ const note = (id: string, content: string, user_id = "u2") =>
   ({ id, application_id: "a1", user_id, user_email: `${user_id}@x.com`, content, created_at: "2026-03-01T10:00:00Z" });
 
 describe("Stage tile", () => {
-  it("'<days> in stage · Move to <next> →' runs the page's move", () => {
+  it("'<days> in stage', then 'Move to <next> →' on its own line, runs the page's move", () => {
     const onMoveNext = vi.fn();
     render(<ApplicationOverview {...base} nextStageName="Shortlisted" onMoveNext={onMoveNext} />);
     const link = screen.getByTestId("stage-tile-move-next");
     expect(link).toHaveTextContent("Move to Shortlisted →");
+    // EDGEX-216 item 5: its own line under "<n> days in stage", never truncated.
+    expect(link.previousElementSibling?.textContent).toMatch(/in stage$/);
+    expect(link.parentElement?.className).toContain("flex-col");
+    expect(link.className).not.toContain("truncate");
+    expect(link.parentElement?.textContent).not.toContain("·");
     fireEvent.click(link);
     expect(onMoveNext).toHaveBeenCalledTimes(1);
   });

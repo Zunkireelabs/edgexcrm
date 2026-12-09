@@ -9,6 +9,7 @@
 // worth keeping, and the brief explicitly forbids forking it.
 
 import { Input } from "@/components/ui/input";
+import { SuggestInput, type SuggestGroup } from "@/components/ui/suggest-input";
 import { FilterOptionList, type FilterOption } from "@/components/ui/filter-dropdown";
 import type { FieldDef, FilterCondition, FilterValue } from "@/lib/filters/types";
 import { RELATIVE_DATE_PRESETS } from "./condition-defaults";
@@ -23,9 +24,11 @@ export interface FilterValueEditorProps {
   value: FilterValue | undefined;
   options: FilterOption[];
   onChange: (value: FilterValue | undefined) => void;
+  /** EDGEX-228: a text field with a suggestion source gets the shared suggestion box ([] = still loading). */
+  suggestions?: SuggestGroup[];
 }
 
-export function FilterValueEditor({ field, op, value, options, onChange }: FilterValueEditorProps) {
+export function FilterValueEditor({ field, op, value, options, onChange, suggestions }: FilterValueEditorProps) {
   if (NO_VALUE_OPS.has(op)) {
     return <p className="px-1 py-1.5 text-xs text-muted-foreground">No value needed.</p>;
   }
@@ -131,6 +134,23 @@ export function FilterValueEditor({ field, op, value, options, onChange }: Filte
   }
 
   // text (is/is_not/contains/not_contains/starts_with/ends_with)
+  if (suggestions) {
+    return (
+      <div className="p-1">
+        <SuggestInput
+          autoFocus
+          icon="search"
+          aria-label={`${field.label} value`}
+          inputClassName="h-8 text-xs"
+          value={typeof value === "string" ? value : ""}
+          onChange={(v) => onChange(v)}
+          groups={suggestions}
+          placeholder="Type to search…"
+          emptyText="No matches. Apply still searches for what you typed."
+        />
+      </div>
+    );
+  }
   return (
     <div className="p-1">
       <Input

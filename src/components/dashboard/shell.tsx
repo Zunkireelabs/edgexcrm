@@ -223,6 +223,9 @@ export function DashboardShell({
   const isLeadsFullBleed =
     pathname === "/leads" ||
     (tenant.industry_id === "education_consultancy" && /^\/(leads|applications)\/[0-9a-f-]{36}$/i.test(pathname));
+  // EDGEX-227: the Applications list page shares the Leads list-page frame (components/dashboard/list-page-frame.ts),
+  // which runs edge to edge. Desktop only: below md its phone layout keeps the card's p-4 exactly as before.
+  const isListFrameDesktopBleed = pathname === "/applications";
   const [mounted, setMounted] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -1027,7 +1030,7 @@ export function DashboardShell({
             {/* Main content - shrinks when AI panel opens */}
             <main
               className={`flex-1 min-h-0 overflow-y-scroll overflow-x-hidden [scrollbar-gutter:stable] bg-content-bg transition-all duration-500 ease-out print:overflow-visible print:h-auto print:p-0 print:m-0 print:border-0 print:rounded-none ${
-                isLeadsFullBleed ? "mr-3 mb-3" : "p-4 mr-3 mb-3"
+                isLeadsFullBleed ? "mr-3 mb-3" : isListFrameDesktopBleed ? "max-md:p-4 mr-3 mb-3" : "p-4 mr-3 mb-3"
               }`}
               style={{ borderRadius: "var(--radius-lg)", border: "1px solid #00001d13" }}
             >
