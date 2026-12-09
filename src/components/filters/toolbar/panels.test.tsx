@@ -119,3 +119,41 @@ describe("FieldMenuPanel (EDGEX-236)", () => {
     expect(screen.getByTestId("filter-no-results")).toHaveTextContent("No fields match “qq”");
   });
 });
+
+describe("states + phone sheet (EDGEX-236)", () => {
+  it("loading options shows 4 skeleton rows and no no-results text", () => {
+    render(<ValuesPanel field={FIELD} rows={[]} selected={[]} loading onToggle={() => {}} />);
+    expect(screen.getByTestId("filter-loading").children).toHaveLength(4);
+    expect(screen.queryByTestId("filter-no-results")).toBeNull();
+  });
+
+  it("a disabled option is greyed, not pickable, and shows its reason", () => {
+    const onToggle = vi.fn();
+    render(<ValuesPanel field={FIELD} rows={[{ value: "x", label: "Archived", disabled: true, hint: "Admins only" }]} selected={[]} onToggle={onToggle} />);
+    const row = screen.getByRole("option", { name: /Archived/ });
+    expect(row).toBeDisabled();
+    expect(row.className).toContain("text-black/[.40]");
+    expect(row).toHaveTextContent("Admins only");
+    fireEvent.click(row);
+    expect(onToggle).not.toHaveBeenCalled();
+  });
+
+  it("in a phone sheet: 44px rows, 20px boxes, 16px search, sticky Clear + Done", async () => {
+    const { BottomSheet } = await import("@/components/ui/bottom-sheet");
+    const onDone = vi.fn();
+    render(
+      <BottomSheet open onOpenChange={() => {}} title="Stage" testId="sh">
+        <ValuesPanel field={FIELD} rows={ROWS} selected={["offer"]} onToggle={() => {}} onClear={() => {}} onDone={onDone} />
+      </BottomSheet>,
+    );
+    const row = screen.getAllByRole("option")[0];
+    expect(row.className).toContain("!h-11");
+    expect(row.className).toContain("!text-[15px]");
+    expect(document.querySelector("[data-filter-box]")?.className).toContain("size-5");
+    expect(screen.getByPlaceholderText("Search stages…").className).toContain("text-[16px]");
+    const footer = screen.getByTestId("filter-sheet-footer");
+    expect(footer.className).toContain("sticky");
+    fireEvent.click(screen.getByTestId("filter-done"));
+    expect(onDone).toHaveBeenCalled();
+  });
+});

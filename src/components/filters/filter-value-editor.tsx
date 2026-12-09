@@ -31,6 +31,11 @@ function ValueBox({ icon, className, ...props }: { icon?: ReactNode } & React.Co
   );
 }
 
+// The native calendar button sits invisibly over the leading icon, so clicking the icon opens the picker
+// and the field keeps its full width for the date text.
+const DATE_BOX =
+  "[&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:left-2 [&::-webkit-calendar-picker-indicator]:top-1/2 [&::-webkit-calendar-picker-indicator]:size-5 [&::-webkit-calendar-picker-indicator]:-translate-y-1/2 [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-0 pr-1.5 text-[13.5px]";
+
 const HINT = <p className="px-0.5 pt-1.5 text-[12px] text-black/[.56]">Press ↵ to apply</p>;
 
 export interface FilterValueEditorProps {
@@ -80,9 +85,9 @@ export function FilterValueEditor({ field, op, value, options, onChange, suggest
       return (
         <div>
           <div className="flex items-center gap-1.5">
-            <ValueBox type="date" icon={dateIcon} aria-label="From" value={from} onChange={(e) => onChange([e.target.value, to])} />
+            <ValueBox type="date" icon={dateIcon} className={DATE_BOX} aria-label="From" value={from} onChange={(e) => onChange([e.target.value, to])} />
             <span className="text-[12px] text-black/[.56]">and</span>
-            <ValueBox type="date" icon={dateIcon} aria-label="To" value={to} onChange={(e) => onChange([from, e.target.value])} />
+            <ValueBox type="date" icon={dateIcon} className={DATE_BOX} aria-label="To" value={to} onChange={(e) => onChange([from, e.target.value])} />
           </div>
           {HINT}
         </div>
@@ -90,7 +95,7 @@ export function FilterValueEditor({ field, op, value, options, onChange, suggest
     }
     return (
       <div>
-        <ValueBox type="date" icon={dateIcon} aria-label={`${field.label} date`} value={typeof value === "string" ? value : ""} onChange={(e) => onChange(e.target.value)} />
+        <ValueBox type="date" icon={dateIcon} className={DATE_BOX} aria-label={`${field.label} date`} value={typeof value === "string" ? value : ""} onChange={(e) => onChange(e.target.value)} />
         {HINT}
       </div>
     );

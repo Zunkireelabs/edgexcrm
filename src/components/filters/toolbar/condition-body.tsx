@@ -118,6 +118,7 @@ export function ConditionBody({ field, conditionId, tree, onChange, onDone, ctx,
         selected={selected}
         countsLoading={countsLoading}
         onBack={onBack}
+        onDone={onDone}
         onClear={() => onChange(removeCondition(tree, conditionId))}
         onToggle={(value) => {
           if (!existing && !canAdd) return;

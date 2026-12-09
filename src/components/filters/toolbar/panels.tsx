@@ -53,7 +53,7 @@ function SearchRow({
 }) {
   const inSheet = useInSheet();
   return (
-    <div className={POP_SEARCH}>
+    <div className={cn(POP_SEARCH, inSheet && "!h-11 !rounded-[10px] !border-b-0 !bg-black/[.04] !shadow-none")}>
       {onBack ? (
         <button
           type="button"
@@ -74,7 +74,7 @@ function SearchRow({
         onKeyDown={onKeyDown}
         placeholder={placeholder}
         aria-label={placeholder}
-        className="h-full min-w-0 flex-1 bg-transparent text-[14px] text-ds-ink outline-none placeholder:text-black/[.40]"
+        className={cn("h-full min-w-0 flex-1 bg-transparent text-ds-ink outline-none placeholder:text-black/[.40]", inSheet ? "text-[16px]" : "text-[14px]")}
       />
     </div>
   );
@@ -231,9 +231,11 @@ export interface ValuesPanelProps {
   onBack?: () => void;
   /** Remove every picked value of this field. */
   onClear?: () => void;
+  /** Close the surface (phone sheet "Done"). */
+  onDone?: () => void;
 }
 
-export function ValuesPanel({ field, rows, selected, onToggle, countsLoading, loading, onBack, onClear }: ValuesPanelProps) {
+export function ValuesPanel({ field, rows, selected, onToggle, countsLoading, loading, onBack, onClear, onDone }: ValuesPanelProps) {
   const [query, setQuery] = useState("");
   const inSheet = useInSheet();
   // Picked values sit on top, but only as they were when the panel opened: ticking a row must not
@@ -289,18 +291,33 @@ export function ValuesPanel({ field, rows, selected, onToggle, countsLoading, lo
                   aria-selected={on}
                   data-active={nav.active === i}
                   onMouseEnter={() => nav.setActive(i)}
-                  onClick={() => onToggle(row.value)}
-                  className={cn(ITEM, "group", on && ITEM_ON)}
+                  onClick={() => !row.disabled && onToggle(row.value)}
+                  disabled={row.disabled}
+                  className={cn(
+                    ITEM,
+                    "group",
+                    on && ITEM_ON,
+                    inSheet && "!h-11 !text-[15px]",
+                    row.disabled && "pointer-events-none text-black/[.40] hover:bg-transparent hover:text-black/[.40]",
+                  )}
                 >
-                  <span aria-hidden="true" data-filter-box data-on={on} className={cn(FILTER_BOX, on && FILTER_BOX_ON)}>
+                  <span
+                    aria-hidden="true"
+                    data-filter-box
+                    data-on={on}
+                    className={cn(FILTER_BOX, inSheet && "size-5 rounded-[5.5px]", on && FILTER_BOX_ON)}
+                  >
                     {on && (
-                      <svg viewBox="0 0 10 10" className="size-[10px] text-white" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                      <svg viewBox="0 0 10 10" className={cn("text-white", inSheet ? "size-[14px]" : "size-[10px]")} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                         <path d="M2 5.2 4.1 7.3 8 2.9" />
                       </svg>
                     )}
                   </span>
                   {row.color && <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ backgroundColor: row.color }} />}
-                  <span className="truncate">{row.label}</span>
+                  <span className="min-w-0 truncate">
+                    {row.label}
+                    {row.disabled && row.hint && <span className="block text-[12px] text-black/[.40]">{row.hint}</span>}
+                  </span>
                   {row.count !== undefined ? (
                     <span className={cn(META, "ml-auto")}>{row.count.toLocaleString()}</span>
                   ) : countsLoading ? (
@@ -311,26 +328,50 @@ export function ValuesPanel({ field, rows, selected, onToggle, countsLoading, lo
             );
           })}
       </div>
-      <div className={POP_FOOT}>
-        <span className="inline-flex items-center gap-1">
-          <kbd className={KBD}>↑</kbd>
-          <kbd className={KBD}>↓</kbd> move
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <kbd className={KBD}>␣</kbd> pick
-        </span>
-        {onClear && (
+      {inSheet ? (
+        <div className="sticky bottom-0 z-10 flex items-center gap-2 border-t border-black/[.06] bg-white px-2 py-2" data-testid="filter-sheet-footer">
+          {onClear && (
+            <button
+              type="button"
+              data-testid="filter-clear"
+              onClick={onClear}
+              disabled={selected.length === 0}
+              className="h-11 flex-1 rounded-[10px] text-[15px] font-medium text-ds-ink shadow-[inset_0_0_0_1px_rgba(0,0,0,.14)] disabled:text-black/[.40]"
+            >
+              Clear
+            </button>
+          )}
           <button
             type="button"
-            data-testid="filter-clear"
-            onClick={onClear}
-            disabled={selected.length === 0}
-            className="ml-auto rounded-[6px] px-1.5 py-0.5 font-medium text-black/[.63] hover:bg-black/[.04] hover:text-ds-ink disabled:pointer-events-none disabled:text-black/[.40]"
+            data-testid="filter-done"
+            onClick={onDone}
+            className="h-11 flex-1 rounded-[10px] bg-[#266df0] text-[15px] font-medium text-white"
           >
-            Clear
+            Done
           </button>
-        )}
-      </div>
+        </div>
+      ) : (
+        <div className={POP_FOOT}>
+          <span className="inline-flex items-center gap-1">
+            <kbd className={KBD}>↑</kbd>
+            <kbd className={KBD}>↓</kbd> move
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <kbd className={KBD}>␣</kbd> pick
+          </span>
+          {onClear && (
+            <button
+              type="button"
+              data-testid="filter-clear"
+              onClick={onClear}
+              disabled={selected.length === 0}
+              className="ml-auto rounded-[6px] px-1.5 py-0.5 font-medium text-black/[.63] hover:bg-black/[.04] hover:text-ds-ink disabled:pointer-events-none disabled:text-black/[.40]"
+            >
+              Clear
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }
