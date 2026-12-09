@@ -4,6 +4,7 @@
 // Screen 1: searchable field list (Most used first). Screen 2: the field's values / editor.
 // Reuses the filter engine's condition types, defaults and editor — no new predicate path.
 
+import { flushPendingFilters } from "@/lib/filters/use-advanced-filters";
 import { cloneElement, useState, type ReactElement } from "react";
 import { CaretLeftIcon, FunnelSimpleIcon, PlusIcon } from "@/components/icons";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
@@ -64,6 +65,7 @@ export function FilterMenu({ fields, tree, onChange, ctx, mostUsedKeys, variant,
 
   function handleOpenChange(next: boolean) {
     if (next) setScreen({ kind: "menu" });
+    else flushPendingFilters(); // EDGEX-239: closing the popover writes any pending pick to the URL at once
     onOpenChange(next);
   }
 

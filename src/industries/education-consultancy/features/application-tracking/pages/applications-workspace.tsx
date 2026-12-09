@@ -158,7 +158,7 @@ export function ApplicationsWorkspace({
   // ── toolbar state: the URL is the source of truth (?f= ?q= ?sort= ?tab=) ──────────────────────
   const fieldCtx = useMemo(() => ({ tz: "UTC", now: new Date(0), industryId: "education_consultancy", permissions: {} }), []);
   const registry = useMemo(() => applicationFields(fieldCtx), [fieldCtx]);
-  const { tree, setTree } = useAdvancedFilters(registry);
+  const { tree, displayTree, setTree } = useAdvancedFilters(registry);
   const urlState = useMemo(
     () => decodeApplicationParams({ q: searchParams.get("q") ?? undefined, sort: searchParams.get("sort") ?? undefined, tab: searchParams.get("tab") ?? undefined }, fieldCtx),
     [searchParams, fieldCtx],
@@ -438,7 +438,7 @@ export function ApplicationsWorkspace({
         sort={sort}
         onSort={(s2) => pushParam("sort", s2 === DEFAULT_APPLICATION_SORT ? null : s2)}
         fields={pickerFields}
-        tree={tree}
+        tree={displayTree}
         onTreeChange={handleTreeChange}
         optionCtx={optionCtx}
         mostUsedKeys={APPLICATION_MOST_USED_KEYS}
