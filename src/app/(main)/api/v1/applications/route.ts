@@ -242,10 +242,15 @@ export async function POST(request: NextRequest) {
   // per-lead route, so a stage from another pipeline can never be stored (the UI only offers matching
   // ones, but the API must not rely on that).
   let pipelineId: string | null = null;
-  if (Array.isArray(body.countries) && body.countries.every((c) => typeof c === "string")) {
+  // EDGEX-241: clean the countries ONCE (split, no flags, catalog spelling) and use the cleaned list for BOTH the pipeline
+  // alignment and the stored value, so "🇬🇧 UK, India" / "uk" pick the same pipeline as "UK".
+  const cleanedCountries = Array.isArray(body.countries) && body.countries.every((c) => typeof c === "string")
+    ? await canonicalizeDestinationsForTenant(supabase, auth.tenantId, body.countries as string[])
+    : undefined;
+  if (cleanedCountries) {
     const aligned = await alignStageToCountryPipeline(supabase, db, {
       tenantId: auth.tenantId,
-      countries: body.countries as string[],
+      countries: cleanedCountries,
       stageId,
       stageSlug,
     });
@@ -283,7 +288,7 @@ export async function POST(request: NextRequest) {
     }
     // Same normalization as leads.destinations — strip decoration, dedupe, never
     // rewrite to a different spelling than the tenant's own catalog.
-    insert.countries = await canonicalizeDestinationsForTenant(await createServiceClient(), auth.tenantId, body.countries);
+    insert.countries = cleanedCountries ?? [];
   }
   if (body.application_deadline) insert.application_deadline = String(body.application_deadline);
   if (body.application_fee_paid !== undefined) insert.application_fee_paid = Boolean(body.application_fee_paid);
