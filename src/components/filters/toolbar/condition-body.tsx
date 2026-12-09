@@ -56,9 +56,11 @@ export interface ConditionBodyProps {
   canAdd: boolean;
   /** Start the generic editor from this condition instead of the saved one (operator change that needs a value). */
   initial?: FilterCondition;
+  /** Back to the field list (only when the panel was opened from it). */
+  onBack?: () => void;
 }
 
-export function ConditionBody({ field, conditionId, tree, onChange, onDone, ctx, canAdd, initial }: ConditionBodyProps) {
+export function ConditionBody({ field, conditionId, tree, onChange, onDone, ctx, canAdd, initial, onBack }: ConditionBodyProps) {
   const options = ctx.getOptions(field);
   const existing = findCondition(tree, conditionId);
 
@@ -115,6 +117,8 @@ export function ConditionBody({ field, conditionId, tree, onChange, onDone, ctx,
         rows={rows}
         selected={selected}
         countsLoading={countsLoading}
+        onBack={onBack}
+        onClear={() => onChange(removeCondition(tree, conditionId))}
         onToggle={(value) => {
           if (!existing && !canAdd) return;
           const next = conditionForPickedValues({ id: conditionId, field: field.key }, toggleValue(selected, value), negate);

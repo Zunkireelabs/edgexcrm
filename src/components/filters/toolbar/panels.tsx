@@ -6,13 +6,13 @@
 // Both match temp_ss/leads-table-v2.html: 32px rows, hairline search row, 14px/500 Inter.
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { CaretRightIcon, CheckIcon, MagnifyingGlassIcon } from "@/components/icons";
+import { CaretLeftIcon, CaretRightIcon, MagnifyingGlassIcon } from "@/components/icons";
 import type { FieldDef } from "@/lib/filters/types";
 import { cn } from "@/lib/utils";
 import { useInSheet } from "@/components/ui/bottom-sheet";
 import { FieldIcon } from "./field-icon";
 import { filterOptionRows, type OptionRow } from "./option-view";
-import { ITEM, POP_LABEL, POP_SEARCH, POP_SEP } from "./tokens";
+import { FILTER_BOX, FILTER_BOX_ON, ITEM, ITEM_ON, KBD, META, POP_FOOT, POP_LABEL, POP_SEARCH, POP_SEP } from "./tokens";
 
 /** Up/Down/Enter roving highlight for a searchable list. */
 function useListNav(length: number) {
@@ -41,17 +41,31 @@ function SearchRow({
   placeholder,
   onKeyDown,
   inputRef,
+  onBack,
 }: {
   value: string;
   onChange: (v: string) => void;
   placeholder: string;
   onKeyDown: (e: KeyboardEvent<HTMLInputElement>) => void;
   inputRef?: React.RefObject<HTMLInputElement | null>;
+  /** Back to the field list (values panel opened from the field list only). */
+  onBack?: () => void;
 }) {
   const inSheet = useInSheet();
   return (
     <div className={POP_SEARCH}>
-      <MagnifyingGlassIcon className="size-4 shrink-0" />
+      {onBack ? (
+        <button
+          type="button"
+          aria-label="Back to fields"
+          onClick={onBack}
+          className="-ml-1 inline-flex size-6 shrink-0 items-center justify-center rounded-[6px] text-black/[.56] hover:bg-black/[.04] hover:text-ds-ink"
+        >
+          <CaretLeftIcon className="size-3.5" />
+        </button>
+      ) : (
+        <MagnifyingGlassIcon className="size-[15px] shrink-0" />
+      )}
       <input
         ref={inputRef}
         autoFocus={!inSheet}
@@ -60,8 +74,40 @@ function SearchRow({
         onKeyDown={onKeyDown}
         placeholder={placeholder}
         aria-label={placeholder}
-        className="h-full min-w-0 flex-1 bg-transparent text-sm font-medium text-ds-ink outline-none placeholder:text-ds-faint"
+        className="h-full min-w-0 flex-1 bg-transparent text-[14px] text-ds-ink outline-none placeholder:text-black/[.40]"
       />
+    </div>
+  );
+}
+
+/** "No {plural} match "{q}"" empty state (EDGEX-236 block 8). */
+function NoResults({ plural, query, onClear }: { plural: string; query: string; onClear: () => void }) {
+  return (
+    <div data-testid="filter-no-results" className="flex flex-col items-center gap-1 px-4 py-6 text-center">
+      <p className="text-[13.5px] font-medium text-ds-ink">
+        No {plural} match &ldquo;{query.trim()}&rdquo;
+      </p>
+      <p className="text-[12px] text-black/[.56]">Check the spelling or clear the search.</p>
+      <button
+        type="button"
+        onClick={onClear}
+        className="mt-2 inline-flex h-7 items-center rounded-[8px] px-2.5 text-[12.5px] font-medium text-ds-ink shadow-[inset_0_0_0_1px_rgba(0,0,0,.14)] hover:bg-black/[.04]"
+      >
+        Clear search
+      </button>
+    </div>
+  );
+}
+
+function Skeleton() {
+  return (
+    <div data-testid="filter-loading" aria-hidden="true" className="space-y-1 px-2.5 py-1">
+      {[70, 54, 62, 46].map((w) => (
+        <div key={w} className="flex h-8 items-center gap-[9px]">
+          <span className="size-[14px] shrink-0 animate-pulse rounded-[4px] bg-black/[.06]" />
+          <span className="h-3 animate-pulse rounded-full bg-black/[.06]" style={{ width: `${w}%` }} />
+        </div>
+      ))}
     </div>
   );
 }
@@ -72,12 +118,12 @@ export interface FieldMenuPanelProps {
   fields: FieldDef[];
   /** Registry keys shown first under "Most used" (those the tenant can actually filter by). */
   mostUsedKeys: string[];
-  /** Number of pickable options for a field, or undefined when it isn't a pick-list. */
-  optionCount: (field: FieldDef) => number | undefined;
+  /** How many values the field already has in the filter (shown as a small number), or undefined. */
+  activeCount?: (field: FieldDef) => number | undefined;
   onSelect: (field: FieldDef) => void;
 }
 
-export function FieldMenuPanel({ fields, mostUsedKeys, optionCount, onSelect }: FieldMenuPanelProps) {
+export function FieldMenuPanel({ fields, mostUsedKeys, activeCount, onSelect }: FieldMenuPanelProps) {
   const [query, setQuery] = useState("");
 
   const pickable = useMemo(() => fields.filter((f) => f.filterable && !f.hiddenFromPicker), [fields]);
@@ -97,7 +143,7 @@ export function FieldMenuPanel({ fields, mostUsedKeys, optionCount, onSelect }: 
   const nav = useListNav(flat.length);
 
   function row(field: FieldDef, index: number) {
-    const n = optionCount(field);
+    const n = activeCount?.(field);
     return (
       <button
         key={field.key}
@@ -107,22 +153,20 @@ export function FieldMenuPanel({ fields, mostUsedKeys, optionCount, onSelect }: 
         data-active={nav.active === index}
         onMouseEnter={() => nav.setActive(index)}
         onClick={() => onSelect(field)}
-        className={ITEM}
+        className={cn(ITEM, "group")}
       >
-        <FieldIcon field={field} className="size-4 shrink-0 text-ds-muted" />
+        <FieldIcon field={field} className="size-4 shrink-0 text-black/[.56] group-hover:text-ds-ink group-data-[active=true]:text-ds-ink" />
         <span className="truncate">{field.label}</span>
-        {n !== undefined && (
-          <span className="ml-auto flex items-center gap-0.5 text-xs font-normal text-ds-faint">
-            {n}
-            <CaretRightIcon className="size-3.5" />
-          </span>
-        )}
+        <span className="ml-auto flex items-center gap-1">
+          {n !== undefined && n > 0 && <span className={META}>{n}</span>}
+          <CaretRightIcon className="size-3 text-black/[.40]" />
+        </span>
       </button>
     );
   }
 
   return (
-    <div className="w-[260px]" role="listbox" aria-label="Filter by field">
+    <div className="w-[280px]" role="listbox" aria-label="Filter by field">
       <SearchRow
         value={query}
         onChange={setQuery}
@@ -130,7 +174,7 @@ export function FieldMenuPanel({ fields, mostUsedKeys, optionCount, onSelect }: 
         onKeyDown={(e) => nav.onKeyDown(e, (i) => onSelect(flat[i]))}
       />
       <div className="max-h-[320px] overflow-y-auto">
-        {flat.length === 0 && <p className="px-2 py-3 text-sm font-normal text-ds-faint">No matching fields.</p>}
+        {flat.length === 0 && <NoResults plural="fields" query={query} onClear={() => setQuery("")} />}
         {!searching && mostUsed.length > 0 && <div className={POP_LABEL}>Most used</div>}
         {!searching && mostUsed.map((f, i) => row(f, i))}
         {!searching && mostUsed.length > 0 && rest.length > 0 && (
@@ -141,6 +185,16 @@ export function FieldMenuPanel({ fields, mostUsedKeys, optionCount, onSelect }: 
         )}
         {!searching && rest.map((f, i) => row(f, mostUsed.length + i))}
         {searching && flat.map((f, i) => row(f, i))}
+      </div>
+      <div className={POP_FOOT}>
+        <span className="inline-flex items-center gap-1">
+          <kbd className={KBD}>↑</kbd>
+          <kbd className={KBD}>↓</kbd> move
+        </span>
+        <span className="inline-flex items-center gap-1">
+          <kbd className={KBD}>↵</kbd> open
+        </span>
+        <span className="ml-auto">Esc to close</span>
       </div>
     </div>
   );
@@ -164,64 +218,111 @@ export interface ValuesPanelProps {
   onToggle: (value: string) => void;
   /** Counts are still arriving: show the rows now, numbers when they land. */
   countsLoading?: boolean;
+  /** Options themselves are still arriving: 4 skeleton rows instead of the list. */
+  loading?: boolean;
+  /** Back to the field list. Omit when the panel was opened from a chip. */
+  onBack?: () => void;
+  /** Remove every picked value of this field. */
+  onClear?: () => void;
 }
 
-export function ValuesPanel({ field, rows, selected, onToggle, countsLoading }: ValuesPanelProps) {
+export function ValuesPanel({ field, rows, selected, onToggle, countsLoading, loading, onBack, onClear }: ValuesPanelProps) {
   const [query, setQuery] = useState("");
-  const visible = useMemo(() => filterOptionRows(rows, query), [rows, query]);
+  const inSheet = useInSheet();
+  // Picked values sit on top, but only as they were when the panel opened: ticking a row must not
+  // make it jump under the mouse.
+  const [openPicked] = useState(() => new Set(selected));
+  const ordered = useMemo(() => {
+    const first = rows.filter((r) => openPicked.has(r.value));
+    return first.length === 0 || first.length === rows.length ? rows : [...first, ...rows.filter((r) => !openPicked.has(r.value))];
+  }, [rows, openPicked]);
+  const splitAt = ordered.length === rows.length ? ordered.filter((r) => openPicked.has(r.value)).length : 0;
+  const visible = useMemo(() => filterOptionRows(ordered, query), [ordered, query]);
   const nav = useListNav(visible.length);
   const listRef = useRef<HTMLDivElement>(null);
-  const placeholder = `Search ${PLURAL_BY_KEY[field.key] ?? field.label.toLowerCase()}…`;
+  const plural = PLURAL_BY_KEY[field.key] ?? field.label.toLowerCase();
+  const placeholder = `Search ${plural}…`;
+  const picked = new Set(selected);
+  const searching = query.trim().length > 0;
 
   // Keep the highlighted row in view while arrowing through a long list.
   useEffect(() => {
     listRef.current?.querySelector<HTMLElement>('[data-active="true"]')?.scrollIntoView({ block: "nearest" });
   }, [nav.active]);
 
-  const picked = new Set(selected);
+  function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
+    // Space picks the highlighted row while the search box is empty; once typing, it is a space.
+    if (e.key === " " && query === "" && visible.length > 0 && nav.active >= 0) {
+      e.preventDefault();
+      onToggle(visible[nav.active].value);
+      return;
+    }
+    nav.onKeyDown(e, (i) => onToggle(visible[i].value));
+  }
 
   return (
-    <div className="w-[250px]" role="listbox" aria-multiselectable="true" aria-label={field.label}>
-      <SearchRow
-        value={query}
-        onChange={setQuery}
-        placeholder={placeholder}
-        onKeyDown={(e) => nav.onKeyDown(e, (i) => onToggle(visible[i].value))}
-      />
+    <div className={inSheet ? "w-full" : "w-[300px]"} role="listbox" aria-multiselectable="true" aria-label={field.label}>
+      <SearchRow value={query} onChange={setQuery} placeholder={placeholder} onKeyDown={onKeyDown} onBack={onBack} />
+      <div className={cn(POP_LABEL, "flex items-center justify-between")}>
+        <span>{field.label}</span>
+        {selected.length > 0 && <span data-testid="filter-picked-count">{selected.length} picked</span>}
+      </div>
       <div ref={listRef} className="max-h-[320px] overflow-y-auto">
-        {visible.length === 0 && <p className="px-2 py-3 text-sm font-normal text-ds-faint">Nothing matches.</p>}
-        {visible.map((row, i) => {
-          const on = picked.has(row.value);
-          return (
-            <button
-              key={row.value}
-              type="button"
-              role="option"
-              aria-selected={on}
-              data-active={nav.active === i}
-              onMouseEnter={() => nav.setActive(i)}
-              onClick={() => onToggle(row.value)}
-              className={ITEM}
-            >
-              <span
-                aria-hidden="true"
-                className={cn(
-                  "flex size-4 shrink-0 items-center justify-center rounded-[5px]",
-                  on ? "bg-ds-accent" : "bg-ds-surface shadow-[inset_0_0_0_1.5px_var(--ds-ghost)]",
-                )}
-              >
-                {on && <CheckIcon className="size-3 text-white" />}
-              </span>
-              {row.color && <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ backgroundColor: row.color }} />}
-              <span className="truncate">{row.label}</span>
-              {row.count !== undefined ? (
-                <span className="ml-auto text-xs font-normal tabular-nums text-ds-faint">{row.count.toLocaleString()}</span>
-              ) : countsLoading ? (
-                <span aria-hidden="true" className="ml-auto h-2.5 w-6 animate-pulse rounded-full bg-ds-divider" />
-              ) : null}
-            </button>
-          );
-        })}
+        {loading && <Skeleton />}
+        {!loading && visible.length === 0 && <NoResults plural={plural} query={query} onClear={() => setQuery("")} />}
+        {!loading &&
+          visible.map((row, i) => {
+            const on = picked.has(row.value);
+            return (
+              <div key={row.value}>
+                {!searching && splitAt > 0 && i === splitAt && <div className={POP_SEP} />}
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={on}
+                  data-active={nav.active === i}
+                  onMouseEnter={() => nav.setActive(i)}
+                  onClick={() => onToggle(row.value)}
+                  className={cn(ITEM, "group", on && ITEM_ON)}
+                >
+                  <span aria-hidden="true" data-filter-box data-on={on} className={cn(FILTER_BOX, on && FILTER_BOX_ON)}>
+                    {on && (
+                      <svg viewBox="0 0 10 10" className="size-[10px] text-white" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M2 5.2 4.1 7.3 8 2.9" />
+                      </svg>
+                    )}
+                  </span>
+                  {row.color && <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ backgroundColor: row.color }} />}
+                  <span className="truncate">{row.label}</span>
+                  {row.count !== undefined ? (
+                    <span className={cn(META, "ml-auto")}>{row.count.toLocaleString()}</span>
+                  ) : countsLoading ? (
+                    <span aria-hidden="true" className="ml-auto h-3 w-6 animate-pulse rounded-full bg-black/[.06]" />
+                  ) : null}
+                </button>
+              </div>
+            );
+          })}
+      </div>
+      <div className={POP_FOOT}>
+        <span className="inline-flex items-center gap-1">
+          <kbd className={KBD}>↑</kbd>
+          <kbd className={KBD}>↓</kbd> move
+        </span>
+        <span className="inline-flex items-center gap-1">
+          <kbd className={KBD}>␣</kbd> pick
+        </span>
+        {onClear && (
+          <button
+            type="button"
+            data-testid="filter-clear"
+            onClick={onClear}
+            disabled={selected.length === 0}
+            className="ml-auto rounded-[6px] px-1.5 py-0.5 font-medium text-[#266df0] hover:bg-black/[.04] disabled:pointer-events-none disabled:text-black/[.38]"
+          >
+            Clear
+          </button>
+        )}
       </div>
     </div>
   );

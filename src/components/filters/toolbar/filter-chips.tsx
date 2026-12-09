@@ -20,8 +20,8 @@ import { toOptionRows } from "./option-view";
 import { removeCondition, upsertCondition } from "./tree-edit";
 import { ITEM, POP } from "./tokens";
 
-const SEG = "flex items-center gap-1.5 px-2 transition-colors hover:bg-ds-hover focus-visible:outline-none focus-visible:bg-ds-hover";
-const SEG_DIVIDER = "border-l border-ds-divider";
+const SEG = "flex items-center gap-1.5 px-2 transition-colors hover:bg-black/[.04] focus-visible:outline-none focus-visible:bg-black/[.04]";
+const SEG_DIVIDER = "border-l border-black/[.06]";
 /** A clickable part of the pill chip: no box of its own, the pill's 6px gap spaces the parts. */
 const PILL_PART =
   "inline-flex items-center gap-1.5 rounded-[4px] transition-colors hover:text-ds-ink focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ds-ghost";
@@ -117,7 +117,8 @@ function SentenceChip({
   const hasValue = conditionHasValue(condition.op);
   const picked = selectedValues(condition);
   // Phone chips are narrow: a single person reads "Gita K."; the full name stays in the edit sheet.
-  const fullValueText = chipValueText(condition, cleanOptions);
+  // More than one picked value reads "N values" (the full list is one click away in the editor).
+  const fullValueText = optionField && picked.length > 1 ? `${picked.length} values` : chipValueText(condition, cleanOptions);
   const valueText = container === "sheet" && isPersonField(field) && picked.length === 1 ? shortPersonName(fullValueText) : fullValueText;
   const dot = picked.length === 1 ? rows.find((r) => r.value === picked[0])?.color : undefined;
 
@@ -176,24 +177,24 @@ function SentenceChip({
     ) : (
       <span
         data-testid="filter-chip"
-        className="inline-flex h-7 shrink-0 items-stretch overflow-hidden rounded-ds-sm bg-ds-surface text-sm font-medium shadow-[inset_0_0_0_1px_var(--ds-border)]"
+        className="inline-flex h-7 shrink-0 items-stretch overflow-hidden rounded-[8px] bg-white text-[13px] shadow-[inset_0_0_0_1px_rgba(0,0,0,.1)]"
       >
-        <button type="button" className={cn(SEG, "text-ds-muted")} onClick={() => setMode("edit")} aria-label={`Edit ${field.label} filter`}>
-          <FieldIcon field={field} className="size-4 shrink-0" />
+        <button type="button" className={cn(SEG, "text-black/[.63]")} onClick={() => setMode("edit")} aria-label={`Edit ${field.label} filter`}>
+          <FieldIcon field={field} className="size-[14px] shrink-0" />
           {field.label}
         </button>
-        <button type="button" className={cn(SEG, SEG_DIVIDER, "text-ds-muted")} onClick={() => setMode("operator")} aria-label={`Change ${field.label} operator`}>
+        <button type="button" className={cn(SEG, SEG_DIVIDER, "text-black/[.56]")} onClick={() => setMode("operator")} aria-label={`Change ${field.label} operator`}>
           {plainOperatorLabel(condition)}
         </button>
         {hasValue && (
-          <button type="button" className={cn(SEG, SEG_DIVIDER, "text-ds-ink")} onClick={() => setMode("edit")} aria-label={`Edit ${field.label} value`}>
+          <button type="button" className={cn(SEG, SEG_DIVIDER, "font-medium text-ds-ink")} onClick={() => setMode("edit")} aria-label={`Edit ${field.label} value`}>
             {dot && <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ backgroundColor: dot }} />}
             <span className="max-w-[220px] truncate">{valueText || "…"}</span>
           </button>
         )}
         <button
           type="button"
-          className={cn(SEG, SEG_DIVIDER, "px-1.5 text-ds-faint hover:text-ds-ink")}
+          className={cn(SEG, SEG_DIVIDER, "px-1.5 text-black/[.40] hover:bg-black/[.06] hover:text-ds-ink")}
           onClick={() => onChange(removeCondition(tree, condition.id))}
           aria-label={`Remove ${field.label} filter`}
         >
@@ -210,7 +211,7 @@ function SentenceChip({
           return (
             <button key={op} type="button" role="option" aria-selected={current} className={ITEM} onClick={() => chooseOperator(op)}>
               {label}
-              {current && <CheckIcon className="ml-auto size-4 text-ds-muted" />}
+              {current && <CheckIcon className="ml-auto size-4 text-black/[.56]" />}
             </button>
           );
         })}
