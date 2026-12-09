@@ -68,7 +68,9 @@ export function ApplicationOverview(p: ApplicationOverviewProps) {
   return (
     <div className="px-4 pb-4 pt-1">
       <Section title="Highlights" />
-      <div className="grid grid-cols-3 gap-2 max-[560px]:grid-cols-2">
+      {/* EDGEX-234: 6 tiles always fill their rows: 2 x 3, 3 x 2 or 6 x 1, by the column's own width (never 4 or 5 across). */}
+      <div className="@container">
+      <div className="grid grid-cols-2 gap-2 @[520px]:grid-cols-3 @[1000px]:grid-cols-6">
         <HighlightCard
           // EDGEX-216 item 5: "Move to <next> →" gets its own line under "<n> days in stage" (it was cut off as "Mo…"),
           // so this tile grows a little instead of truncating; the shared card keeps its fixed height everywhere else.
@@ -139,8 +141,9 @@ export function ApplicationOverview(p: ApplicationOverviewProps) {
           className="max-[430px]:order-6 max-[430px]:col-span-2" label="Documents" icon={<FileTextIcon />} editable onClick={() => p.goTab("documents")}
           tone={p.documentCount ? "ink" : "empty"} loadingValue={p.documentCount === null ? 70 : undefined}
           value={p.documentCount === null ? undefined : <ValueText>{p.documentCount === 0 ? "None yet" : `${p.documentCount} ${p.documentCount === 1 ? "file" : "files"}`}</ValueText>}
-          sub={app.offer_type ? `${app.offer_type === "unconditional" ? "Unconditional" : "Conditional"} offer` : "on this application"}
+          sub="on this application"
         />
+      </div>
       </div>
 
       {/* Notes (EDGEX-216 B4): the Earlier note + the latest 2 notes; everything else is in the Notes tab. */}

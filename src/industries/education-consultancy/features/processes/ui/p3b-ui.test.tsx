@@ -5,6 +5,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 const { toast } = vi.hoisted(() => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("next/link", () => ({ default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => <a href={href} {...rest}>{children}</a> }));
 vi.mock("sonner", () => ({ toast }));
+// Radix Select needs pointer events jsdom lacks: use the native stand-in (same as the outreach tests).
+vi.mock("@/components/ui/select", async () => await import("@/industries/_shared/features/outreach/ui/test-select-mock"));
 
 import { SmartAssignmentCard, processSuggestHref } from "../../home/ui/smart-assignment-card";
 import { OfficeHoursCard, officeHoursStatus } from "./office-hours-card";

@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 import { MemberAvatar } from "@/components/ui/member-avatar";
 import type { Position } from "@/types/database";
 import type { OrgMember } from "./types";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 const tierColors: Record<string, string> = {
   owner: "bg-amber-100 text-amber-800",
@@ -143,19 +144,17 @@ export function PositionCard({
               </span>
               {isAdmin && (
                 <>
-                  <select
-                    defaultValue=""
-                    onChange={(e) => { if (e.target.value) onMoveMember?.(m.user_id, e.target.value); }}
-                    className="text-[9px] border rounded px-1 py-0.5 text-gray-500 bg-white shrink-0"
-                    title="Move to role"
-                  >
-                    <option value="">Move to…</option>
-                    {assignablePositions
-                      .filter((p) => p.id !== position.id)
-                      .map((p) => (
-                        <option key={p.id} value={p.id}>{p.name}</option>
-                      ))}
-                  </select>
+                  {/* value stays "" (an action menu): the trigger keeps showing "Move to…" after a pick */}
+                  <Select value="" onValueChange={(v) => onMoveMember?.(m.user_id, v)}>
+                    <SelectTrigger aria-label="Move to role" title="Move to role" size="sm" className="h-6 w-auto gap-1 px-1.5 text-[11px] text-black/[.56]"><SelectValue placeholder="Move to…" /></SelectTrigger>
+                    <SelectContent>
+                      {assignablePositions
+                        .filter((p) => p.id !== position.id)
+                        .map((p) => (
+                          <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
+                        ))}
+                    </SelectContent>
+                  </Select>
                   <button
                     onClick={() => onRemoveMember?.(m.user_id)}
                     className="p-0.5 hover:bg-red-100 rounded shrink-0"
@@ -172,21 +171,14 @@ export function PositionCard({
           {isAdmin && unassignedMembers.length > 0 && (
             <div className="flex items-center gap-1.5 w-full pt-1 border-t border-gray-100">
               <UserPlusIcon className="w-3 h-3 text-gray-400 shrink-0" />
-              <select
-                defaultValue=""
-                onChange={(e) => {
-                  if (e.target.value) {
-                    onAssignMember?.(e.target.value, position.id);
-                    (e.target as HTMLSelectElement).value = "";
-                  }
-                }}
-                className="text-[9px] border rounded px-1 py-0.5 text-gray-500 bg-white flex-1"
-              >
-                <option value="">+ assign member…</option>
-                {unassignedMembers.map((m) => (
-                  <option key={m.user_id} value={m.user_id}>{m.name || m.email}</option>
-                ))}
-              </select>
+              <Select value="" onValueChange={(v) => onAssignMember?.(v, position.id)}>
+                <SelectTrigger aria-label="Assign member" size="sm" className="h-6 min-w-0 flex-1 gap-1 px-1.5 text-[11px] text-black/[.56]"><SelectValue placeholder="+ assign member…" /></SelectTrigger>
+                <SelectContent>
+                  {unassignedMembers.map((m) => (
+                    <SelectItem key={m.user_id} value={m.user_id}>{m.name || m.email}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
           )}
         </div>

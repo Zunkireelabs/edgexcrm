@@ -9,6 +9,7 @@ import { describeEvidence, TIME_OPTIONS, timeLabel } from "../lib/office-hours-e
 import { LEARN_DAY_SHARE, LEARN_MIN_EVENTS } from "../lib/working-hours";
 import type { OfficeHoursView } from "../server/office-hours";
 import { formatDate } from "@/lib/date";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 const n = (x: number) => x.toLocaleString("en-US");
@@ -98,17 +99,23 @@ export function OfficeHoursCard() {
       <div className="mt-4">
         <div className="text-[13px] font-medium text-ds-ink">Hours</div>
         <div className="mt-1.5 flex flex-wrap items-center gap-2.5">
-          <select aria-label="Opens" value={startMin} onChange={(e) => setStartMin(Number(e.target.value))} className="h-9 rounded-[9px] border border-ds-border bg-ds-surface px-2.5 text-[13.5px] text-ds-ink">
-            {TIME_OPTIONS.filter((m) => m < 1440).map((m) => (
-              <option key={m} value={m}>{timeLabel(m)}</option>
-            ))}
-          </select>
+          <Select value={String(startMin)} onValueChange={(v) => setStartMin(Number(v))}>
+            <SelectTrigger aria-label="Opens" className="w-[130px]"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {TIME_OPTIONS.filter((m) => m < 1440).map((m) => (
+                <SelectItem key={m} value={String(m)}>{timeLabel(m)}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
           <span className="text-[13px] text-ds-muted">to</span>
-          <select aria-label="Closes" value={endMin} onChange={(e) => setEndMin(Number(e.target.value))} className="h-9 rounded-[9px] border border-ds-border bg-ds-surface px-2.5 text-[13.5px] text-ds-ink">
-            {TIME_OPTIONS.filter((m) => m > 0).map((m) => (
-              <option key={m} value={m}>{timeLabel(m)}</option>
-            ))}
-          </select>
+          <Select value={String(endMin)} onValueChange={(v) => setEndMin(Number(v))}>
+            <SelectTrigger aria-label="Closes" className="w-[130px]"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {TIME_OPTIONS.filter((m) => m > 0).map((m) => (
+                <SelectItem key={m} value={String(m)}>{timeLabel(m)}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
           <span className="text-[13px] text-ds-muted">{view.tz}, from your workspace</span>
         </div>
         {startMin >= endMin ? <p role="alert" className="mt-1.5 text-[12.5px] text-ds-bad">Closing time must be after opening time.</p> : null}

@@ -12,6 +12,8 @@ import {
 import { validate, required, maxLength } from "@/lib/api/validation";
 import { createRequestLogger } from "@/lib/logger";
 import { scopedClient } from "@/lib/supabase/scoped";
+import { offerTypeForNewApplication } from "@/lib/applications/offer-default";
+import { appliedDateForNewApplication } from "@/lib/applications/applied-date";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { EMPTY_TREE } from "@/lib/filters/types";
 import { resolveApplicationsScope } from "@/industries/education-consultancy/features/application-tracking/lib/applications-scope";
@@ -290,9 +292,18 @@ export async function POST(request: NextRequest) {
   if (body.notes) insert.notes = String(body.notes);
   if (body.offer_type && ["conditional", "unconditional"].includes(String(body.offer_type))) {
     insert.offer_type = body.offer_type;
+  } else if (body.offer_type === undefined) {
+    // EDGEX-230: created straight into an offer stage -> the offer type of that stage (never overrides an explicit value).
+    const stageOffer = await offerTypeForNewApplication(db, stageId);
+    if (stageOffer) insert.offer_type = stageOffer;
   }
   if (body.agent_id) insert.agent_id = String(body.agent_id);
   if (body.applied_date) insert.applied_date = String(body.applied_date);
+  // EDGEX-233: created at/after the submit stage with no date sent -> Applied date is today (tenant timezone).
+  if (body.applied_date === undefined) {
+    const applied = await appliedDateForNewApplication(db, stageId, auth.tenantId);
+    if (applied) insert.applied_date = applied;
+  }
   if (body.intake_start_date) insert.intake_start_date = String(body.intake_start_date);
   if (body.degree_level) insert.degree_level = normalizeDegreeLevel(String(body.degree_level));
   if (body.field_of_study) insert.field_of_study = normalizeFieldOfStudy(String(body.field_of_study));

@@ -57,6 +57,17 @@ describe("AddApplicationDialog", () => {
     expect(onOpenChange).toHaveBeenCalledWith(false); // closes after a save by default
   });
 
+  it("EDGEX-233: no Applied date / Intake start date inputs, and the POST body never carries them", async () => {
+    renderDialog();
+    expect(screen.queryByText("Applied date")).toBeNull();
+    expect(screen.queryByText("Intake / start date")).toBeNull();
+    fill();
+    fireEvent.click(screen.getByRole("button", { name: /Add application/ }));
+    await waitFor(() => expect(posts()).toHaveLength(1));
+    const body = JSON.parse(posts()[0][1].body);
+    for (const k of ["applied_date", "intake_start_date", "offer_type", "offer_letter_url"]) expect(k in body).toBe(false);
+  });
+
   it("'Add another' on: saves, stays open and clears the form for the next one", async () => {
     const { onOpenChange, onSaved } = renderDialog();
     fireEvent.click(screen.getByRole("switch", { name: "Add another" }));

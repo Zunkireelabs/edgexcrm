@@ -38,7 +38,7 @@ const ACTIVE_MEMBERS = new Set(["user-1", "11111111-aaaa-4aaa-8aaa-111111111111"
 vi.mock("@/lib/supabase/queries", () => ({
   resolveUserNames: async (ids: string[]) => new Map(ids.filter((i) => userNames[i]).map((i) => [i, userNames[i]])),
 }));
-const companyBrand = { brand: { name: "Admizz Education", logoUrl: "https://cdn.example.com/company-logo.png", color: "#123456", accent: "#ABCDEF", helpEmail: "hello@admizz.com" }, mailingAddress: "Putalisadak, Kathmandu" };
+const companyBrand = { brand: { name: "Admizz Education", logoUrl: "https://cdn.example.com/company-logo.png", color: "#123456", accent: "#ABCDEF", helpEmail: "hello@admizz.com", footerStyle: "education" as const }, mailingAddress: "Putalisadak, Kathmandu" };
 vi.mock("./template-brand", () => ({ resolveCompanyTemplateBrand: async () => companyBrand }));
 vi.mock("./outbound/rate-limit", () => ({ acquireResendRateLimitSlot: async () => {} }));
 vi.mock("./outbound/suppression", () => ({
@@ -75,6 +75,7 @@ const NO_REPLY = {
     color: "#0D1282",
     accent: "#FDED22",
     helpEmail: "hello@admizz.com",
+    footerStyle: "education" as const,
   },
 };
 
@@ -477,7 +478,8 @@ describe("handleCompanySend — the light branded look for a REPLY (reply_style)
     expect(sent.html).toContain("Hi Art Dutta");
     expect(sent.html).toContain("Manish Sharma");
     expect(sent.html).toContain("hello@admizz.com");
-    expect(sent.html).toContain("Putalisadak, Kathmandu");
+    expect(sent.html).not.toContain("Putalisadak, Kathmandu"); // EDGEX-237: the address is not printed in the reply footer
+    expect(sent.text).not.toContain("Putalisadak");
     expect(sent.html).not.toMatch(/<svg|data:|<h1|email-assets\/banner|\{\{/);
     expect(sent.text).toContain("Hi Art Dutta");
     expect(sent.text).toContain("Manish Sharma");
@@ -554,12 +556,14 @@ describe("handleCompanySend — the no-reply sender (branded layout)", () => {
     expect(html.startsWith("<!DOCTYPE html>")).toBe(true);
     const logo = html.indexOf("https://cdn.example.com/admizz-logo.png");
     const msg = html.indexOf("<p>Hi Art Dutta</p>");
-    const footer = html.indexOf("Need help? Write to");
+    const footer = html.indexOf("Have questions? Get in touch or email");
     expect(logo).toBeGreaterThan(-1);
     expect(msg).toBeGreaterThan(logo);
     expect(footer).toBeGreaterThan(msg);
     expect(html).toContain("#0D1282");
     expect(html).toContain('href="mailto:hello@admizz.com"');
+    expect(html).not.toContain("Need help? Write to"); // EDGEX-237: Admizz wording
+    expect(html).toContain("You received this email because you");
     expect(html).not.toContain("{{first_name}}"); // merge fields are filled BEFORE the wrap
   });
 
@@ -693,7 +697,7 @@ describe("handleCompanySend — ready-made emails (template block)", () => {
       expect(sent.replyTo).toBe("hello@admizz.com"); // the tenant Reply-To (token path is covered below)
       expect(sent.html).toContain("#123456");
       expect(sent.html).toContain("https://cdn.example.com/company-logo.png");
-      expect(sent.html).toContain("Putalisadak, Kathmandu");
+      expect(sent.html).not.toContain("Putalisadak, Kathmandu"); // EDGEX-237
       expect(sent.html).not.toMatch(/<svg|data:|\{\{/);
       expect(typeof sent.text).toBe("string");
       expect(resolveNoReplyMock).not.toHaveBeenCalled();

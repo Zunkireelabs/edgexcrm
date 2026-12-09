@@ -350,7 +350,7 @@ describe("footer links in every ready-made design (EDGEX-212)", () => {
     it(`${design}: shows the icons, website and Privacy | Terms, with icons that fit the footer background`, () => {
       const { html, text } = renderTemplateEmail(input(design, e, { brand: { ...brand, links, iconBase: ICONS } }));
       for (const n of ["Facebook", "Instagram", "X"]) expect(html).toContain(`alt="${n}"`);
-      expect(html).toContain("admizzeducation.com</a>");
+      expect(html).toContain("www.admizzeducation.com</a>");
       expect(html).toContain("Privacy Policy");
       expect(html).toContain("Terms of Service");
       for (const m of html.matchAll(/<img[^>]*\ssrc="([^"]*)"/gi)) expect(m[1]).toMatch(/^https:\/\//);
@@ -372,8 +372,78 @@ describe("footer links in every ready-made design (EDGEX-212)", () => {
   it("every design's footer block is centred, with or without links", () => {
     for (const design of DESIGN_IDS) for (const b of [brand, { ...brand, links, iconBase: ICONS }]) {
       const { html } = renderTemplateEmail(input(design, e, { brand: b }));
-      expect(html).toContain("You received this because you are in touch with");
+      expect(html).toContain("You received this email because you're in touch with Admizz Education about studying abroad.");
       expect(html).toMatch(/font-size:12px;line-height:19px;color:#[0-9A-Fa-f]{6};text-align:center/);
     }
+  });
+});
+
+describe("EDGEX-237: the footer in Admizz's wording (template gallery footer)", () => {
+  const links = {
+    website: "https://admizzeducation.com/", facebook: "https://facebook.com/admizz", instagram: "https://instagram.com/admizz",
+    privacy: "https://admizzeducation.com/privacy", terms: "https://admizzeducation.com/terms",
+  };
+  const ICONS = "https://app.example.com/email/social";
+  const e = READY_EMAILS[0];
+  const full: RenderInput["brand"] = { ...brand, links, iconBase: ICONS };
+  const render = (design: (typeof DESIGN_IDS)[number], b: RenderInput["brand"]) => renderTemplateEmail(input(design, e, { brand: b }));
+  const footerOf = (html: string) => html.slice(html.indexOf("Have questions?") - 400);
+
+  for (const design of DESIGN_IDS) {
+    it(`${design} 1: help sentence, www.host, Follow us on:, icons, Privacy, Terms, last line, in that order`, () => {
+      const f = footerOf(render(design, full).html);
+      const at = [f.indexOf("Have questions? Get in touch or email"), f.indexOf(">www.admizzeducation.com<"), f.indexOf("Follow us on:"), f.indexOf("<img"), f.indexOf("Privacy Policy"), f.indexOf("Terms of Service"), f.indexOf("You received this email because")];
+      expect(at.every((n) => n > -1)).toBe(true);
+      expect([...at].sort((a, b) => a - b)).toEqual(at);
+      expect(f).toMatch(/hello@admizz\.com<\/a>\.<\/div>/);
+    });
+    it(`${design} 5/6: the mailing address and 'Need help? Write to' appear nowhere (HTML and text)`, () => {
+      const { html, text } = render(design, full);
+      expect(html).not.toContain("Putalisadak");
+      expect(text).not.toContain("Putalisadak");
+      expect(html).not.toContain("Need help");
+      expect(text).not.toContain("Need help");
+    });
+  }
+  it("2: no help email = no 'Have questions' text and no mailto in the footer", () => {
+    for (const helpEmail of [null, "not-an-email"]) {
+      const { html, text } = render("letter", { ...full, helpEmail });
+      expect(html).not.toContain("Have questions");
+      expect(html).not.toContain("mailto:");
+      expect(text).not.toContain("Have questions");
+    }
+  });
+  it("3: no social links = no 'Follow us on:'", () => {
+    const { html, text } = render("letter", { ...full, links: { website: links.website, privacy: links.privacy } });
+    expect(html).not.toContain("Follow us on:");
+    expect(text).not.toContain("Follow us on:");
+    expect(html).toContain("Privacy Policy");
+  });
+  it("4: the website reads www.host, never doubled", () => {
+    expect(render("letter", full).html).toContain(">www.admizzeducation.com</a>");
+    expect(render("letter", { ...full, links: { ...links, website: "https://www.x.com" } }).html).toContain(">www.x.com</a>");
+    expect(render("letter", { ...full, links: { ...links, website: "https://www.x.com" } }).html).not.toContain("www.www.");
+  });
+  it("7: the plain text follows the order of the HTML", () => {
+    const { text } = render("clean", full);
+    const at = ["Admizz Education\nHave questions? Get in touch or email hello@admizz.com.", "www.admizzeducation.com", "Follow us on:", "Facebook: https://facebook.com/admizz", "Privacy Policy: https://admizzeducation.com/privacy", "Terms of Service: https://admizzeducation.com/terms", "You received this email because you're in touch with Admizz Education about studying abroad."]
+      .map((l) => text.lastIndexOf(l));
+    expect(at.every((n) => n > -1)).toBe(true);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+  });
+  it("8: a company name with & and < is escaped in the last line (HTML)", () => {
+    const { html } = render("clean", { ...full, name: "A&B <Edu>" });
+    expect(html).toContain("in touch with A&amp;B &lt;Edu&gt; about studying abroad.");
+  });
+  it("9: the dark footer (letter) uses the accent for its links; the light ones use the main colour", () => {
+    const dark = footerOf(render("letter", full).html);
+    expect(dark).toMatch(/color:#F2C230;text-decoration:underline">hello@admizz\.com/);
+    const light = footerOf(render("clean", full).html);
+    expect(light).toMatch(/color:#0D1475;text-decoration:underline">hello@admizz\.com/);
+  });
+  it("the gallery and company footers share one body: same lines, same order", () => {
+    // Both call footerBody; the gallery footer's help/www/Follow/Privacy/Terms/last-line sequence is the company footer's.
+    const gallery = render("clean", full).html.replace(/<[^>]+>/g, "|").replace(/\|+/g, "|");
+    expect(gallery).toContain("Have questions? Get in touch or email |hello@admizz.com|.|www.admizzeducation.com|Follow us on:");
   });
 });

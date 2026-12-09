@@ -9,12 +9,12 @@ import {
   TrashIcon,
   RobotIcon,
   UserIcon,
-  CaretDownIcon,
 } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import type { AutomationMatrixRow } from "@/lib/ai/agents/queries";
 import type { AutomationLevel } from "@/lib/ai/agents/policy";
 import { PageTitle } from "@/components/ui/page-title";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 interface Task {
   id: string;
@@ -175,19 +175,15 @@ export function TasksContent({ tasks: matrixRows }: TasksContentProps) {
         </div>
 
         {/* Role Filter */}
-        <div className="relative">
-          <select
-            value={filterRole}
-            onChange={(e) => setFilterRole(e.target.value)}
-            className="appearance-none pl-3 pr-8 py-2 bg-white border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#eb1600]/20 focus:border-[#eb1600]"
-          >
-            <option value="all">All Roles</option>
+        <Select value={filterRole} onValueChange={setFilterRole}>
+          <SelectTrigger aria-label="Role" className="min-w-[140px]"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All Roles</SelectItem>
             {uniqueRoles.map((role) => (
-              <option key={role} value={role}>{role}</option>
+              <SelectItem key={role} value={role}>{role}</SelectItem>
             ))}
-          </select>
-          <CaretDownIcon className="absolute right-2 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
-        </div>
+          </SelectContent>
+        </Select>
 
         {(filterAutomation !== "all" || filterRole !== "all") && (
           <button

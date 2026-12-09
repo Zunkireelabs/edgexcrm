@@ -11,7 +11,7 @@ import { newConditionId } from "@/components/filters/condition-defaults";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { FieldDef, FilterTree } from "@/lib/filters/types";
 import { cn } from "@/lib/utils";
-import { isOptionField } from "./chip-parts";
+import { conditionHasValue, selectedValues } from "./chip-parts";
 import { ConditionBody, type OptionContext } from "./condition-body";
 import { FieldMenuPanel } from "./panels";
 import { findConditionForField } from "./tree-edit";
@@ -110,9 +110,10 @@ export function FilterMenu({ fields, tree, onChange, ctx, mostUsedKeys, variant,
       <FieldMenuPanel
         fields={fields}
         mostUsedKeys={mostUsedKeys}
-        optionCount={(f) => {
-          const options = ctx.getOptions(f);
-          return isOptionField(f, options) ? options.length : undefined;
+        activeCount={(f) => {
+          const c = findConditionForField(tree, f.key);
+          if (!c) return undefined;
+          return conditionHasValue(c.op) ? Math.max(selectedValues(c).length, 1) : 1;
         }}
         onSelect={pick}
       />
@@ -126,6 +127,7 @@ export function FilterMenu({ fields, tree, onChange, ctx, mostUsedKeys, variant,
         onDone={() => onOpenChange(false)}
         ctx={ctx}
         canAdd={!atCap}
+        onBack={container === "popover" ? () => setScreen({ kind: "menu" }) : undefined}
       />
     );
 

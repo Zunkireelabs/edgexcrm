@@ -9,7 +9,7 @@ import { ArrowsDownUpIcon, CaretDownIcon, CheckIcon, XIcon } from "@/components/
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import { SORT_OPTIONS, directionOptions, isDefaultSort, sortOption, withDirection, withField } from "./sort-options";
-import { ITEM, POP } from "@/components/filters/toolbar/tokens";
+import { ITEM, ITEM_ON, POP } from "@/components/filters/toolbar/tokens";
 import { DEFAULT_SORT, type SortState } from "./view-state";
 
 type Picker = null | "field" | "direction";
@@ -93,7 +93,7 @@ export function SortControl({ sort, onChange }: SortControlProps) {
                 type="button"
                 role="option"
                 aria-selected={o.key === sort.field}
-                className={ITEM}
+                className={`${ITEM}${o.key === sort.field ? ` ${ITEM_ON}` : ""}`}
                 onClick={() => {
                   onChange(withField(sort, o.key));
                   setPicker(null);
@@ -113,7 +113,7 @@ export function SortControl({ sort, onChange }: SortControlProps) {
                 type="button"
                 role="option"
                 aria-selected={d.direction === sort.direction}
-                className={ITEM}
+                className={`${ITEM}${d.direction === sort.direction ? ` ${ITEM_ON}` : ""}`}
                 onClick={() => {
                   onChange(withDirection(sort, d.direction));
                   setPicker(null);

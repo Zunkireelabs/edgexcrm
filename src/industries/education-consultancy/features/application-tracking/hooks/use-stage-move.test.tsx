@@ -15,7 +15,7 @@ const toast = vi.hoisted(() => ({ success: vi.fn<(...args: unknown[]) => string>
 vi.mock("sonner", () => ({ toast }));
 
 import { useStageMove, UNDO_MS } from "./use-stage-move";
-import { StageMoveButton, StageMoveConfirm } from "../components/stage-move-controls";
+import { StageMoveBlock, StageMoveConfirm } from "../components/stage-move-controls";
 import type { ApplicationStage } from "@/types/database";
 
 const st = (id: string, name: string, position: number, terminal_type: "won" | "lost" | null = null) =>
@@ -30,16 +30,16 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-function Harness({ start = "s0", canManage = true, onChange = vi.fn(), appId = "app-1" }: { start?: string; canManage?: boolean; onChange?: (id: string, status: string) => void; appId?: string }) {
+function Harness({ start = "s0", canManage = true, onChange = vi.fn(), appId = "app-1", offer, applied }: { applied?: string | null; start?: string; canManage?: boolean; offer?: "conditional" | "unconditional" | null; onChange?: (id: string, status: string, offer?: unknown) => void; appId?: string }) {
   const [stageId, setStageId] = useState(start);
   const move = useStageMove({
-    applicationId: appId, stages: STAGES, currentStageId: stageId, canManage,
-    onStageChange: (id, status) => { setStageId(id); onChange(id, status); },
+    applicationId: appId, stages: STAGES, currentStageId: stageId, canManage, offerType: offer, appliedDate: applied,
+    onStageChange: (id, status, offer) => { setStageId(id); if (offer === undefined) onChange(id, status); else onChange(id, status, offer); },
   });
   return (
     <>
       <span data-testid="current">{stageId}</span>
-      <StageMoveButton stages={STAGES} currentStageId={stageId} move={move} />
+      <StageMoveBlock stages={STAGES} currentStageId={stageId} move={move} />
       <StageMoveConfirm stages={STAGES} currentStageId={stageId} move={move} />
     </>
   );
@@ -64,6 +64,105 @@ describe("next-stage button", () => {
     expect(msg).toBe("Moved to Shortlisted");
     expect(opts.action?.label).toBe("Undo");
     expect(opts.duration).toBe(UNDO_MS);
+  });
+
+  it("EDGEX-230: carries the offer_type the server set with the move (and Undo carries the one it set back)", async () => {
+    fetchMock.mockImplementation(async (_u: string, init?: RequestInit) => {
+      const stage = JSON.parse(String(init?.body)).stage_id;
+      return { ok: true, json: async () => ({ data: { status: stage, offer_type: stage === "s1" ? "conditional" : null } }) };
+    });
+    const onChange = vi.fn();
+    render(<Harness onChange={onChange} />);
+    fireEvent.click(screen.getByTestId("stage-move-next"));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("s1", "s1", "conditional"));
+    await act(async () => { lastToast()[1].action!.onClick(); });
+    await waitFor(() => expect(onChange).toHaveBeenLastCalledWith("s0", "s0", null));
+  });
+
+  describe("EDGEX-230: Undo restores the offer type the move changed", () => {
+    const answer = (offer: unknown) => fetchMock.mockImplementation(async (_u: string, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body));
+      return { ok: true, json: async () => ({ data: { status: body.stage_id, ...("offer_type" in body ? { offer_type: body.offer_type } : offer === "omit" ? {} : { offer_type: offer }) } }) };
+    });
+    const undoClick = async () => { await act(async () => { lastToast()[1].action!.onClick(); }); };
+
+    it("the move cleared 'conditional': Undo sends stage + the old offer_type in the SAME PATCH", async () => {
+      answer(null);
+      render(<Harness offer="conditional" />);
+      fireEvent.click(screen.getByTestId("stage-move-next"));
+      await waitFor(() => expect(patches()).toHaveLength(1));
+      expect(patches()[0][2]).toEqual({ stage_id: "s1" }); // the move itself sends no offer_type (the server decides)
+      await undoClick();
+      await waitFor(() => expect(patches()).toHaveLength(2));
+      expect(patches()[1][2]).toEqual({ stage_id: "s0", offer_type: "conditional" });
+    });
+
+    it("the move did not change the offer type: Undo sends only the stage", async () => {
+      answer("conditional");
+      render(<Harness offer="conditional" />);
+      fireEvent.click(screen.getByTestId("stage-move-next"));
+      await waitFor(() => expect(patches()).toHaveLength(1));
+      await undoClick();
+      await waitFor(() => expect(patches()).toHaveLength(2));
+      expect(patches()[1][2]).toEqual({ stage_id: "s0" });
+    });
+
+    it("the answer carries no offer_type (old server): Undo sends only the stage", async () => {
+      answer("omit");
+      render(<Harness offer="conditional" />);
+      fireEvent.click(screen.getByTestId("stage-move-next"));
+      await waitFor(() => expect(patches()).toHaveLength(1));
+      await undoClick();
+      await waitFor(() => expect(patches()).toHaveLength(2));
+      expect(patches()[1][2]).toEqual({ stage_id: "s0" });
+    });
+
+    it("the move SET an offer (none before): Undo sends offer_type null to put it back to none", async () => {
+      answer("conditional");
+      render(<Harness offer={null} />);
+      fireEvent.click(screen.getByTestId("stage-move-next"));
+      await waitFor(() => expect(patches()).toHaveLength(1));
+      await undoClick();
+      await waitFor(() => expect(patches()).toHaveLength(2));
+      expect(patches()[1][2]).toEqual({ stage_id: "s0", offer_type: null });
+    });
+  });
+
+  describe("EDGEX-233: Undo clears an Applied date the move filled in", () => {
+    const answer = (data: Record<string, unknown>) => fetchMock.mockImplementation(async (_u: string, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body));
+      return { ok: true, json: async () => ({ data: { status: body.stage_id, ...data, ...("applied_date" in body ? { applied_date: body.applied_date } : {}) } }) };
+    });
+    const undoClick = async () => { await act(async () => { lastToast()[1].action!.onClick(); }); };
+
+    it("the move set the date (none before): Undo sends applied_date null with the stage", async () => {
+      answer({ applied_date: "2026-12-09" });
+      render(<Harness applied={null} />);
+      fireEvent.click(screen.getByTestId("stage-move-next"));
+      await waitFor(() => expect(patches()).toHaveLength(1));
+      expect(patches()[0][2]).toEqual({ stage_id: "s1" });
+      await undoClick();
+      await waitFor(() => expect(patches()).toHaveLength(2));
+      expect(patches()[1][2]).toEqual({ stage_id: "s0", applied_date: null });
+    });
+    it("a date that was already there is never cleared by Undo", async () => {
+      answer({ applied_date: "2026-01-02" });
+      render(<Harness applied="2026-01-02" />);
+      fireEvent.click(screen.getByTestId("stage-move-next"));
+      await waitFor(() => expect(patches()).toHaveLength(1));
+      await undoClick();
+      await waitFor(() => expect(patches()).toHaveLength(2));
+      expect(patches()[1][2]).toEqual({ stage_id: "s0" });
+    });
+    it("the move did not set a date (answer still null): Undo sends only the stage", async () => {
+      answer({ applied_date: null });
+      render(<Harness applied={null} />);
+      fireEvent.click(screen.getByTestId("stage-move-next"));
+      await waitFor(() => expect(patches()).toHaveLength(1));
+      await undoClick();
+      await waitFor(() => expect(patches()).toHaveLength(2));
+      expect(patches()[1][2]).toEqual({ stage_id: "s0" });
+    });
   });
 
   it("a double click is one request", async () => {
@@ -191,13 +290,35 @@ describe("⌄ menu + check before big moves", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("on an ended stage the button is 'Change stage ⌄' only (menu only)", () => {
+  it("on an ended stage there is no blue button: a muted 'Ended · X' line, Revert and Move to… (EDGEX-234)", () => {
     render(<Harness start="rej" />);
     expect(screen.queryByTestId("stage-move-next")).toBeNull();
-    expect(screen.getByTestId("stage-move-menu")).toHaveTextContent("Change stage");
+    expect(screen.getByTestId("stage-move-ended")).toHaveTextContent("Ended · Rejected");
+    expect(screen.getByTestId("stage-move-revert")).toHaveTextContent("Revert to Applied");
+    expect(screen.getByTestId("stage-move-menu")).toHaveTextContent("Move to…");
     cleanup();
+    // A won stage is a success: green "final stage" line, no "Ended" / "reopen" wording.
     render(<Harness start="won" />);
     expect(screen.queryByTestId("stage-move-next")).toBeNull();
+    expect(screen.getByTestId("stage-move-won")).toHaveTextContent("Enrolled · final stage");
+    expect(screen.queryByTestId("stage-move-ended")).toBeNull();
+    expect(screen.getByTestId("stage-move-block")).not.toHaveTextContent("reopen");
+    expect(screen.getByTestId("stage-move-revert")).toBeInTheDocument();
+  });
+
+  it("on the last active stage the button is greyed out and does nothing; Revert still works (EDGEX-234)", async () => {
+    render(<Harness start="s2" />);
+    const btn = screen.getByTestId("stage-move-next");
+    expect(btn).toBeDisabled();
+    fireEvent.click(btn);
+    expect(fetchMock).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("stage-move-revert"));
+    expect(await screen.findByTestId("stage-move-confirm")).toHaveTextContent("This goes back from Applied to Shortlisted.");
+  });
+
+  it("the first stage has no Revert (EDGEX-234)", () => {
+    render(<Harness start="s0" />);
+    expect(screen.queryByTestId("stage-move-revert")).toBeNull();
   });
 
   it("without edit rights a request does nothing", () => {

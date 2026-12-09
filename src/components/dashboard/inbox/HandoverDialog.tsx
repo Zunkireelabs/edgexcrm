@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { CircleNotchIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 export interface HandoverMember {
   user_id: string;
@@ -56,17 +57,15 @@ export function HandoverDialog({ open, onOpenChange, members, currentUserId, con
         ) : (
           <div className="flex flex-col gap-1.5">
             <label htmlFor="handover-to" className="text-xs text-muted-foreground">Hand over to</label>
-            <select
-              id="handover-to"
-              value={toUserId}
-              onChange={(e) => setToUserId(e.target.value)}
-              className="h-9 rounded-md border bg-background px-2 text-sm"
-            >
-              <option value="">Choose a teammate…</option>
-              {choices.map((m) => (
-                <option key={m.user_id} value={m.user_id}>{m.name}</option>
-              ))}
-            </select>
+            {/* toUserId "" = nobody picked yet: the trigger shows the placeholder (no empty item needed). */}
+            <Select value={toUserId} onValueChange={setToUserId}>
+              <SelectTrigger id="handover-to" className="w-full"><SelectValue placeholder="Choose a teammate…" /></SelectTrigger>
+              <SelectContent>
+                {choices.map((m) => (
+                  <SelectItem key={m.user_id} value={m.user_id}>{m.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
         )}
 

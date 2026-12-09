@@ -25,8 +25,9 @@ import { StudentContactHeader } from "../../lead-detail/student-contact-header";
 import { ApplicationDeleteMenu, ApplicationMoreMenu } from "../components/application-more-menu";
 import { consentProfileKey } from "@/lib/consent/readiness";
 import { ConsentCard } from "../components/consent-card";
+import { OtherApplicationsSection } from "../components/other-applications";
 import { StageStepperHorizontal } from "../components/stage-stepper-horizontal";
-import { StageMoveButton, StageMoveConfirm } from "../components/stage-move-controls";
+import { StageMoveBlock, StageMoveConfirm } from "../components/stage-move-controls";
 import { useStageMove } from "../hooks/use-stage-move";
 import { nextStage } from "../lib/stage-move";
 import { resolvePipelineStages } from "../lib/pipeline-stages";
@@ -153,11 +154,15 @@ export function ApplicationDetailPage({
     router.refresh();
   }
 
-  const handleStageChange = useCallback((newStageId: string, newStatus: string) => {
+  const handleStageChange = useCallback((newStageId: string, newStatus: string, offerType?: Application["offer_type"], appliedDate?: string | null) => {
     setApplication((prev) => ({
       ...prev,
       stage_id: newStageId,
       status: newStatus,
+      // EDGEX-230: the server moves offer_type with the stage; show it without waiting for the refresh.
+      ...(offerType !== undefined ? { offer_type: offerType } : {}),
+      // EDGEX-233: the Applied date is filled in by the server on reaching the submit stage (Undo clears it).
+      ...(appliedDate !== undefined ? { applied_date: appliedDate } : {}),
       application_stages: stages.find((s) => s.id === newStageId) ?? prev.application_stages,
     }));
     router.refresh();
@@ -165,7 +170,7 @@ export function ApplicationDetailPage({
 
   // EDGEX-216 item 4: the ONE stage-move path for the button, its menu, the Stage tile link and the stage bar.
   const stageMove = useStageMove({
-    applicationId: application.id, stages: pipelineStages, currentStageId: application.stage_id, canManage: canEdit, onStageChange: handleStageChange,
+    applicationId: application.id, stages: pipelineStages, currentStageId: application.stage_id, canManage: canEdit, onStageChange: handleStageChange, offerType: application.offer_type, appliedDate: application.applied_date,
   });
   const next = nextStage(pipelineStages, application.stage_id);
 
@@ -205,13 +210,12 @@ export function ApplicationDetailPage({
   const agentName = application.agent_id ? (agents.find((a) => a.id === application.agent_id)?.name ?? null) : null;
 
   // Details (EDGEX-216 C/D): only the facts the header does NOT already show, and only rows with a value.
-  // No "Offer type" row: the header's offer pill (or the stage name, when they match) already says it.
+  // Offer type is not shown anywhere in the UI (EDGEX-230); the stored value is still kept in step by the server.
   type DetailItem = { label: string; value: string | null; className?: string };
   const detailRows = ([
     { label: "Degree level", value: normalizeDegreeLevel(application.degree_level) ?? null },
     { label: "Field of study", value: normalizeFieldOfStudy(application.field_of_study) ?? null },
     { label: "Applied date", value: application.applied_date ? formatDate(application.applied_date) : null },
-    { label: "Intake / start", value: application.intake_start_date ? formatDate(application.intake_start_date) : null },
   ] as DetailItem[]).filter((r): r is DetailItem & { value: string } => !!r.value);
 
   // ── prev / next (edgex.applicationNav): arrows + counter only when THIS application is in the stored context ──
@@ -246,13 +250,6 @@ export function ApplicationDetailPage({
     return () => document.removeEventListener("keydown", onKey);
   }, [goApplication]);
 
-  // The offer-type pill is hidden when the current stage badge already says the same thing (e.g. stage "Conditional Offer"
-  // + offer_type "conditional"); kept when they differ.
-  const offerPillRedundant =
-    !!application.offer_type &&
-    !!currentStage &&
-    [`${application.offer_type} offer`, application.offer_type].includes(currentStage.name.trim().toLowerCase());
-
   return (
     <div className="flex h-full min-h-[520px] flex-col overflow-hidden bg-white font-medium" data-testid="application-detail">
       {/* Header strip (48px): back, prev/next, counter, then the actions (same frame as the Lead page) */}
@@ -277,11 +274,6 @@ export function ApplicationDetailPage({
           </>
         )}
         <span className="flex-1" />
-        {canEdit && pipelineStages.length > 0 && (
-          <span className="mr-1 flex min-w-0">
-            <StageMoveButton stages={pipelineStages} currentStageId={application.stage_id} move={stageMove} />
-          </span>
-        )}
         {(canEdit || canDelete) && (
           <>
             {canEdit && (
@@ -329,6 +321,12 @@ export function ApplicationDetailPage({
                 more={<ApplicationMoreMenu applicationId={application.id} />}
                 shortcutHints={false}
               />
+              {/* EDGEX-234: the Move block (lead-page look) sits under the quick actions; hidden for people who can't edit. */}
+              {canEdit && pipelineStages.length > 0 && (
+                <div className="pb-2">
+                  <StageMoveBlock stages={pipelineStages} currentStageId={application.stage_id} move={stageMove} />
+                </div>
+              )}
               {fullLead && (
                 <div className="px-4 pb-1">
                   <Link href={`/leads/${leadId}`} className="inline-block rounded-[4px] text-[13px] text-[#6b6f76] outline-none hover:text-[#101112] focus-visible:ring-2 focus-visible:ring-[#266df0]/50">
@@ -377,10 +375,68 @@ export function ApplicationDetailPage({
               </RailSection>
             </div>
           )}
+        </aside>
 
-          {/* Details sits under Pre-application (EDGEX-216 item 5: two columns, the right column is gone). Same rules as
-              before: only the facts the header does NOT already show, and only rows with a value. */}
-          <div className="mt-2.5 px-3">
+        {/* ── MIDDLE: header + tabs ── */}
+        <main data-testid="application-middle" className={`flex min-w-0 flex-1 flex-col overflow-y-auto ${THIN_SCROLL} max-[1199px]:flex-none max-[1199px]:overflow-visible`}>
+          <div className="space-y-3 border-b border-[#e8e9eb] p-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-start gap-2">
+                    <GraduationCapIcon className="mt-0.5 h-4 w-4 text-muted-foreground shrink-0" />
+                    <h1 className="line-clamp-2 min-w-0 text-[18px] font-semibold leading-6 tracking-[-.01em]" title={application.university_name}>{application.university_name}</h1>
+                  </div>
+                  <p className="m-0 mt-0.5 line-clamp-2 text-[14px] leading-5 text-black/[.63]" title={application.program_name}>{application.program_name}</p>
+                  <div className="flex items-center gap-3 mt-2 flex-wrap">
+                    {application.intake_term && (
+                      <span className="text-xs text-muted-foreground">{application.intake_term}</span>
+                    )}
+                    {application.countries && application.countries.length > 0 && (
+                      <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                        <MapPinIcon className="h-3 w-3" />
+                        {normalizeDestinations(application.countries).join(", ")}
+                      </span>
+                    )}
+                    {application.application_deadline && (
+                      <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                        <CalendarIcon className="h-3 w-3" />
+                        {formatDate(application.application_deadline)}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+          </div>
+
+          <div className="flex min-h-0 flex-1 flex-col">
+            <ApplicationTabs
+                applicationId={application.id}
+                timeline={activityTimeline}
+                teamMemberEmails={teamMemberEmails}
+                teamMemberNames={teamMemberNames}
+                currentUserId={currentUserId}
+                leadId={leadId}
+                canAttach={canEdit}
+                offerType={application.offer_type}
+                isAdmin={canOverrideProfileCheck}
+                application={application}
+                stage={currentStage ?? null}
+                lead={fullLead}
+                assigneeId={application.assigned_to ?? fullLead?.assigned_to ?? null}
+                canEdit={canEdit}
+                request={tabRequest}
+                nextStageName={canEdit ? next?.name ?? null : null}
+                onMoveNext={() => { if (next) stageMove.request(next); }}
+                onEditApplication={canEdit ? () => setEditOpen(true) : undefined}
+                agentName={agentName}
+            />
+          </div>
+        </main>
+
+        {/* ── RIGHT: Details (EDGEX-234; Other applications goes under it) ── */}
+        <aside aria-label="Application details" data-testid="application-right" className={`w-[296px] flex-none overflow-y-auto border-l border-[#e8e9eb] px-3 pb-4 pt-1 min-[1440px]:w-[320px] ${THIN_SCROLL} max-[1199px]:w-full max-[1199px]:overflow-visible max-[1199px]:border-l-0 max-[1199px]:border-t`}>
+          {/* Details (EDGEX-234: back in the right column). Only the facts the header does NOT already show, and only rows with a value. */}
+          <div>
             <RailSection icon={<FileTextIcon />} title="Details" testId="app-details">
               {detailRows.length > 0 ? (
                 <div className={SECTION_BOX}>
@@ -410,78 +466,14 @@ export function ApplicationDetailPage({
               )}
             </RailSection>
           </div>
+
+          {/* EDGEX-234: the student's other applications, read-only (the API already scopes by role). Cards keep the board's back link. */}
+          <OtherApplicationsSection
+            leadId={leadId} currentId={application.id} teamMemberNames={teamMemberNames}
+            studentName={leadForCard?.first_name ?? null}
+            boardQuery={boardQueryOf(boardBackHref(searchParams.get(BOARD_BACK_PARAM)))}
+          />
         </aside>
-
-        {/* ── MIDDLE: header + tabs ── */}
-        <main data-testid="application-middle" className={`flex min-w-0 flex-1 flex-col overflow-y-auto ${THIN_SCROLL} max-[1199px]:overflow-visible`}>
-          <div className="space-y-3 border-b border-[#e8e9eb] p-4">
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-start gap-2">
-                    <GraduationCapIcon className="mt-0.5 h-4 w-4 text-muted-foreground shrink-0" />
-                    <h1 className="line-clamp-2 min-w-0 text-[18px] font-semibold leading-6 tracking-[-.01em]" title={application.university_name}>{application.university_name}</h1>
-                  </div>
-                  <p className="m-0 mt-0.5 line-clamp-2 text-[14px] leading-5 text-black/[.63]" title={application.program_name}>{application.program_name}</p>
-                  <div className="flex items-center gap-3 mt-2 flex-wrap">
-                    {application.intake_term && (
-                      <span className="text-xs text-muted-foreground">{application.intake_term}</span>
-                    )}
-                    {application.countries && application.countries.length > 0 && (
-                      <span className="flex items-center gap-1 text-xs text-muted-foreground">
-                        <MapPinIcon className="h-3 w-3" />
-                        {normalizeDestinations(application.countries).join(", ")}
-                      </span>
-                    )}
-                    {application.application_deadline && (
-                      <span className="flex items-center gap-1 text-xs text-muted-foreground">
-                        <CalendarIcon className="h-3 w-3" />
-                        {formatDate(application.application_deadline)}
-                      </span>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              {/* Offer type badge */}
-              {application.offer_type && !offerPillRedundant && (
-                <span
-                  className={`inline-block text-[10px] font-semibold px-2 py-0.5 rounded-full ${
-                    application.offer_type === "unconditional"
-                      ? "bg-teal-100 text-teal-700"
-                      : "bg-yellow-100 text-yellow-700"
-                  }`}
-                >
-                  {application.offer_type === "unconditional"
-                    ? "Unconditional Offer"
-                    : "Conditional Offer"}
-                </span>
-              )}
-          </div>
-
-          <div className="flex min-h-0 flex-1 flex-col">
-            <ApplicationTabs
-                applicationId={application.id}
-                timeline={activityTimeline}
-                teamMemberEmails={teamMemberEmails}
-                teamMemberNames={teamMemberNames}
-                currentUserId={currentUserId}
-                leadId={leadId}
-                canAttach={canEdit}
-                offerType={application.offer_type}
-                isAdmin={canOverrideProfileCheck}
-                application={application}
-                stage={currentStage ?? null}
-                lead={fullLead}
-                assigneeId={application.assigned_to ?? fullLead?.assigned_to ?? null}
-                canEdit={canEdit}
-                request={tabRequest}
-                nextStageName={canEdit ? next?.name ?? null : null}
-                onMoveNext={() => { if (next) stageMove.request(next); }}
-                onEditApplication={canEdit ? () => setEditOpen(true) : undefined}
-                agentName={agentName}
-            />
-          </div>
-        </main>
 
       </div>
 

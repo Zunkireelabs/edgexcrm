@@ -33,6 +33,7 @@ const BRAND = {
   color: "#0D1282",
   accent: "#FDED22",
   helpEmail: "hello@admizz.com",
+  footerStyle: "education" as const,
 };
 const COMPANY_WITH_NO_REPLY = {
   email: "hello@mail.admizz.com",
@@ -156,7 +157,9 @@ describe("the company frame around the message", () => {
     expect(header.querySelector("img")).toHaveAttribute("src", "https://cdn.example.com/admizz-logo.png");
     expect(header.querySelector("img")).toHaveAttribute("alt", "Admizz Education");
     expect(footer).toHaveTextContent("Admizz Education");
-    expect(footer).toHaveTextContent("Need help? Write to hello@admizz.com");
+    expect(footer).toHaveTextContent("Have questions? Get in touch or email hello@admizz.com.");
+    expect(footer).not.toHaveTextContent("Need help");
+    expect(footer).toHaveTextContent("You received this email because you're in touch with Admizz Education about studying abroad.");
     // header, then the editor, then the footer
     const order = Array.from(frame.querySelectorAll('[data-testid="template-header"], [data-testid="body"], [data-testid="template-footer"]')).map((e) => e.getAttribute("data-testid"));
     expect(order).toEqual(["template-header", "body", "template-footer"]);
@@ -219,6 +222,26 @@ describe("Preview", () => {
     return await screen.findByTitle(/Email preview/);
   }
 
+  it("EDGEX-237: a non-education tenant's Preview (and frame) shows today's footer, not the new wording", async () => {
+    const classic = { ...COMPANY_WITH_NO_REPLY, no_reply: { ...COMPANY_WITH_NO_REPLY.no_reply, brand: { ...BRAND, footerStyle: "classic" as const } } };
+    const frame = await (async () => {
+      inboxes = [];
+      company = classic;
+      renderDialog();
+      await waitFor(() => expect(screen.getByText(COMPANY_LABEL)).toBeInTheDocument());
+      await chooseFrom(NO_REPLY_LABEL);
+      expect(screen.getByTestId("template-footer")).toHaveTextContent("Need help? Write to hello@admizz.com");
+      fireEvent.change(screen.getByPlaceholderText("Subject"), { target: { value: "Hello" } });
+      fireEvent.change(screen.getByTestId("body"), { target: { value: "<p>Hi</p>" } });
+      fireEvent.click(await screen.findByRole("button", { name: "Preview" }));
+      return await screen.findByTitle(/Email preview/);
+    })();
+    const doc = frame.getAttribute("srcdoc") ?? "";
+    expect(doc).toContain("Need help? Write to");
+    expect(doc).not.toContain("studying abroad");
+    expect(doc).not.toContain("Have questions?");
+  });
+
   it("shows the finished email in the existing preview pane: Subject, From, Reply-to, then logo, message and footer", async () => {
     const frame = await openPreview();
     const dialog = screen.getByRole("dialog", { name: "Preview" });
@@ -230,7 +253,7 @@ describe("Preview", () => {
     expect(doc.startsWith("<!DOCTYPE html>")).toBe(true);
     const logo = doc.indexOf("https://cdn.example.com/admizz-logo.png");
     const msg = doc.indexOf("<p>Hi Sita Sharma</p>");
-    const footer = doc.indexOf("Need help? Write to");
+    const footer = doc.indexOf("Have questions? Get in touch or email");
     expect(logo).toBeGreaterThan(-1);
     expect(msg).toBeGreaterThan(logo);
     expect(footer).toBeGreaterThan(msg);

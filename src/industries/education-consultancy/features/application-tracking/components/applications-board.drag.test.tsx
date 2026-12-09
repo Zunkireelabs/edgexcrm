@@ -107,6 +107,7 @@ async function setup() {
   vi.stubGlobal("fetch", patch);
   const view = render(
     <ApplicationsBoard
+      assigneeNames={{}}
       stages={stages} board={board} fetchPage={fetchPage} stageTotals={{}} pipelineId="p1" userId="u1"
       canManageApplications isAdmin onRefresh={vi.fn()} onAddToStage={vi.fn()} onEditStages={vi.fn()}
     />,

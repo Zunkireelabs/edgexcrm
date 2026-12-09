@@ -147,7 +147,7 @@ interface ApplicationsBoardProps {
   onAddToStage: (stageId: string) => void;
   onEditStages: (opts?: { addStage?: boolean }) => void;
   /** user_id -> display name, for resolving a card's counsellor. */
-  assigneeNames?: Record<string, string>;
+  assigneeNames: Record<string, string>;
   /**
    * Below md (EDGEX-141 Phase 5): one stage at a time with a stage strip, no drag (no DndContext),
    * and a Move sheet for admins. Same columns, paging and pinning.
@@ -346,7 +346,15 @@ export function ApplicationsBoard({
         const { data: updated } = await res.json();
         const newStatus: string = (updated as Application)?.status ?? app.status;
 
-        const moved: Application = { ...app, stage_id: targetCol, stage_changed_at: new Date().toISOString(), status: newStatus };
+        // The server's row is the truth for offer_type (it follows the stage move, EDGEX-230).
+        const serverOffer = (updated as Application | null)?.offer_type;
+        const moved: Application = {
+          ...app,
+          stage_id: targetCol,
+          stage_changed_at: new Date().toISOString(),
+          status: newStatus,
+          offer_type: serverOffer !== undefined ? serverOffer : app.offer_type,
+        };
         pinRef.current = { appId, stageId: targetCol, card: moved };
         setColumns((prev) => {
           const next = { ...prev };

@@ -31,6 +31,22 @@ describe("isFinishedStage", () => {
   });
 });
 
+describe("resolveCounsellor: a counsellor who left (EDGEX-230)", () => {
+  it("an id that is not in the roster is a former team member, never 'Assigned' or '?'", () => {
+    const c = resolveCounsellor({ assigned_to: "gone", leads: { assigned_to: "lead1" } }, { lead1: "Binod Rai" });
+    expect(c).toEqual({ id: "gone", name: "Former team member", initials: "", former: true });
+  });
+  it("same for a lead's assignee who left, and for an empty roster (the roster argument is required, so a caller cannot forget it)", () => {
+    expect(resolveCounsellor({ assigned_to: null, leads: { assigned_to: "gone" } }, {})?.former).toBe(true);
+    expect(resolveCounsellor({ assigned_to: "gone" }, {})?.name).toBe("Former team member");
+  });
+  it("a real counsellor has no former flag; no assignee at all stays null", () => {
+    expect(resolveCounsellor({ assigned_to: "a" }, { a: "Asha Tamang" })).toEqual({ id: "a", name: "Asha Tamang", initials: "AT" });
+    expect(resolveCounsellor({ assigned_to: "a" }, { a: "Asha Tamang" })).not.toHaveProperty("former");
+    expect(resolveCounsellor({ assigned_to: null }, {})).toBeNull();
+  });
+});
+
 describe("resolveCounsellor", () => {
   const names = { app1: "Asha Tamang", lead1: "Binod Rai" };
   it("prefers the application assignee, initials from the counsellor", () => {

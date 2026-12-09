@@ -102,7 +102,7 @@ describe("Leads filter (EDGEX-229)", () => {
 
   it("City suggests values with NO counts, starts on contains, and picking sets the value", async () => {
     const onChange = open(text("city", "City"));
-    expect(screen.getByTestId("filter-operator-trigger")).toHaveTextContent("contains");
+    expect(screen.getByRole("radio", { checked: true })).toHaveTextContent("contains");
     const box = screen.getByRole("combobox");
     fireEvent.change(box, { target: { value: "kath" } });
     const list = await screen.findByRole("listbox");
@@ -120,7 +120,7 @@ describe("Leads filter (EDGEX-229)", () => {
     open(text("email", "Email"));
     expect(screen.queryByRole("combobox")).toBeNull();
     expect(screen.getByPlaceholderText("Value…")).toBeInTheDocument();
-    expect(screen.getByTestId("filter-operator-trigger")).toHaveTextContent(/^is$/);
+    expect(screen.getByRole("radio", { checked: true })).toHaveTextContent(/^is$/);
     expect(suggestCalls()).toHaveLength(0);
   });
 });

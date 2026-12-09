@@ -52,7 +52,7 @@ describe("filter value suggestions (EDGEX-228)", () => {
 
   it("picking a suggestion sets the condition value, with the operator defaulting to contains", async () => {
     const onChange = open(UNIVERSITY);
-    expect(screen.getByTestId("filter-operator-trigger")).toHaveTextContent("contains");
+    expect(screen.getByRole("radio", { checked: true })).toHaveTextContent("contains");
     const box = screen.getByRole("combobox");
     fireEvent.change(box, { target: { value: "lon" } });
     const list = await screen.findByRole("listbox");
@@ -67,13 +67,13 @@ describe("filter value suggestions (EDGEX-228)", () => {
     open(CITY);
     expect(screen.queryByRole("combobox")).toBeNull();
     expect(screen.getByPlaceholderText("Value…")).toBeInTheDocument();
-    expect(screen.getByTestId("filter-operator-trigger")).toHaveTextContent(/^is$/);
+    expect(screen.getByRole("radio", { checked: true })).toHaveTextContent(/^is$/);
   });
 
   it("an existing saved \"is\" condition keeps its operator and value", () => {
     const saved: FilterTree = { conjunction: "and", conditions: [{ id: "c1", field: "university", op: "is", value: "Monash University" }] };
     render(<ConditionBody field={UNIVERSITY} conditionId="c1" tree={saved} onChange={() => {}} onDone={() => {}} ctx={ctx} canAdd />);
-    expect(screen.getByTestId("filter-operator-trigger")).toHaveTextContent(/^is$/);
+    expect(screen.getByRole("radio", { checked: true })).toHaveTextContent(/^is$/);
     expect(screen.getByRole("combobox")).toHaveValue("Monash University");
   });
 });

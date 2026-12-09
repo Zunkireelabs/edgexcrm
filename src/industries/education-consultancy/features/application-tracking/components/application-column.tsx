@@ -30,7 +30,7 @@ interface ApplicationColumnProps {
   /** Owner/admin: the "···" menu. */
   isAdmin: boolean;
   trackTime: boolean;
-  assigneeNames?: Record<string, string>;
+  assigneeNames: Record<string, string>;
   onOpenDetail?: (app: Application) => void;
   onAdd: (stageId: string) => void;
   onRename: (stage: ApplicationStage, name: string) => Promise<boolean>;

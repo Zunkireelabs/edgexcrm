@@ -108,24 +108,39 @@ describe("ApplicationDetailPage layout", () => {
     // The stage bar moved out of the middle column into its own card above the columns.
     expect(within(screen.getByTestId("application-stage-card")).getByTestId("stepper")).toBeInTheDocument();
     expect(within(mid).getByText("TABS CONTENT")).toBeInTheDocument();
-    // EDGEX-216 item 5: two columns. No right column; Details sits in the left column, under Pre-application.
-    expect(screen.queryByTestId("application-right")).toBeNull();
-    expect(screen.queryByRole("complementary", { name: "Application details" })).toBeNull();
-    const details = within(left).getByTestId("app-details");
+    // EDGEX-234: three columns again. Details is in the right column, not under Pre-application.
+    const right = screen.getByTestId("application-right");
+    expect(screen.getByRole("complementary", { name: "Application details" })).toBe(right);
+    expect(within(left).queryByTestId("app-details")).toBeNull();
+    const details = within(right).getByTestId("app-details");
     expect(within(details).getByText("Details")).toBeInTheDocument();
     expect(within(details).queryByText("CONSENT CARD")).toBeNull();
-    expect(within(left).getByTestId("app-consent").compareDocumentPosition(details) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(right).queryByTestId("app-consent")).toBeNull();
+    // EDGEX-234: Other applications sits under Details, in the right column only.
+    expect(within(right).getByTestId("app-others")).toBeInTheDocument();
+    expect(within(left).queryByTestId("app-others")).toBeNull();
+    expect(details.compareDocumentPosition(within(right).getByTestId("app-others")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Stacked (under 1200px) the middle column is only as tall as its content, so there is no blank gap before Details.
+    expect(mid.className).toContain("max-[1199px]:flex-none");
+    // The right column follows the middle one (left, middle, right).
+    expect(mid.compareDocumentPosition(right) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("hides the offer-type pill when the stage already says it, keeps it when they differ (no status pill in the header)", () => {
-    const offerStages = [{ id: "s1", pipeline_id: "p1", name: "Conditional Offer", slug: "conditional-offer", color: "#000", position: 3, terminal_type: null, is_default: true }] as unknown as ApplicationStage[];
-    const { unmount } = render(<ApplicationDetailPage application={{ ...app("a2"), offer_type: "conditional" } as never} stages={offerStages} fullLead={lead} activityTimeline={[]} canEdit canDelete canManageFee currentUserId="u1" />);
-    expect(within(screen.getByTestId("application-middle")).queryByText("Conditional Offer")).toBeNull(); // stage bar + Stage tile say it
-    unmount();
-    // different stage name -> the pill stays (case-insensitive compare, so a differently cased match would still hide it)
-    render(<ApplicationDetailPage application={{ ...app("a2"), offer_type: "unconditional" } as never} stages={offerStages} fullLead={lead} activityTimeline={[]} canEdit canDelete canManageFee currentUserId="u1" />);
-    expect(within(screen.getByTestId("application-middle")).getByText("Unconditional Offer")).toBeInTheDocument();
-    expect(within(screen.getByTestId("application-middle")).queryByText("Conditional Offer")).toBeNull();
+  it("EDGEX-230: no offer tag of any kind on the application page, for any stage / offer_type pair", () => {
+    const pl = [
+      { id: "s0", pipeline_id: "p1", name: "Applied", slug: "applied", color: "#000", position: 1, terminal_type: null, is_default: true },
+      { id: "s1", pipeline_id: "p1", name: "Conditional Offer", slug: "conditional-offer", color: "#000", position: 3, terminal_type: null, is_default: false },
+      { id: "s2", pipeline_id: "p1", name: "Deposit", slug: "deposit", color: "#000", position: 5, terminal_type: null, is_default: false },
+    ] as unknown as ApplicationStage[];
+    for (const [stage_id, offer_type] of [["s1", "conditional"], ["s1", "unconditional"], ["s0", "conditional"], ["s2", "conditional"], ["s0", null]] as const) {
+      const r = render(<ApplicationDetailPage application={{ ...app("a2"), stage_id, offer_type } as never} stages={pl} fullLead={lead} activityTimeline={[]} canEdit canDelete canManageFee currentUserId="u1" />);
+      const mid = within(screen.getByTestId("application-middle"));
+      expect(screen.queryByTestId("offer-check-tag")).toBeNull();
+      expect(mid.queryByText(/Unconditional Offer$/)).toBeNull();
+      expect(mid.queryByText("Check offer")).toBeNull();
+      expect(screen.queryByText(/^Offer type$/)).toBeNull();
+      r.unmount();
+    }
   });
 
   it("Edit opens the dialog, and the page itself has no inline inputs", async () => {
@@ -214,10 +229,11 @@ describe("ApplicationDetailPage layout", () => {
   it("A6: labels are sentence case", () => {
     render(<ApplicationDetailPage application={filled} stages={[{ ...stages[0], position: 3 }] as never} fullLead={lead} activityTimeline={[]} canEdit canDelete canManageFee currentUserId="u1" />);
     const right = screen.getByTestId("app-details");
-    for (const t of ["Degree level", "Field of study", "Applied date", "Intake / start"]) expect(within(right).getByText(t)).toBeInTheDocument();
+    for (const t of ["Degree level", "Field of study", "Applied date"]) expect(within(right).getByText(t)).toBeInTheDocument();
+    expect(within(right).queryByText("Intake / start")).toBeNull(); // EDGEX-233: removed (Intake is already in the header)
     // Offer type is said once, by the header's pill / the stage name (EDGEX-216), never in Details.
     expect(within(right).queryByText(/^Offer type$/i)).toBeNull();
-    expect(within(screen.getByTestId("application-middle")).getByText("Conditional Offer")).toBeInTheDocument();
+    expect(within(screen.getByTestId("application-middle")).queryByText("Conditional Offer")).toBeNull(); // offer type is hidden (EDGEX-230)
     for (const t of ["Degree Level", "Field of Study", "Offer Type", "Applied Date", "Intake / Start"]) expect(within(right).queryByText(t)).toBeNull();
   });
 
@@ -349,9 +365,8 @@ describe("unchanged behaviour", () => {
     expect(call[0]).toBe("/api/v1/applications/a2");
     expect(JSON.parse((call[1] as RequestInit).body as string)).toEqual({
       university_name: "Arden Two", program_name: "MBA", intake_term: "Sep 2026", countries: ["UK"], degree_level: null,
-      field_of_study: null, application_deadline: null, offer_type: null, offer_letter_url: null, notes: "a note", agent_id: null,
-      applied_date: null, intake_start_date: null,
-    });
+      field_of_study: null, application_deadline: null, offer_letter_url: null, notes: "a note", agent_id: null,
+    }); // no offer_type / applied_date / intake_start_date keys at all (EDGEX-230/233)
   });
 
   it("after a save the dialog closes and the page shows the new values", async () => {
@@ -421,7 +436,7 @@ describe("application page clean-up (EDGEX-216)", () => {
   it("empty Details: empty state (title, one line, '+ Add details', which opens the Edit dialog); read-only users get no button", async () => {
     const { unmount } = renderPage();
     const empty = screen.getByTestId("app-details-empty");
-    expect(within(screen.getByTestId("application-left")).getByTestId("app-details-empty")).toBe(empty);
+    expect(within(screen.getByTestId("application-right")).getByTestId("app-details-empty")).toBe(empty);
     expect(empty).toHaveTextContent("No extra details yet");
     expect(empty).toHaveTextContent("Degree level, field of study, applied date and start date.");
     expect(empty.querySelector("svg")).not.toBeNull(); // the icon tile
@@ -441,15 +456,21 @@ describe("application page clean-up (EDGEX-216)", () => {
     expect(within(mid).queryByText(/^Created .* · Updated /)).toBeNull();
   });
 
-  it("the stage button sits in the header before Edit, and only for people who can edit", () => {
+  it("the Move block sits in the left column under the quick actions and above 'View student record', only for people who can edit (EDGEX-234)", () => {
     const three = [0, 1, 2].map((i) => ({ ...stages[0], id: `s${i}`, name: ["New", "Shortlisted", "Applied"][i], slug: `s${i}`, position: i, is_default: i === 0 })) as never;
-    const { unmount } = render(<ApplicationDetailPage application={{ ...app("a2"), stage_id: "s0" } as never} stages={three} fullLead={lead} activityTimeline={[]} canEdit canDelete canManageFee currentUserId="u1" />);
-    const strip = screen.getByTestId("application-header-strip");
-    const btn = within(strip).getByTestId("stage-move-next");
-    expect(btn).toHaveTextContent("Move to Shortlisted");
-    expect(btn.compareDocumentPosition(within(strip).getByRole("button", { name: "Edit application" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const { unmount } = render(<ApplicationDetailPage application={{ ...app("a2"), stage_id: "s1" } as never} stages={three} fullLead={lead} activityTimeline={[]} canEdit canDelete canManageFee currentUserId="u1" />);
+    // Not in the top bar any more.
+    expect(within(screen.getByTestId("application-header-strip")).queryByTestId("stage-move-next")).toBeNull();
+    const left = screen.getByTestId("application-left");
+    const block = within(left).getByTestId("stage-move-block");
+    expect(within(block).getByTestId("stage-move-next")).toHaveTextContent("Move to Applied");
+    expect(within(block).getByTestId("stage-move-revert")).toHaveTextContent("Revert to New");
+    expect(within(block).getByTestId("stage-move-menu")).toHaveTextContent("Move to…");
+    const quick = within(left).getByRole("button", { name: "Add task" });
+    expect(quick.compareDocumentPosition(block) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(block.compareDocumentPosition(within(left).getByText(/View student record/)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     unmount();
     render(<ApplicationDetailPage application={{ ...app("a2"), stage_id: "s0" } as never} stages={three} fullLead={lead} activityTimeline={[]} canEdit={false} canDelete={false} canManageFee={false} currentUserId="u1" />);
-    expect(screen.queryByTestId("stage-move-button")).toBeNull();
+    expect(screen.queryByTestId("stage-move-block")).toBeNull();
   });
 });

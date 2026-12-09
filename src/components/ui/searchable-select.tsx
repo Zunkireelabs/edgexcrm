@@ -9,10 +9,13 @@
 // z-index: PopoverContent is z-50, rendered after the dialog in the portal order, so it sits above a dialog.
 
 import * as React from "react"
-import { CaretDownIcon, CheckIcon } from "@/components/icons"
+import { Command as CommandPrimitive } from "cmdk"
+import { CaretUpDownIcon, CheckIcon, MagnifyingGlassIcon } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
-import { Command, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command"
+import { Command, CommandGroup, CommandItem, CommandList } from "@/components/ui/command"
+import { FILTER_BOX, FILTER_BOX_ON, META, POP, POP_SEARCH, SELECT_TRIGGER } from "@/components/ui/menu-tokens"
+import { NoResults } from "@/components/ui/menu-states"
 
 export interface SearchableOption {
   value: string
@@ -143,6 +146,8 @@ export function SearchableSelect(props: SearchableSelectProps) {
     )
   }
   const listId = React.useId()
+  // "No {noun} match" — the noun comes from the search placeholder ("Search universities…"), else "matches".
+  const noun = /^search\s+(.+?)[….]*$/i.exec(searchPlaceholder)?.[1]?.trim().toLowerCase() || "options"
 
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
@@ -159,19 +164,16 @@ export function SearchableSelect(props: SearchableSelectProps) {
           aria-invalid={props["aria-invalid"]}
           data-slot="select-trigger"
           data-placeholder={selectedOptions.length === 0 ? "" : undefined}
-          className={cn(
-            "flex h-9 w-full items-center justify-between gap-2 rounded-[9px] border border-input bg-transparent px-3 text-left text-sm whitespace-nowrap outline-none transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 data-[placeholder]:text-muted-foreground [&_svg]:shrink-0",
-            className,
-          )}
+          className={cn(SELECT_TRIGGER, "w-full", className)}
         >
           <span className="min-w-0 flex-1 truncate">{selectedOptions.length === 0 ? placeholder : triggerText}</span>
-          <CaretDownIcon className="size-4 opacity-50" aria-hidden />
+          <CaretUpDownIcon className="size-[14px] text-black/[.40]" aria-hidden />
         </button>
       </PopoverTrigger>
       <PopoverContent
         align="start"
         sideOffset={4}
-        className="w-(--radix-popover-trigger-width) min-w-[200px] overflow-hidden p-0 outline-none ring-0 focus:outline-none focus-visible:outline-none"
+        className={cn(POP, "w-(--radix-popover-trigger-width) min-w-[200px] overflow-hidden outline-none ring-0 focus:outline-none focus-visible:outline-none")}
         onOpenAutoFocus={(e) => {
           // Without a search input, focus the list root so the arrow keys work.
           if (!showSearch) {
@@ -196,12 +198,25 @@ export function SearchableSelect(props: SearchableSelectProps) {
           ref={listRef as never}
           tabIndex={-1}
         >
-          {showSearch && <CommandInput value={query} onValueChange={setQuery} placeholder={searchPlaceholder} aria-label={searchPlaceholder} />}
-          <CommandList id={listId} role="listbox" aria-multiselectable={multiple || undefined} className="max-h-[260px] p-1">
+          {showSearch && (
+            <div className={POP_SEARCH}>
+              <MagnifyingGlassIcon className="size-[15px] shrink-0" aria-hidden />
+              <CommandPrimitive.Input
+                value={query}
+                onValueChange={setQuery}
+                placeholder={searchPlaceholder}
+                aria-label={searchPlaceholder}
+                className="h-full min-w-0 flex-1 bg-transparent text-[14px] text-ds-ink outline-none placeholder:text-black/[.40]"
+              />
+            </div>
+          )}
+          <CommandList id={listId} role="listbox" aria-multiselectable={multiple || undefined} className="max-h-[260px] p-0">
             {filtered.length === 0 ? (
-              <div className="px-2 py-6 text-center text-sm text-ds-faint">
-                {needle ? `No results for “${query.trim()}”` : "Nothing to choose from"}
-              </div>
+              needle ? (
+                <NoResults plural={noun} query={query} onClear={() => setQuery("")} />
+              ) : (
+                <div className="px-2 py-6 text-center text-[13px] text-black/[.56]">Nothing to choose from</div>
+              )
             ) : (
               groups.map((g) => {
                 const rows = g.items.map((o) => {
@@ -214,18 +229,33 @@ export function SearchableSelect(props: SearchableSelectProps) {
                       aria-selected={on}
                       disabled={o.disabled}
                       onSelect={() => pick(o.value)}
+                      className={cn(
+                        "gap-[9px] px-2.5 text-[14px] font-normal text-black/[.63] data-[selected=true]:bg-black/[.04] data-[selected=true]:text-ds-ink data-[disabled=true]:text-black/[.40] data-[disabled=true]:opacity-100 max-sm:min-h-11 max-sm:text-[16px]",
+                        on && "font-medium text-ds-ink",
+                      )}
                     >
+                      {multiple && (
+                        <span aria-hidden="true" data-filter-box data-on={on} className={cn(FILTER_BOX, on && FILTER_BOX_ON)}>
+                          {on && (
+                            <svg viewBox="0 0 10 10" className="size-[10px] text-white" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                              <path d="M2 5.2 4.1 7.3 8 2.9" />
+                            </svg>
+                          )}
+                        </span>
+                      )}
                       {o.icon}
                       <span className="min-w-0 truncate">{o.label}</span>
-                      {o.secondary && <span className="shrink-0 text-xs leading-4 font-medium text-black/[.63]">{o.secondary}</span>}
-                      <span className="ml-auto flex size-4 shrink-0 items-center justify-center text-ds-muted">
-                        {on && <CheckIcon className="size-4" aria-hidden />}
-                      </span>
+                      {o.secondary && <span className={cn(META, "shrink-0")}>{o.secondary}</span>}
+                      {!multiple && (
+                        <span className="ml-auto flex size-[14px] shrink-0 items-center justify-center">
+                          {on && <CheckIcon className="size-[14px] text-ds-ink" aria-hidden />}
+                        </span>
+                      )}
                     </CommandItem>
                   )
                 })
                 return g.heading ? (
-                  <CommandGroup key={g.heading} heading={g.heading} className="p-0">
+                  <CommandGroup key={g.heading} heading={g.heading} className={cn("p-0", "[&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:pt-1.5 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-[12px] [&_[cmdk-group-heading]]:text-black/[.56]")}>
                     {rows}
                   </CommandGroup>
                 ) : (
@@ -235,14 +265,14 @@ export function SearchableSelect(props: SearchableSelectProps) {
             )}
           </CommandList>
           {footerAction && (
-            <div className="border-t border-ds-divider p-1">
+            <div className="border-t border-black/[.06] p-1">
               <button
                 type="button"
                 onClick={() => {
                   setOpen(false)
                   footerAction.onSelect()
                 }}
-                className="flex h-8 w-full items-center gap-2 rounded-[8px] px-2 text-left text-sm leading-5 font-medium text-ds-ink outline-none hover:bg-[#f6f7f7] focus-visible:bg-[#f6f7f7] [&_svg]:size-4 [&_svg]:text-ds-muted"
+                className="flex h-8 w-full items-center gap-2 rounded-[8px] px-2.5 text-left text-[14px] leading-5 text-black/[.63] outline-none hover:bg-black/[.04] hover:text-ds-ink focus-visible:bg-black/[.04] [&_svg]:size-4 [&_svg]:text-black/[.56]"
               >
                 {footerAction.icon}
                 {footerAction.label}

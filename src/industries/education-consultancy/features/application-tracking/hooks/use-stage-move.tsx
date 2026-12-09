@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { TrophyIcon } from "@/components/icons";
-import type { ApplicationStage } from "@/types/database";
+import type { Application, ApplicationStage } from "@/types/database";
 import { confirmKind, type ConfirmKind } from "../lib/stage-move";
 
 export const UNDO_MS = 8000;
@@ -24,25 +24,58 @@ export interface StageMove {
   cancel: () => void;
 }
 
-async function patchStage(applicationId: string, stageId: string): Promise<string | null> {
+/** What the PATCH answered: the new status slug, and the offer_type the server set with the move (EDGEX-230; undefined = not in the answer). */
+interface StagePatchResult {
+  status: string | null;
+  offerType?: Application["offer_type"];
+  /** The applied_date on the answer (EDGEX-233: the server fills it in on reaching the submit stage); undefined = not in the answer. */
+  appliedDate?: string | null;
+}
+
+/** Fields an Undo sends explicitly so it puts back what the move changed (they win over the server's stage rules). */
+interface UndoRestore {
+  offerType?: Application["offer_type"];
+  /** Always null: the move filled in the Applied date, so Undo clears it. */
+  appliedDate?: null;
+}
+
+/** `restoreOffer` (Undo only): the offer_type the application had before the move, sent explicitly so it wins over the stage rule. */
+async function patchStage(applicationId: string, stageId: string, restore?: UndoRestore): Promise<StagePatchResult> {
   const res = await fetch(`/api/v1/applications/${applicationId}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ stage_id: stageId }),
+    body: JSON.stringify({
+      stage_id: stageId,
+      ...(restore?.offerType !== undefined ? { offer_type: restore.offerType } : {}),
+      ...(restore?.appliedDate !== undefined ? { applied_date: restore.appliedDate } : {}),
+    }),
   });
   if (!res.ok) throw new Error("stage update failed");
   const { data } = await res.json();
-  return (data?.status as string | undefined) ?? null;
+  const offerType = data && "offer_type" in data ? (data.offer_type as Application["offer_type"]) : undefined;
+  const appliedDate = data && "applied_date" in data ? (data.applied_date as string | null) : undefined;
+  return { status: (data?.status as string | undefined) ?? null, offerType, appliedDate };
+}
+
+/** onStageChange with the third argument only when the server sent offer_type (keeps the 2-argument call otherwise). */
+function notify(cb: (id: string, status: string, offerType?: Application["offer_type"], appliedDate?: string | null) => void, id: string, status: string, offerType: Application["offer_type"] | undefined, appliedDate?: string | null) {
+  if (appliedDate !== undefined) cb(id, status, offerType, appliedDate);
+  else if (offerType === undefined) cb(id, status);
+  else cb(id, status, offerType);
 }
 
 export function useStageMove({
-  applicationId, stages, currentStageId, canManage, onStageChange,
+  applicationId, stages, currentStageId, canManage, onStageChange, offerType, appliedDate,
 }: {
   applicationId: string;
   stages: ApplicationStage[];
   currentStageId: string;
   canManage: boolean;
-  onStageChange: (newStageId: string, newStatus: string) => void;
+  onStageChange: (newStageId: string, newStatus: string, offerType?: Application["offer_type"], appliedDate?: string | null) => void;
+  /** The application's offer_type now (EDGEX-230): Undo puts it back if the move changed it. */
+  offerType?: Application["offer_type"];
+  /** The application's applied_date now (EDGEX-233): Undo clears it if the move filled it in. */
+  appliedDate?: string | null;
 }): StageMove {
   const [movingTo, setMovingTo] = useState<string | null>(null);
   const [pending, setPending] = useState<StageMove["pending"]>(null);
@@ -67,9 +100,17 @@ export function useStageMove({
     setMovingTo(target.id);
     const fromId = currentStageId;
     const from = stages.find((s) => s.id === fromId) ?? null;
+    const offerBefore = offerType;
+    const appliedBefore = appliedDate;
     try {
-      const status = await patchStage(applicationId, target.id);
-      onStageChange(target.id, status ?? target.slug);
+      const moved = await patchStage(applicationId, target.id);
+      notify(onStageChange, target.id, moved.status ?? target.slug, moved.offerType, moved.appliedDate);
+      // EDGEX-230: if the move changed the offer type, Undo sends the old one explicitly (it wins over the stage rule),
+      // so Undo restores the stage AND the offer. Nothing changed (or unknown) -> no offer_type in the request.
+      const restoreOffer = offerBefore !== undefined && moved.offerType !== undefined && moved.offerType !== offerBefore ? offerBefore : undefined;
+      // EDGEX-233: if the move filled in the Applied date (there was none before), Undo clears it.
+      const clearApplied = appliedBefore !== undefined && !appliedBefore && !!moved.appliedDate;
+      const restore: UndoRestore = { offerType: restoreOffer, appliedDate: clearApplied ? null : undefined };
 
       const undo = async () => {
         toastId.current = null;
@@ -77,8 +118,8 @@ export function useStageMove({
         busy.current = true;
         setMovingTo(from.id);
         try {
-          const back = await patchStage(applicationId, from.id);
-          onStageChange(from.id, back ?? from.slug);
+          const back = await patchStage(applicationId, from.id, restore);
+          notify(onStageChange, from.id, back.status ?? from.slug, back.offerType, back.appliedDate);
           toast.success(`Moved back to ${from.name}`);
         } catch {
           toast.error("Couldn't undo. Move it back from the stage bar.");
@@ -99,7 +140,7 @@ export function useStageMove({
       busy.current = false;
       setMovingTo(null);
     }
-  }, [applicationId, currentStageId, stages, onStageChange]);
+  }, [applicationId, currentStageId, stages, onStageChange, offerType, appliedDate]);
 
   const request = useCallback((stage: ApplicationStage) => {
     if (!canManage || busy.current || stage.id === currentStageId) return;

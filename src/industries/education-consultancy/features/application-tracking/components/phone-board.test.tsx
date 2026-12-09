@@ -40,13 +40,13 @@ const app = (id: string, stage_id: string | null, extra: Partial<Application> = 
 const apps = [app("1", "s1"), app("2", "s1"), app("3", "s2"), app("4", "s3")];
 const pipelines = [{ id: "p1", is_default: true, position: 0 }];
 
-function serverFor(list: Application[]) {
+function serverFor(list: Application[], stg: ApplicationStage[] = stages) {
   const index = buildBoardIndex({
-    rows: list as unknown as IndexRow[], stages, pipelines, selectedPipelineId: "p1", pipelineStages: stages, sort: "stage", nowMs: Date.now(),
+    rows: list as unknown as IndexRow[], stages: stg, pipelines, selectedPipelineId: "p1", pipelineStages: stg, sort: "stage", nowMs: Date.now(),
   });
   const byId = new Map(list.map((a) => [a.id, a]));
-  const cards = firstPageIds(index, stages).map((id) => byId.get(id)!);
-  const board = assembleBoardPayload(index, stages, cards, false);
+  const cards = firstPageIds(index, stg).map((id) => byId.get(id)!);
+  const board = assembleBoardPayload(index, stg, cards, false);
   const fetchPage = vi.fn(async (sid: string, offset: number) => {
     const col = index.byStage[sid] ?? [];
     const items = col.slice(offset, offset + 25);
@@ -60,6 +60,7 @@ function renderBoard(over: { canManage: boolean; phone: boolean }) {
   const onRefresh = vi.fn();
   const utils = render(
     <ApplicationsBoard
+      assigneeNames={{}}
       stages={stages}
       board={board}
       fetchPage={fetchPage}
@@ -168,7 +169,7 @@ describe("stage strip", () => {
   it("hides entirely when every stage is 0 (the no-results state takes over)", async () => {
     const empty = serverFor([]);
     render(
-      <ApplicationsBoard stages={stages} board={empty.board} fetchPage={empty.fetchPage} stageTotals={{}} pipelineId="p1" userId="u1"
+      <ApplicationsBoard assigneeNames={{}} stages={stages} board={empty.board} fetchPage={empty.fetchPage} stageTotals={{}} pipelineId="p1" userId="u1"
         canManageApplications isAdmin onRefresh={vi.fn()} onAddToStage={vi.fn()} onEditStages={vi.fn()} phone />,
     );
     await new Promise((r) => setTimeout(r, 10));
@@ -316,5 +317,103 @@ describe("phone-board helpers", () => {
     expect(next.s2).toMatchObject({ total: 5, nextOffset: 1 });
     expect(next.s2.cards.map((c) => c.id)).toEqual(["a", "c"]);
     expect(moveCardBetweenColumns(cols, { appId: "a", from: "s1", to: "s1", moved: a })).toBe(cols);
+  });
+});
+
+// EDGEX-230: the server moves offer_type with the stage; the phone card must show the answer without a reload.
+describe("Move to stage sheet: offer_type follows the move (EDGEX-230)", () => {
+  const offerStages = [
+    stage({ id: "o1", name: "Applied", slug: "applied", position: 1 }),
+    stage({ id: "o2", name: "Conditional Offer", slug: "conditional_offer", position: 3 }),
+    stage({ id: "o3", name: "Deposit", slug: "deposit", position: 5 }),
+  ];
+  /**
+   * One atomic check: the card is in `col` AND `check` passes on that same DOM snapshot. (The mocked board never
+   * receives a refreshed payload, so a later lazy column fetch may re-sync the column; one snapshot avoids that race.)
+   */
+  const landed = (col: string, appId: string, check: (card: HTMLElement) => void) =>
+    waitFor(() => {
+      const el = columnOf(col)?.querySelector<HTMLElement>(`[data-app-id="${appId}"]`);
+      if (!el) throw new Error(`card ${appId} not in column ${col} yet`);
+      check(el);
+    });
+  async function openAndMove(list: Application[], toName: string, response: Record<string, unknown>) {
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ data: response }) });
+    const { board, fetchPage } = serverFor(list, offerStages);
+    render(
+      <ApplicationsBoard
+        assigneeNames={{}}
+        stages={offerStages} board={board} fetchPage={fetchPage} stageTotals={{}} pipelineId="p1" userId="u1"
+        canManageApplications isAdmin onRefresh={vi.fn()} onAddToStage={vi.fn()} onEditStages={vi.fn()} phone
+      />,
+    );
+    await screen.findByTestId("stage-strip");
+    const card = screen.getAllByTestId("application-card")[0];
+    const appId = card.getAttribute("data-app-id")!;
+    fireEvent.click(within(card).getByTestId("card-move"));
+    const sheet = await screen.findByTestId("move-stage-sheet");
+    fireEvent.click(within(sheet).getAllByRole("option").find((o) => o.textContent?.startsWith(toName))!);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    return appId;
+  }
+
+  it("an unconditional card in Applied (Check offer) moved to Conditional Offer: the server sets conditional, so the tag is gone (column says it)", async () => {
+    const appId = await openAndMove([app("1", "o1", { offer_type: "unconditional" })], "Conditional Offer", { status: "conditional_offer", offer_type: "conditional" });
+    await landed("o2", appId, (c) => {
+      expect(within(c).queryByTestId("offer-check-tag")).toBeNull();
+      expect(within(c).queryByText(/offer$/)).toBeNull();
+    });
+  });
+
+  it("the server's offer_type wins: a move back to Applied that cleared it leaves no tag", async () => {
+    const appId = await openAndMove([app("1", "o2", { offer_type: "conditional" })], "Applied", { status: "applied", offer_type: null });
+    await landed("o1", appId, (c) => {
+      expect(within(c).queryByTestId("offer-check-tag")).toBeNull();
+      expect(within(c).queryByText(/offer$/)).toBeNull();
+    });
+  });
+
+  it("Undo restores the offer type the move cleared: the Undo PATCH carries stage_id AND the old offer_type", async () => {
+    const appId = await openAndMove([app("1", "o2", { offer_type: "conditional" })], "Applied", { status: "applied", offer_type: null });
+    await landed("o1", appId, () => {});
+    const undo = toastMock.success.mock.calls[0][1].action.onClick as () => void;
+    act(() => undo());
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ stage_id: "o2", offer_type: "conditional" });
+  });
+
+  it("Undo after a move that changed nothing sends only the stage", async () => {
+    const appId = await openAndMove([app("1", "o1", { offer_type: "conditional" })], "Deposit", { status: "deposit", offer_type: "conditional" });
+    await landed("o3", appId, () => {});
+    const undo = toastMock.success.mock.calls[0][1].action.onClick as () => void;
+    act(() => undo());
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ stage_id: "o1" });
+  });
+
+  it("EDGEX-233: Undo of a move that filled in the Applied date sends applied_date null with the stage", async () => {
+    const appId = await openAndMove([app("1", "o1", { applied_date: null })], "Conditional Offer", { status: "conditional_offer", applied_date: "2026-12-09" });
+    await landed("o2", appId, () => {});
+    const undo = toastMock.success.mock.calls[0][1].action.onClick as () => void;
+    act(() => undo());
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ stage_id: "o1", applied_date: null });
+  });
+
+  it("EDGEX-233: an Applied date that was already set is not cleared by Undo", async () => {
+    const appId = await openAndMove([app("1", "o1", { applied_date: "2026-01-02" })], "Conditional Offer", { status: "conditional_offer", applied_date: "2026-01-02" });
+    await landed("o2", appId, () => {});
+    const undo = toastMock.success.mock.calls[0][1].action.onClick as () => void;
+    act(() => undo());
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ stage_id: "o1" });
+  });
+
+  it("a conditional offer_type never shows on a card, whatever column it is in (offer type is hidden in the UI)", async () => {
+    const appId = await openAndMove([app("1", "o2", { offer_type: "conditional" })], "Applied", { status: "applied" });
+    await landed("o1", appId, (c) => {
+      expect(within(c).queryByTestId("offer-check-tag")).toBeNull();
+      expect(within(c).queryByText(/offer/i)).toBeNull();
+    });
   });
 });

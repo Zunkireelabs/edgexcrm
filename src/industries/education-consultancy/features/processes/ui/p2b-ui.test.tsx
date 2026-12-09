@@ -6,6 +6,8 @@ const { push, toast } = vi.hoisted(() => ({ push: vi.fn(), toast: { success: vi.
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 vi.mock("next/link", () => ({ default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => <a href={href} {...rest}>{children}</a> }));
 vi.mock("sonner", () => ({ toast }));
+// Radix Select needs pointer events jsdom lacks: use the native stand-in (same as the outreach tests).
+vi.mock("@/components/ui/select", async () => await import("@/industries/_shared/features/outreach/ui/test-select-mock"));
 
 import { buildBaselineSpec } from "../lib/baseline";
 import { ADMIZZ_NEW_LEAD_RAW, ADMIZZ_SETUP } from "../lib/fixtures";

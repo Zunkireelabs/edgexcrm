@@ -6,9 +6,11 @@ import type { NextRequest } from "next/server";
 // the route must save exactly what it returns: stage_id, status (stage slug) and pipeline_id. A
 // client-supplied pipeline_id must never be stored.
 
-const { alignMock, inserted } = vi.hoisted(() => ({
+const { alignMock, inserted, stageState } = vi.hoisted(() => ({
   alignMock: vi.fn(),
   inserted: { current: null as Record<string, unknown> | null },
+  // The application_stages row the fake returns (EDGEX-230: offer stages default offer_type on create).
+  stageState: { row: { id: "stage-sent", slug: "sent", name: "Sent" } as Record<string, unknown> },
 }));
 
 vi.mock("@/lib/api/auth", () => ({
@@ -56,7 +58,7 @@ function fakeClient() {
       };
       const terminal = async () => {
         if (table === "leads") return { data: { id: "lead-1", assigned_to: "user-1", branch_id: null, lead_type: "prospect" }, error: null };
-        if (table === "application_stages") return { data: { id: "stage-sent", slug: "sent" }, error: null };
+        if (table === "application_stages") return { data: stageState.row, error: null };
         if (table === "applications") return { data: inserted.current ? { id: "app-new", ...inserted.current } : null, error: null };
         return { data: null, error: null };
       };
@@ -70,6 +72,9 @@ function fakeClient() {
 vi.mock("@/lib/supabase/server", () => ({ createServiceClient: async () => fakeClient() }));
 vi.mock("@/lib/supabase/scoped", () => ({ scopedClient: async () => fakeClient() }));
 
+// EDGEX-233: the rule itself is unit-tested in applied-date.test.ts; here only the wiring into the insert.
+const appliedMock = vi.hoisted(() => ({ forNew: vi.fn() }));
+vi.mock("@/lib/applications/applied-date", () => ({ appliedDateForNewApplication: appliedMock.forNew, tenantToday: async () => "2026-12-09" }));
 import { POST } from "./route";
 
 const callPost = (req: NextRequest) => POST(req, { params: Promise.resolve({ id: "lead-1" }) });
@@ -85,7 +90,10 @@ function post(body: Record<string, unknown>) {
 beforeEach(() => {
   feeState.entered = true;
   inserted.current = null;
+  stageState.row = { id: "stage-sent", slug: "sent", name: "Sent" };
   alignMock.mockReset();
+  appliedMock.forNew.mockReset();
+  appliedMock.forNew.mockResolvedValue(undefined);
 });
 
 describe("POST /api/v1/leads/[id]/applications — stage + pipeline wiring", () => {
@@ -120,5 +128,68 @@ describe("POST /api/v1/leads/[id]/applications — stage + pipeline wiring", () 
     expect(res.status).toBe(409);
     expect((await res.json()).error.code).toBe("FEE_REQUIRED");
     expect(inserted.current).toBeNull();
+  });
+});
+
+describe("EDGEX-230: a new application created into an offer stage defaults its offer type", () => {
+  const into = (slug: string, name: string) => {
+    stageState.row = { id: "stage-x", slug, name };
+    alignMock.mockResolvedValue({ stageId: "stage-x", stageSlug: slug, pipelineId: null });
+  };
+
+  it("Conditional Offer stage -> offer_type conditional", async () => {
+    into("conditional_offer", "Conditional Offer");
+    await callPost(post({ stage_id: "stage-x" }));
+    expect(inserted.current).toMatchObject({ offer_type: "conditional" });
+  });
+
+  it("Unconditional Offer stage -> offer_type unconditional", async () => {
+    into("unconditional_offer", "Unconditional Offer");
+    await callPost(post({ stage_id: "stage-x" }));
+    expect(inserted.current).toMatchObject({ offer_type: "unconditional" });
+  });
+
+  it("a renamed slug is still recognised by the stage name", async () => {
+    into("offer-1", "Conditional Offer");
+    await callPost(post({ stage_id: "stage-x" }));
+    expect(inserted.current).toMatchObject({ offer_type: "conditional" });
+  });
+
+  it("an explicit offer_type wins over the stage", async () => {
+    into("conditional_offer", "Conditional Offer");
+    await callPost(post({ stage_id: "stage-x", offer_type: "unconditional" }));
+    expect(inserted.current).toMatchObject({ offer_type: "unconditional" });
+  });
+
+  it("an explicit null is respected (no default)", async () => {
+    into("conditional_offer", "Conditional Offer");
+    await callPost(post({ stage_id: "stage-x", offer_type: null }));
+    expect(inserted.current).not.toHaveProperty("offer_type");
+  });
+
+  it("a stage that is not an offer stage leaves offer_type out", async () => {
+    into("applied", "Applied");
+    await callPost(post({ stage_id: "stage-x" }));
+    expect(inserted.current).not.toHaveProperty("offer_type");
+  });
+});
+
+describe("EDGEX-233: a new application created at/after the submit stage gets today as its Applied date", () => {
+  beforeEach(() => alignMock.mockResolvedValue({ stageId: "stage-x", stageSlug: "x", pipelineId: null }));
+  it("the date the rule returns is inserted", async () => {
+    appliedMock.forNew.mockResolvedValue("2026-12-09");
+    await callPost(post({ stage_id: "stage-x" }));
+    expect(appliedMock.forNew).toHaveBeenCalled();
+    expect(inserted.current).toMatchObject({ applied_date: "2026-12-09" });
+  });
+  it("no date from the rule (before the submit stage / terminal / none) leaves applied_date out", async () => {
+    await callPost(post({ stage_id: "stage-x" }));
+    expect(inserted.current).not.toHaveProperty("applied_date");
+  });
+  it("an applied_date sent by the caller wins and the rule is not consulted", async () => {
+    appliedMock.forNew.mockResolvedValue("2026-12-09");
+    await callPost(post({ stage_id: "stage-x", applied_date: "2026-01-02" }));
+    expect(inserted.current).toMatchObject({ applied_date: "2026-01-02" });
+    expect(appliedMock.forNew).not.toHaveBeenCalled();
   });
 });
