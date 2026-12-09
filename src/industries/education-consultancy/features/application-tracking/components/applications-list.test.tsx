@@ -7,6 +7,8 @@ import "@testing-library/jest-dom/vitest";
 const toastMock = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 const pushMock = vi.hoisted(() => vi.fn());
 vi.mock("sonner", () => ({ toast: toastMock }));
+// Radix Select needs pointer events jsdom lacks: use the native stand-in (EDGEX-236, rows-per-page is now the shared Select).
+vi.mock("@/components/ui/select", async () => await import("@/industries/_shared/features/outreach/ui/test-select-mock"));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: pushMock, refresh: vi.fn(), replace: vi.fn() }) }));
 
 import { ApplicationsList, type ApplicationsListProps, type ListPage } from "./applications-list";
@@ -98,7 +100,7 @@ describe("ApplicationsList", () => {
     expect(screen.getByTestId("footer-counsellor")).toHaveTextContent("2 assignees");
     expect(screen.getByTestId("footer-deadline")).toHaveTextContent("3 due in 14d");
     // Rows per page offers 25 / 50 / 100 only
-    const select = screen.getByRole("combobox");
+    const select = screen.getByLabelText("Rows per page");
     expect([...(select as HTMLSelectElement).options].map((o) => o.value)).toEqual(["25", "50", "100"]);
   });
 
