@@ -21,7 +21,8 @@ import { AutocompleteInput } from "./autocomplete-input";
 import { AddUniversityWithProgramsDialog } from "./add-university-with-programs-dialog";
 import { getCollegeSuggestions, useApplicationReferenceData } from "../hooks/use-application-reference-data";
 import { findCollegeId, programSuggestionGroups } from "../lib/program-suggestions";
-import type { Application } from "@/types/database";
+import type { Application, ApplicationStage } from "@/types/database";
+import { offerKindOfStage, offerTagState } from "../lib/offer-tag";
 
 type ReferenceData = ReturnType<typeof useApplicationReferenceData>;
 
@@ -52,6 +53,9 @@ interface EditApplicationDialogProps {
   createPartnerCollege: ReferenceData["createPartnerCollege"];
   createProgram: ReferenceData["createProgram"];
   fetchDistinctProgramNames: ReferenceData["fetchDistinctProgramNames"];
+  /** The application's current stage and its pipeline's stages (EDGEX-230): lets the Offer type field warn about a mismatch. */
+  stage?: ApplicationStage | null;
+  pipelineStages?: ApplicationStage[];
 }
 
 /**
@@ -75,6 +79,8 @@ export function EditApplicationDialog({
   createPartnerCollege,
   createProgram,
   fetchDistinctProgramNames,
+  stage,
+  pipelineStages,
 }: EditApplicationDialogProps) {
   const [saving, setSaving] = useState(false);
   const [universityName, setUniversityName] = useState("");
@@ -410,6 +416,13 @@ export function EditApplicationDialog({
                   <SelectItem value="unconditional">Unconditional Offer</SelectItem>
                 </SelectContent>
               </Select>
+              {stage && offerTagState(offerType || null, stage, pipelineStages ?? []) === "check" && (
+                <p data-testid="offer-check-note" className="m-0 text-[12px] leading-4 text-ds-muted">
+                  {offerKindOfStage(stage)
+                    ? `This application is in ${stage.name}, so it will show "Check offer" until the offer type matches the stage.`
+                    : `This application is in ${stage.name}, so it will show "Check offer" until it's moved.`}
+                </p>
+              )}
             </div>
           </div>
 

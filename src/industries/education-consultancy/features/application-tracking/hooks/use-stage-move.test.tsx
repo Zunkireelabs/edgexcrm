@@ -30,11 +30,11 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-function Harness({ start = "s0", canManage = true, onChange = vi.fn(), appId = "app-1" }: { start?: string; canManage?: boolean; onChange?: (id: string, status: string) => void; appId?: string }) {
+function Harness({ start = "s0", canManage = true, onChange = vi.fn(), appId = "app-1" }: { start?: string; canManage?: boolean; onChange?: (id: string, status: string, offer?: unknown) => void; appId?: string }) {
   const [stageId, setStageId] = useState(start);
   const move = useStageMove({
     applicationId: appId, stages: STAGES, currentStageId: stageId, canManage,
-    onStageChange: (id, status) => { setStageId(id); onChange(id, status); },
+    onStageChange: (id, status, offer) => { setStageId(id); if (offer === undefined) onChange(id, status); else onChange(id, status, offer); },
   });
   return (
     <>
@@ -64,6 +64,19 @@ describe("next-stage button", () => {
     expect(msg).toBe("Moved to Shortlisted");
     expect(opts.action?.label).toBe("Undo");
     expect(opts.duration).toBe(UNDO_MS);
+  });
+
+  it("EDGEX-230: carries the offer_type the server set with the move (and Undo carries the one it set back)", async () => {
+    fetchMock.mockImplementation(async (_u: string, init?: RequestInit) => {
+      const stage = JSON.parse(String(init?.body)).stage_id;
+      return { ok: true, json: async () => ({ data: { status: stage, offer_type: stage === "s1" ? "conditional" : null } }) };
+    });
+    const onChange = vi.fn();
+    render(<Harness onChange={onChange} />);
+    fireEvent.click(screen.getByTestId("stage-move-next"));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("s1", "s1", "conditional"));
+    await act(async () => { lastToast()[1].action!.onClick(); });
+    await waitFor(() => expect(onChange).toHaveBeenLastCalledWith("s0", "s0", null));
   });
 
   it("a double click is one request", async () => {

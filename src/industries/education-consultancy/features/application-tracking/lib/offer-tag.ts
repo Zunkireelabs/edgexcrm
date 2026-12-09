@@ -73,6 +73,16 @@ export function offerTagState(
   return "show";
 }
 
+/** The offer_type an application ends up with after moving to `newStage` (what the server will do, for optimistic UI). */
+export function offerTypeAfterMove(
+  current: OfferType | null | undefined,
+  newStage: OfferStageLike | null | undefined,
+  pipelineStages: OfferStageLike[],
+): OfferType | null {
+  const next = offerTypeForStageMove(newStage, pipelineStages);
+  return next === undefined ? (current ?? null) : next;
+}
+
 export function offerLabel(offerType: OfferType): string {
   return offerType === "unconditional" ? "Unconditional offer" : "Conditional offer";
 }

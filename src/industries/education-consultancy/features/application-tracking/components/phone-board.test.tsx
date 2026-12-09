@@ -40,13 +40,13 @@ const app = (id: string, stage_id: string | null, extra: Partial<Application> = 
 const apps = [app("1", "s1"), app("2", "s1"), app("3", "s2"), app("4", "s3")];
 const pipelines = [{ id: "p1", is_default: true, position: 0 }];
 
-function serverFor(list: Application[]) {
+function serverFor(list: Application[], stg: ApplicationStage[] = stages) {
   const index = buildBoardIndex({
-    rows: list as unknown as IndexRow[], stages, pipelines, selectedPipelineId: "p1", pipelineStages: stages, sort: "stage", nowMs: Date.now(),
+    rows: list as unknown as IndexRow[], stages: stg, pipelines, selectedPipelineId: "p1", pipelineStages: stg, sort: "stage", nowMs: Date.now(),
   });
   const byId = new Map(list.map((a) => [a.id, a]));
-  const cards = firstPageIds(index, stages).map((id) => byId.get(id)!);
-  const board = assembleBoardPayload(index, stages, cards, false);
+  const cards = firstPageIds(index, stg).map((id) => byId.get(id)!);
+  const board = assembleBoardPayload(index, stg, cards, false);
   const fetchPage = vi.fn(async (sid: string, offset: number) => {
     const col = index.byStage[sid] ?? [];
     const items = col.slice(offset, offset + 25);
@@ -318,3 +318,58 @@ describe("phone-board helpers", () => {
     expect(moveCardBetweenColumns(cols, { appId: "a", from: "s1", to: "s1", moved: a })).toBe(cols);
   });
 });
+
+// EDGEX-230: the server moves offer_type with the stage; the phone card must show the answer without a reload.
+describe("Move to stage sheet: offer_type follows the move (EDGEX-230)", () => {
+  const offerStages = [
+    stage({ id: "o1", name: "Applied", slug: "applied", position: 1 }),
+    stage({ id: "o2", name: "Conditional Offer", slug: "conditional_offer", position: 3 }),
+    stage({ id: "o3", name: "Deposit", slug: "deposit", position: 5 }),
+  ];
+  /** The card once it has landed in the column (waits for the move to finish). */
+  const cardIn = (col: string, appId: string) =>
+    waitFor(() => {
+      const el = columnOf(col)?.querySelector<HTMLElement>(`[data-app-id="${appId}"]`);
+      if (!el) throw new Error(`card ${appId} not in column ${col} yet`);
+      return el;
+    });
+  async function openAndMove(list: Application[], toName: string, response: Record<string, unknown>) {
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ data: response }) });
+    const { board, fetchPage } = serverFor(list, offerStages);
+    render(
+      <ApplicationsBoard
+        stages={offerStages} board={board} fetchPage={fetchPage} stageTotals={{}} pipelineId="p1" userId="u1"
+        canManageApplications isAdmin onRefresh={vi.fn()} onAddToStage={vi.fn()} onEditStages={vi.fn()} phone
+      />,
+    );
+    await screen.findByTestId("stage-strip");
+    const card = screen.getAllByTestId("application-card")[0];
+    const appId = card.getAttribute("data-app-id")!;
+    fireEvent.click(within(card).getByTestId("card-move"));
+    const sheet = await screen.findByTestId("move-stage-sheet");
+    fireEvent.click(within(sheet).getAllByRole("option").find((o) => o.textContent?.startsWith(toName))!);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    return appId;
+  }
+
+  it("an unconditional card in Applied (Check offer) moved to Conditional Offer: the server sets conditional, so the tag is gone (column says it)", async () => {
+    const appId = await openAndMove([app("1", "o1", { offer_type: "unconditional" })], "Conditional Offer", { status: "conditional_offer", offer_type: "conditional" });
+    const moved = await cardIn("o2", appId);
+    expect(within(moved).queryByTestId("offer-check-tag")).toBeNull();
+    expect(within(moved).queryByText(/offer$/)).toBeNull();
+  });
+
+  it("the server's offer_type wins: a move back to Applied that cleared it leaves no tag", async () => {
+    const appId = await openAndMove([app("1", "o2", { offer_type: "conditional" })], "Applied", { status: "applied", offer_type: null });
+    const moved = await cardIn("o1", appId);
+    expect(within(moved).queryByTestId("offer-check-tag")).toBeNull();
+    expect(within(moved).queryByText(/offer$/)).toBeNull();
+  });
+
+  it("an answer without offer_type keeps the card's own value (old server / mock): Applied + conditional reads Check offer", async () => {
+    const appId = await openAndMove([app("1", "o2", { offer_type: "conditional" })], "Applied", { status: "applied" });
+    const moved = await cardIn("o1", appId);
+    expect(within(moved).getByTestId("offer-check-tag")).toBeInTheDocument();
+  });
+});
+

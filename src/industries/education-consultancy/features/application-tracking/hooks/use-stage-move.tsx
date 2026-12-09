@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { TrophyIcon } from "@/components/icons";
-import type { ApplicationStage } from "@/types/database";
+import type { Application, ApplicationStage } from "@/types/database";
 import { confirmKind, type ConfirmKind } from "../lib/stage-move";
 
 export const UNDO_MS = 8000;
@@ -24,7 +24,13 @@ export interface StageMove {
   cancel: () => void;
 }
 
-async function patchStage(applicationId: string, stageId: string): Promise<string | null> {
+/** What the PATCH answered: the new status slug, and the offer_type the server set with the move (EDGEX-230; undefined = not in the answer). */
+interface StagePatchResult {
+  status: string | null;
+  offerType?: Application["offer_type"];
+}
+
+async function patchStage(applicationId: string, stageId: string): Promise<StagePatchResult> {
   const res = await fetch(`/api/v1/applications/${applicationId}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
@@ -32,7 +38,14 @@ async function patchStage(applicationId: string, stageId: string): Promise<strin
   });
   if (!res.ok) throw new Error("stage update failed");
   const { data } = await res.json();
-  return (data?.status as string | undefined) ?? null;
+  const offerType = data && "offer_type" in data ? (data.offer_type as Application["offer_type"]) : undefined;
+  return { status: (data?.status as string | undefined) ?? null, offerType };
+}
+
+/** onStageChange with the third argument only when the server sent offer_type (keeps the 2-argument call otherwise). */
+function notify(cb: (id: string, status: string, offerType?: Application["offer_type"]) => void, id: string, status: string, offerType: Application["offer_type"] | undefined) {
+  if (offerType === undefined) cb(id, status);
+  else cb(id, status, offerType);
 }
 
 export function useStageMove({
@@ -42,7 +55,7 @@ export function useStageMove({
   stages: ApplicationStage[];
   currentStageId: string;
   canManage: boolean;
-  onStageChange: (newStageId: string, newStatus: string) => void;
+  onStageChange: (newStageId: string, newStatus: string, offerType?: Application["offer_type"]) => void;
 }): StageMove {
   const [movingTo, setMovingTo] = useState<string | null>(null);
   const [pending, setPending] = useState<StageMove["pending"]>(null);
@@ -68,8 +81,8 @@ export function useStageMove({
     const fromId = currentStageId;
     const from = stages.find((s) => s.id === fromId) ?? null;
     try {
-      const status = await patchStage(applicationId, target.id);
-      onStageChange(target.id, status ?? target.slug);
+      const moved = await patchStage(applicationId, target.id);
+      notify(onStageChange, target.id, moved.status ?? target.slug, moved.offerType);
 
       const undo = async () => {
         toastId.current = null;
@@ -78,7 +91,7 @@ export function useStageMove({
         setMovingTo(from.id);
         try {
           const back = await patchStage(applicationId, from.id);
-          onStageChange(from.id, back ?? from.slug);
+          notify(onStageChange, from.id, back.status ?? from.slug, back.offerType);
           toast.success(`Moved back to ${from.name}`);
         } catch {
           toast.error("Couldn't undo. Move it back from the stage bar.");

@@ -17,8 +17,15 @@ export function getDescription(activity: LeadActivity, teamEmails: Record<string
 
   if (activity.action === "application.stage_changed") {
     const newStage = changes.patch?.new as Record<string, unknown> | null;
-    if (newStage?.status) return `Stage changed to "${newStage.status}"`;
-    return "Stage changed";
+    // EDGEX-230: the server moved offer_type with the stage; say so, so staff can see why the tag changed.
+    const follow = changes.offer_follow;
+    const offerNote = !follow
+      ? ""
+      : follow.new === "conditional" || follow.new === "unconditional"
+        ? ` · Offer type set to ${follow.new === "conditional" ? "Conditional" : "Unconditional"}`
+        : " · Offer type cleared";
+    if (newStage?.status) return `Stage changed to "${newStage.status}"${offerNote}`;
+    return `Stage changed${offerNote}`;
   }
 
   if (activity.action === "application.note_added") {

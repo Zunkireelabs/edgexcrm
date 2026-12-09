@@ -24,6 +24,7 @@ import {
 import { validate, required, maxLength } from "@/lib/api/validation";
 import { createRequestLogger } from "@/lib/logger";
 import { scopedClient } from "@/lib/supabase/scoped";
+import { offerTypeForNewApplication } from "@/lib/applications/offer-default";
 import { getFeatureAccess } from "@/industries/_loader";
 import { FEATURES } from "@/industries/_registry";
 import { createAuditLog, emitEvent } from "@/lib/api/audit";
@@ -332,6 +333,10 @@ export async function POST(request: NextRequest, context: RouteContext) {
   }
   if (body.offer_type && ["conditional", "unconditional"].includes(String(body.offer_type))) {
     insert.offer_type = body.offer_type;
+  } else if (body.offer_type === undefined) {
+    // EDGEX-230: created straight into an offer stage -> the offer type of that stage (never overrides an explicit value).
+    const stageOffer = await offerTypeForNewApplication(db, stageId);
+    if (stageOffer) insert.offer_type = stageOffer;
   }
   if (body.agent_id) insert.agent_id = String(body.agent_id);
   if (body.applied_date) insert.applied_date = String(body.applied_date);

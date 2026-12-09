@@ -156,11 +156,13 @@ export function ApplicationDetailPage({
     router.refresh();
   }
 
-  const handleStageChange = useCallback((newStageId: string, newStatus: string) => {
+  const handleStageChange = useCallback((newStageId: string, newStatus: string, offerType?: Application["offer_type"]) => {
     setApplication((prev) => ({
       ...prev,
       stage_id: newStageId,
       status: newStatus,
+      // EDGEX-230: the server moves offer_type with the stage; show it without waiting for the refresh.
+      ...(offerType !== undefined ? { offer_type: offerType } : {}),
       application_stages: stages.find((s) => s.id === newStageId) ?? prev.application_stages,
     }));
     router.refresh();
@@ -535,6 +537,8 @@ export function ApplicationDetailPage({
         createPartnerCollege={createPartnerCollege}
         createProgram={createProgram}
         fetchDistinctProgramNames={fetchDistinctProgramNames}
+        stage={currentStage ?? null}
+        pipelineStages={pipelineStages}
       />
     </div>
   );

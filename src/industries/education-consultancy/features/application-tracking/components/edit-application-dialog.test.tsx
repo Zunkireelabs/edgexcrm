@@ -241,3 +241,41 @@ describe("EditApplicationDialog — Program suggestions (EDGEX-228)", () => {
     expect(program.value).toBe("BTech in Civil Engineering");
   });
 });
+
+describe("EDGEX-230: Offer type field warns when it would show 'Check offer'", () => {
+  const stages = [
+    { id: "applied", slug: "applied", name: "Applied", position: 1, terminal_type: null, is_terminal: false, pipeline_id: "p1" },
+    { id: "cond", slug: "conditional_offer", name: "Conditional Offer", position: 3, terminal_type: null, is_terminal: false, pipeline_id: "p1" },
+    { id: "dep", slug: "deposit", name: "Deposit", position: 5, terminal_type: null, is_terminal: false, pipeline_id: "p1" },
+  ] as unknown as import("@/types/database").ApplicationStage[];
+  const note = () => screen.queryByTestId("offer-check-note");
+  const offerSelect = () => selects()[4];
+
+  it("in Applied: picking an offer type shows the note; clearing it removes it; saving is not blocked", async () => {
+    renderDialog(app({ stage_id: "applied" }), { stage: stages[0], pipelineStages: stages });
+    expect(note()).toBeNull();
+    fireEvent.change(offerSelect(), { target: { value: "conditional" } });
+    expect(note()).toHaveTextContent('This application is in Applied, so it will show "Check offer" until it\'s moved.');
+    fireEvent.change(offerSelect(), { target: { value: "" } });
+    expect(note()).toBeNull();
+    fireEvent.change(offerSelect(), { target: { value: "conditional" } });
+    expect(save()).not.toBeDisabled();
+  });
+
+  it("in Conditional Offer: the matching kind has no note, the other kind does", () => {
+    renderDialog(app({ stage_id: "cond" }), { stage: stages[1], pipelineStages: stages });
+    fireEvent.change(offerSelect(), { target: { value: "conditional" } });
+    expect(note()).toBeNull();
+    fireEvent.change(offerSelect(), { target: { value: "unconditional" } });
+    expect(note()).toHaveTextContent("until the offer type matches the stage");
+  });
+
+  it("after the offer stages, or with no stage given: no note", () => {
+    renderDialog(app({ stage_id: "dep", offer_type: "conditional" }), { stage: stages[2], pipelineStages: stages });
+    expect(note()).toBeNull();
+    cleanup();
+    renderDialog(app({ offer_type: "conditional" }));
+    expect(note()).toBeNull();
+  });
+});
+

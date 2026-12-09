@@ -32,6 +32,7 @@ import { matchesBelowMd } from "../hooks/use-below-md";
 import { STUCK_DAYS, daysInStage, isFinishedStage } from "../lib/card-metrics";
 import { type BoardPayload } from "../lib/board-index";
 import { applyMoveCounts, columnMoreCount } from "../lib/board-moves";
+import { offerTypeAfterMove } from "../lib/offer-tag";
 import {
   EMPTY_PREFS,
   isStageCollapsed,
@@ -330,9 +331,12 @@ export function ApplicationsBoard({
       }
       // Counts follow the move at once (the refresh below then brings the server's exact numbers).
       const wasStuck = !isFinishedStage(stageMap.get(sourceCol)) && daysInStage(app.stage_changed_at) >= STUCK_DAYS;
+      // EDGEX-230: the server moves offer_type with the stage; mirror it at once so the card never flashes "Check offer".
+      const predictedOffer = offerTypeAfterMove(app.offer_type, stageMap.get(targetCol), stages);
       setColumns((prev) => {
         const counts = applyMoveCounts(prev[sourceCol], prev[targetCol], { wasStuck, wasLoaded: true });
-        return { ...prev, [sourceCol]: counts.src, [targetCol]: counts.dst };
+        const dstCards = counts.dst.cards.map((a) => (a.id === appId ? { ...a, offer_type: predictedOffer } : a));
+        return { ...prev, [sourceCol]: counts.src, [targetCol]: { ...counts.dst, cards: dstCards } };
       });
 
       try {
@@ -346,7 +350,15 @@ export function ApplicationsBoard({
         const { data: updated } = await res.json();
         const newStatus: string = (updated as Application)?.status ?? app.status;
 
-        const moved: Application = { ...app, stage_id: targetCol, stage_changed_at: new Date().toISOString(), status: newStatus };
+        // The server's row is the truth for offer_type (it follows the stage move, EDGEX-230).
+        const serverOffer = (updated as Application | null)?.offer_type;
+        const moved: Application = {
+          ...app,
+          stage_id: targetCol,
+          stage_changed_at: new Date().toISOString(),
+          status: newStatus,
+          offer_type: serverOffer !== undefined ? serverOffer : predictedOffer,
+        };
         pinRef.current = { appId, stageId: targetCol, card: moved };
         setColumns((prev) => {
           const next = { ...prev };
@@ -368,7 +380,7 @@ export function ApplicationsBoard({
 
       prevColumnsRef.current = null;
     },
-    [columns, stageMap, onRefresh],
+    [columns, stageMap, stages, onRefresh],
   );
 
   const handleOpenDetail = useCallback(

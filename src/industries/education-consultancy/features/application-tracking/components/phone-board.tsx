@@ -185,6 +185,8 @@ export function PhoneBoard({
           placed_stage_id: to,
           stage_changed_at: new Date().toISOString(),
           status: json.data?.status ?? app.status,
+          // EDGEX-230: the server moves offer_type with the stage; the response row is the truth.
+          offer_type: json.data?.offer_type !== undefined ? json.data.offer_type : app.offer_type,
         };
         pinRef.current = { appId: app.id, stageId: to, card: moved };
         setColumns((prev) => moveCardBetweenColumns(prev, { appId: app.id, from, to, moved, fromStage: stageById.get(from) }));
