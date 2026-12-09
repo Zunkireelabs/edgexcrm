@@ -29,6 +29,7 @@ import { OtherApplicationsSection } from "../components/other-applications";
 import { StageStepperHorizontal } from "../components/stage-stepper-horizontal";
 import { StageMoveBlock, StageMoveConfirm } from "../components/stage-move-controls";
 import { useStageMove } from "../hooks/use-stage-move";
+import { composeOrMailto } from "@/industries/_shared/features/email/lib/compose-bus";
 import { nextStage } from "../lib/stage-move";
 import { resolvePipelineStages } from "../lib/pipeline-stages";
 import { ApplicationTabs } from "../components/application-tabs";
@@ -314,8 +315,8 @@ export function ApplicationDetailPage({
                 displayId={leadForCard.display_id ?? null}
                 created={studentCreated}
                 phone={leadForCard.phone} email={leadForCard.email}
-                // Email keeps what this page always did: open the student's mail app (not the lead page's composer).
-                onEmail={() => { if (leadForCard.email) window.location.href = `mailto:${leadForCard.email}`; }}
+                // EDGEX-238: opens the EdgeX email pop-up (student pre-filled, linked to the lead); mailto when it cannot send in-app.
+                onEmail={() => { if (leadForCard.email) void composeOrMailto({ to: leadForCard.email, leadId: leadForCard.id, firstName: leadForCard.first_name, lastName: leadForCard.last_name }); }}
                 onNote={() => setTabRequest((r) => ({ kind: "note", nonce: (r?.nonce ?? 0) + 1 }))}
                 onTask={() => setTabRequest((r) => ({ kind: "task", nonce: (r?.nonce ?? 0) + 1 }))}
                 more={<ApplicationMoreMenu applicationId={application.id} />}

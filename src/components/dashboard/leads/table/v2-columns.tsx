@@ -4,6 +4,7 @@
 // filter key) layered onto the existing registry. The grid renders its own th/td shells, so a
 // column without a `cell` here reuses the children of the legacy renderTd element.
 
+import { composeOrMailto } from "@/industries/_shared/features/email/lib/compose-bus";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import {
@@ -264,7 +265,7 @@ function EmailCell({ lead }: { lead: Lead }) {
   return (
     <a
       href={`mailto:${lead.email}`}
-      onClick={(e) => e.stopPropagation()}
+      onClick={(e) => { e.stopPropagation(); e.preventDefault(); void composeOrMailto({ to: lead.email!, leadId: lead.id, firstName: lead.first_name, lastName: lead.last_name }); }}
       title={lead.email}
       className="block truncate text-ds-accent hover:underline"
     >
