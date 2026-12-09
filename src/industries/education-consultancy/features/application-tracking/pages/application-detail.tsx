@@ -416,7 +416,7 @@ export function ApplicationDetailPage({
               )}
               {offerTag === "show" && application.offer_type && (
                 <span
-                  className={`inline-block text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                  className={`inline-flex h-5 items-center rounded-[6px] px-[7px] text-[11.5px] font-medium ${
                     application.offer_type === "unconditional"
                       ? "bg-teal-100 text-teal-700"
                       : "bg-yellow-100 text-yellow-700"

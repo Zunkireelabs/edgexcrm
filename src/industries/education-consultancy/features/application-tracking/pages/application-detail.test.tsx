@@ -153,6 +153,7 @@ describe("ApplicationDetailPage layout", () => {
     // show: after the offer stages
     r = page("s2", "conditional");
     expect(mid().getByText("Conditional Offer")).toBeInTheDocument();
+    expect(mid().getByText("Conditional Offer").className).toContain("rounded-[6px]"); // same tag shape as the Check offer tag
     expect(screen.queryByTestId("offer-check-tag")).toBeNull();
     r.unmount();
     // none
