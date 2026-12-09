@@ -176,6 +176,8 @@ function GenericEditor({
       options={options}
       onChange={setDraft}
       suggestions={suggestions}
+      widthClass="w-[340px]"
+      onCancel={onDone}
       onApply={() => {
         if (!existing && !canAdd) return;
         onChange(upsertCondition(tree, draft));

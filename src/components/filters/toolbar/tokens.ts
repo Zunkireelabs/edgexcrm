@@ -61,3 +61,14 @@ export const KBD =
 export const FILTER_BOX =
   "flex size-[14px] shrink-0 items-center justify-center rounded-[4px] shadow-[inset_0_0_0_1px_rgba(0,0,0,.2),0_1px_1px_rgba(0,0,0,.04)]";
 export const FILTER_BOX_ON = "bg-[#266df0] shadow-none";
+
+/** Text-field look (EDGEX-236): thin ring, a darker ring on focus, no blue glow. */
+export const FIELD_BOX =
+  "h-8 w-full min-w-0 rounded-[8px] bg-white text-[14px] text-ds-ink outline-none shadow-[0_0_0_.5px_rgba(0,0,0,.14),0_1px_2px_rgba(0,0,0,.05)] placeholder:text-black/[.40] focus:shadow-[0_0_0_1px_rgba(0,0,0,.28)]";
+
+/** Segmented switch (affectUI): track, option and active option. */
+export const SEG_TRACK = "inline-flex items-center rounded-[8px] bg-black/[.04] p-0.5";
+export const SEG_OPT =
+  "inline-flex h-6 items-center gap-0.5 whitespace-nowrap rounded-[6px] px-2 text-[12px] font-medium text-black/[.61] outline-none transition-colors hover:text-black/[.75] focus-visible:ring-1 focus-visible:ring-black/[.28]";
+export const SEG_OPT_ON =
+  "bg-white text-ds-ink shadow-[0_0_0_.5px_rgba(0,0,0,.06),0_1px_1px_-1px_rgba(0,0,0,.1),0_1px_2px_rgba(0,0,0,.05)] hover:text-ds-ink";

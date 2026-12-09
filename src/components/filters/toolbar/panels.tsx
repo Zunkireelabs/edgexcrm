@@ -158,7 +158,14 @@ export function FieldMenuPanel({ fields, mostUsedKeys, activeCount, onSelect }: 
         <FieldIcon field={field} className="size-4 shrink-0 text-black/[.56] group-hover:text-ds-ink group-data-[active=true]:text-ds-ink" />
         <span className="truncate">{field.label}</span>
         <span className="ml-auto flex items-center gap-1">
-          {n !== undefined && n > 0 && <span className={META}>{n}</span>}
+          {n !== undefined && n > 0 && (
+            <span
+              aria-label={`${n} active`}
+              className="inline-flex h-4 min-w-4 items-center justify-center rounded-[5px] bg-black/[.06] px-1 text-[11px] font-medium text-ds-ink"
+            >
+              {n}
+            </span>
+          )}
           <CaretRightIcon className="size-3 text-black/[.40]" />
         </span>
       </button>
@@ -318,7 +325,7 @@ export function ValuesPanel({ field, rows, selected, onToggle, countsLoading, lo
             data-testid="filter-clear"
             onClick={onClear}
             disabled={selected.length === 0}
-            className="ml-auto rounded-[6px] px-1.5 py-0.5 font-medium text-[#266df0] hover:bg-black/[.04] disabled:pointer-events-none disabled:text-black/[.38]"
+            className="ml-auto rounded-[6px] px-1.5 py-0.5 font-medium text-black/[.63] hover:bg-black/[.04] hover:text-ds-ink disabled:pointer-events-none disabled:text-black/[.40]"
           >
             Clear
           </button>
