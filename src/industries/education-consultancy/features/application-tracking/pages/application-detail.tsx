@@ -382,7 +382,7 @@ export function ApplicationDetailPage({
         </aside>
 
         {/* ── MIDDLE: header + tabs ── */}
-        <main data-testid="application-middle" className={`flex min-w-0 flex-1 flex-col overflow-y-auto ${THIN_SCROLL} max-[1199px]:overflow-visible`}>
+        <main data-testid="application-middle" className={`flex min-w-0 flex-1 flex-col overflow-y-auto ${THIN_SCROLL} max-[1199px]:flex-none max-[1199px]:overflow-visible`}>
           <div className="space-y-3 border-b border-[#e8e9eb] p-4">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex-1 min-w-0">

@@ -120,6 +120,8 @@ describe("ApplicationDetailPage layout", () => {
     expect(within(right).getByTestId("app-others")).toBeInTheDocument();
     expect(within(left).queryByTestId("app-others")).toBeNull();
     expect(details.compareDocumentPosition(within(right).getByTestId("app-others")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Stacked (under 1200px) the middle column is only as tall as its content, so there is no blank gap before Details.
+    expect(mid.className).toContain("max-[1199px]:flex-none");
     // The right column follows the middle one (left, middle, right).
     expect(mid.compareDocumentPosition(right) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
