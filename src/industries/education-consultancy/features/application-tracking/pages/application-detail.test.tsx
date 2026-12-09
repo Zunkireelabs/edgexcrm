@@ -365,7 +365,7 @@ describe("unchanged behaviour", () => {
     expect(call[0]).toBe("/api/v1/applications/a2");
     expect(JSON.parse((call[1] as RequestInit).body as string)).toEqual({
       university_name: "Arden Two", program_name: "MBA", intake_term: "Sep 2026", countries: ["UK"], degree_level: null,
-      field_of_study: null, application_deadline: null, notes: "a note", agent_id: null,
+      field_of_study: null, application_deadline: null, offer_letter_url: null, notes: "a note", agent_id: null,
     }); // no offer_type / applied_date / intake_start_date keys at all (EDGEX-230/233)
   });
 

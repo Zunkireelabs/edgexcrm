@@ -102,6 +102,7 @@ export function EditApplicationDialog({
   const [countries, setCountries] = useState<string[]>([]);
   const [degreeLevel, setDegreeLevel] = useState("");
   const [fieldOfStudy, setFieldOfStudy] = useState("");
+  const [offerLetterUrl, setOfferLetterUrl] = useState("");
   const [deadline, setDeadline] = useState("");
   const [notes, setNotes] = useState("");
   const [agentId, setAgentId] = useState("");
@@ -155,6 +156,7 @@ export function EditApplicationDialog({
     setDegreeLevel(application.degree_level ?? "");
     setFieldOfStudy(application.field_of_study ?? "");
     setDeadline(application.application_deadline ?? "");
+    setOfferLetterUrl(application.offer_letter_url ?? "");
     setNotes(application.notes ?? "");
     setAgentId(application.agent_id ?? "");
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -227,7 +229,7 @@ export function EditApplicationDialog({
         ? [intakeMonth, intakeYear].filter(Boolean).join(" ") || null
         : application.intake_term;
 
-      // EDGEX-230/233: the dialog no longer shows or sends offer_type / offer_letter_url / applied_date / intake_start_date
+      // EDGEX-230/233: the dialog no longer shows or sends offer_type / applied_date / intake_start_date
       // (the keys are absent, NOT null), so saving never touches what is stored for them.
       const patch: Record<string, unknown> = {
         university_name: universityName.trim(),
@@ -237,6 +239,7 @@ export function EditApplicationDialog({
         degree_level: degreeLevel && degreeLevel !== "__none__" ? degreeLevel : null,
         field_of_study: fieldOfStudy && fieldOfStudy !== "__none__" ? fieldOfStudy : null,
         application_deadline: deadline || null,
+        offer_letter_url: offerLetterUrl.trim() || null,
         notes: notes.trim() || null,
         agent_id: agentId && agentId !== "__none__" ? agentId : null,
       };
@@ -266,7 +269,7 @@ export function EditApplicationDialog({
 
   // EDGEX-224: closing with changed values asks "Discard your changes?"; after a save it closes with no question.
   const { isDirty } = useChangeSnapshot(
-    { universityName, programName, intakeMonth, intakeYear, countries, degreeLevel, fieldOfStudy, deadline, notes, agentId },
+    { universityName, programName, intakeMonth, intakeYear, countries, degreeLevel, fieldOfStudy, deadline, offerLetterUrl, notes, agentId },
     `${open}:${application.id}:${fillCount}`,
   );
   const guard = useDiscardGuard({ isDirty, onClose: () => onOpenChange(false), onOpen: () => onOpenChange(true) });
@@ -393,6 +396,11 @@ export function EditApplicationDialog({
               <Label htmlFor="edit-app-deadline">Application deadline</Label>
               <Input id="edit-app-deadline" type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} />
             </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="edit-app-offer-url">Offer letter URL</Label>
+            <Input id="edit-app-offer-url" type="url" value={offerLetterUrl} onChange={(e) => setOfferLetterUrl(e.target.value)} placeholder="https://..." />
           </div>
 
           <div className="grid grid-cols-2 gap-3">

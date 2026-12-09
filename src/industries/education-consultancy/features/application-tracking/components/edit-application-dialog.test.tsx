@@ -103,7 +103,7 @@ describe("EditApplicationDialog", () => {
     expect(url).toBe("/api/v1/applications/a1");
     expect(Object.keys(JSON.parse(init.body as string)).sort()).toEqual(
       ["agent_id", "application_deadline", "countries", "degree_level", "field_of_study", "intake_term",
-        "notes", "program_name", "university_name"].sort(),
+        "notes", "offer_letter_url", "program_name", "university_name"].sort(),
     );
     expect(JSON.parse(init.body as string)).toMatchObject({ university_name: "Arden Two", program_name: "MBA", degree_level: "Masters", notes: "a note" });
     await waitFor(() => expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ university_name: "Saved" })));
@@ -243,22 +243,23 @@ describe("EditApplicationDialog — Program suggestions (EDGEX-228)", () => {
 });
 
 describe("EDGEX-230: Offer type is hidden and never sent (an Edit save must not wipe the stored value)", () => {
-  it("shows no Offer type / Offer letter URL field, whatever the stored value is", () => {
+  it("shows no Offer type field, whatever the stored value is, but Offer letter URL stays (so a stored link is visible and editable)", () => {
     renderDialog(app({ offer_type: "conditional", offer_letter_url: "https://x.test/letter.pdf" }));
     expect(screen.queryByText("Offer type")).toBeNull();
-    expect(screen.queryByText("Offer letter URL")).toBeNull();
+    expect((document.getElementById("edit-app-offer-url") as HTMLInputElement).value).toBe("https://x.test/letter.pdf");
     expect(screen.queryByTestId("offer-check-note")).toBeNull();
     expect(screen.queryByText(/Conditional Offer|Unconditional Offer/)).toBeNull();
   });
 
-  it("the save body has NO offer_type / offer_letter_url keys at all (not null), even when values are stored", async () => {
+  it("the save body has NO offer_type key at all (not null), and sends offer_letter_url as it is", async () => {
     renderDialog(app({ offer_type: "conditional", offer_letter_url: "https://x.test/letter.pdf" }));
     fireEvent.change(university(), { target: { value: "Arden Two" } });
     fireEvent.click(save());
     await waitFor(() => expect(patches()).toHaveLength(1));
     const body = JSON.parse((patches()[0][1] as RequestInit).body as string);
     expect("offer_type" in body).toBe(false);
-    expect("offer_letter_url" in body).toBe(false);
+    expect(body.offer_letter_url).toBe("https://x.test/letter.pdf");
+    fireEvent.change(document.getElementById("edit-app-offer-url")!, { target: { value: "" } });
   });
 });
 
@@ -270,12 +271,12 @@ describe("EDGEX-233: Applied date and Intake / start date are not fields, and ne
     expect(document.getElementById("edit-app-applied-date")).toBeNull();
     expect(document.getElementById("edit-app-intake-start")).toBeNull();
   });
-  it("the save body has none of offer_type / offer_letter_url / applied_date / intake_start_date, even when stored", async () => {
+  it("the save body has none of offer_type / applied_date / intake_start_date, even when stored", async () => {
     renderDialog(app({ offer_type: "conditional", offer_letter_url: "https://x.test/a.pdf", applied_date: "2026-03-01", intake_start_date: "2026-09-01" }));
     fireEvent.change(university(), { target: { value: "Arden Two" } });
     fireEvent.click(save());
     await waitFor(() => expect(patches()).toHaveLength(1));
     const body = JSON.parse((patches()[0][1] as RequestInit).body as string);
-    for (const k of ["offer_type", "offer_letter_url", "applied_date", "intake_start_date"]) expect(k in body).toBe(false);
+    for (const k of ["offer_type", "applied_date", "intake_start_date"]) expect(k in body).toBe(false);
   });
 });

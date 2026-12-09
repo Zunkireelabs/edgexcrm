@@ -24,18 +24,12 @@ export function getDescription(activity: LeadActivity, teamEmails: Record<string
 
   if (activity.action === "application.stage_changed") {
     const newStage = changes.patch?.new as Record<string, unknown> | null;
-    // EDGEX-230: the server moved offer_type with the stage; say so, so staff can see why the tag changed.
-    const follow = changes.offer_follow;
-    const offerNote = !follow
-      ? ""
-      : follow.new === "conditional" || follow.new === "unconditional"
-        ? ` · Offer type set to ${follow.new === "conditional" ? "Conditional" : "Unconditional"}`
-        : " · Offer type cleared";
+    // Offer type is hidden in the UI (EDGEX-230): changes.offer_follow stays in the audit row as data only, never printed.
     // EDGEX-233: the server filled in the Applied date because the application reached the submit stage.
     const applied = changes.applied_follow?.new as string | null | undefined;
     const appliedNote = applied ? ` · Applied date set to ${shortDate(applied)}` : "";
-    if (newStage?.status) return `Stage changed to "${newStage.status}"${offerNote}${appliedNote}`;
-    return `Stage changed${offerNote}${appliedNote}`;
+    if (newStage?.status) return `Stage changed to "${newStage.status}"${appliedNote}`;
+    return `Stage changed${appliedNote}`;
   }
 
   if (activity.action === "application.note_added") {
@@ -48,7 +42,8 @@ export function getDescription(activity: LeadActivity, teamEmails: Record<string
   if (activity.action === "application.updated") {
     const patch = changes.patch?.new as Record<string, unknown> | null;
     if (!patch) return "Application updated";
-    const fields = Object.keys(patch).filter((k) => k !== "updated_at");
+    // offer_type is never named (hidden field): an explicit edit of it, e.g. an Undo restore, is not a visible change.
+    const fields = Object.keys(patch).filter((k) => k !== "updated_at" && k !== "offer_type");
     if (fields.length === 0) return "Application updated";
     if (fields.length === 1) {
       const label = FIELD_LABELS[fields[0]] ?? fields[0].replace(/_/g, " ");
@@ -67,7 +62,6 @@ const FIELD_LABELS: Record<string, string> = {
   program_name: "program",
   intake_term: "intake term",
   country: "country",
-  offer_type: "offer type",
   offer_letter_url: "offer letter URL",
   application_deadline: "deadline",
   application_fee_paid: "application fee",
