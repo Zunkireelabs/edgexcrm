@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { getDescription } from "./application-activity-timeline";
+import { getDescription, isHiddenUpdate } from "./application-activity-timeline";
 import type { LeadActivity } from "@/lib/supabase/queries";
 
 const row = (action: string, changes: LeadActivity["changes"]): LeadActivity =>
@@ -28,5 +28,20 @@ describe("getDescription: offer type is never named in Activity (EDGEX-230); the
   it("a plain stage move reads as before", () => {
     expect(getDescription(row("application.stage_changed", { patch }), {})).toBe('Stage changed to "applied"');
     expect(getDescription(row("application.stage_changed", {}), {})).toBe("Stage changed");
+  });
+});
+
+describe("isHiddenUpdate: an update row that only changed the hidden offer_type is not rendered (EDGEX-230)", () => {
+  const upd = (nu: Record<string, unknown>) => row("application.updated", { patch: { old: {}, new: nu } });
+  it("only offer_type (with or without updated_at) -> hidden", () => {
+    expect(isHiddenUpdate(upd({ offer_type: "conditional" }))).toBe(true);
+    expect(isHiddenUpdate(upd({ offer_type: null, updated_at: "x" }))).toBe(true);
+  });
+  it("any other field alongside, other actions, or an empty patch -> shown", () => {
+    expect(isHiddenUpdate(upd({ offer_type: null, notes: "x" }))).toBe(false);
+    expect(isHiddenUpdate(upd({ notes: "x" }))).toBe(false);
+    expect(isHiddenUpdate(upd({}))).toBe(false);
+    expect(isHiddenUpdate(row("application.updated", {}))).toBe(false);
+    expect(isHiddenUpdate(row("application.stage_changed", { patch: { old: {}, new: { offer_type: "x" } } }))).toBe(false);
   });
 });

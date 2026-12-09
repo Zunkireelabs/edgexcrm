@@ -15,6 +15,18 @@ function shortDate(ymd: string): string {
   return m ? `${MONTHS[Number(m[2]) - 1] ?? m[2]} ${Number(m[3])}` : ymd;
 }
 
+/**
+ * An update row whose only changed field is the hidden offer_type (e.g. an Undo that restores it) would read as a bare
+ * "Application updated" right after the stage change: it is not rendered at all (the audit row itself is kept).
+ */
+export function isHiddenUpdate(activity: LeadActivity): boolean {
+  if (activity.action !== "application.updated") return false;
+  const patch = (activity.changes || {}).patch?.new as Record<string, unknown> | null | undefined;
+  if (!patch) return false;
+  const fields = Object.keys(patch).filter((k) => k !== "updated_at");
+  return fields.length > 0 && fields.every((k) => k === "offer_type");
+}
+
 export function getDescription(activity: LeadActivity, teamEmails: Record<string, string>): string {
   const changes = activity.changes || {};
 
@@ -79,7 +91,8 @@ export function ApplicationActivityTimeline({
   timeline,
   teamMemberEmails,
 }: ApplicationActivityTimelineProps) {
-  if (timeline.length === 0) {
+  const visible = timeline.filter((a) => !isHiddenUpdate(a));
+  if (visible.length === 0) {
     return (
       <p className="text-sm text-muted-foreground text-center py-6">
         No activity recorded yet.
@@ -89,7 +102,7 @@ export function ApplicationActivityTimeline({
 
   return (
     <div className="space-y-1">
-      {timeline.map((activity) => {
+      {visible.map((activity) => {
         const description = getDescription(activity, teamMemberEmails);
         const userEmail = activity.user_id ? teamMemberEmails[activity.user_id] : null;
         const isStageChange = activity.action === "application.stage_changed";
