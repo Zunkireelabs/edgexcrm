@@ -126,15 +126,39 @@ describe("ApplicationDetailPage layout", () => {
     expect(mid.compareDocumentPosition(right) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("hides the offer-type pill when the stage already says it, keeps it when they differ (no status pill in the header)", () => {
-    const offerStages = [{ id: "s1", pipeline_id: "p1", name: "Conditional Offer", slug: "conditional-offer", color: "#000", position: 3, terminal_type: null, is_default: true }] as unknown as ApplicationStage[];
-    const { unmount } = render(<ApplicationDetailPage application={{ ...app("a2"), offer_type: "conditional" } as never} stages={offerStages} fullLead={lead} activityTimeline={[]} canEdit canDelete canManageFee currentUserId="u1" />);
-    expect(within(screen.getByTestId("application-middle")).queryByText("Conditional Offer")).toBeNull(); // stage bar + Stage tile say it
-    unmount();
-    // different stage name -> the pill stays (case-insensitive compare, so a differently cased match would still hide it)
-    render(<ApplicationDetailPage application={{ ...app("a2"), offer_type: "unconditional" } as never} stages={offerStages} fullLead={lead} activityTimeline={[]} canEdit canDelete canManageFee currentUserId="u1" />);
-    expect(within(screen.getByTestId("application-middle")).getByText("Unconditional Offer")).toBeInTheDocument();
-    expect(within(screen.getByTestId("application-middle")).queryByText("Conditional Offer")).toBeNull();
+  it("EDGEX-230: the offer tag follows the shared rule: hidden / Check offer / normal pill / none", () => {
+    const pl = [
+      { id: "s0", pipeline_id: "p1", name: "Applied", slug: "applied", color: "#000", position: 1, terminal_type: null, is_default: true },
+      { id: "s1", pipeline_id: "p1", name: "Conditional Offer", slug: "conditional-offer", color: "#000", position: 3, terminal_type: null, is_default: false },
+      { id: "s2", pipeline_id: "p1", name: "Deposit", slug: "deposit", color: "#000", position: 5, terminal_type: null, is_default: false },
+    ] as unknown as ApplicationStage[];
+    const page = (stage_id: string, offer_type: string | null) =>
+      render(<ApplicationDetailPage application={{ ...app("a2"), stage_id, offer_type } as never} stages={pl} fullLead={lead} activityTimeline={[]} canEdit canDelete canManageFee currentUserId="u1" />);
+    const mid = () => within(screen.getByTestId("application-middle"));
+    // hidden: Conditional Offer column + conditional
+    let r = page("s1", "conditional");
+    expect(mid().queryByText("Conditional Offer")).toBeNull();
+    expect(screen.queryByTestId("offer-check-tag")).toBeNull();
+    r.unmount();
+    // check: Conditional Offer column but unconditional
+    r = page("s1", "unconditional");
+    expect(screen.getByTestId("offer-check-tag")).toHaveTextContent("Check offer");
+    expect(mid().queryByText("Unconditional Offer")).toBeNull();
+    r.unmount();
+    // check: the East London case, Applied + conditional
+    r = page("s0", "conditional");
+    expect(screen.getByTestId("offer-check-tag")).toHaveAttribute("title", expect.stringContaining("is in Applied"));
+    expect(mid().queryByText("Conditional Offer")).toBeNull();
+    r.unmount();
+    // show: after the offer stages
+    r = page("s2", "conditional");
+    expect(mid().getByText("Conditional Offer")).toBeInTheDocument();
+    expect(screen.queryByTestId("offer-check-tag")).toBeNull();
+    r.unmount();
+    // none
+    r = page("s0", null);
+    expect(screen.queryByTestId("offer-check-tag")).toBeNull();
+    expect(mid().queryByText("Conditional Offer")).toBeNull();
   });
 
   it("Edit opens the dialog, and the page itself has no inline inputs", async () => {

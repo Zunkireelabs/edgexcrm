@@ -495,6 +495,7 @@ export function ApplicationsBoard({
         isAdmin={isAdmin}
         trackTime={!prefs.noAge.includes(stage.id)}
         assigneeNames={assigneeNames}
+        pipelineStages={stages}
         onOpenDetail={handleOpenDetail}
         onAdd={onAddToStage}
         onRename={renameStage}
@@ -559,6 +560,8 @@ export function ApplicationsBoard({
               application={activeApp}
               assigneeNames={assigneeNames}
               finished={isFinishedStage(stageMap.get(activeStageId ?? activeApp.stage_id))}
+              stage={stageMap.get(activeStageId ?? activeApp.stage_id) ?? null}
+              pipelineStages={stages}
             />
           ) : null}
         </DragOverlay>

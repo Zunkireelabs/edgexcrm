@@ -299,6 +299,8 @@ export function PhoneBoard({
                     showAge={!fin && trackTime(stage.id)}
                     onOpenDetail={onOpenDetail}
                     assigneeNames={assigneeNames}
+                    stage={stage}
+                    pipelineStages={stages}
                     onMoveRequest={onMoveRequest}
                   />
                 ))}

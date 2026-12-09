@@ -31,6 +31,8 @@ import { StageMoveBlock, StageMoveConfirm } from "../components/stage-move-contr
 import { useStageMove } from "../hooks/use-stage-move";
 import { nextStage } from "../lib/stage-move";
 import { resolvePipelineStages } from "../lib/pipeline-stages";
+import { offerTagState } from "../lib/offer-tag";
+import { OfferCheckTag } from "../components/offer-check-tag";
 import { ApplicationTabs } from "../components/application-tabs";
 import { useApplicationReferenceData } from "../hooks/use-application-reference-data";
 import { useEduTaxonomy } from "@/hooks/use-edu-taxonomy";
@@ -247,12 +249,9 @@ export function ApplicationDetailPage({
     return () => document.removeEventListener("keydown", onKey);
   }, [goApplication]);
 
-  // The offer-type pill is hidden when the current stage badge already says the same thing (e.g. stage "Conditional Offer"
-  // + offer_type "conditional"); kept when they differ.
-  const offerPillRedundant =
-    !!application.offer_type &&
-    !!currentStage &&
-    [`${application.offer_type} offer`, application.offer_type].includes(currentStage.name.trim().toLowerCase());
+  // EDGEX-230: one rule shared with the board card and the list. hidden = the stage already says it;
+  // check = it contradicts the stage ("Check offer"); show = the normal pill.
+  const offerTag = offerTagState(application.offer_type, currentStage, pipelineStages);
 
   return (
     <div className="flex h-full min-h-[520px] flex-col overflow-hidden bg-white font-medium" data-testid="application-detail">
@@ -412,7 +411,10 @@ export function ApplicationDetailPage({
               </div>
 
               {/* Offer type badge */}
-              {application.offer_type && !offerPillRedundant && (
+              {offerTag === "check" && application.offer_type && (
+                <OfferCheckTag offerType={application.offer_type} stageName={currentStage?.name ?? ""} />
+              )}
+              {offerTag === "show" && application.offer_type && (
                 <span
                   className={`inline-block text-[10px] font-semibold px-2 py-0.5 rounded-full ${
                     application.offer_type === "unconditional"

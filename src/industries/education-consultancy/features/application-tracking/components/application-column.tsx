@@ -31,6 +31,8 @@ interface ApplicationColumnProps {
   isAdmin: boolean;
   trackTime: boolean;
   assigneeNames?: Record<string, string>;
+  /** The pipeline's stages, so a card can judge its offer tag against the offer stages (EDGEX-230). */
+  pipelineStages?: ApplicationStage[];
   onOpenDetail?: (app: Application) => void;
   onAdd: (stageId: string) => void;
   onRename: (stage: ApplicationStage, name: string) => Promise<boolean>;
@@ -56,6 +58,7 @@ export function ApplicationColumn({
   isAdmin,
   trackTime,
   assigneeNames,
+  pipelineStages,
   onOpenDetail,
   onAdd,
   onRename,
@@ -138,6 +141,8 @@ export function ApplicationColumn({
               showAge={trackTime}
               onOpenDetail={onOpenDetail}
               assigneeNames={assigneeNames}
+              stage={stage}
+              pipelineStages={pipelineStages}
             />
           ))}
         </SortableContext>

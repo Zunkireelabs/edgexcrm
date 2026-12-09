@@ -44,6 +44,8 @@ import type { Application, ApplicationStage } from "@/types/database";
 import { SORT_BY_FIELD, sortFieldOf, type ApplicationSort, type ApplicationSortField } from "../lib/applications-query";
 import { LIST_PAGE_SIZES, daysUntilDeadline, deadlineTone, ymdInTz, type ListSummary } from "../lib/board-index";
 import { ageTone, daysInStage, initialsOf, isFinishedStage, resolveCounsellor, type AgeTone } from "../lib/card-metrics";
+import { offerTagState } from "../lib/offer-tag";
+import { OfferCheckTag } from "./offer-check-tag";
 import {
   LIST_COLUMNS,
   STUDENT_WIDTH,
@@ -166,6 +168,8 @@ function plural(n: number, one: string, many: string) {
 
 interface CellCtx {
   stageById: Map<string, ApplicationStage>;
+  /** All stages, for the offer tag rule (EDGEX-230). */
+  stages: ApplicationStage[];
   assigneeNames: Record<string, string>;
   today: string;
   now: number;
@@ -251,7 +255,11 @@ function cellFor(key: ListColumnKey, app: Application, c: CellCtx): ReactNode {
       return <span className="text-ds-muted">{formatAgo(app.updated_at, c.now)}</span>;
     case "created":
       return <span className="text-ds-muted">{formatAgo(app.created_at, c.now)}</span>;
-    case "offer_type":
+    case "offer_type": {
+      const st = c.stageById.get(app.placed_stage_id ?? app.stage_id);
+      const tag = offerTagState(app.offer_type, st, c.stages);
+      if (tag === "hidden") return null; // the Stage column already says it
+      if (tag === "check" && app.offer_type) return <OfferCheckTag offerType={app.offer_type} stageName={st?.name ?? ""} />;
       return app.offer_type ? (
         <span className={`inline-flex items-center rounded-[6px] px-1.5 text-xs font-medium leading-5 ${app.offer_type === "unconditional" ? "bg-ds-good-soft text-ds-good" : "bg-ds-warn-soft text-ds-warn"}`}>
           {app.offer_type === "unconditional" ? "Unconditional" : "Conditional"}
@@ -259,6 +267,7 @@ function cellFor(key: ListColumnKey, app: Application, c: CellCtx): ReactNode {
       ) : (
         <span className="text-ds-faint">—</span>
       );
+    }
     case "fee_paid":
       return app.application_fee_paid ? <span className="text-ds-good">Paid</span> : <span className="text-ds-faint">Not paid</span>;
     case "open_tasks":
@@ -505,8 +514,8 @@ export function ApplicationsList(p: ApplicationsListProps) {
 
   const openStagePicker = useCallback((app: Application, el: HTMLElement) => setStagePick({ app, anchor: el }), []);
   const cellCtx: CellCtx = useMemo(
-    () => ({ stageById, assigneeNames: p.assigneeNames, today, now, canManage: p.canManageApplications, onStageCell: openStagePicker }),
-    [stageById, p.assigneeNames, today, now, p.canManageApplications, openStagePicker],
+    () => ({ stageById, stages: p.stages, assigneeNames: p.assigneeNames, today, now, canManage: p.canManageApplications, onStageCell: openStagePicker }),
+    [stageById, p.stages, p.assigneeNames, today, now, p.canManageApplications, openStagePicker],
   );
 
   const stageGroups = useCallback(
