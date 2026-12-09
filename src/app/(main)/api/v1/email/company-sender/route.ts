@@ -20,7 +20,7 @@ import { resolveNoReplySender } from "@/lib/email/no-reply-sender";
  *
  * `no_reply` is the tenant's second sender (e.g. no-reply@mail.admizz.com), present only when
  * an admin has set it up on the same verified domain, with what the New email pop-up needs to
- * draw the branded frame and the Preview: the company name, logo, colours and the "Need help?"
+ * draw the branded frame and the Preview: the company name, logo, colours and the "Have questions? Get in touch or email …"
  * address. That address is printed in the footer of every email sent from it, so showing it here
  * reveals nothing a recipient doesn't already see.
  */

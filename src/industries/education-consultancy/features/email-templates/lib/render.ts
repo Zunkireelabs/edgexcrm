@@ -7,7 +7,7 @@
 // words, the brand and four study facts.
 
 import { escapeHtml, safeLogoUrl } from "@/lib/email/notify/base-layout";
-import { normalizeHex, footerLinksBlock, brandedFooterLinksText } from "@/lib/email/template/branded-message";
+import { normalizeHex, footerBody, footerBodyText } from "@/lib/email/template/branded-message";
 import { toPlain } from "@/lib/email/template/to-plain";
 import type { FooterLinks } from "@/lib/email/template/footer-links";
 import { ICON_IN_CIRCLE } from "@/lib/email/assets/email-asset-params";
@@ -261,14 +261,12 @@ export function renderTemplateEmail(input: RenderInput): RenderedTemplate {
   const content = (cta: [string, string, ("left" | "center")?]) =>
     `<div${ed("body")}>${bodyHtml}</div>${btn(cta[0], cta[1], cta[2] ?? "left")}${status()}${sig()}`;
 
-  const help = brand.helpEmail && /^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+$/.test(brand.helpEmail.trim()) ? brand.helpEmail.trim() : null;
   const foot = (kind: "light" | "dark" = "light") => {
-    const align = "center"; // one centred block (EDGEX-212): name, address, help line, links, note
     const dark = kind === "dark";
     const tc = dark ? "#D5DBF7" : MUTED, hc = dark ? "#ffffff" : TXT, lc = dark ? accent : color;
-    const addr = brand.mailingAddress?.trim() ? `${escapeHtml(brand.mailingAddress.trim())}<br>` : "";
-    const helpLine = help ? `<a href="mailto:${escapeHtml(help)}" style="color:${lc};text-decoration:none">${escapeHtml(help)}</a>` : "";
-    return `<div style="font-family:${F};font-size:12px;line-height:19px;color:${tc};text-align:${align}"><div style="font-size:14px;font-weight:bold;color:${hc};margin-bottom:4px">${name}</div>${addr}${helpLine}${footerLinksBlock(brand, { muted: tc, light: !dark }, lc, align)}<div style="font-size:11px;margin-top:10px;color:${tc}">You received this because you are in touch with ${name} about studying abroad.</div></div>`;
+    // EDGEX-237: the company name, then the ONE shared footer body (same function as the company email footer).
+    // The mailing address is not printed here any more (the field stays in the brand type).
+    return `<div style="font-family:${F};font-size:12px;line-height:19px;color:${tc};text-align:center"><div style="font-size:14px;font-weight:bold;color:${hc};margin-bottom:4px">${name}</div>${footerBody(brand, { muted: tc, light: !dark }, lc)}</div>`;
   };
 
   const BODYTD = `font-family:${F};font-size:16px;line-height:26px;color:#3A4152`;
@@ -320,7 +318,7 @@ export function renderTemplateEmail(input: RenderInput): RenderedTemplate {
   if (hasCta) lines.push("", `${toPlain(ctaLabel)}: ${ctaUrl}`);
   if (signoff.trim()) lines.push("", toPlain(signoff));
   lines.push(input.sender.name?.trim() ? `${input.sender.name.trim()}, ${brand.name}` : `The ${brand.name} team`);
-  lines.push("", "--", brand.name, ...(brand.mailingAddress?.trim() ? [brand.mailingAddress.trim()] : []), ...(help ? [help] : []), ...brandedFooterLinksText(brand));
+  lines.push("", "--", brand.name, ...footerBodyText(brand));
   const text = lines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
 
   return { html, text, unresolved, fillIns: fillInsIn(everything) };

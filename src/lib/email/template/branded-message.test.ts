@@ -31,7 +31,7 @@ describe("renderBrandedMessage: the layout", () => {
     const out = html({}, "<p>MY-MESSAGE</p>");
     const logo = out.indexOf("https://cdn.example.com/logo.png");
     const msg = out.indexOf("MY-MESSAGE");
-    const footer = out.indexOf("Need help?");
+    const footer = out.indexOf("Have questions?");
     expect(logo).toBeGreaterThan(-1);
     expect(logo).toBeLessThan(msg);
     expect(msg).toBeLessThan(footer);
@@ -85,17 +85,18 @@ describe("renderBrandedMessage: logo", () => {
 });
 
 describe("renderBrandedMessage: footer", () => {
-  it("is the company name and 'Need help? Write to <address>' with a mailto link, in white on a dark colour", () => {
+  it("is the company name and 'Have questions? Get in touch or email <address>.' with a mailto link, in white on a dark colour", () => {
     const out = brandedFooterHtml(BRAND);
     expect(out).toContain("Admizz Education");
-    expect(out).toContain('Need help? Write to <a href="mailto:hello@admizz.com"');
+    expect(out).toContain('Have questions? Get in touch or email <a href="mailto:hello@admizz.com"');
     expect(out).toContain("color:#FFFFFF");
     expect(out).toContain("color:#FDED22"); // the accent colours the link on a dark footer
   });
 
   it("leaves the help line out when there is no address, or it is not an email", () => {
     for (const helpEmail of [null, "", "not-an-email", 'a@b.com"><script>']) {
-      expect(brandedFooterHtml({ ...BRAND, helpEmail })).not.toContain("Need help?");
+      expect(brandedFooterHtml({ ...BRAND, helpEmail })).not.toContain("Have questions?");
+      expect(brandedFooterHtml({ ...BRAND, helpEmail })).not.toContain("mailto:");
     }
     expect(brandedFooterHtml({ ...BRAND, helpEmail: null })).toContain("Admizz Education");
   });
@@ -167,7 +168,8 @@ describe("renderBrandedReply (the light look for replies)", () => {
     expect(html).toContain(">MS<");
     expect(html).toContain("Manish Sharma");
     expect(html).toContain('href="mailto:hello@admizz.com"');
-    expect(html).toContain("Putalisadak, Kathmandu");
+    expect(html).not.toContain("Putalisadak, Kathmandu"); // EDGEX-237: the address is no longer printed in the footer
+    expect(text).not.toContain("Putalisadak");
     expect(text).toContain("Hi Sita, thanks for the documents.");
     expect(text).toContain("Manish Sharma");
     expect(text).toContain("hello@admizz.com");
@@ -202,7 +204,7 @@ describe("renderBrandedReply (the light look for replies)", () => {
   });
 });
 
-import { brandedFooterLinksText, renderBrandedMessage as renderMsg } from "./branded-message";
+import { footerBodyText, websiteText, renderBrandedMessage as renderMsg } from "./branded-message";
 import { toPlain } from "./to-plain";
 
 describe("footer links (EDGEX-212)", () => {
@@ -227,7 +229,7 @@ describe("footer links (EDGEX-212)", () => {
     expect(html).toContain(`${ICONS}/facebook.png`); // dark footer: white glyphs
     expect(html).toContain('width="24" height="24"');
     expect(html).toContain('href="https://facebook.com/admizz"');
-    expect(html).toContain(">admizzeducation.com</a>");
+    expect(html).toContain(">www.admizzeducation.com</a>");
     expect(html).toContain("Privacy Policy");
     expect(html).toContain("Terms of Service");
     expect(html).not.toMatch(/<svg|flex|background-image/);
@@ -242,7 +244,7 @@ describe("footer links (EDGEX-212)", () => {
     const html = brandedFooterHtml({ ...base, links: { website: all.website }, iconBase: ICONS });
     expect(html).not.toContain("<img");
     expect(html).not.toContain("Privacy Policy");
-    expect(html).toContain("admizzeducation.com");
+    expect(html).toContain("www.admizzeducation.com");
   });
 
   it("drops a bad URL (http, javascript:) and escapes what it keeps", () => {
@@ -261,13 +263,15 @@ describe("footer links (EDGEX-212)", () => {
     }
   });
 
-  it("plain text lists the links, and an icon link reads by its alt text", () => {
-    expect(brandedFooterLinksText({ ...base, links: all })).toEqual([
+  it("plain text follows the HTML order: help, www.host, Follow us on:, socials, Privacy, Terms, the last line", () => {
+    expect(footerBodyText({ ...base, links: all })).toEqual([
+      "Have questions? Get in touch or email hello@admizz.com.", "www.admizzeducation.com", "Follow us on:",
       "Facebook: https://facebook.com/admizz", "Instagram: https://instagram.com/admizz", "LinkedIn: https://linkedin.com/company/admizz",
       "YouTube: https://youtube.com/@admizz", "TikTok: https://tiktok.com/@admizz", "X: https://x.com/admizz",
-      "Website: https://www.admizzeducation.com", "Privacy Policy: https://admizzeducation.com/privacy", "Terms of Service: https://admizzeducation.com/terms",
+      "Privacy Policy: https://admizzeducation.com/privacy", "Terms of Service: https://admizzeducation.com/terms",
+      "You received this email because you're in touch with Admizz Education about studying abroad.",
     ]);
-    expect(brandedFooterLinksText(base)).toEqual([]);
+    expect(footerBodyText({ ...base, helpEmail: null })).toEqual(["You received this email because you're in touch with Admizz Education about studying abroad."]);
     expect(toPlain(brandedFooterHtml({ ...base, links: { facebook: all.facebook }, iconBase: ICONS }))).toContain("Facebook (https://facebook.com/admizz)");
   });
 
@@ -277,9 +281,75 @@ describe("footer links (EDGEX-212)", () => {
       expect(html).toContain('align="center"');
       expect(html).toContain("text-align:center");
       expect(html).toContain("Admizz Education");
-      expect(html).toContain("Need help? Write to");
+      expect(html).toContain("Have questions? Get in touch or email");
       expect(html).not.toMatch(/flex/);
     }
     expect(brandedFooterHtml({ ...base, links: all, iconBase: ICONS })).toMatch(/<table[^>]*align="center"[^>]*margin-left:auto/);
+  });
+});
+
+describe("EDGEX-237: the footer in Admizz's wording (company email footer)", () => {
+  const base = { name: "Admizz Education", logoUrl: null, color: "#0D1282", accent: "#FDED22", helpEmail: "hello@admizz.com" };
+  const links = {
+    website: "https://admizzeducation.com/", facebook: "https://facebook.com/admizz", instagram: "https://instagram.com/admizz",
+    privacy: "https://admizzeducation.com/privacy", terms: "https://admizzeducation.com/terms",
+  };
+  const ICONS = "https://edgex.example.com/email/social";
+  const full = { ...base, links, iconBase: ICONS };
+
+  it("1: help sentence, www.host, Follow us on:, icons, Privacy, Terms, last line, in that order", () => {
+    const h = brandedFooterHtml(full);
+    const at = [
+      h.indexOf("Have questions? Get in touch or email"), h.indexOf(">www.admizzeducation.com<"), h.indexOf("Follow us on:"),
+      h.indexOf("<img"), h.indexOf("Privacy Policy"), h.indexOf("Terms of Service"), h.indexOf("You received this email because"),
+    ];
+    expect(at.every((n) => n > -1)).toBe(true);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+    expect(h).toContain("Get in touch or email <a href=\"mailto:hello@admizz.com\"");
+    expect(h).toMatch(/hello@admizz\.com<\/a>\.<\/div>/); // full stop after the link
+    expect(h).toContain("in touch with Admizz Education about studying abroad.");
+  });
+  it("2: no help email = no 'Have questions' text and no mailto", () => {
+    for (const helpEmail of [null, "", "nope"]) {
+      const h = brandedFooterHtml({ ...full, helpEmail });
+      expect(h).not.toContain("Have questions");
+      expect(h).not.toContain("mailto:");
+    }
+  });
+  it("3: no social links = no 'Follow us on:' (website and legal still show)", () => {
+    const h = brandedFooterHtml({ ...base, links: { website: links.website, privacy: links.privacy }, iconBase: ICONS });
+    expect(h).not.toContain("Follow us on:");
+    expect(h).not.toContain("<img");
+    expect(h).toContain("www.admizzeducation.com");
+    expect(h).toContain("Privacy Policy");
+  });
+  it("4: the website reads www.host: no scheme, no slash, no double www", () => {
+    expect(websiteText("https://admizzeducation.com/")).toBe("www.admizzeducation.com");
+    expect(websiteText("https://www.x.com")).toBe("www.x.com");
+    expect(websiteText("https://www.admizzeducation.com/en?x=1")).toBe("www.admizzeducation.com");
+    expect(brandedFooterHtml(full)).not.toContain(">https://");
+  });
+  it("6: 'Need help? Write to' appears nowhere", () => {
+    expect(brandedFooterHtml(full)).not.toContain("Need help");
+    expect(footerBodyText(full).join("\n")).not.toContain("Need help");
+  });
+  it("8: a company name with & and < is escaped in the last line", () => {
+    const h = brandedFooterHtml({ ...full, name: "A&B <Edu>" });
+    expect(h).toContain("in touch with A&amp;B &lt;Edu&gt; about studying abroad.");
+    expect(h).not.toContain("<Edu>");
+  });
+  it("9: the dark footer's links still use the accent colour; a light footer does not", () => {
+    const dark = brandedFooterHtml(full);
+    expect(dark).toMatch(/color:#FDED22;text-decoration:underline">hello@admizz\.com/);
+    expect(dark).toMatch(/color:#FDED22;text-decoration:underline">www\.admizzeducation\.com/);
+    const light = brandedFooterHtml({ ...full, color: "#FFE066" });
+    expect(light).not.toContain("#FDED22");
+  });
+  it("5: a mailing address set on a reply appears in neither the HTML nor the text of the reply footer", () => {
+    const { html, text } = renderBrandedReply({ bodyHtml: "<p>Hi</p>", brand: full, senderName: "Manish", mailingAddress: "Putalisadak, Kathmandu" });
+    expect(html).not.toContain("Putalisadak");
+    expect(text).not.toContain("Putalisadak");
+    expect(html).toContain("hello@admizz.com");
+    expect(text).toContain("Admizz Education · hello@admizz.com");
   });
 });

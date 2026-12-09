@@ -156,7 +156,9 @@ describe("the company frame around the message", () => {
     expect(header.querySelector("img")).toHaveAttribute("src", "https://cdn.example.com/admizz-logo.png");
     expect(header.querySelector("img")).toHaveAttribute("alt", "Admizz Education");
     expect(footer).toHaveTextContent("Admizz Education");
-    expect(footer).toHaveTextContent("Need help? Write to hello@admizz.com");
+    expect(footer).toHaveTextContent("Have questions? Get in touch or email hello@admizz.com.");
+    expect(footer).not.toHaveTextContent("Need help");
+    expect(footer).toHaveTextContent("You received this email because you're in touch with Admizz Education about studying abroad.");
     // header, then the editor, then the footer
     const order = Array.from(frame.querySelectorAll('[data-testid="template-header"], [data-testid="body"], [data-testid="template-footer"]')).map((e) => e.getAttribute("data-testid"));
     expect(order).toEqual(["template-header", "body", "template-footer"]);
@@ -230,7 +232,7 @@ describe("Preview", () => {
     expect(doc.startsWith("<!DOCTYPE html>")).toBe(true);
     const logo = doc.indexOf("https://cdn.example.com/admizz-logo.png");
     const msg = doc.indexOf("<p>Hi Sita Sharma</p>");
-    const footer = doc.indexOf("Need help? Write to");
+    const footer = doc.indexOf("Have questions? Get in touch or email");
     expect(logo).toBeGreaterThan(-1);
     expect(msg).toBeGreaterThan(logo);
     expect(footer).toBeGreaterThan(msg);
