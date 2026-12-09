@@ -17,6 +17,19 @@ import type { LeadApplicationSummary } from "../lib/lead-application-summaries";
 //   []                          -> "None"
 //   [..]                        -> count chip + one chip per university on ONE line (EDGEX-235: never "+N", never wraps); click or hover opens the list.
 
+// EDGEX-240: every university chip keeps at least ~4 letters + "…" (64px with its padding). The Applications column cannot be made
+// narrower than count + chips * this (see applicationsMinWidth), so no chip is ever clipped out of view.
+export const APPLICATION_CHIP_MIN_PX = 64;
+const COUNT_CHIP_PX = 28; // the count chip (min 20px + padding + border)
+const CHIP_GAP_PX = 6; // gap-1.5
+const CELL_PADDING_PX = 32; // td px-3 (24) + the button's -ml-1/px-1 (8)
+
+/** The narrowest the Applications column may be so that `chips` university chips (the widest visible row) all stay in view. */
+export function applicationsMinWidth(chips: number): number {
+  if (!Number.isFinite(chips) || chips <= 0) return 0;
+  return CELL_PADDING_PX + COUNT_CHIP_PX + chips * (APPLICATION_CHIP_MIN_PX + CHIP_GAP_PX);
+}
+
 const HOVER_OPEN_MS = 150;
 const HOVER_CLOSE_MS = 200;
 
@@ -72,12 +85,12 @@ export function LeadApplicationsCell({
             // Radix skips its toggle when the click is default-prevented. Enter/Space fire this click too.
             onClick={(e) => { e.preventDefault(); clear(); setOpen(true); }}
             // EDGEX-235: ALWAYS ONE LINE. The count chip never shrinks; every university chip shares what is left and
-            // shortens with "…" (down to ~30px: a letter and the dots). Never wraps, never "+N".
+            // shortens with "…" down to 64px (EDGEX-240: ~4 letters and the dots); the column's own minimum width keeps every chip in view. Never wraps, never "+N".
             className="-ml-1 flex w-full min-w-0 flex-nowrap items-center gap-1.5 overflow-hidden rounded-ds-xs px-1 py-0.5 text-left hover:bg-ds-hover"
           >
             <Badge look="v2" variant="neutral" className="shrink-0 font-semibold tabular-nums">{n}</Badge>
             {applications.map((a) => (
-              <Badge key={a.id} look="v2" variant="neutral" data-testid="application-chip" className="min-w-[30px] flex-[0_1_auto]">
+              <Badge key={a.id} look="v2" variant="neutral" data-testid="application-chip" className="min-w-[64px] flex-[0_1_auto]">
                 <TruncatedText text={a.university_name} />
               </Badge>
             ))}

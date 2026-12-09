@@ -94,6 +94,8 @@ export interface LeadColumnV2 {
   filterFieldKey?: string;
   /** Small pill after the header title, e.g. "Preview". */
   badge?: string;
+  /** EDGEX-240: a per-column minimum width (px) for the rows on screen: dragging cannot go below it and a stored narrower width is lifted to it. */
+  minWidth?: (leads: Lead[], ctx: LeadColumnCtx) => number;
 }
 
 export interface LeadColumn {

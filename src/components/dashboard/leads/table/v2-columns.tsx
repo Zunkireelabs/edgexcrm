@@ -47,6 +47,7 @@ import {
   type LeadColumnV2,
 } from "../columns-registry";
 import { formatAgo } from "./format-ago";
+import { applicationsMinWidth } from "@/industries/education-consultancy/features/application-tracking/components/lead-applications-cell";
 import { formatDateTime } from "@/lib/date";
 
 /** Default visible columns, in order (Name is always first and is not listed). */
@@ -283,7 +284,13 @@ const V2: Record<string, LeadColumnV2> = {
   name: { width: 210, icon: UserIcon, cell: (lead, ctx) => <NameCell lead={lead} ctx={ctx} />, sort: "name", filterFieldKey: "first_name" },
   lead_type: { width: 150, icon: CircleDashedIcon, cell: (lead, ctx) => <StageCell lead={lead} ctx={ctx} />, filterFieldKey: "stage" },
   // EDGEX-216 (education): count + universities + pop-up. Not sortable or filterable (out of scope for now).
-  applications: { width: 260, icon: GraduationCapIcon, cell: (lead, ctx) => leadApplicationsCell(lead, ctx) },
+  applications: {
+    width: 260,
+    icon: GraduationCapIcon,
+    cell: (lead, ctx) => leadApplicationsCell(lead, ctx),
+    // EDGEX-240: never narrower than count + the widest visible row's chips at 64px each.
+    minWidth: (leads, ctx) => applicationsMinWidth(leads.reduce((m, l) => Math.max(m, ctx.applicationsByLead?.get(l.id)?.length ?? 0), 0)),
+  },
   assigned: { width: 160, icon: UserCircleIcon, label: "Assigned to", cell: (lead, ctx) => <AssignedCell lead={lead} ctx={ctx} />, filterFieldKey: "assignees" },
   email: { width: 240, icon: EnvelopeSimpleIcon, cell: (lead) => <EmailCell lead={lead} />, sort: "email", filterFieldKey: "email" },
   location: {
