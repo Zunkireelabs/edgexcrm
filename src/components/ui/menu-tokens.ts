@@ -28,13 +28,9 @@ export const POP_SEP = "mx-1.5 my-1 h-px bg-black/[.06]";
 export const POP_SEARCH =
   "-mx-1 -mt-1 mb-1 flex h-9 items-center gap-2 rounded-t-[12px] border-b border-black/[.06] px-2.5 text-black/[.56]";
 
-/** Hint bar pinned to the bottom of a popover (keyboard hints + a trailing action). */
+/** Slim row pinned to the bottom of a popover (a trailing action such as Clear). */
 export const POP_FOOT =
   "-mx-1 -mb-1 mt-1 flex h-8 items-center gap-3 rounded-b-[12px] border-t border-black/[.06] px-2.5 text-[12px] text-black/[.56]";
-
-/** <kbd> inside POP_FOOT. */
-export const KBD =
-  "inline-flex h-4 min-w-4 items-center justify-center rounded-[4px] bg-black/[.06] px-1 text-[10.5px] font-medium text-black/[.63]";
 
 /**
  * Filter-only 14px checkbox (EDGEX-236). The global ui/checkbox stays as is until a later phase.

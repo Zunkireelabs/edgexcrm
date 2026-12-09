@@ -13,7 +13,7 @@ import { useInSheet } from "@/components/ui/bottom-sheet";
 import { NoResults } from "@/components/ui/menu-states";
 import { FieldIcon } from "./field-icon";
 import { filterOptionRows, type OptionRow } from "./option-view";
-import { FILTER_BOX, FILTER_BOX_ON, ITEM, ITEM_ON, KBD, META, POP_FOOT, POP_LABEL, POP_SEARCH, POP_SEP } from "./tokens";
+import { FILTER_BOX, FILTER_BOX_ON, ITEM, ITEM_ON, META, POP_FOOT, POP_LABEL, POP_SEARCH, POP_SEP } from "./tokens";
 
 /** Up/Down/Enter roving highlight for a searchable list. */
 function useListNav(length: number) {
@@ -175,16 +175,6 @@ export function FieldMenuPanel({ fields, mostUsedKeys, activeCount, onSelect }: 
         {!searching && rest.map((f, i) => row(f, mostUsed.length + i))}
         {searching && flat.map((f, i) => row(f, i))}
       </div>
-      <div className={POP_FOOT}>
-        <span className="inline-flex items-center gap-1">
-          <kbd className={KBD}>↑</kbd>
-          <kbd className={KBD}>↓</kbd> move
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <kbd className={KBD}>↵</kbd> open
-        </span>
-        <span className="ml-auto">Esc to close</span>
-      </div>
     </div>
   );
 }
@@ -333,15 +323,9 @@ export function ValuesPanel({ field, rows, selected, onToggle, countsLoading, lo
           </button>
         </div>
       ) : (
-        <div className={POP_FOOT}>
-          <span className="inline-flex items-center gap-1">
-            <kbd className={KBD}>↑</kbd>
-            <kbd className={KBD}>↓</kbd> move
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <kbd className={KBD}>␣</kbd> pick
-          </span>
-          {onClear && (
+        // EDGEX-239: no keyboard-hint bar; keyboard behaviour is unchanged. Just a slim row with Clear on the right.
+        onClear ? (
+          <div className={`${POP_FOOT} h-9 justify-end`}>
             <button
               type="button"
               data-testid="filter-clear"
@@ -351,8 +335,8 @@ export function ValuesPanel({ field, rows, selected, onToggle, countsLoading, lo
             >
               Clear
             </button>
-          )}
-        </div>
+          </div>
+        ) : null
       )}
     </div>
   );

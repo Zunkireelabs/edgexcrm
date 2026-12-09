@@ -4,6 +4,7 @@
 // Click the field or value to edit it, the operator to change it in plain words, ✕ to drop it.
 // The chips only compute the next FilterTree; leads-table owns it (URL ?f= + Stage-tab sync).
 
+import { flushPendingFilters } from "@/lib/filters/use-advanced-filters";
 import { useMemo, useState } from "react";
 import { CheckIcon, XIcon } from "@/components/icons";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
@@ -123,6 +124,7 @@ function SentenceChip({
   const dot = picked.length === 1 ? rows.find((r) => r.value === picked[0])?.color : undefined;
 
   function close() {
+    flushPendingFilters(); // EDGEX-239: a pick made from a chip is written to the URL as soon as its popover closes
     setMode(null);
     setPending(undefined);
   }

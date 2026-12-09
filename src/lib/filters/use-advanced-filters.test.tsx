@@ -146,4 +146,19 @@ describe("useAdvancedFilters: instant tick + one debounced URL write (EDGEX-239)
     expect(fetcher).toHaveBeenCalledTimes(2); // ONE refetch for the burst
     expect(fetcher).toHaveBeenLastCalledWith(encodeFilterTree(tree("a", "b", "c")));
   });
+
+  it("if the URL never catches up (useSearchParams does not change after replaceState) the pick still shows and a later setTree still works", () => {
+    // Make the history write a no-op for the router: location changes but nobody is notified.
+    replaceSpy.mockImplementation((data: unknown, unused: string, url?: string | URL | null) => { realReplace(data, unused, url); });
+    const { result } = renderHook(() => useAdvancedFilters(registry));
+    act(() => result.current.setTree(tree("a")));
+    act(() => { vi.advanceTimersByTime(FILTER_URL_DEBOUNCE_MS); });
+    expect(replaceSpy).toHaveBeenCalledTimes(1);
+    expect(result.current.displayTree.conditions[0].value).toEqual(["a"]); // not stuck empty, not lost
+    act(() => result.current.setTree(tree("a", "b")));
+    expect(result.current.displayTree.conditions[0].value).toEqual(["a", "b"]);
+    act(() => { vi.advanceTimersByTime(FILTER_URL_DEBOUNCE_MS); });
+    expect(replaceSpy).toHaveBeenCalledTimes(2); // a later edit is written normally
+    expect(urlF()).toBe(encodeFilterTree(tree("a", "b")));
+  });
 });
