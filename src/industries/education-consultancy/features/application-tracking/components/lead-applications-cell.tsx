@@ -6,6 +6,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Badge } from "@/components/ui/badge";
 import { TruncatedText } from "@/components/ui/truncated-text";
 import { formatMonthYear } from "@/lib/date";
+import { normalizeDestinations } from "@/lib/leads/destination-normalize";
 import { StatusBadge } from "./status-badge";
 import type { LeadApplicationSummary } from "../lib/lead-application-summaries";
 
@@ -14,11 +15,10 @@ import type { LeadApplicationSummary } from "../lib/lead-application-summaries";
 //   applications === null       -> still loading: a muted "…" (never claims "None" before we know)
 //   error                       -> "—"
 //   []                          -> "None"
-//   [..]                        -> count chip + first 2 universities + "+N"; click or hover opens the list.
+//   [..]                        -> count chip + one chip per university (EDGEX-235: never "+N"); click or hover opens the list.
 
 const HOVER_OPEN_MS = 150;
 const HOVER_CLOSE_MS = 200;
-const MAX_TAGS = 2;
 
 /** The intake text for one application: its term, else the start date as "Feb 2027", else "Intake not set". */
 export function intakeLabel(a: Pick<LeadApplicationSummary, "intake_term" | "intake_start_date">): string {
@@ -26,6 +26,11 @@ export function intakeLabel(a: Pick<LeadApplicationSummary, "intake_term" | "int
   if (term) return term;
   const fromDate = formatMonthYear(a.intake_start_date);
   return fromDate === "—" ? "Intake not set" : fromDate;
+}
+
+/** The country text for one application (EDGEX-235): the same cleaned spelling as the board card, joined with ", ". "" = none. */
+export function countryLabel(a: Pick<LeadApplicationSummary, "countries">): string {
+  return normalizeDestinations(a.countries ?? []).join(", ");
 }
 
 export function LeadApplicationsCell({
@@ -55,8 +60,6 @@ export function LeadApplicationsCell({
 
   const n = applications.length;
   const label = `${n} ${n === 1 ? "application" : "applications"}`;
-  const shown = applications.slice(0, MAX_TAGS);
-  const extra = n - shown.length;
 
   return (
     <div className="min-w-0" onClick={(e) => e.stopPropagation()} onMouseEnter={() => later(true, HOVER_OPEN_MS)} onMouseLeave={() => later(false, HOVER_CLOSE_MS)}>
@@ -68,18 +71,19 @@ export function LeadApplicationsCell({
             // A click always OPENS (hover may already have opened it; Radix's own toggle would close it again).
             // Radix skips its toggle when the click is default-prevented. Enter/Space fire this click too.
             onClick={(e) => { e.preventDefault(); clear(); setOpen(true); }}
-            className="-ml-1 flex w-full min-w-0 items-center gap-1.5 rounded-ds-xs px-1 py-0.5 text-left hover:bg-ds-hover"
+            // EDGEX-235 Option C: chips share the line and shorten with "…" down to 72px each; only when 72px each cannot fit
+            // does the rest wrap to a second line. The count chip never shrinks.
+            className="-ml-1 flex w-full min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 rounded-ds-xs px-1 py-0.5 text-left hover:bg-ds-hover"
           >
             <Badge look="v2" variant="neutral" className="shrink-0 font-semibold tabular-nums">{n}</Badge>
-            {shown.map((a) => (
-              <Badge key={a.id} look="v2" variant="neutral" className="min-w-0 max-w-[110px] shrink">
+            {applications.map((a) => (
+              <Badge key={a.id} look="v2" variant="neutral" data-testid="application-chip" className="min-w-[72px] max-w-fit flex-[1_1_72px]">
                 <TruncatedText text={a.university_name} />
               </Badge>
             ))}
-            {extra > 0 && <span className="shrink-0 text-xs text-ds-muted">+{extra}</span>}
           </button>
         </PopoverTrigger>
-        <PopoverContent align="start" className="w-[340px] p-0" onClick={(e) => e.stopPropagation()} onOpenAutoFocus={(e) => e.preventDefault()}>
+        <PopoverContent align="start" className="w-[380px] p-0" onClick={(e) => e.stopPropagation()} onOpenAutoFocus={(e) => e.preventDefault()}>
           <div onMouseEnter={() => clear()} onMouseLeave={() => later(false, HOVER_CLOSE_MS)}>
             <div className="border-b border-ds-divider px-3 py-2 text-sm font-medium text-ds-ink">
               {studentName} · {label}
@@ -94,6 +98,12 @@ export function LeadApplicationsCell({
                     </span>
                     <span className="block truncate text-xs text-ds-muted">
                       {[a.program_name, intakeLabel(a)].filter(Boolean).join(" · ")}
+                      {countryLabel(a) && (
+                        <>
+                          {" · "}
+                          <span className="text-ds-ink" data-testid="application-country">{countryLabel(a)}</span>
+                        </>
+                      )}
                     </span>
                   </Link>
                 </li>
