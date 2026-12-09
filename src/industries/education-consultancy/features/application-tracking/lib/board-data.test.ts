@@ -36,7 +36,7 @@ describe("assembleBoardTotals (unfiltered numbers)", () => {
   it("facets come from the unfiltered rows of the SELECTED pipeline only (M2)", () => {
     expect(t.facets.counsellor).toEqual({ me: 2, x: 2 });
     expect(t.facets.intake).toEqual({ "Fall 2026": 2, "Spring 2027": 1 });
-    expect(t.facets.offer_type).toEqual({ conditional: 1 });
+    expect("offer_type" in t.facets).toBe(false); // offer type is hidden: no facet
     expect(t.facets.stage).toEqual({ a1: 3, a2: 1, aDone: 1 });
   });
   it("countries: one spelling per country (first seen), counted once per application", () => {

@@ -68,7 +68,7 @@ const patches = () => fetchMock.mock.calls.filter(([, init]) => (init as Request
 const university = () => document.getElementById("edit-app-university") as HTMLInputElement;
 const program = () => document.getElementById("edit-app-program") as HTMLInputElement;
 const save = () => screen.getByRole("button", { name: /Save changes/ });
-// native selects in field order: degree level, field of study, intake month, intake year, offer type, agent
+// native selects in field order: degree level, field of study, intake month, intake year, agent
 const selects = () => Array.from(document.querySelectorAll("select")) as HTMLSelectElement[];
 
 describe("EditApplicationDialog", () => {
@@ -103,7 +103,7 @@ describe("EditApplicationDialog", () => {
     expect(url).toBe("/api/v1/applications/a1");
     expect(Object.keys(JSON.parse(init.body as string)).sort()).toEqual(
       ["agent_id", "applied_date", "application_deadline", "countries", "degree_level", "field_of_study", "intake_start_date", "intake_term",
-        "notes", "offer_letter_url", "offer_type", "program_name", "university_name"].sort(),
+        "notes", "program_name", "university_name"].sort(),
     );
     expect(JSON.parse(init.body as string)).toMatchObject({ university_name: "Arden Two", program_name: "MBA", degree_level: "Masters", notes: "a note" });
     await waitFor(() => expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ university_name: "Saved" })));
@@ -242,40 +242,22 @@ describe("EditApplicationDialog — Program suggestions (EDGEX-228)", () => {
   });
 });
 
-describe("EDGEX-230: Offer type field warns when it would show 'Check offer'", () => {
-  const stages = [
-    { id: "applied", slug: "applied", name: "Applied", position: 1, terminal_type: null, is_terminal: false, pipeline_id: "p1" },
-    { id: "cond", slug: "conditional_offer", name: "Conditional Offer", position: 3, terminal_type: null, is_terminal: false, pipeline_id: "p1" },
-    { id: "dep", slug: "deposit", name: "Deposit", position: 5, terminal_type: null, is_terminal: false, pipeline_id: "p1" },
-  ] as unknown as import("@/types/database").ApplicationStage[];
-  const note = () => screen.queryByTestId("offer-check-note");
-  const offerSelect = () => selects()[4];
-
-  it("in Applied: picking an offer type shows the note; clearing it removes it; saving is not blocked", async () => {
-    renderDialog(app({ stage_id: "applied" }), { stage: stages[0], pipelineStages: stages });
-    expect(note()).toBeNull();
-    fireEvent.change(offerSelect(), { target: { value: "conditional" } });
-    expect(note()).toHaveTextContent('This application is in Applied, so it will show "Check offer" until it\'s moved.');
-    fireEvent.change(offerSelect(), { target: { value: "" } });
-    expect(note()).toBeNull();
-    fireEvent.change(offerSelect(), { target: { value: "conditional" } });
-    expect(save()).not.toBeDisabled();
+describe("EDGEX-230: Offer type is hidden and never sent (an Edit save must not wipe the stored value)", () => {
+  it("shows no Offer type / Offer letter URL field, whatever the stored value is", () => {
+    renderDialog(app({ offer_type: "conditional", offer_letter_url: "https://x.test/letter.pdf" }));
+    expect(screen.queryByText("Offer type")).toBeNull();
+    expect(screen.queryByText("Offer letter URL")).toBeNull();
+    expect(screen.queryByTestId("offer-check-note")).toBeNull();
+    expect(screen.queryByText(/Conditional Offer|Unconditional Offer/)).toBeNull();
   });
 
-  it("in Conditional Offer: the matching kind has no note, the other kind does", () => {
-    renderDialog(app({ stage_id: "cond" }), { stage: stages[1], pipelineStages: stages });
-    fireEvent.change(offerSelect(), { target: { value: "conditional" } });
-    expect(note()).toBeNull();
-    fireEvent.change(offerSelect(), { target: { value: "unconditional" } });
-    expect(note()).toHaveTextContent("until the offer type matches the stage");
-  });
-
-  it("after the offer stages, or with no stage given: no note", () => {
-    renderDialog(app({ stage_id: "dep", offer_type: "conditional" }), { stage: stages[2], pipelineStages: stages });
-    expect(note()).toBeNull();
-    cleanup();
-    renderDialog(app({ offer_type: "conditional" }));
-    expect(note()).toBeNull();
+  it("the save body has NO offer_type / offer_letter_url keys at all (not null), even when values are stored", async () => {
+    renderDialog(app({ offer_type: "conditional", offer_letter_url: "https://x.test/letter.pdf" }));
+    fireEvent.change(university(), { target: { value: "Arden Two" } });
+    fireEvent.click(save());
+    await waitFor(() => expect(patches()).toHaveLength(1));
+    const body = JSON.parse((patches()[0][1] as RequestInit).body as string);
+    expect("offer_type" in body).toBe(false);
+    expect("offer_letter_url" in body).toBe(false);
   });
 });
-

@@ -63,6 +63,11 @@ describe("column layout prefs (Leads grid-prefs mechanism, own key)", () => {
     localStorage.setItem(gridPrefsKey("t", "u", LIST_PREFS_SCOPE), JSON.stringify({ v: 1, keys: ["bogus", "docs"], pins: ["docs"], labels: {}, widths: {} }));
     expect(loadListLayout("t", "u")).toEqual({ keys: ["docs"], pins: [] });
   });
+  it("EDGEX-230: a saved column layout that still lists offer_type loads: that column is dropped, the rest kept", () => {
+    localStorage.setItem(gridPrefsKey("t", "u", LIST_PREFS_SCOPE), JSON.stringify({ v: 1, keys: ["stage", "offer_type", "docs"], pins: [], labels: {}, widths: {} }));
+    expect(() => loadListLayout("t", "u")).not.toThrow();
+    expect(loadListLayout("t", "u").keys).toEqual(["stage", "docs"]);
+  });
 });
 
 describe("selection: the header checkbox works on the current page only", () => {

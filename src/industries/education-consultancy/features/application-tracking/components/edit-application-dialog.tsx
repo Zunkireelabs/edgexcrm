@@ -21,8 +21,7 @@ import { AutocompleteInput } from "./autocomplete-input";
 import { AddUniversityWithProgramsDialog } from "./add-university-with-programs-dialog";
 import { getCollegeSuggestions, useApplicationReferenceData } from "../hooks/use-application-reference-data";
 import { findCollegeId, programSuggestionGroups } from "../lib/program-suggestions";
-import type { Application, ApplicationStage } from "@/types/database";
-import { offerKindOfStage, offerTagState } from "../lib/offer-tag";
+import type { Application } from "@/types/database";
 
 type ReferenceData = ReturnType<typeof useApplicationReferenceData>;
 
@@ -53,9 +52,6 @@ interface EditApplicationDialogProps {
   createPartnerCollege: ReferenceData["createPartnerCollege"];
   createProgram: ReferenceData["createProgram"];
   fetchDistinctProgramNames: ReferenceData["fetchDistinctProgramNames"];
-  /** The application's current stage and its pipeline's stages (EDGEX-230): lets the Offer type field warn about a mismatch. */
-  stage?: ApplicationStage | null;
-  pipelineStages?: ApplicationStage[];
 }
 
 /**
@@ -79,8 +75,6 @@ export function EditApplicationDialog({
   createPartnerCollege,
   createProgram,
   fetchDistinctProgramNames,
-  stage,
-  pipelineStages,
 }: EditApplicationDialogProps) {
   const [saving, setSaving] = useState(false);
   const [universityName, setUniversityName] = useState("");
@@ -109,8 +103,6 @@ export function EditApplicationDialog({
   const [degreeLevel, setDegreeLevel] = useState("");
   const [fieldOfStudy, setFieldOfStudy] = useState("");
   const [deadline, setDeadline] = useState("");
-  const [offerType, setOfferType] = useState<"" | "conditional" | "unconditional">("");
-  const [offerLetterUrl, setOfferLetterUrl] = useState("");
   const [notes, setNotes] = useState("");
   const [agentId, setAgentId] = useState("");
   const [appliedDate, setAppliedDate] = useState("");
@@ -165,8 +157,6 @@ export function EditApplicationDialog({
     setDegreeLevel(application.degree_level ?? "");
     setFieldOfStudy(application.field_of_study ?? "");
     setDeadline(application.application_deadline ?? "");
-    setOfferType((application.offer_type as "" | "conditional" | "unconditional") ?? "");
-    setOfferLetterUrl(application.offer_letter_url ?? "");
     setNotes(application.notes ?? "");
     setAgentId(application.agent_id ?? "");
     setAppliedDate(application.applied_date ?? "");
@@ -241,6 +231,8 @@ export function EditApplicationDialog({
         ? [intakeMonth, intakeYear].filter(Boolean).join(" ") || null
         : application.intake_term;
 
+      // EDGEX-230: the dialog no longer shows or sends offer_type / offer_letter_url (the keys are absent, NOT null),
+      // so saving never touches what is stored for them.
       const patch: Record<string, unknown> = {
         university_name: universityName.trim(),
         program_name: programName.trim(),
@@ -249,8 +241,6 @@ export function EditApplicationDialog({
         degree_level: degreeLevel && degreeLevel !== "__none__" ? degreeLevel : null,
         field_of_study: fieldOfStudy && fieldOfStudy !== "__none__" ? fieldOfStudy : null,
         application_deadline: deadline || null,
-        offer_type: offerType || null,
-        offer_letter_url: offerLetterUrl.trim() || null,
         notes: notes.trim() || null,
         agent_id: agentId && agentId !== "__none__" ? agentId : null,
         applied_date: appliedDate || null,
@@ -282,7 +272,7 @@ export function EditApplicationDialog({
 
   // EDGEX-224: closing with changed values asks "Discard your changes?"; after a save it closes with no question.
   const { isDirty } = useChangeSnapshot(
-    { universityName, programName, intakeMonth, intakeYear, countries, degreeLevel, fieldOfStudy, deadline, offerType, offerLetterUrl, notes, agentId, appliedDate, intakeStartDate },
+    { universityName, programName, intakeMonth, intakeYear, countries, degreeLevel, fieldOfStudy, deadline, notes, agentId, appliedDate, intakeStartDate },
     `${open}:${application.id}:${fillCount}`,
   );
   const guard = useDiscardGuard({ isDirty, onClose: () => onOpenChange(false), onOpen: () => onOpenChange(true) });
@@ -406,38 +396,12 @@ export function EditApplicationDialog({
               </div>
             </div>
             <div className="space-y-1.5">
-              <Label>Offer type</Label>
-              <Select value={offerType} onValueChange={(v) => setOfferType(v as "" | "conditional" | "unconditional")}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Select offer type" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="conditional">Conditional Offer</SelectItem>
-                  <SelectItem value="unconditional">Unconditional Offer</SelectItem>
-                </SelectContent>
-              </Select>
-              {stage && offerTagState(offerType || null, stage, pipelineStages ?? []) === "check" && (
-                <p data-testid="offer-check-note" className="m-0 text-[12px] leading-4 text-ds-muted">
-                  {offerKindOfStage(stage)
-                    ? `This application is in ${stage.name}, so it will show "Check offer" until the offer type matches the stage.`
-                    : `This application is in ${stage.name}, so it will show "Check offer" until it's moved.`}
-                </p>
-              )}
-            </div>
-          </div>
-
-          {offerType && (
-            <div className="space-y-1.5">
-              <Label htmlFor="edit-app-offer-url">Offer letter URL</Label>
-              <Input id="edit-app-offer-url" type="url" value={offerLetterUrl} onChange={(e) => setOfferLetterUrl(e.target.value)} placeholder="https://..." />
-            </div>
-          )}
-
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
               <Label htmlFor="edit-app-deadline">Application deadline</Label>
               <Input id="edit-app-deadline" type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} />
             </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label>Agent</Label>
               <Select value={agentId || "__none__"} onValueChange={(v) => setAgentId(v === "__none__" ? "" : v)}>

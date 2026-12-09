@@ -18,7 +18,6 @@ export type ListColumnKey =
   | "docs"
   | "country"
   | "updated"
-  | "offer_type"
   | "fee_paid"
   | "open_tasks"
   | "created";
@@ -40,7 +39,7 @@ export interface ListColumnDef {
 /** Shown by default, in this order (Student is always first and sticky; it's not in the layout). */
 export const LIST_DEFAULT_KEYS: ListColumnKey[] = ["university", "program", "stage", "time_in_stage", "counsellor", "intake", "deadline", "docs"];
 /** Available in View settings, hidden by default. */
-export const LIST_HIDDEN_KEYS: ListColumnKey[] = ["country", "updated", "offer_type", "fee_paid", "open_tasks", "created"];
+export const LIST_HIDDEN_KEYS: ListColumnKey[] = ["country", "updated", "fee_paid", "open_tasks", "created"];
 
 export const LIST_COLUMNS: Record<ListColumnKey, ListColumnDef> = {
   university: { key: "university", label: "University", width: 210, sortField: "university", filterFieldKey: "university" },
@@ -53,7 +52,6 @@ export const LIST_COLUMNS: Record<ListColumnKey, ListColumnDef> = {
   docs: { key: "docs", label: "Docs", width: 90 },
   country: { key: "country", label: "Country", width: 140, filterFieldKey: "country" },
   updated: { key: "updated", label: "Updated", width: 130, sortField: "updated", filterFieldKey: "updated_at" },
-  offer_type: { key: "offer_type", label: "Offer type", width: 140, filterFieldKey: "offer_type" },
   fee_paid: { key: "fee_paid", label: "Fee paid", width: 100, filterFieldKey: "fee_paid" },
   open_tasks: { key: "open_tasks", label: "Open tasks", width: 100 },
   created: { key: "created", label: "Created", width: 130, sortField: "created", filterFieldKey: "created_at" },

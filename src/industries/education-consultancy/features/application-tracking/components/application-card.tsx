@@ -15,12 +15,10 @@ import {
   MapPinIcon,
   UserIcon,
 } from "@/components/icons";
-import type { Application, ApplicationStage } from "@/types/database";
+import type { Application } from "@/types/database";
 import { normalizeDestinations } from "@/lib/leads/destination-normalize";
 import { ageTone, daysInStage, resolveCounsellor, type AgeTone } from "../lib/card-metrics";
 import { formatDate } from "@/lib/date";
-import { offerTagState } from "../lib/offer-tag";
-import { OfferCheckTag } from "./offer-check-tag";
 import { FormerCounsellor } from "./former-counsellor";
 
 interface ApplicationCardProps {
@@ -38,9 +36,6 @@ interface ApplicationCardProps {
    * open the Move to stage sheet. Omitted (desktop, read-only users) = no button, long-press does nothing.
    */
   onMoveRequest?: (app: Application) => void;
-  /** The column this card sits in, and its pipeline's stages: the offer tag follows the shared rule (EDGEX-230). */
-  stage?: ApplicationStage | null;
-  pipelineStages?: ApplicationStage[];
 }
 
 /** Long-press to open the Move sheet (mockup state 3). */
@@ -74,13 +69,10 @@ function studentOf(app: Application) {
   return full || "Unknown student";
 }
 
-type CardBodyProps = Pick<
-  ApplicationCardProps,
-  "application" | "assigneeNames" | "finished" | "showAge" | "onMoveRequest" | "stage" | "pipelineStages"
->;
+type CardBodyProps = Pick<ApplicationCardProps, "application" | "assigneeNames" | "finished" | "showAge" | "onMoveRequest">;
 
 /** The card's face: no dnd hooks, so the DragOverlay clone can reuse it without registering a second sortable. */
-function CardBody({ application, assigneeNames, finished = false, showAge = true, onMoveRequest, stage, pipelineStages }: CardBodyProps) {
+function CardBody({ application, assigneeNames, finished = false, showAge = true, onMoveRequest }: CardBodyProps) {
   const leadId = application.leads?.id ?? application.lead_id;
   const student = studentOf(application);
   const counsellor = resolveCounsellor(application, assigneeNames);
@@ -90,7 +82,6 @@ function CardBody({ application, assigneeNames, finished = false, showAge = true
   const countries = normalizeDestinations(application.countries ?? []);
   const openTasks = application.open_task_count ?? 0;
   const docs = application.doc_count ?? 0;
-  const offerTag = offerTagState(application.offer_type, stage, pipelineStages ?? []);
 
   return (
     <>
@@ -173,21 +164,6 @@ function CardBody({ application, assigneeNames, finished = false, showAge = true
         )}
       </div>
 
-      {offerTag === "show" && application.offer_type && (
-        <span
-          className={`mt-1 ml-3 inline-flex h-5 items-center rounded-[6px] px-[7px] text-[11.5px] font-medium ${
-            application.offer_type === "unconditional"
-              ? "bg-[#e9f6ef] text-[#127a4a]"
-              : "bg-[#fdf3e3] text-[#a15c07]"
-          }`}
-        >
-          {application.offer_type === "unconditional" ? "Unconditional offer" : "Conditional offer"}
-        </span>
-      )}
-      {offerTag === "check" && application.offer_type && (
-        <OfferCheckTag offerType={application.offer_type} stageName={stage?.name ?? ""} className="mt-1 ml-3" />
-      )}
-
       <div className="mt-[6px] flex items-center gap-3 pt-2 pr-[10px] pb-[9px] pl-3 text-[12px] text-[#9a9ea5] tabular-nums">
         <span
           className="inline-flex items-center gap-1"
@@ -228,8 +204,6 @@ export function ApplicationCard({
   finished = false,
   showAge = true,
   onMoveRequest,
-  stage,
-  pipelineStages,
 }: ApplicationCardProps) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: application.id,
@@ -308,8 +282,6 @@ export function ApplicationCard({
         finished={finished}
         showAge={showAge}
         onMoveRequest={onMoveRequest}
-        stage={stage}
-        pipelineStages={pipelineStages}
       />
     </div>
   );
@@ -319,14 +291,14 @@ export function ApplicationCard({
  * The DragOverlay clone (EDGEX-169). Presentational only: dnd-kit requires the overlay never to use the
  * sortable's id, and a second useSortable({id}) here fought the real card for that id's rect measuring.
  */
-export function ApplicationCardOverlay({ application, assigneeNames, finished = false, showAge = true, stage, pipelineStages }: Omit<ApplicationCardProps, "disabled" | "onOpenDetail" | "onMoveRequest">) {
+export function ApplicationCardOverlay({ application, assigneeNames, finished = false, showAge = true }: Omit<ApplicationCardProps, "disabled" | "onOpenDetail" | "onMoveRequest">) {
   return (
     <div
       style={{ boxShadow: "0 0 0 1px rgba(0,0,0,.06)" }}
       data-testid="application-card-overlay"
       className="shrink-0 cursor-default rounded-[12px] bg-white transition-shadow"
     >
-      <CardBody application={application} assigneeNames={assigneeNames} finished={finished} showAge={showAge} stage={stage} pipelineStages={pipelineStages} />
+      <CardBody application={application} assigneeNames={assigneeNames} finished={finished} showAge={showAge} />
     </div>
   );
 }

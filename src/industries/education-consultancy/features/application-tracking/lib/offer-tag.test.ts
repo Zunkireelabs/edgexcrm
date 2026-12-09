@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { offerKindOfStage, offerTagState, offerTypeForStageMove, checkOfferTitle } from "./offer-tag";
+import { offerKindOfStage, offerTypeForStageMove } from "./offer-tag";
 
 const mk = (slug: string | null, name: string, position: number, terminal_type: string | null = null, pipeline_id = "p1") => ({
   id: `${pipeline_id}-${position}`,
@@ -34,49 +34,6 @@ describe("offerKindOfStage", () => {
   });
 });
 
-describe("offerTagState", () => {
-  it("none when offer_type is empty, whatever the stage", () => {
-    expect(offerTagState(null, applied, all)).toBe("none");
-    expect(offerTagState(undefined, cond, all)).toBe("none");
-  });
-  it("hidden when the offer stage matches the offer type", () => {
-    expect(offerTagState("conditional", cond, all)).toBe("hidden");
-    expect(offerTagState("unconditional", uncond, all)).toBe("hidden");
-  });
-  it("check when an offer stage holds the other kind", () => {
-    expect(offerTagState("unconditional", cond, all)).toBe("check");
-    expect(offerTagState("conditional", uncond, all)).toBe("check");
-  });
-  it("check before the first offer stage (the East London card)", () => {
-    expect(offerTagState("conditional", applied, all)).toBe("check");
-    expect(offerTagState("unconditional", shortlisted, all)).toBe("check");
-  });
-  it("show after the offer stages", () => {
-    expect(offerTagState("conditional", deposit, all)).toBe("show");
-  });
-  it("show on terminal stages, even one positioned before the offers", () => {
-    expect(offerTagState("conditional", enrolled, all)).toBe("show");
-    expect(offerTagState("conditional", rejected, all)).toBe("show");
-    const earlyLost = mk("withdrawn", "Withdrawn", 0, "lost");
-    expect(offerTagState("conditional", earlyLost, [earlyLost, ...all])).toBe("show");
-  });
-  it("show when the pipeline has no offer stage, or the stage is unknown", () => {
-    const plain = [applied, shortlisted, deposit];
-    expect(offerTagState("conditional", applied, plain)).toBe("show");
-    expect(offerTagState("conditional", null, all)).toBe("show");
-    expect(offerTagState("conditional", applied, [])).toBe("show");
-  });
-  it("judges a stage against its own pipeline only", () => {
-    const other = [mk("applied", "Applied", 1, null, "p2"), mk("deposit", "Deposit", 2, null, "p2")];
-    expect(offerTagState("conditional", other[0], [...all, ...other])).toBe("show");
-  });
-  it("a renamed offer stage still counts via its slug", () => {
-    const renamed = mk("conditional_offer", "Offer (cond.)", 3);
-    expect(offerTagState("conditional", renamed, [applied, renamed])).toBe("hidden");
-    expect(offerTagState("conditional", applied, [applied, renamed])).toBe("check");
-  });
-});
-
 describe("offerTypeForStageMove", () => {
   it("offer stage sets the kind", () => {
     expect(offerTypeForStageMove(cond, all)).toBe("conditional");
@@ -90,13 +47,5 @@ describe("offerTypeForStageMove", () => {
     expect(offerTypeForStageMove(rejected, all)).toBeUndefined();
     expect(offerTypeForStageMove(applied, [applied, deposit])).toBeUndefined();
     expect(offerTypeForStageMove(null, all)).toBeUndefined();
-  });
-});
-
-describe("checkOfferTitle", () => {
-  it("fills in the kind and the stage", () => {
-    expect(checkOfferTitle("conditional", "Applied")).toBe(
-      "Offer type says Conditional, but this application is in Applied. Move it to the right stage or clear the offer type.",
-    );
   });
 });

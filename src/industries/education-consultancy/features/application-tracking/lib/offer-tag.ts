@@ -1,16 +1,9 @@
 /**
- * EDGEX-230: the one rule for whether an application shows its offer tag.
- *
- * `stage_id` (the column) and `offer_type` (the tag) are independent columns, so they can disagree:
- * an "Applied" card carrying a "Conditional offer" tag, or a "Conditional Offer" column repeating
- * the same tag. The card, the phone board, the list and the application page all call this, so the
- * four places cannot drift again. Pure and server-safe: no React imports (the PATCH route reuses it).
+ * EDGEX-230: server-side offer_type rules. Offer type is no longer shown or set anywhere in the UI, but the stored
+ * value is kept in step with the stage (the AI assistant tools still read it). Pure and server-safe: no React imports.
  */
 
 export type OfferType = "conditional" | "unconditional";
-
-/** none: no offer. hidden: the column already says it. show: the normal tag. check: it contradicts the column. */
-export type OfferTagState = "none" | "hidden" | "show" | "check";
 
 export interface OfferStageLike {
   id?: string;
@@ -58,39 +51,6 @@ export function isBeforeOfferStages(stage: OfferStageLike | null | undefined, pi
   if (!stage || isFinished(stage)) return false;
   const first = firstOfferPosition(peersOf(stage, pipelineStages));
   return first !== null && stage.position < first;
-}
-
-export function offerTagState(
-  offerType: OfferType | null | undefined,
-  stage: OfferStageLike | null | undefined,
-  pipelineStages: OfferStageLike[],
-): OfferTagState {
-  if (!offerType) return "none";
-  if (!stage) return "show";
-  const kind = offerKindOfStage(stage);
-  if (kind) return kind === offerType ? "hidden" : "check";
-  if (isBeforeOfferStages(stage, pipelineStages)) return "check";
-  return "show";
-}
-
-/** The offer_type an application ends up with after moving to `newStage` (what the server will do, for optimistic UI). */
-export function offerTypeAfterMove(
-  current: OfferType | null | undefined,
-  newStage: OfferStageLike | null | undefined,
-  pipelineStages: OfferStageLike[],
-): OfferType | null {
-  const next = offerTypeForStageMove(newStage, pipelineStages);
-  return next === undefined ? (current ?? null) : next;
-}
-
-export function offerLabel(offerType: OfferType): string {
-  return offerType === "unconditional" ? "Unconditional offer" : "Conditional offer";
-}
-
-/** Tooltip for the "Check offer" tag, with the real offer kind and stage name filled in. */
-export function checkOfferTitle(offerType: OfferType, stageName: string): string {
-  const kind = offerType === "unconditional" ? "Unconditional" : "Conditional";
-  return `Offer type says ${kind}, but this application is in ${stageName}. Move it to the right stage or clear the offer type.`;
 }
 
 /**

@@ -141,7 +141,7 @@ export function ApplicationOverview(p: ApplicationOverviewProps) {
           className="max-[430px]:order-6 max-[430px]:col-span-2" label="Documents" icon={<FileTextIcon />} editable onClick={() => p.goTab("documents")}
           tone={p.documentCount ? "ink" : "empty"} loadingValue={p.documentCount === null ? 70 : undefined}
           value={p.documentCount === null ? undefined : <ValueText>{p.documentCount === 0 ? "None yet" : `${p.documentCount} ${p.documentCount === 1 ? "file" : "files"}`}</ValueText>}
-          sub={app.offer_type ? `${app.offer_type === "unconditional" ? "Unconditional" : "Conditional"} offer` : "on this application"}
+          sub="on this application"
         />
       </div>
       </div>

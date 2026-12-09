@@ -234,7 +234,6 @@ export function ApplicationsWorkspace({
       stage: toMap(facets.stage),
       intake: toMap(facets.intake),
       country: toMap(facets.country),
-      offer_type: toMap(facets.offer_type),
     };
     const withCount = (key: keyof typeof counts, value: string, label: string) => `${label}${countSuffix(counts[key], value)}`;
     const keysOf = (r: Record<string, number>) => Object.keys(r).sort((a, b) => a.localeCompare(b));
@@ -251,11 +250,7 @@ export function ApplicationsWorkspace({
       country: keysOf(facets.country).map((v) => ({ value: v, label: withCount("country", v, v) })),
     };
     return {
-      getOptions: (f: FieldDef): FilterOption[] =>
-        options[f.key] ??
-        (f.key === "offer_type"
-          ? (f.options ?? []).map((o) => ({ value: o.value, label: withCount("offer_type", o.value, o.label) }))
-          : f.options?.map((o) => ({ value: o.value, label: o.label })) ?? []),
+      getOptions: (f: FieldDef): FilterOption[] => options[f.key] ?? f.options?.map((o) => ({ value: o.value, label: o.label })) ?? [],
       countSources: counts,
       // EDGEX-228: University / Program value boxes suggest names as you type (loaded on first open).
       suggestionLoader: applicationSuggestionLoader,

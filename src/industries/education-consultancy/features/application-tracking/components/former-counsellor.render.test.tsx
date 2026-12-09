@@ -37,11 +37,11 @@ function mount(surface: Surface, app: Application) {
   if (surface === "board card" || surface === "phone card") {
     return render(
       <DndContext><SortableContext items={[app.id]}>
-        <ApplicationCard application={app} disabled assigneeNames={NAMES} stage={stage} pipelineStages={[stage]} onMoveRequest={surface === "phone card" ? vi.fn() : undefined} />
+        <ApplicationCard application={app} disabled assigneeNames={NAMES} onMoveRequest={surface === "phone card" ? vi.fn() : undefined} />
       </SortableContext></DndContext>,
     );
   }
-  if (surface === "overlay") return render(<ApplicationCardOverlay application={app} assigneeNames={NAMES} stage={stage} pipelineStages={[stage]} />);
+  if (surface === "overlay") return render(<ApplicationCardOverlay application={app} assigneeNames={NAMES} />);
   const props: ApplicationsListProps = {
     stateQuery: "", fetchPage: vi.fn(async (): Promise<ListPage> => ({ rows: [app], total: 1, summary: { applications: 1, universities: 1, stages: 1, medianDaysInStage: 0, counsellors: 0, dueSoon: 0 }, truncated: false })),
     page: 1, pageSize: 25, onPage: vi.fn(), onPageSize: vi.fn(), layout: { keys: LIST_DEFAULT_KEYS, pins: [] }, onLayoutChange: vi.fn(), sort: "stage", onSort: vi.fn(),

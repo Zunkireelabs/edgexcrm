@@ -98,19 +98,6 @@ export function applicationFields(ctx: CompileCtx): FieldRegistry {
       industries,
     },
     {
-      key: "offer_type",
-      label: "Offer type",
-      type: "select",
-      source: { kind: "column", column: "offer_type" },
-      options: [
-        { value: "conditional", label: "Conditional" },
-        { value: "unconditional", label: "Unconditional" },
-      ],
-      group: "Basic",
-      filterable: true,
-      industries,
-    },
-    {
       key: "deadline",
       label: "Deadline",
       type: "date",

@@ -32,7 +32,6 @@ import { matchesBelowMd } from "../hooks/use-below-md";
 import { STUCK_DAYS, daysInStage, isFinishedStage } from "../lib/card-metrics";
 import { type BoardPayload } from "../lib/board-index";
 import { applyMoveCounts, columnMoreCount } from "../lib/board-moves";
-import { offerTypeAfterMove } from "../lib/offer-tag";
 import {
   EMPTY_PREFS,
   isStageCollapsed,
@@ -106,15 +105,12 @@ export function moveCardForDrag(
   appId: string,
   overId: string,
   stageMap: ReadonlyMap<string, unknown>,
-  /** EDGEX-230: the offer_type the dragged card shows while it hovers `toCol` (what the drop will produce). */
-  previewOffer?: (app: Application, toCol: string) => Application["offer_type"],
 ): ColumnsState {
   const fromCol = findAppColumn(prev, appId);
   const toCol = stageMap.has(overId) ? overId : findAppColumn(prev, overId);
   if (!fromCol || !toCol || fromCol === toCol || !prev[toCol]) return prev;
-  const found = prev[fromCol].cards.find((a) => a.id === appId);
-  if (!found) return prev;
-  const app = previewOffer ? { ...found, offer_type: previewOffer(found, toCol) } : found;
+  const app = prev[fromCol].cards.find((a) => a.id === appId);
+  if (!app) return prev;
   const from = prev[fromCol].cards.filter((a) => a.id !== appId);
   const to = [...prev[toCol].cards];
   const overIdx = to.findIndex((a) => a.id === overId);
@@ -297,12 +293,7 @@ export function ApplicationsBoard({
     if (isPingPong(last, appId, toCol, now)) return;
     lastMoveRef.current = { appId, from: fromCol, to: toCol, at: now };
 
-    // The card previews what the drop will do to its offer type (from the offer type it had when the drag began),
-    // so hovering Applied never flashes "Check offer" for an offer the drop is about to clear.
-    const dragStartOffer = (id: string) => allCards(prevColumnsRef.current ?? latest).find((a) => a.id === id)?.offer_type ?? null;
-    setColumns((prev) =>
-      moveCardForDrag(prev, appId, overId, stageMap, (_a, toCol) => offerTypeAfterMove(dragStartOffer(appId), stageMap.get(toCol) as ApplicationStage | undefined, stages)),
-    );
+    setColumns((prev) => moveCardForDrag(prev, appId, overId, stageMap));
   }
 
   function handleDragCancel() {
@@ -339,12 +330,9 @@ export function ApplicationsBoard({
       }
       // Counts follow the move at once (the refresh below then brings the server's exact numbers).
       const wasStuck = !isFinishedStage(stageMap.get(sourceCol)) && daysInStage(app.stage_changed_at) >= STUCK_DAYS;
-      // EDGEX-230: the server moves offer_type with the stage; mirror it at once so the card never flashes "Check offer".
-      const predictedOffer = offerTypeAfterMove(app.offer_type, stageMap.get(targetCol), stages);
       setColumns((prev) => {
         const counts = applyMoveCounts(prev[sourceCol], prev[targetCol], { wasStuck, wasLoaded: true });
-        const dstCards = counts.dst.cards.map((a) => (a.id === appId ? { ...a, offer_type: predictedOffer } : a));
-        return { ...prev, [sourceCol]: counts.src, [targetCol]: { ...counts.dst, cards: dstCards } };
+        return { ...prev, [sourceCol]: counts.src, [targetCol]: counts.dst };
       });
 
       try {
@@ -365,7 +353,7 @@ export function ApplicationsBoard({
           stage_id: targetCol,
           stage_changed_at: new Date().toISOString(),
           status: newStatus,
-          offer_type: serverOffer !== undefined ? serverOffer : predictedOffer,
+          offer_type: serverOffer !== undefined ? serverOffer : app.offer_type,
         };
         pinRef.current = { appId, stageId: targetCol, card: moved };
         setColumns((prev) => {
@@ -388,7 +376,7 @@ export function ApplicationsBoard({
 
       prevColumnsRef.current = null;
     },
-    [columns, stageMap, stages, onRefresh],
+    [columns, stageMap, onRefresh],
   );
 
   const handleOpenDetail = useCallback(
@@ -515,7 +503,6 @@ export function ApplicationsBoard({
         isAdmin={isAdmin}
         trackTime={!prefs.noAge.includes(stage.id)}
         assigneeNames={assigneeNames}
-        pipelineStages={stages}
         onOpenDetail={handleOpenDetail}
         onAdd={onAddToStage}
         onRename={renameStage}
@@ -580,8 +567,6 @@ export function ApplicationsBoard({
               application={activeApp}
               assigneeNames={assigneeNames}
               finished={isFinishedStage(stageMap.get(activeStageId ?? activeApp.stage_id))}
-              stage={stageMap.get(activeStageId ?? activeApp.stage_id) ?? null}
-              pipelineStages={stages}
             />
           ) : null}
         </DragOverlay>

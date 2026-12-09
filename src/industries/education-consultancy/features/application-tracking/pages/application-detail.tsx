@@ -31,8 +31,6 @@ import { StageMoveBlock, StageMoveConfirm } from "../components/stage-move-contr
 import { useStageMove } from "../hooks/use-stage-move";
 import { nextStage } from "../lib/stage-move";
 import { resolvePipelineStages } from "../lib/pipeline-stages";
-import { offerTagState } from "../lib/offer-tag";
-import { OfferCheckTag } from "../components/offer-check-tag";
 import { ApplicationTabs } from "../components/application-tabs";
 import { useApplicationReferenceData } from "../hooks/use-application-reference-data";
 import { useEduTaxonomy } from "@/hooks/use-edu-taxonomy";
@@ -210,7 +208,7 @@ export function ApplicationDetailPage({
   const agentName = application.agent_id ? (agents.find((a) => a.id === application.agent_id)?.name ?? null) : null;
 
   // Details (EDGEX-216 C/D): only the facts the header does NOT already show, and only rows with a value.
-  // No "Offer type" row: the header's offer pill (or the stage name, when they match) already says it.
+  // Offer type is not shown anywhere in the UI (EDGEX-230); the stored value is still kept in step by the server.
   type DetailItem = { label: string; value: string | null; className?: string };
   const detailRows = ([
     { label: "Degree level", value: normalizeDegreeLevel(application.degree_level) ?? null },
@@ -250,10 +248,6 @@ export function ApplicationDetailPage({
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [goApplication]);
-
-  // EDGEX-230: one rule shared with the board card and the list. hidden = the stage already says it;
-  // check = it contradicts the stage ("Check offer"); show = the normal pill.
-  const offerTag = offerTagState(application.offer_type, currentStage, pipelineStages);
 
   return (
     <div className="flex h-full min-h-[520px] flex-col overflow-hidden bg-white font-medium" data-testid="application-detail">
@@ -411,24 +405,6 @@ export function ApplicationDetailPage({
                   </div>
                 </div>
               </div>
-
-              {/* Offer type badge */}
-              {offerTag === "check" && application.offer_type && (
-                <OfferCheckTag offerType={application.offer_type} stageName={currentStage?.name ?? ""} />
-              )}
-              {offerTag === "show" && application.offer_type && (
-                <span
-                  className={`inline-flex h-5 items-center rounded-[6px] px-[7px] text-[11.5px] font-medium ${
-                    application.offer_type === "unconditional"
-                      ? "bg-teal-100 text-teal-700"
-                      : "bg-yellow-100 text-yellow-700"
-                  }`}
-                >
-                  {application.offer_type === "unconditional"
-                    ? "Unconditional Offer"
-                    : "Conditional Offer"}
-                </span>
-              )}
           </div>
 
           <div className="flex min-h-0 flex-1 flex-col">
@@ -537,8 +513,6 @@ export function ApplicationDetailPage({
         createPartnerCollege={createPartnerCollege}
         createProgram={createProgram}
         fetchDistinctProgramNames={fetchDistinctProgramNames}
-        stage={currentStage ?? null}
-        pipelineStages={pipelineStages}
       />
     </div>
   );

@@ -391,8 +391,11 @@ describe("Move to stage sheet: offer_type follows the move (EDGEX-230)", () => {
     expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ stage_id: "o1" });
   });
 
-  it("an answer without offer_type keeps the card's own value (old server / mock): Applied + conditional reads Check offer", async () => {
+  it("a conditional offer_type never shows on a card, whatever column it is in (offer type is hidden in the UI)", async () => {
     const appId = await openAndMove([app("1", "o2", { offer_type: "conditional" })], "Applied", { status: "applied" });
-    await landed("o1", appId, (c) => expect(within(c).getByTestId("offer-check-tag")).toBeInTheDocument());
+    await landed("o1", appId, (c) => {
+      expect(within(c).queryByTestId("offer-check-tag")).toBeNull();
+      expect(within(c).queryByText(/offer/i)).toBeNull();
+    });
   });
 });

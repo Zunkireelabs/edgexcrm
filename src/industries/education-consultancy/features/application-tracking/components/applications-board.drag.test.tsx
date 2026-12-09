@@ -8,7 +8,6 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }) }));
 
 import { ApplicationsBoard, moveCardForDrag, isPingPong } from "./applications-board";
-import { offerTypeAfterMove } from "../lib/offer-tag";
 import { assembleBoardPayload, buildBoardIndex, firstPageIds, type IndexRow } from "../lib/board-index";
 import type { Application, ApplicationStage } from "@/types/database";
 
@@ -205,30 +204,6 @@ describe("drag overlay + guards (EDGEX-169)", () => {
     const prev = { long: col(["a", "b"]), short: col(["c"]), empty: col([]) };
     expect(moveCardForDrag(prev, "a", "c", stageMap).short.cards.map((x) => x.id)).toEqual(["a", "c"]);
     expect(moveCardForDrag(prev, "a", "empty", stageMap).empty.cards.map((x) => x.id)).toEqual(["a"]);
-  });
-
-  it("EDGEX-230: the dragged card previews what the drop will do to its offer type (never flashes Check offer on a clearing drop)", () => {
-    const st = (id: string, slug: string, name: string, position: number) => stage({ id, slug, name, position });
-    const offerStages = [st("applied", "applied", "Applied", 1), st("cond", "conditional_offer", "Conditional Offer", 3), st("dep", "deposit", "Deposit", 5)];
-    const offerMap = new Map(offerStages.map((s) => [s.id, s]));
-    const withOffer = (id: string) => ({ ...app(id, "x"), offer_type: "conditional" as const });
-    const start = {
-      applied: { cards: [], total: 0, stuck: 0, nextOffset: 0, loading: false },
-      cond: { cards: [withOffer("a")], total: 1, stuck: 0, nextOffset: 1, loading: false },
-      dep: { cards: [], total: 0, stuck: 0, nextOffset: 0, loading: false },
-    };
-    // The preview always starts from the offer type the card had when the drag began ("conditional").
-    const preview = (_a: unknown, toCol: string) => offerTypeAfterMove("conditional", offerMap.get(toCol), offerStages);
-    const overApplied = moveCardForDrag(start, "a", "applied", offerMap, preview);
-    expect(overApplied.applied.cards[0].offer_type).toBeNull(); // the drop would clear it: the preview already shows none
-    const overDeposit = moveCardForDrag(start, "a", "dep", offerMap, preview);
-    expect(overDeposit.dep.cards[0].offer_type).toBe("conditional"); // later stage keeps it
-    // Hovering Applied and then back over Conditional Offer restores the original value (not the cleared one).
-    const back = moveCardForDrag(overApplied, "a", "cond", offerMap, preview);
-    expect(back.cond.cards[0].offer_type).toBe("conditional");
-    // Without a preview function the card is moved untouched; the input state is never mutated.
-    expect(moveCardForDrag(start, "a", "applied", offerMap).applied.cards[0].offer_type).toBe("conditional");
-    expect(start.cond.cards[0].offer_type).toBe("conditional");
   });
 
   it("the ping-pong guard ignores an immediate move back to the column just left, but not a later one", () => {

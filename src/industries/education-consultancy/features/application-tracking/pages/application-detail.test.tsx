@@ -126,40 +126,21 @@ describe("ApplicationDetailPage layout", () => {
     expect(mid.compareDocumentPosition(right) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("EDGEX-230: the offer tag follows the shared rule: hidden / Check offer / normal pill / none", () => {
+  it("EDGEX-230: no offer tag of any kind on the application page, for any stage / offer_type pair", () => {
     const pl = [
       { id: "s0", pipeline_id: "p1", name: "Applied", slug: "applied", color: "#000", position: 1, terminal_type: null, is_default: true },
       { id: "s1", pipeline_id: "p1", name: "Conditional Offer", slug: "conditional-offer", color: "#000", position: 3, terminal_type: null, is_default: false },
       { id: "s2", pipeline_id: "p1", name: "Deposit", slug: "deposit", color: "#000", position: 5, terminal_type: null, is_default: false },
     ] as unknown as ApplicationStage[];
-    const page = (stage_id: string, offer_type: string | null) =>
-      render(<ApplicationDetailPage application={{ ...app("a2"), stage_id, offer_type } as never} stages={pl} fullLead={lead} activityTimeline={[]} canEdit canDelete canManageFee currentUserId="u1" />);
-    const mid = () => within(screen.getByTestId("application-middle"));
-    // hidden: Conditional Offer column + conditional
-    let r = page("s1", "conditional");
-    expect(mid().queryByText("Conditional Offer")).toBeNull();
-    expect(screen.queryByTestId("offer-check-tag")).toBeNull();
-    r.unmount();
-    // check: Conditional Offer column but unconditional
-    r = page("s1", "unconditional");
-    expect(screen.getByTestId("offer-check-tag")).toHaveTextContent("Check offer");
-    expect(mid().queryByText("Unconditional Offer")).toBeNull();
-    r.unmount();
-    // check: the East London case, Applied + conditional
-    r = page("s0", "conditional");
-    expect(screen.getByTestId("offer-check-tag")).toHaveAttribute("title", expect.stringContaining("is in Applied"));
-    expect(mid().queryByText("Conditional Offer")).toBeNull();
-    r.unmount();
-    // show: after the offer stages
-    r = page("s2", "conditional");
-    expect(mid().getByText("Conditional Offer")).toBeInTheDocument();
-    expect(mid().getByText("Conditional Offer").className).toContain("rounded-[6px]"); // same tag shape as the Check offer tag
-    expect(screen.queryByTestId("offer-check-tag")).toBeNull();
-    r.unmount();
-    // none
-    r = page("s0", null);
-    expect(screen.queryByTestId("offer-check-tag")).toBeNull();
-    expect(mid().queryByText("Conditional Offer")).toBeNull();
+    for (const [stage_id, offer_type] of [["s1", "conditional"], ["s1", "unconditional"], ["s0", "conditional"], ["s2", "conditional"], ["s0", null]] as const) {
+      const r = render(<ApplicationDetailPage application={{ ...app("a2"), stage_id, offer_type } as never} stages={pl} fullLead={lead} activityTimeline={[]} canEdit canDelete canManageFee currentUserId="u1" />);
+      const mid = within(screen.getByTestId("application-middle"));
+      expect(screen.queryByTestId("offer-check-tag")).toBeNull();
+      expect(mid.queryByText(/Unconditional Offer$/)).toBeNull();
+      expect(mid.queryByText("Check offer")).toBeNull();
+      expect(screen.queryByText(/^Offer type$/)).toBeNull();
+      r.unmount();
+    }
   });
 
   it("Edit opens the dialog, and the page itself has no inline inputs", async () => {
@@ -251,7 +232,7 @@ describe("ApplicationDetailPage layout", () => {
     for (const t of ["Degree level", "Field of study", "Applied date", "Intake / start"]) expect(within(right).getByText(t)).toBeInTheDocument();
     // Offer type is said once, by the header's pill / the stage name (EDGEX-216), never in Details.
     expect(within(right).queryByText(/^Offer type$/i)).toBeNull();
-    expect(within(screen.getByTestId("application-middle")).getByText("Conditional Offer")).toBeInTheDocument();
+    expect(within(screen.getByTestId("application-middle")).queryByText("Conditional Offer")).toBeNull(); // offer type is hidden (EDGEX-230)
     for (const t of ["Degree Level", "Field of Study", "Offer Type", "Applied Date", "Intake / Start"]) expect(within(right).queryByText(t)).toBeNull();
   });
 
@@ -383,7 +364,7 @@ describe("unchanged behaviour", () => {
     expect(call[0]).toBe("/api/v1/applications/a2");
     expect(JSON.parse((call[1] as RequestInit).body as string)).toEqual({
       university_name: "Arden Two", program_name: "MBA", intake_term: "Sep 2026", countries: ["UK"], degree_level: null,
-      field_of_study: null, application_deadline: null, offer_type: null, offer_letter_url: null, notes: "a note", agent_id: null,
+      field_of_study: null, application_deadline: null, notes: "a note", agent_id: null,
       applied_date: null, intake_start_date: null,
     });
   });
