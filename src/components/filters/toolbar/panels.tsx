@@ -10,6 +10,7 @@ import { CaretLeftIcon, CaretRightIcon, MagnifyingGlassIcon } from "@/components
 import type { FieldDef } from "@/lib/filters/types";
 import { cn } from "@/lib/utils";
 import { useInSheet } from "@/components/ui/bottom-sheet";
+import { NoResults } from "@/components/ui/menu-states";
 import { FieldIcon } from "./field-icon";
 import { filterOptionRows, type OptionRow } from "./option-view";
 import { FILTER_BOX, FILTER_BOX_ON, ITEM, ITEM_ON, KBD, META, POP_FOOT, POP_LABEL, POP_SEARCH, POP_SEP } from "./tokens";
@@ -76,25 +77,6 @@ function SearchRow({
         aria-label={placeholder}
         className={cn("h-full min-w-0 flex-1 bg-transparent text-ds-ink outline-none placeholder:text-black/[.40]", inSheet ? "text-[16px]" : "text-[14px]")}
       />
-    </div>
-  );
-}
-
-/** "No {plural} match "{q}"" empty state (EDGEX-236 block 8). */
-function NoResults({ plural, query, onClear }: { plural: string; query: string; onClear: () => void }) {
-  return (
-    <div data-testid="filter-no-results" className="flex flex-col items-center gap-1 px-4 py-6 text-center">
-      <p className="text-[13.5px] font-medium text-ds-ink">
-        No {plural} match &ldquo;{query.trim()}&rdquo;
-      </p>
-      <p className="text-[12px] text-black/[.56]">Check the spelling or clear the search.</p>
-      <button
-        type="button"
-        onClick={onClear}
-        className="mt-2 inline-flex h-7 items-center rounded-[8px] px-2.5 text-[12.5px] font-medium text-ds-ink shadow-[inset_0_0_0_1px_rgba(0,0,0,.14)] hover:bg-black/[.04]"
-      >
-        Clear search
-      </button>
     </div>
   );
 }
