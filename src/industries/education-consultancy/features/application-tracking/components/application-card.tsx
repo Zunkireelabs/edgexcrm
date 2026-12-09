@@ -21,6 +21,7 @@ import { ageTone, daysInStage, resolveCounsellor, type AgeTone } from "../lib/ca
 import { formatDate } from "@/lib/date";
 import { offerTagState } from "../lib/offer-tag";
 import { OfferCheckTag } from "./offer-check-tag";
+import { FormerCounsellor } from "./former-counsellor";
 
 interface ApplicationCardProps {
   application: Application;
@@ -134,7 +135,9 @@ function CardBody({ application, assigneeNames, finished = false, showAge = true
       </div>
 
       <div className="flex min-w-0 items-center gap-2 px-3 py-[3px] text-[13px] leading-[1.4] text-[#2b2d2f]">
-        {counsellor && avatar ? (
+        {counsellor?.former ? (
+          <FormerCounsellor />
+        ) : counsellor && avatar ? (
           <>
             <span
               className="inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full text-[9px] font-semibold tracking-[.02em]"

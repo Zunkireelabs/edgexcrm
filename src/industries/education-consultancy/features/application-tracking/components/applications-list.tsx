@@ -46,6 +46,7 @@ import { LIST_PAGE_SIZES, daysUntilDeadline, deadlineTone, ymdInTz, type ListSum
 import { ageTone, daysInStage, initialsOf, isFinishedStage, resolveCounsellor, type AgeTone } from "../lib/card-metrics";
 import { offerTagState } from "../lib/offer-tag";
 import { OfferCheckTag } from "./offer-check-tag";
+import { FormerCounsellor } from "./former-counsellor";
 import {
   LIST_COLUMNS,
   STUDENT_WIDTH,
@@ -226,6 +227,7 @@ function cellFor(key: ListColumnKey, app: Application, c: CellCtx): ReactNode {
     case "counsellor": {
       const who = resolveCounsellor(app, c.assigneeNames);
       if (!who) return <span className="text-ds-faint">Set assignee</span>;
+      if (who.former) return <FormerCounsellor textClassName="text-ds-faint" />;
       const col = colorFor(who.name);
       return (
         <div className="flex min-w-0 items-center gap-2">
@@ -421,7 +423,9 @@ function PhoneRow({ app, href, c }: { app: Application; href: string; c: CellCtx
           </span>
         )}
         <span className="ml-auto inline-flex min-w-0 shrink items-center gap-1.5 whitespace-nowrap pl-1 text-ds-muted">
-          {who && col ? (
+          {who?.former ? (
+            <FormerCounsellor className="gap-1.5" />
+          ) : who && col ? (
             <>
               <span className="inline-flex size-[18px] shrink-0 items-center justify-center rounded-full text-[9px] font-semibold" style={{ background: col.bg, color: col.fg }}>
                 {who.initials}

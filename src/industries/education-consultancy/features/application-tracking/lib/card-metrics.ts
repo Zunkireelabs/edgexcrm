@@ -28,7 +28,13 @@ export interface Counsellor {
   id: string;
   name: string;
   initials: string;
+  /** EDGEX-230: the assigned person is no longer on the team (not in the current roster). Absent for a real counsellor. */
+  former?: boolean;
 }
+
+/** What the UI calls a counsellor who has left. Never "Assigned" (that read like a real name). */
+export const FORMER_COUNSELLOR_LABEL = "Former team member";
+export const FORMER_COUNSELLOR_TITLE = "The counselor on this application is no longer on your team. Reassign it.";
 
 export function initialsOf(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -45,6 +51,7 @@ export function resolveCounsellor(
 ): Counsellor | null {
   const id = app.assigned_to ?? app.leads?.assigned_to ?? null;
   if (!id) return null;
-  const name = names?.[id] ?? "Assigned";
-  return { id, name, initials: names?.[id] ? initialsOf(name) : "?" };
+  const name = names?.[id];
+  if (!name) return { id, name: FORMER_COUNSELLOR_LABEL, initials: "", former: true };
+  return { id, name, initials: initialsOf(name) };
 }

@@ -326,12 +326,15 @@ describe("Move to stage sheet: offer_type follows the move (EDGEX-230)", () => {
     stage({ id: "o2", name: "Conditional Offer", slug: "conditional_offer", position: 3 }),
     stage({ id: "o3", name: "Deposit", slug: "deposit", position: 5 }),
   ];
-  /** The card once it has landed in the column (waits for the move to finish). */
-  const cardIn = (col: string, appId: string) =>
+  /**
+   * One atomic check: the card is in `col` AND `check` passes on that same DOM snapshot. (The mocked board never
+   * receives a refreshed payload, so a later lazy column fetch may re-sync the column; one snapshot avoids that race.)
+   */
+  const landed = (col: string, appId: string, check: (card: HTMLElement) => void) =>
     waitFor(() => {
       const el = columnOf(col)?.querySelector<HTMLElement>(`[data-app-id="${appId}"]`);
       if (!el) throw new Error(`card ${appId} not in column ${col} yet`);
-      return el;
+      check(el);
     });
   async function openAndMove(list: Application[], toName: string, response: Record<string, unknown>) {
     fetchMock.mockResolvedValue({ ok: true, json: async () => ({ data: response }) });
@@ -354,22 +357,22 @@ describe("Move to stage sheet: offer_type follows the move (EDGEX-230)", () => {
 
   it("an unconditional card in Applied (Check offer) moved to Conditional Offer: the server sets conditional, so the tag is gone (column says it)", async () => {
     const appId = await openAndMove([app("1", "o1", { offer_type: "unconditional" })], "Conditional Offer", { status: "conditional_offer", offer_type: "conditional" });
-    const moved = await cardIn("o2", appId);
-    expect(within(moved).queryByTestId("offer-check-tag")).toBeNull();
-    expect(within(moved).queryByText(/offer$/)).toBeNull();
+    await landed("o2", appId, (c) => {
+      expect(within(c).queryByTestId("offer-check-tag")).toBeNull();
+      expect(within(c).queryByText(/offer$/)).toBeNull();
+    });
   });
 
   it("the server's offer_type wins: a move back to Applied that cleared it leaves no tag", async () => {
     const appId = await openAndMove([app("1", "o2", { offer_type: "conditional" })], "Applied", { status: "applied", offer_type: null });
-    const moved = await cardIn("o1", appId);
-    expect(within(moved).queryByTestId("offer-check-tag")).toBeNull();
-    expect(within(moved).queryByText(/offer$/)).toBeNull();
+    await landed("o1", appId, (c) => {
+      expect(within(c).queryByTestId("offer-check-tag")).toBeNull();
+      expect(within(c).queryByText(/offer$/)).toBeNull();
+    });
   });
 
   it("an answer without offer_type keeps the card's own value (old server / mock): Applied + conditional reads Check offer", async () => {
     const appId = await openAndMove([app("1", "o2", { offer_type: "conditional" })], "Applied", { status: "applied" });
-    const moved = await cardIn("o1", appId);
-    expect(within(moved).getByTestId("offer-check-tag")).toBeInTheDocument();
+    await landed("o1", appId, (c) => expect(within(c).getByTestId("offer-check-tag")).toBeInTheDocument());
   });
 });
-
