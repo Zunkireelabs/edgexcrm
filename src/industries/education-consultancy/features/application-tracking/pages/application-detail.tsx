@@ -25,6 +25,7 @@ import { StudentContactHeader } from "../../lead-detail/student-contact-header";
 import { ApplicationDeleteMenu, ApplicationMoreMenu } from "../components/application-more-menu";
 import { consentProfileKey } from "@/lib/consent/readiness";
 import { ConsentCard } from "../components/consent-card";
+import { OtherApplicationsSection } from "../components/other-applications";
 import { StageStepperHorizontal } from "../components/stage-stepper-horizontal";
 import { StageMoveBlock, StageMoveConfirm } from "../components/stage-move-controls";
 import { useStageMove } from "../hooks/use-stage-move";
@@ -484,6 +485,13 @@ export function ApplicationDetailPage({
               )}
             </RailSection>
           </div>
+
+          {/* EDGEX-234: the student's other applications, read-only (the API already scopes by role). Cards keep the board's back link. */}
+          <OtherApplicationsSection
+            leadId={leadId} currentId={application.id} teamMemberNames={teamMemberNames}
+            studentName={leadForCard?.first_name ?? null}
+            boardQuery={boardQueryOf(boardBackHref(searchParams.get(BOARD_BACK_PARAM)))}
+          />
         </aside>
 
       </div>

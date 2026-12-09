@@ -116,6 +116,10 @@ describe("ApplicationDetailPage layout", () => {
     expect(within(details).getByText("Details")).toBeInTheDocument();
     expect(within(details).queryByText("CONSENT CARD")).toBeNull();
     expect(within(right).queryByTestId("app-consent")).toBeNull();
+    // EDGEX-234: Other applications sits under Details, in the right column only.
+    expect(within(right).getByTestId("app-others")).toBeInTheDocument();
+    expect(within(left).queryByTestId("app-others")).toBeNull();
+    expect(details.compareDocumentPosition(within(right).getByTestId("app-others")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // The right column follows the middle one (left, middle, right).
     expect(mid.compareDocumentPosition(right) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
