@@ -34,7 +34,7 @@ function Card({ app, href, assignee }: { app: OtherApplication; href: string; as
     <Link
       href={href} data-testid="other-application-card" data-ended={isEnded(app) ? "true" : "false"}
       className={cn(
-        "block overflow-hidden rounded-[12px] shadow-[inset_0_0_0_1px_#eeeff1] outline-none transition hover:-translate-y-px hover:shadow-[inset_0_0_0_1px_#e0e2e5,0_2px_8px_rgba(16,17,18,.06)] focus-visible:ring-2 focus-visible:ring-[#266df0]/50",
+        "block overflow-hidden rounded-[12px] border border-[#eeeff1] outline-none transition hover:-translate-y-px hover:border-[#e0e2e5] hover:shadow-[0_2px_8px_rgba(16,17,18,.06)] focus-visible:ring-2 focus-visible:ring-[#266df0]/50",
         isEnded(app) && "opacity-60 hover:opacity-100 focus-visible:opacity-100",
       )}
     >
