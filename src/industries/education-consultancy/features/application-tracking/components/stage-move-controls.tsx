@@ -62,8 +62,9 @@ export function StageMoveBlock({ stages, currentStageId, move }: { stages: Appli
   const prev = prevActiveStage(stages, currentStageId);
   const busy = move.movingTo !== null;
 
+  // Button-sized when the columns stack (under 1200px) instead of stretching across the page.
   return (
-    <div className="px-4" data-testid="stage-move-block" data-kind={kind}>
+    <div className="px-4 max-[1199px]:max-w-[400px]" data-testid="stage-move-block" data-kind={kind}>
       {kind === "normal" && next && (
         <button
           type="button" disabled={busy} onClick={() => move.request(next)} title={`Move to ${next.name}`}
@@ -84,10 +85,12 @@ export function StageMoveBlock({ stages, currentStageId, move }: { stages: Appli
           Last stage
         </button>
       )}
-      {kind === "ended" && (
-        <p className="m-0 flex items-center gap-2 text-[13px] leading-[18px] text-black/[.63]" data-testid="stage-move-ended">
-          <span aria-hidden className="size-2 shrink-0 rounded-full bg-[#b3261e]" />
-          <span className="min-w-0">Ended · {current?.name ?? "this stage"}. Use Move to… to reopen.</span>
+      {(kind === "won" || kind === "lost") && (
+        <p className="m-0 flex items-center gap-2 text-[13px] leading-[18px] text-black/[.63]" data-testid={kind === "won" ? "stage-move-won" : "stage-move-ended"}>
+          <span aria-hidden className={cn("size-2 shrink-0 rounded-full", kind === "won" ? "bg-[#15803d]" : "bg-[#b3261e]")} />
+          <span className="min-w-0">
+            {kind === "won" ? `${current?.name ?? "This stage"} · final stage` : `Ended · ${current?.name ?? "this stage"}. Use Move to… to reopen.`}
+          </span>
         </p>
       )}
       <div className="mt-1.5 flex items-center gap-0.5">
@@ -99,7 +102,6 @@ export function StageMoveBlock({ stages, currentStageId, move }: { stages: Appli
             <ArrowBendUpLeftIcon className="size-3 shrink-0" aria-hidden /><span className="min-w-0 truncate">Revert to {prev.name}</span>
           </button>
         )}
-        <span className="min-w-0 flex-1" />
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger disabled={busy} aria-label="Pick another stage" data-testid="stage-move-menu" className={cn(BTN, "shrink-0")}>
             Move to…<CaretDownIcon className="size-3" aria-hidden />

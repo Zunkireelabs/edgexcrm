@@ -198,8 +198,13 @@ describe("⌄ menu + check before big moves", () => {
     expect(screen.getByTestId("stage-move-revert")).toHaveTextContent("Revert to Applied");
     expect(screen.getByTestId("stage-move-menu")).toHaveTextContent("Move to…");
     cleanup();
+    // A won stage is a success: green "final stage" line, no "Ended" / "reopen" wording.
     render(<Harness start="won" />);
     expect(screen.queryByTestId("stage-move-next")).toBeNull();
+    expect(screen.getByTestId("stage-move-won")).toHaveTextContent("Enrolled · final stage");
+    expect(screen.queryByTestId("stage-move-ended")).toBeNull();
+    expect(screen.getByTestId("stage-move-block")).not.toHaveTextContent("reopen");
+    expect(screen.getByTestId("stage-move-revert")).toBeInTheDocument();
   });
 
   it("on the last active stage the button is greyed out and does nothing; Revert still works (EDGEX-234)", async () => {

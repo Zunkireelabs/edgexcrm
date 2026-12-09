@@ -23,11 +23,13 @@ export function prevActiveStage<T extends StageLike>(stages: T[], currentStageId
   return [...open].reverse().find((s) => s.position < current.position) ?? null;
 }
 
-/** Which look the Move block takes (EDGEX-234): "normal" (blue next button), "last" (greyed out, no next step) or "ended" (won/lost: no button). */
-export type MoveBlockKind = "normal" | "last" | "ended";
+/** Which look the Move block takes (EDGEX-234): "normal" (blue next button), "last" (greyed out, no next step),
+ *  "won" (a success: "<stage> · final stage") or "lost" (ended: "Ended · <stage>", can be reopened). */
+export type MoveBlockKind = "normal" | "last" | "won" | "lost";
 export function moveBlockKind(stages: StageLike[], currentStageId: string): MoveBlockKind {
   const current = stages.find((s) => s.id === currentStageId);
-  if (current?.terminal_type) return "ended";
+  if (current?.terminal_type === "won") return "won";
+  if (current?.terminal_type === "lost") return "lost";
   return nextStage(stages, currentStageId) ? "normal" : "last";
 }
 

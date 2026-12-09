@@ -74,10 +74,11 @@ describe("prevActiveStage", () => {
 });
 
 describe("moveBlockKind", () => {
-  it("normal while a next step exists, last on the final open stage, ended on won/lost", () => {
+  it("normal while a next step exists, last on the final open stage, won / lost on the ended ones", () => {
     expect(moveBlockKind(STAGES, "docs")).toBe("normal");
     expect(moveBlockKind(STAGES, "applied")).toBe("last");
-    expect(moveBlockKind(STAGES, "rejected")).toBe("ended");
-    expect(moveBlockKind(STAGES, "enrolled")).toBe("ended");
+    expect(moveBlockKind(STAGES, "rejected")).toBe("lost");
+    expect(moveBlockKind(STAGES, "withdrawn")).toBe("lost");
+    expect(moveBlockKind(STAGES, "enrolled")).toBe("won");
   });
 });
