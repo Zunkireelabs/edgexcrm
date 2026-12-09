@@ -15,6 +15,8 @@ import { getFeatureAccess } from "@/industries/_loader";
 import { FEATURES } from "@/industries/_registry";
 import { createAuditLog, emitEvent } from "@/lib/api/audit";
 import { normalizeDestinations, normalizeFieldOfStudy, normalizeDegreeLevel } from "@/lib/leads/destination-normalize";
+import { appliedDateForStage, type AppliedStageLike } from "@/industries/education-consultancy/features/application-tracking/lib/applied-date";
+import { tenantToday } from "@/lib/applications/applied-date";
 import { offerTypeForStageMove, type OfferStageLike } from "@/industries/education-consultancy/features/application-tracking/lib/offer-tag";
 
 interface Props {
@@ -81,16 +83,18 @@ export async function PATCH(request: NextRequest, { params }: Props) {
   const patch: Record<string, unknown> = {};
   // EDGEX-230: true when THIS route set offer_type because of the stage move (the client did not send one).
   let offerTypeFollowedStage = false;
+  // EDGEX-233: true when THIS route filled in applied_date because the application reached the submit stage.
+  let appliedDateFollowedStage = false;
 
   // Stage change: sync status slug from the new stage
   if (body.stage_id !== undefined && body.stage_id !== existingRow.stage_id) {
     const { data: stage } = await db
       .from("application_stages")
-      .select("id, slug, name, position, is_terminal, terminal_type, pipeline_id")
+      .select("id, slug, name, position, is_terminal, terminal_type, pipeline_id, is_submit_stage")
       .eq("id", String(body.stage_id))
       .maybeSingle();
     const stageRow = stage as
-      | { id: string; slug: string; name?: string; position?: number; is_terminal?: boolean; terminal_type: string | null; pipeline_id: string | null }
+      | { id: string; slug: string; name?: string; position?: number; is_terminal?: boolean; terminal_type: string | null; pipeline_id: string | null; is_submit_stage?: boolean | null }
       | null;
     if (!stageRow) return apiError("NOT_FOUND", "Application stage not found", 404);
     patch.stage_id = body.stage_id;
@@ -104,21 +108,40 @@ export async function PATCH(request: NextRequest, { params }: Props) {
     if (stageRow.pipeline_id && stageRow.pipeline_id !== existingRow.pipeline_id) {
       patch.pipeline_id = stageRow.pipeline_id;
     }
-    // EDGEX-230: offer_type follows the stage so the tag can't contradict the column. Only when the request
-    // does not send offer_type itself (an explicit value always wins). Offer stage -> that kind; a stage
-    // before the offers -> cleared; later / finished stages / pipelines without offer stages -> unchanged.
-    if (body.offer_type === undefined && stageRow.pipeline_id && typeof stageRow.position === "number") {
+    // The pipeline's stages are read once for both rules below (offer_type follows the stage; applied_date is
+    // set on reaching the submit stage). Each rule only runs when the request doesn't send that field itself.
+    const wantsOffer = body.offer_type === undefined;
+    const wantsApplied = body.applied_date === undefined && !existingRow.applied_date;
+    if ((wantsOffer || wantsApplied) && stageRow.pipeline_id && typeof stageRow.position === "number") {
       const { data: peers } = await db
         .from("application_stages")
-        .select("id, slug, name, position, is_terminal, terminal_type, pipeline_id")
+        .select("id, slug, name, position, is_terminal, terminal_type, pipeline_id, is_submit_stage")
         .eq("pipeline_id", stageRow.pipeline_id);
-      const next = offerTypeForStageMove(
-        { slug: stageRow.slug, name: stageRow.name ?? "", position: stageRow.position, is_terminal: stageRow.is_terminal, terminal_type: stageRow.terminal_type, pipeline_id: stageRow.pipeline_id },
-        (peers ?? []) as unknown as OfferStageLike[],
-      );
-      if (next !== undefined && next !== (existingRow.offer_type ?? null)) {
-        patch.offer_type = next;
-        offerTypeFollowedStage = true;
+      const peerRows = (peers ?? []) as unknown as (OfferStageLike & AppliedStageLike)[];
+      // EDGEX-230: offer_type follows the stage (kept in step for the AI tools; not shown in the UI). Offer stage -> that
+      // kind; a stage before the offers -> cleared; later / finished stages / pipelines without offer stages -> unchanged.
+      if (wantsOffer) {
+        const next = offerTypeForStageMove(
+          { slug: stageRow.slug, name: stageRow.name ?? "", position: stageRow.position, is_terminal: stageRow.is_terminal, terminal_type: stageRow.terminal_type, pipeline_id: stageRow.pipeline_id },
+          peerRows,
+        );
+        if (next !== undefined && next !== (existingRow.offer_type ?? null)) {
+          patch.offer_type = next;
+          offerTypeFollowedStage = true;
+        }
+      }
+      // EDGEX-233: the Applied date is automatic: the first time the application reaches the submit stage.
+      if (wantsApplied) {
+        const applied = appliedDateForStage(
+          { slug: stageRow.slug, name: stageRow.name ?? "", position: stageRow.position, is_terminal: stageRow.is_terminal, terminal_type: stageRow.terminal_type, is_submit_stage: stageRow.is_submit_stage },
+          peerRows,
+          null,
+          await tenantToday(auth.tenantId),
+        );
+        if (applied) {
+          patch.applied_date = applied;
+          appliedDateFollowedStage = true;
+        }
       }
     }
   }
@@ -222,7 +245,7 @@ export async function PATCH(request: NextRequest, { params }: Props) {
   // EDGEX-230: an offer_type the route itself set because of the move is part of the move: it is logged on the
   // stage_changed row (old/new are both in changes.patch, the Activity tab prints "Offer type set to ...") and
   // does not get a separate "Updated offer type" row. An offer_type the user sent explicitly is a normal edit.
-  const STAGE_BOOKKEEPING_FIELDS = new Set(["stage_id", "status", "stage_changed_at", "pipeline_id", ...(offerTypeFollowedStage ? ["offer_type"] : [])]);
+  const STAGE_BOOKKEEPING_FIELDS = new Set(["stage_id", "status", "stage_changed_at", "pipeline_id", ...(offerTypeFollowedStage ? ["offer_type"] : []), ...(appliedDateFollowedStage ? ["applied_date"] : [])]);
   const isStageMove = patch.stage_id !== undefined;
   const nonStageFields = Object.fromEntries(Object.entries(patch).filter(([k]) => !STAGE_BOOKKEEPING_FIELDS.has(k)));
   const nonStageFieldKeys = Object.keys(nonStageFields);
@@ -270,6 +293,8 @@ export async function PATCH(request: NextRequest, { params }: Props) {
         changes: {
           patch: { old: existingRow, new: patch },
           // EDGEX-230: tells the Activity tab the offer type changed BECAUSE of this move (see getDescription).
+          // EDGEX-233: same idea for the automatic Applied date ("· Applied date set to Dec 9").
+          ...(appliedDateFollowedStage ? { applied_follow: { old: existingRow.applied_date ?? null, new: patch.applied_date ?? null } } : {}),
           ...(offerTypeFollowedStage ? { offer_follow: { old: existingRow.offer_type ?? null, new: patch.offer_type ?? null } } : {}),
         },
         requestId,

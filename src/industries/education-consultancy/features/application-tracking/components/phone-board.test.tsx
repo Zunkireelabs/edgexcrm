@@ -391,6 +391,24 @@ describe("Move to stage sheet: offer_type follows the move (EDGEX-230)", () => {
     expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ stage_id: "o1" });
   });
 
+  it("EDGEX-233: Undo of a move that filled in the Applied date sends applied_date null with the stage", async () => {
+    const appId = await openAndMove([app("1", "o1", { applied_date: null })], "Conditional Offer", { status: "conditional_offer", applied_date: "2026-12-09" });
+    await landed("o2", appId, () => {});
+    const undo = toastMock.success.mock.calls[0][1].action.onClick as () => void;
+    act(() => undo());
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ stage_id: "o1", applied_date: null });
+  });
+
+  it("EDGEX-233: an Applied date that was already set is not cleared by Undo", async () => {
+    const appId = await openAndMove([app("1", "o1", { applied_date: "2026-01-02" })], "Conditional Offer", { status: "conditional_offer", applied_date: "2026-01-02" });
+    await landed("o2", appId, () => {});
+    const undo = toastMock.success.mock.calls[0][1].action.onClick as () => void;
+    act(() => undo());
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ stage_id: "o1" });
+  });
+
   it("a conditional offer_type never shows on a card, whatever column it is in (offer type is hidden in the UI)", async () => {
     const appId = await openAndMove([app("1", "o2", { offer_type: "conditional" })], "Applied", { status: "applied" });
     await landed("o1", appId, (c) => {

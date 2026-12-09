@@ -8,6 +8,13 @@ interface ApplicationActivityTimelineProps {
   teamMemberEmails: Record<string, string>;
 }
 
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** "2026-12-09" -> "Dec 9" (no Date object, so no timezone shift). */
+function shortDate(ymd: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(ymd);
+  return m ? `${MONTHS[Number(m[2]) - 1] ?? m[2]} ${Number(m[3])}` : ymd;
+}
+
 export function getDescription(activity: LeadActivity, teamEmails: Record<string, string>): string {
   const changes = activity.changes || {};
 
@@ -24,8 +31,11 @@ export function getDescription(activity: LeadActivity, teamEmails: Record<string
       : follow.new === "conditional" || follow.new === "unconditional"
         ? ` · Offer type set to ${follow.new === "conditional" ? "Conditional" : "Unconditional"}`
         : " · Offer type cleared";
-    if (newStage?.status) return `Stage changed to "${newStage.status}"${offerNote}`;
-    return `Stage changed${offerNote}`;
+    // EDGEX-233: the server filled in the Applied date because the application reached the submit stage.
+    const applied = changes.applied_follow?.new as string | null | undefined;
+    const appliedNote = applied ? ` · Applied date set to ${shortDate(applied)}` : "";
+    if (newStage?.status) return `Stage changed to "${newStage.status}"${offerNote}${appliedNote}`;
+    return `Stage changed${offerNote}${appliedNote}`;
   }
 
   if (activity.action === "application.note_added") {

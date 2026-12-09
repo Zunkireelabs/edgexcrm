@@ -25,6 +25,7 @@ import { validate, required, maxLength } from "@/lib/api/validation";
 import { createRequestLogger } from "@/lib/logger";
 import { scopedClient } from "@/lib/supabase/scoped";
 import { offerTypeForNewApplication } from "@/lib/applications/offer-default";
+import { appliedDateForNewApplication } from "@/lib/applications/applied-date";
 import { getFeatureAccess } from "@/industries/_loader";
 import { FEATURES } from "@/industries/_registry";
 import { createAuditLog, emitEvent } from "@/lib/api/audit";
@@ -340,6 +341,11 @@ export async function POST(request: NextRequest, context: RouteContext) {
   }
   if (body.agent_id) insert.agent_id = String(body.agent_id);
   if (body.applied_date) insert.applied_date = String(body.applied_date);
+  // EDGEX-233: created at/after the submit stage with no date sent -> Applied date is today (tenant timezone).
+  if (body.applied_date === undefined) {
+    const applied = await appliedDateForNewApplication(db, stageId, auth.tenantId);
+    if (applied) insert.applied_date = applied;
+  }
   if (body.intake_start_date) insert.intake_start_date = String(body.intake_start_date);
   if (body.degree_level) insert.degree_level = normalizeDegreeLevel(String(body.degree_level));
   if (body.field_of_study) insert.field_of_study = normalizeFieldOfStudy(String(body.field_of_study));

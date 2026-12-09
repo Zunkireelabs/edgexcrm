@@ -168,14 +168,18 @@ export function PhoneBoard({
   );
 
   const move = useCallback(
-    async (app: Application, from: string, to: string, isUndo = false, restoreOffer?: Application["offer_type"]) => {
+    async (app: Application, from: string, to: string, isUndo = false, restore?: { offerType?: Application["offer_type"]; appliedDate?: null }) => {
       const doFetch = fetchImpl ?? fetch;
       const toStage = stageById.get(to);
       try {
         const res = await doFetch(`/api/v1/applications/${app.id}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(restoreOffer === undefined ? { stage_id: to } : { stage_id: to, offer_type: restoreOffer }),
+          body: JSON.stringify({
+            stage_id: to,
+            ...(restore?.offerType !== undefined ? { offer_type: restore.offerType } : {}),
+            ...(restore?.appliedDate !== undefined ? { applied_date: restore.appliedDate } : {}),
+          }),
         });
         if (!res.ok) throw new Error(`PATCH ${res.status}`);
         const json = (await res.json().catch(() => ({}))) as { data?: Partial<Application> };
@@ -187,6 +191,8 @@ export function PhoneBoard({
           status: json.data?.status ?? app.status,
           // EDGEX-230: the server moves offer_type with the stage; the response row is the truth.
           offer_type: json.data?.offer_type !== undefined ? json.data.offer_type : app.offer_type,
+          // EDGEX-233: the server fills in the Applied date on reaching the submit stage.
+          applied_date: json.data?.applied_date !== undefined ? json.data.applied_date : app.applied_date,
         };
         pinRef.current = { appId: app.id, stageId: to, card: moved };
         setColumns((prev) => moveCardBetweenColumns(prev, { appId: app.id, from, to, moved, fromStage: stageById.get(from) }));
@@ -195,8 +201,10 @@ export function PhoneBoard({
         if (isUndo) toast.success(`Moved back to ${name}`);
         else {
           // EDGEX-230: if the move changed the offer type, Undo sends the old one explicitly so it restores stage AND offer.
-          const restore = moved.offer_type !== app.offer_type ? app.offer_type : undefined;
-          toast.success(`Moved to ${name}`, { action: { label: "Undo", onClick: () => void move(moved, to, from, true, restore) } });
+          const offerBack = moved.offer_type !== app.offer_type ? app.offer_type : undefined;
+          // EDGEX-233: if the move filled in the Applied date (there was none), Undo clears it.
+          const appliedBack = !app.applied_date && !!moved.applied_date ? (null as null) : undefined;
+          toast.success(`Moved to ${name}`, { action: { label: "Undo", onClick: () => void move(moved, to, from, true, { offerType: offerBack, appliedDate: appliedBack }) } });
         }
       } catch {
         toast.error("Couldn't move the application. Please try again.");

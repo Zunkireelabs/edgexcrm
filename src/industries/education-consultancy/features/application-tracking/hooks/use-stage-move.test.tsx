@@ -30,10 +30,10 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-function Harness({ start = "s0", canManage = true, onChange = vi.fn(), appId = "app-1", offer }: { start?: string; canManage?: boolean; offer?: "conditional" | "unconditional" | null; onChange?: (id: string, status: string, offer?: unknown) => void; appId?: string }) {
+function Harness({ start = "s0", canManage = true, onChange = vi.fn(), appId = "app-1", offer, applied }: { applied?: string | null; start?: string; canManage?: boolean; offer?: "conditional" | "unconditional" | null; onChange?: (id: string, status: string, offer?: unknown) => void; appId?: string }) {
   const [stageId, setStageId] = useState(start);
   const move = useStageMove({
-    applicationId: appId, stages: STAGES, currentStageId: stageId, canManage, offerType: offer,
+    applicationId: appId, stages: STAGES, currentStageId: stageId, canManage, offerType: offer, appliedDate: applied,
     onStageChange: (id, status, offer) => { setStageId(id); if (offer === undefined) onChange(id, status); else onChange(id, status, offer); },
   });
   return (
@@ -125,6 +125,43 @@ describe("next-stage button", () => {
       await undoClick();
       await waitFor(() => expect(patches()).toHaveLength(2));
       expect(patches()[1][2]).toEqual({ stage_id: "s0", offer_type: null });
+    });
+  });
+
+  describe("EDGEX-233: Undo clears an Applied date the move filled in", () => {
+    const answer = (data: Record<string, unknown>) => fetchMock.mockImplementation(async (_u: string, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body));
+      return { ok: true, json: async () => ({ data: { status: body.stage_id, ...data, ...("applied_date" in body ? { applied_date: body.applied_date } : {}) } }) };
+    });
+    const undoClick = async () => { await act(async () => { lastToast()[1].action!.onClick(); }); };
+
+    it("the move set the date (none before): Undo sends applied_date null with the stage", async () => {
+      answer({ applied_date: "2026-12-09" });
+      render(<Harness applied={null} />);
+      fireEvent.click(screen.getByTestId("stage-move-next"));
+      await waitFor(() => expect(patches()).toHaveLength(1));
+      expect(patches()[0][2]).toEqual({ stage_id: "s1" });
+      await undoClick();
+      await waitFor(() => expect(patches()).toHaveLength(2));
+      expect(patches()[1][2]).toEqual({ stage_id: "s0", applied_date: null });
+    });
+    it("a date that was already there is never cleared by Undo", async () => {
+      answer({ applied_date: "2026-01-02" });
+      render(<Harness applied="2026-01-02" />);
+      fireEvent.click(screen.getByTestId("stage-move-next"));
+      await waitFor(() => expect(patches()).toHaveLength(1));
+      await undoClick();
+      await waitFor(() => expect(patches()).toHaveLength(2));
+      expect(patches()[1][2]).toEqual({ stage_id: "s0" });
+    });
+    it("the move did not set a date (answer still null): Undo sends only the stage", async () => {
+      answer({ applied_date: null });
+      render(<Harness applied={null} />);
+      fireEvent.click(screen.getByTestId("stage-move-next"));
+      await waitFor(() => expect(patches()).toHaveLength(1));
+      await undoClick();
+      await waitFor(() => expect(patches()).toHaveLength(2));
+      expect(patches()[1][2]).toEqual({ stage_id: "s0" });
     });
   });
 

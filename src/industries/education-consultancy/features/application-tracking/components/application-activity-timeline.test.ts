@@ -20,6 +20,14 @@ describe("getDescription: stage moves that carried an offer type change (EDGEX-2
       'Stage changed to "applied" · Offer type cleared',
     );
   });
+  it("EDGEX-233: says the Applied date was filled in, as 'Dec 9' (no timezone shift)", () => {
+    expect(getDescription(row("application.stage_changed", { patch, applied_follow: { old: null, new: "2026-12-09" } }), {})).toBe(
+      'Stage changed to "applied" · Applied date set to Dec 9',
+    );
+    expect(getDescription(row("application.stage_changed", { patch, offer_follow: { old: "conditional", new: null }, applied_follow: { old: null, new: "2026-01-02" } }), {})).toBe(
+      'Stage changed to "applied" · Offer type cleared · Applied date set to Jan 2',
+    );
+  });
   it("a plain stage move reads as before", () => {
     expect(getDescription(row("application.stage_changed", { patch }), {})).toBe('Stage changed to "applied"');
     expect(getDescription(row("application.stage_changed", {}), {})).toBe("Stage changed");

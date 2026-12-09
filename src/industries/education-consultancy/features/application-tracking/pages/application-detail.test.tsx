@@ -229,7 +229,8 @@ describe("ApplicationDetailPage layout", () => {
   it("A6: labels are sentence case", () => {
     render(<ApplicationDetailPage application={filled} stages={[{ ...stages[0], position: 3 }] as never} fullLead={lead} activityTimeline={[]} canEdit canDelete canManageFee currentUserId="u1" />);
     const right = screen.getByTestId("app-details");
-    for (const t of ["Degree level", "Field of study", "Applied date", "Intake / start"]) expect(within(right).getByText(t)).toBeInTheDocument();
+    for (const t of ["Degree level", "Field of study", "Applied date"]) expect(within(right).getByText(t)).toBeInTheDocument();
+    expect(within(right).queryByText("Intake / start")).toBeNull(); // EDGEX-233: removed (Intake is already in the header)
     // Offer type is said once, by the header's pill / the stage name (EDGEX-216), never in Details.
     expect(within(right).queryByText(/^Offer type$/i)).toBeNull();
     expect(within(screen.getByTestId("application-middle")).queryByText("Conditional Offer")).toBeNull(); // offer type is hidden (EDGEX-230)
@@ -365,8 +366,7 @@ describe("unchanged behaviour", () => {
     expect(JSON.parse((call[1] as RequestInit).body as string)).toEqual({
       university_name: "Arden Two", program_name: "MBA", intake_term: "Sep 2026", countries: ["UK"], degree_level: null,
       field_of_study: null, application_deadline: null, notes: "a note", agent_id: null,
-      applied_date: null, intake_start_date: null,
-    });
+    }); // no offer_type / applied_date / intake_start_date keys at all (EDGEX-230/233)
   });
 
   it("after a save the dialog closes and the page shows the new values", async () => {

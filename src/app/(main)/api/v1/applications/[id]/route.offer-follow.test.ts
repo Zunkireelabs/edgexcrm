@@ -8,7 +8,7 @@ import type { NextRequest } from "next/server";
 
 const createAuditLogMock = vi.fn();
 const emitEventMock = vi.fn();
-const state = vi.hoisted(() => ({ existingOffer: null as string | null, stages: [] as Record<string, unknown>[] }));
+const state = vi.hoisted(() => ({ existingOffer: null as string | null, existingApplied: null as string | null, stages: [] as Record<string, unknown>[] }));
 
 vi.mock("@/lib/api/auth", () => ({
   authenticateRequest: vi.fn(async () => ({ userId: "user-1", tenantId: "tenant-1", role: "admin", industryId: "education_consultancy", permissions: { baseTier: "admin" } })),
@@ -18,13 +18,14 @@ vi.mock("@/lib/api/audit", () => ({ createAuditLog: createAuditLogMock, emitEven
 vi.mock("@/lib/api/applications", () => ({
   getApplicationWithAccess: vi.fn(async () => ({
     allowed: true,
-    application: { id: "app-1", lead_id: "lead-1", stage_id: "st-short", pipeline_id: "pipe-a", status: "shortlisted", notes: null, assigned_to: null, offer_type: state.existingOffer },
+    application: { id: "app-1", lead_id: "lead-1", stage_id: "st-short", pipeline_id: "pipe-a", status: "shortlisted", notes: null, assigned_to: null, offer_type: state.existingOffer, applied_date: state.existingApplied },
     parentLead: { id: "lead-1", branch_id: null, assigned_to: null },
     membership: [],
     viaCollaborator: false,
   })),
   canManageApplicationForLead: () => true,
 }));
+vi.mock("@/lib/applications/applied-date", () => ({ tenantToday: async () => "2026-12-09" }));
 vi.mock("@/lib/logger", () => ({ createRequestLogger: () => ({ info() {}, error() {}, warn() {} }) }));
 
 const mk = (id: string, slug: string, name: string, position: number, terminal_type: string | null = null, pipeline_id = "pipe-a") => ({
@@ -87,6 +88,7 @@ async function move(toStageId: string, from: string | null, extra: Record<string
 const auditActions = () => createAuditLogMock.mock.calls.map((c) => (c[0] as { action: string }).action);
 
 beforeEach(() => {
+  state.existingApplied = null;
   state.stages = [...PIPE_A, ...PIPE_B];
 });
 
@@ -158,5 +160,40 @@ describe("PATCH /api/v1/applications/[id] — offer_type follows the stage (EDGE
     const { PATCH } = await import("./route");
     await PATCH(req({ notes: "hi" }), { params });
     expect(written).not.toHaveProperty("offer_type");
+  });
+});
+
+describe("PATCH /api/v1/applications/[id] — Applied date is automatic (EDGEX-233)", () => {
+  // PIPE_A has no stage marked is_submit_stage, so the name fallback applies: "Applied" (position 1) is the submit stage.
+  it("reaching the submit stage sets applied_date to today (tenant tz) and is logged on the stage_changed row only", async () => {
+    const { patch } = await move("st-applied", null);
+    expect(patch).toMatchObject({ applied_date: "2026-12-09" });
+    expect(auditActions()).toEqual(["application.stage_changed"]);
+    const changes = (createAuditLogMock.mock.calls[0][0] as { changes: Record<string, unknown> }).changes;
+    expect(changes.applied_follow).toEqual({ old: null, new: "2026-12-09" });
+  });
+  it("skipping past the submit stage also sets it", async () => {
+    const { patch } = await move("st-deposit", null);
+    expect(patch).toMatchObject({ applied_date: "2026-12-09" });
+  });
+  it("a terminal stage never sets it", async () => {
+    for (const id of ["st-enrolled", "st-rejected"]) expect((await move(id, null)).patch).not.toHaveProperty("applied_date");
+  });
+  it("never overwrites an existing date", async () => {
+    state.existingApplied = "2026-01-02";
+    expect((await move("st-deposit", null)).patch).not.toHaveProperty("applied_date");
+  });
+  it("an applied_date in the body wins; null clears it (this is what Undo sends)", async () => {
+    expect((await move("st-deposit", null, { applied_date: "2026-03-04" })).patch).toMatchObject({ applied_date: "2026-03-04" });
+    state.existingApplied = "2026-12-09";
+    expect((await move("st-deposit", null, { applied_date: null })).patch).toMatchObject({ applied_date: null });
+  });
+  it("a pipeline with no submit stage and no matching name does nothing", async () => {
+    expect((await move("b-visa", null)).patch).not.toHaveProperty("applied_date");
+  });
+  it("a marked is_submit_stage wins over the name fallback", async () => {
+    state.stages = [...PIPE_A.map((s) => (s.id === "st-cond" ? { ...s, is_submit_stage: true } : s)), ...PIPE_B];
+    expect((await move("st-applied", null)).patch).not.toHaveProperty("applied_date"); // before the marked stage
+    expect((await move("st-cond", null)).patch).toMatchObject({ applied_date: "2026-12-09" });
   });
 });

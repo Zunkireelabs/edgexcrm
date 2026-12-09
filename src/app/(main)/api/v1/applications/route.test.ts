@@ -72,6 +72,9 @@ function fakeClient() {
 vi.mock("@/lib/supabase/server", () => ({ createServiceClient: async () => fakeClient() }));
 vi.mock("@/lib/supabase/scoped", () => ({ scopedClient: async () => fakeClient() }));
 
+// EDGEX-233: the rule itself is unit-tested in applied-date.test.ts; here only the wiring into the insert.
+const appliedMock = vi.hoisted(() => ({ forNew: vi.fn() }));
+vi.mock("@/lib/applications/applied-date", () => ({ appliedDateForNewApplication: appliedMock.forNew, tenantToday: async () => "2026-12-09" }));
 import { POST } from "./route";
 
 function post(body: Record<string, unknown>) {
@@ -87,6 +90,8 @@ beforeEach(() => {
   inserted.current = null;
   stageState.row = { id: "stage-sent", slug: "sent", name: "Sent" };
   alignMock.mockReset();
+  appliedMock.forNew.mockReset();
+  appliedMock.forNew.mockResolvedValue(undefined);
 });
 
 describe("POST /api/v1/applications — stage + pipeline wiring", () => {
@@ -164,5 +169,25 @@ describe("EDGEX-230: a new application created into an offer stage defaults its 
     into("applied", "Applied");
     await POST(post({ lead_id: "lead-1", stage_id: "stage-x" }));
     expect(inserted.current).not.toHaveProperty("offer_type");
+  });
+});
+
+describe("EDGEX-233: a new application created at/after the submit stage gets today as its Applied date", () => {
+  beforeEach(() => alignMock.mockResolvedValue({ stageId: "stage-x", stageSlug: "x", pipelineId: null }));
+  it("the date the rule returns is inserted", async () => {
+    appliedMock.forNew.mockResolvedValue("2026-12-09");
+    await POST(post({ lead_id: "lead-1", stage_id: "stage-x" }));
+    expect(appliedMock.forNew).toHaveBeenCalled();
+    expect(inserted.current).toMatchObject({ applied_date: "2026-12-09" });
+  });
+  it("no date from the rule (before the submit stage / terminal / none) leaves applied_date out", async () => {
+    await POST(post({ lead_id: "lead-1", stage_id: "stage-x" }));
+    expect(inserted.current).not.toHaveProperty("applied_date");
+  });
+  it("an applied_date sent by the caller wins and the rule is not consulted", async () => {
+    appliedMock.forNew.mockResolvedValue("2026-12-09");
+    await POST(post({ lead_id: "lead-1", stage_id: "stage-x", applied_date: "2026-01-02" }));
+    expect(inserted.current).toMatchObject({ applied_date: "2026-01-02" });
+    expect(appliedMock.forNew).not.toHaveBeenCalled();
   });
 });

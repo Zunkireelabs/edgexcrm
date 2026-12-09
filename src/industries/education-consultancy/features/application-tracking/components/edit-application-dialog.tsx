@@ -105,8 +105,6 @@ export function EditApplicationDialog({
   const [deadline, setDeadline] = useState("");
   const [notes, setNotes] = useState("");
   const [agentId, setAgentId] = useState("");
-  const [appliedDate, setAppliedDate] = useState("");
-  const [intakeStartDate, setIntakeStartDate] = useState("");
   const [addUniversityDialogOpen, setAddUniversityDialogOpen] = useState(false);
   const [pendingUniversityName, setPendingUniversityName] = useState("");
 
@@ -159,8 +157,6 @@ export function EditApplicationDialog({
     setDeadline(application.application_deadline ?? "");
     setNotes(application.notes ?? "");
     setAgentId(application.agent_id ?? "");
-    setAppliedDate(application.applied_date ?? "");
-    setIntakeStartDate(application.intake_start_date ?? "");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
@@ -231,8 +227,8 @@ export function EditApplicationDialog({
         ? [intakeMonth, intakeYear].filter(Boolean).join(" ") || null
         : application.intake_term;
 
-      // EDGEX-230: the dialog no longer shows or sends offer_type / offer_letter_url (the keys are absent, NOT null),
-      // so saving never touches what is stored for them.
+      // EDGEX-230/233: the dialog no longer shows or sends offer_type / offer_letter_url / applied_date / intake_start_date
+      // (the keys are absent, NOT null), so saving never touches what is stored for them.
       const patch: Record<string, unknown> = {
         university_name: universityName.trim(),
         program_name: programName.trim(),
@@ -243,8 +239,6 @@ export function EditApplicationDialog({
         application_deadline: deadline || null,
         notes: notes.trim() || null,
         agent_id: agentId && agentId !== "__none__" ? agentId : null,
-        applied_date: appliedDate || null,
-        intake_start_date: intakeStartDate || null,
       };
 
       const res = await fetch(`/api/v1/applications/${application.id}`, {
@@ -272,7 +266,7 @@ export function EditApplicationDialog({
 
   // EDGEX-224: closing with changed values asks "Discard your changes?"; after a save it closes with no question.
   const { isDirty } = useChangeSnapshot(
-    { universityName, programName, intakeMonth, intakeYear, countries, degreeLevel, fieldOfStudy, deadline, notes, agentId, appliedDate, intakeStartDate },
+    { universityName, programName, intakeMonth, intakeYear, countries, degreeLevel, fieldOfStudy, deadline, notes, agentId },
     `${open}:${application.id}:${fillCount}`,
   );
   const guard = useDiscardGuard({ isDirty, onClose: () => onOpenChange(false), onOpen: () => onOpenChange(true) });
@@ -420,17 +414,6 @@ export function EditApplicationDialog({
                   ))}
                 </SelectContent>
               </Select>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="edit-app-applied-date">Applied date</Label>
-              <Input id="edit-app-applied-date" type="date" value={appliedDate} onChange={(e) => setAppliedDate(e.target.value)} />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="edit-app-intake-start">Intake / start date</Label>
-              <Input id="edit-app-intake-start" type="date" value={intakeStartDate} onChange={(e) => setIntakeStartDate(e.target.value)} />
             </div>
           </div>
 

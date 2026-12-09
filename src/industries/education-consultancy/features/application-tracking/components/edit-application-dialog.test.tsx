@@ -102,7 +102,7 @@ describe("EditApplicationDialog", () => {
     const [url, init] = patches()[0] as [string, RequestInit];
     expect(url).toBe("/api/v1/applications/a1");
     expect(Object.keys(JSON.parse(init.body as string)).sort()).toEqual(
-      ["agent_id", "applied_date", "application_deadline", "countries", "degree_level", "field_of_study", "intake_start_date", "intake_term",
+      ["agent_id", "application_deadline", "countries", "degree_level", "field_of_study", "intake_term",
         "notes", "program_name", "university_name"].sort(),
     );
     expect(JSON.parse(init.body as string)).toMatchObject({ university_name: "Arden Two", program_name: "MBA", degree_level: "Masters", notes: "a note" });
@@ -259,5 +259,23 @@ describe("EDGEX-230: Offer type is hidden and never sent (an Edit save must not 
     const body = JSON.parse((patches()[0][1] as RequestInit).body as string);
     expect("offer_type" in body).toBe(false);
     expect("offer_letter_url" in body).toBe(false);
+  });
+});
+
+describe("EDGEX-233: Applied date and Intake / start date are not fields, and never sent (a save must not wipe them)", () => {
+  it("shows neither input", () => {
+    renderDialog(app({ applied_date: "2026-03-01", intake_start_date: "2026-09-01" }));
+    expect(screen.queryByText("Applied date")).toBeNull();
+    expect(screen.queryByText("Intake / start date")).toBeNull();
+    expect(document.getElementById("edit-app-applied-date")).toBeNull();
+    expect(document.getElementById("edit-app-intake-start")).toBeNull();
+  });
+  it("the save body has none of offer_type / offer_letter_url / applied_date / intake_start_date, even when stored", async () => {
+    renderDialog(app({ offer_type: "conditional", offer_letter_url: "https://x.test/a.pdf", applied_date: "2026-03-01", intake_start_date: "2026-09-01" }));
+    fireEvent.change(university(), { target: { value: "Arden Two" } });
+    fireEvent.click(save());
+    await waitFor(() => expect(patches()).toHaveLength(1));
+    const body = JSON.parse((patches()[0][1] as RequestInit).body as string);
+    for (const k of ["offer_type", "offer_letter_url", "applied_date", "intake_start_date"]) expect(k in body).toBe(false);
   });
 });

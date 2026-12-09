@@ -90,8 +90,6 @@ export function AddApplicationDialog({
   const [stageId, setStageId] = useState("");
   const [deadline, setDeadline] = useState("");
   const [agentId, setAgentId] = useState("");
-  const [appliedDate, setAppliedDate] = useState("");
-  const [intakeStartDate, setIntakeStartDate] = useState("");
   const [leadDestinations, setLeadDestinations] = useState<string[]>([]);
   const {
     agents, partnerColleges, countries: countryOptions, intakeMonths, intakeYears,
@@ -149,8 +147,6 @@ export function AddApplicationDialog({
     setFieldOfStudy("");
     setDeadline("");
     setAgentId("");
-    setAppliedDate("");
-    setIntakeStartDate("");
   }
 
   useEffect(() => {
@@ -302,8 +298,7 @@ export function AddApplicationDialog({
       if (fieldOfStudy && fieldOfStudy !== "__none__") body.field_of_study = fieldOfStudy;
       if (deadline) body.application_deadline = deadline;
       if (agentId && agentId !== "__none__") body.agent_id = agentId;
-      if (appliedDate) body.applied_date = appliedDate;
-      if (intakeStartDate) body.intake_start_date = intakeStartDate;
+      // EDGEX-233: no Applied date / Intake start date inputs; the server sets the Applied date itself.
 
       const res = await fetch(pickMode ? "/api/v1/applications" : `/api/v1/leads/${leadId}/applications`, {
         method: "POST",
@@ -337,8 +332,7 @@ export function AddApplicationDialog({
   const autoStageId = presetStageId ?? defaultStage?.id ?? "";
   const { isDirty } = useChangeSnapshot(
     {
-      universityName, programName, intakeMonth, intakeYear, countries, degreeLevel, fieldOfStudy, deadline, agentId, appliedDate,
-      intakeStartDate, leadSearch, student: selectedLead?.id ?? "", stage: selectedStageId !== autoStageId ? selectedStageId : "",
+      universityName, programName, intakeMonth, intakeYear, countries, degreeLevel, fieldOfStudy, deadline, agentId, leadSearch, student: selectedLead?.id ?? "", stage: selectedStageId !== autoStageId ? selectedStageId : "",
     },
     `${open}:${fillCount}`,
   );
@@ -558,16 +552,6 @@ export function AddApplicationDialog({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="app-applied-date">Applied date</Label>
-              <Input id="app-applied-date" type="date" value={appliedDate} onChange={(e) => setAppliedDate(e.target.value)} />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="app-intake-start">Intake / start date</Label>
-              <Input id="app-intake-start" type="date" value={intakeStartDate} onChange={(e) => setIntakeStartDate(e.target.value)} />
-            </div>
-          </div>
         </form>
 
         {pickMode && profileMissing.length > 0 && selectedLead && (

@@ -154,13 +154,15 @@ export function ApplicationDetailPage({
     router.refresh();
   }
 
-  const handleStageChange = useCallback((newStageId: string, newStatus: string, offerType?: Application["offer_type"]) => {
+  const handleStageChange = useCallback((newStageId: string, newStatus: string, offerType?: Application["offer_type"], appliedDate?: string | null) => {
     setApplication((prev) => ({
       ...prev,
       stage_id: newStageId,
       status: newStatus,
       // EDGEX-230: the server moves offer_type with the stage; show it without waiting for the refresh.
       ...(offerType !== undefined ? { offer_type: offerType } : {}),
+      // EDGEX-233: the Applied date is filled in by the server on reaching the submit stage (Undo clears it).
+      ...(appliedDate !== undefined ? { applied_date: appliedDate } : {}),
       application_stages: stages.find((s) => s.id === newStageId) ?? prev.application_stages,
     }));
     router.refresh();
@@ -168,7 +170,7 @@ export function ApplicationDetailPage({
 
   // EDGEX-216 item 4: the ONE stage-move path for the button, its menu, the Stage tile link and the stage bar.
   const stageMove = useStageMove({
-    applicationId: application.id, stages: pipelineStages, currentStageId: application.stage_id, canManage: canEdit, onStageChange: handleStageChange, offerType: application.offer_type,
+    applicationId: application.id, stages: pipelineStages, currentStageId: application.stage_id, canManage: canEdit, onStageChange: handleStageChange, offerType: application.offer_type, appliedDate: application.applied_date,
   });
   const next = nextStage(pipelineStages, application.stage_id);
 
@@ -214,7 +216,6 @@ export function ApplicationDetailPage({
     { label: "Degree level", value: normalizeDegreeLevel(application.degree_level) ?? null },
     { label: "Field of study", value: normalizeFieldOfStudy(application.field_of_study) ?? null },
     { label: "Applied date", value: application.applied_date ? formatDate(application.applied_date) : null },
-    { label: "Intake / start", value: application.intake_start_date ? formatDate(application.intake_start_date) : null },
   ] as DetailItem[]).filter((r): r is DetailItem & { value: string } => !!r.value);
 
   // ── prev / next (edgex.applicationNav): arrows + counter only when THIS application is in the stored context ──
