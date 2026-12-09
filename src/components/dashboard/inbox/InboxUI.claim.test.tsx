@@ -21,6 +21,9 @@ vi.mock("@/lib/supabase/client", () => ({
   },
 }));
 
+// Radix Select needs pointer events jsdom lacks: use the native stand-in (same as HandoverDialog.test.tsx).
+vi.mock("@/components/ui/select", async () => await import("@/industries/_shared/features/outreach/ui/test-select-mock"));
+
 import { InboxUI } from "./InboxUI";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
