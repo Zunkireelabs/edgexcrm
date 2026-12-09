@@ -1,9 +1,10 @@
 "use client";
 
-// EDGEX-216 item 4: the Application page's stage controls: the dark "Move to <next> →" split button with its ⌄ menu of
-// every stage (ended ones last, in red), and the "Move to <stage>?" check. All of them go through useStageMove.
+// EDGEX-216 item 4 / EDGEX-234: the Application page's stage controls: the Move block in the left column (blue "Move to <next> →",
+// "↶ Revert to <prev>", "Move to… ⌄" with every stage, ended ones last in red) and the "Move to <stage>?" check.
+// All of them go through useStageMove.
 
-import { CaretDownIcon, CheckIcon, CircleNotchIcon, ArrowsLeftRightIcon } from "@/components/icons";
+import { ArrowBendUpLeftIcon, ArrowRightIcon, CaretDownIcon, CheckIcon, CircleNotchIcon, ArrowsLeftRightIcon } from "@/components/icons";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
@@ -13,13 +14,14 @@ import {
 } from "@/components/ui/alert-dialog";
 import { cn } from "@/lib/utils";
 import type { ApplicationStage } from "@/types/database";
-import { confirmBody, menuStages, nextStage } from "../lib/stage-move";
+import { confirmBody, menuStages, moveBlockKind, nextStage, prevActiveStage } from "../lib/stage-move";
 import type { StageMove } from "../hooks/use-stage-move";
 
-const DARK = "inline-flex h-7 items-center whitespace-nowrap bg-[#101112] text-[13px] font-medium text-white outline-none hover:bg-[#2b2d2f] focus-visible:ring-2 focus-visible:ring-[#266df0]/50 disabled:opacity-60";
+// Same look as the lead page's Stage card (lead-detail/stage-card.tsx): blue full-width button, quiet footer row.
+const BTN = "inline-flex h-[26px] items-center gap-1.5 whitespace-nowrap rounded-[8px] px-1.5 text-[13px] font-medium text-black/[.63] outline-none hover:bg-[#f6f7f9] hover:text-[#101112] focus-visible:ring-2 focus-visible:ring-[#266df0]/50 disabled:cursor-not-allowed disabled:opacity-40";
 
-export function StageMoveButton({ stages, currentStageId, move }: { stages: ApplicationStage[]; currentStageId: string; move: StageMove }) {
-  const current = stages.find((s) => s.id === currentStageId) ?? null;
+/** The ⌄ menu's rows, in one place: active stages, a separator, then the ended (lost) ones in red. */
+export function StageMenuItems({ stages, currentStageId, move }: { stages: ApplicationStage[]; currentStageId: string; move: StageMove }) {
   const next = nextStage(stages, currentStageId);
   const { main, ended } = menuStages(stages);
   const busy = move.movingTo !== null;
@@ -43,35 +45,71 @@ export function StageMoveButton({ stages, currentStageId, move }: { stages: Appl
   };
 
   return (
-    <span className="inline-flex min-w-0" data-testid="stage-move-button">
-      {next && (
+    <>
+      {main.map(item)}
+      {ended.length > 0 && <DropdownMenuSeparator />}
+      {ended.map(item)}
+    </>
+  );
+}
+
+/** EDGEX-234: the Application page's Move block (left column, under the student's quick actions). Blue "Move to <next> →",
+ *  then "↶ Revert to <prev>" and "Move to… ⌄". Every move goes through `move` (useStageMove), so checks and Undo are unchanged. */
+export function StageMoveBlock({ stages, currentStageId, move }: { stages: ApplicationStage[]; currentStageId: string; move: StageMove }) {
+  const current = stages.find((s) => s.id === currentStageId) ?? null;
+  const kind = moveBlockKind(stages, currentStageId);
+  const next = nextStage(stages, currentStageId);
+  const prev = prevActiveStage(stages, currentStageId);
+  const busy = move.movingTo !== null;
+
+  return (
+    <div className="px-4" data-testid="stage-move-block" data-kind={kind}>
+      {kind === "normal" && next && (
         <button
           type="button" disabled={busy} onClick={() => move.request(next)} title={`Move to ${next.name}`}
           data-testid="stage-move-next"
-          className={cn(DARK, "min-w-0 gap-1.5 rounded-l-[8px] px-3")}
+          className="flex h-8 w-full items-center justify-center gap-1.5 rounded-[8px] bg-[#266df0] text-[14px] font-medium text-white outline-none hover:bg-[#1d5bd0] focus-visible:ring-2 focus-visible:ring-[#266df0]/50 disabled:opacity-60"
         >
           {move.movingTo === next.id && <CircleNotchIcon className="size-3.5 animate-spin" aria-hidden />}
-          <span className="min-w-0 max-w-[220px] truncate max-[600px]:max-w-[120px]">Move to {next.name}</span>
-          <span aria-hidden>→</span>
+          <span className="min-w-0 truncate">Move to {next.name}</span>
+          {move.movingTo !== next.id && <ArrowRightIcon className="size-[14px] shrink-0" aria-hidden />}
         </button>
       )}
-      <DropdownMenu modal={false}>
-        <DropdownMenuTrigger
-          disabled={busy}
-          aria-label={next ? "Pick another stage" : "Change stage"}
-          data-testid="stage-move-menu"
-          className={cn(DARK, next ? "rounded-r-[8px] border-l border-[#3a3b3d] px-2" : "gap-1.5 rounded-[8px] px-3")}
+      {kind === "last" && (
+        <button
+          type="button" disabled data-testid="stage-move-next" title="This is the last active stage"
+          className="flex h-8 w-full cursor-not-allowed items-center justify-center gap-1.5 rounded-[8px] bg-[#f0f1f2] text-[14px] font-medium text-black/[.38]"
         >
-          {!next && <><ArrowsLeftRightIcon className="size-3.5" aria-hidden /><span className="max-[430px]:hidden">Change stage</span></>}
-          <CaretDownIcon className="size-3.5" aria-hidden />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-[240px]" aria-label={current ? `Stage: ${current.name}` : "Stages"}>
-          {main.map(item)}
-          {ended.length > 0 && <DropdownMenuSeparator />}
-          {ended.map(item)}
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </span>
+          {move.movingTo !== null && <CircleNotchIcon className="size-3.5 animate-spin" aria-hidden />}
+          Last stage
+        </button>
+      )}
+      {kind === "ended" && (
+        <p className="m-0 flex items-center gap-2 text-[13px] leading-[18px] text-black/[.63]" data-testid="stage-move-ended">
+          <span aria-hidden className="size-2 shrink-0 rounded-full bg-[#b3261e]" />
+          <span className="min-w-0">Ended · {current?.name ?? "this stage"}. Use Move to… to reopen.</span>
+        </p>
+      )}
+      <div className="mt-1.5 flex items-center gap-0.5">
+        {prev && (
+          <button
+            type="button" disabled={busy} onClick={() => move.request(prev)} title={`Revert to ${prev.name}`}
+            data-testid="stage-move-revert" className={cn(BTN, "min-w-0 shrink")}
+          >
+            <ArrowBendUpLeftIcon className="size-3 shrink-0" aria-hidden /><span className="min-w-0 truncate">Revert to {prev.name}</span>
+          </button>
+        )}
+        <span className="min-w-0 flex-1" />
+        <DropdownMenu modal={false}>
+          <DropdownMenuTrigger disabled={busy} aria-label="Pick another stage" data-testid="stage-move-menu" className={cn(BTN, "shrink-0")}>
+            Move to…<CaretDownIcon className="size-3" aria-hidden />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-[240px]" aria-label={current ? `Stage: ${current.name}` : "Stages"}>
+            <StageMenuItems stages={stages} currentStageId={currentStageId} move={move} />
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+    </div>
   );
 }
 

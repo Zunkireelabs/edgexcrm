@@ -15,7 +15,7 @@ const toast = vi.hoisted(() => ({ success: vi.fn<(...args: unknown[]) => string>
 vi.mock("sonner", () => ({ toast }));
 
 import { useStageMove, UNDO_MS } from "./use-stage-move";
-import { StageMoveButton, StageMoveConfirm } from "../components/stage-move-controls";
+import { StageMoveBlock, StageMoveConfirm } from "../components/stage-move-controls";
 import type { ApplicationStage } from "@/types/database";
 
 const st = (id: string, name: string, position: number, terminal_type: "won" | "lost" | null = null) =>
@@ -39,7 +39,7 @@ function Harness({ start = "s0", canManage = true, onChange = vi.fn(), appId = "
   return (
     <>
       <span data-testid="current">{stageId}</span>
-      <StageMoveButton stages={STAGES} currentStageId={stageId} move={move} />
+      <StageMoveBlock stages={STAGES} currentStageId={stageId} move={move} />
       <StageMoveConfirm stages={STAGES} currentStageId={stageId} move={move} />
     </>
   );
@@ -191,13 +191,30 @@ describe("⌄ menu + check before big moves", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("on an ended stage the button is 'Change stage ⌄' only (menu only)", () => {
+  it("on an ended stage there is no blue button: a muted 'Ended · X' line, Revert and Move to… (EDGEX-234)", () => {
     render(<Harness start="rej" />);
     expect(screen.queryByTestId("stage-move-next")).toBeNull();
-    expect(screen.getByTestId("stage-move-menu")).toHaveTextContent("Change stage");
+    expect(screen.getByTestId("stage-move-ended")).toHaveTextContent("Ended · Rejected");
+    expect(screen.getByTestId("stage-move-revert")).toHaveTextContent("Revert to Applied");
+    expect(screen.getByTestId("stage-move-menu")).toHaveTextContent("Move to…");
     cleanup();
     render(<Harness start="won" />);
     expect(screen.queryByTestId("stage-move-next")).toBeNull();
+  });
+
+  it("on the last active stage the button is greyed out and does nothing; Revert still works (EDGEX-234)", async () => {
+    render(<Harness start="s2" />);
+    const btn = screen.getByTestId("stage-move-next");
+    expect(btn).toBeDisabled();
+    fireEvent.click(btn);
+    expect(fetchMock).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("stage-move-revert"));
+    expect(await screen.findByTestId("stage-move-confirm")).toHaveTextContent("This goes back from Applied to Shortlisted.");
+  });
+
+  it("the first stage has no Revert (EDGEX-234)", () => {
+    render(<Harness start="s0" />);
+    expect(screen.queryByTestId("stage-move-revert")).toBeNull();
   });
 
   it("without edit rights a request does nothing", () => {

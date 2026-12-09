@@ -26,7 +26,7 @@ import { ApplicationDeleteMenu, ApplicationMoreMenu } from "../components/applic
 import { consentProfileKey } from "@/lib/consent/readiness";
 import { ConsentCard } from "../components/consent-card";
 import { StageStepperHorizontal } from "../components/stage-stepper-horizontal";
-import { StageMoveButton, StageMoveConfirm } from "../components/stage-move-controls";
+import { StageMoveBlock, StageMoveConfirm } from "../components/stage-move-controls";
 import { useStageMove } from "../hooks/use-stage-move";
 import { nextStage } from "../lib/stage-move";
 import { resolvePipelineStages } from "../lib/pipeline-stages";
@@ -277,11 +277,6 @@ export function ApplicationDetailPage({
           </>
         )}
         <span className="flex-1" />
-        {canEdit && pipelineStages.length > 0 && (
-          <span className="mr-1 flex min-w-0">
-            <StageMoveButton stages={pipelineStages} currentStageId={application.stage_id} move={stageMove} />
-          </span>
-        )}
         {(canEdit || canDelete) && (
           <>
             {canEdit && (
@@ -329,6 +324,12 @@ export function ApplicationDetailPage({
                 more={<ApplicationMoreMenu applicationId={application.id} />}
                 shortcutHints={false}
               />
+              {/* EDGEX-234: the Move block (lead-page look) sits under the quick actions; hidden for people who can't edit. */}
+              {canEdit && pipelineStages.length > 0 && (
+                <div className="pb-2">
+                  <StageMoveBlock stages={pipelineStages} currentStageId={application.stage_id} move={stageMove} />
+                </div>
+              )}
               {fullLead && (
                 <div className="px-4 pb-1">
                   <Link href={`/leads/${leadId}`} className="inline-block rounded-[4px] text-[13px] text-[#6b6f76] outline-none hover:text-[#101112] focus-visible:ring-2 focus-visible:ring-[#266df0]/50">
