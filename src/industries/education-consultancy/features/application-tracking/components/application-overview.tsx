@@ -68,7 +68,8 @@ export function ApplicationOverview(p: ApplicationOverviewProps) {
   return (
     <div className="px-4 pb-4 pt-1">
       <Section title="Highlights" />
-      <div className="grid grid-cols-3 gap-2 max-[560px]:grid-cols-2">
+      {/* EDGEX-234: tiles are at least 168px wide and wrap (3 across when there is room, 2 at 1280, never cut off). */}
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(168px,1fr))] gap-2">
         <HighlightCard
           // EDGEX-216 item 5: "Move to <next> →" gets its own line under "<n> days in stage" (it was cut off as "Mo…"),
           // so this tile grows a little instead of truncating; the shared card keeps its fixed height everywhere else.
