@@ -30,10 +30,10 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-function Harness({ start = "s0", canManage = true, onChange = vi.fn(), appId = "app-1" }: { start?: string; canManage?: boolean; onChange?: (id: string, status: string, offer?: unknown) => void; appId?: string }) {
+function Harness({ start = "s0", canManage = true, onChange = vi.fn(), appId = "app-1", offer }: { start?: string; canManage?: boolean; offer?: "conditional" | "unconditional" | null; onChange?: (id: string, status: string, offer?: unknown) => void; appId?: string }) {
   const [stageId, setStageId] = useState(start);
   const move = useStageMove({
-    applicationId: appId, stages: STAGES, currentStageId: stageId, canManage,
+    applicationId: appId, stages: STAGES, currentStageId: stageId, canManage, offerType: offer,
     onStageChange: (id, status, offer) => { setStageId(id); if (offer === undefined) onChange(id, status); else onChange(id, status, offer); },
   });
   return (
@@ -77,6 +77,55 @@ describe("next-stage button", () => {
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("s1", "s1", "conditional"));
     await act(async () => { lastToast()[1].action!.onClick(); });
     await waitFor(() => expect(onChange).toHaveBeenLastCalledWith("s0", "s0", null));
+  });
+
+  describe("EDGEX-230: Undo restores the offer type the move changed", () => {
+    const answer = (offer: unknown) => fetchMock.mockImplementation(async (_u: string, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body));
+      return { ok: true, json: async () => ({ data: { status: body.stage_id, ...("offer_type" in body ? { offer_type: body.offer_type } : offer === "omit" ? {} : { offer_type: offer }) } }) };
+    });
+    const undoClick = async () => { await act(async () => { lastToast()[1].action!.onClick(); }); };
+
+    it("the move cleared 'conditional': Undo sends stage + the old offer_type in the SAME PATCH", async () => {
+      answer(null);
+      render(<Harness offer="conditional" />);
+      fireEvent.click(screen.getByTestId("stage-move-next"));
+      await waitFor(() => expect(patches()).toHaveLength(1));
+      expect(patches()[0][2]).toEqual({ stage_id: "s1" }); // the move itself sends no offer_type (the server decides)
+      await undoClick();
+      await waitFor(() => expect(patches()).toHaveLength(2));
+      expect(patches()[1][2]).toEqual({ stage_id: "s0", offer_type: "conditional" });
+    });
+
+    it("the move did not change the offer type: Undo sends only the stage", async () => {
+      answer("conditional");
+      render(<Harness offer="conditional" />);
+      fireEvent.click(screen.getByTestId("stage-move-next"));
+      await waitFor(() => expect(patches()).toHaveLength(1));
+      await undoClick();
+      await waitFor(() => expect(patches()).toHaveLength(2));
+      expect(patches()[1][2]).toEqual({ stage_id: "s0" });
+    });
+
+    it("the answer carries no offer_type (old server): Undo sends only the stage", async () => {
+      answer("omit");
+      render(<Harness offer="conditional" />);
+      fireEvent.click(screen.getByTestId("stage-move-next"));
+      await waitFor(() => expect(patches()).toHaveLength(1));
+      await undoClick();
+      await waitFor(() => expect(patches()).toHaveLength(2));
+      expect(patches()[1][2]).toEqual({ stage_id: "s0" });
+    });
+
+    it("the move SET an offer (none before): Undo sends offer_type null to put it back to none", async () => {
+      answer("conditional");
+      render(<Harness offer={null} />);
+      fireEvent.click(screen.getByTestId("stage-move-next"));
+      await waitFor(() => expect(patches()).toHaveLength(1));
+      await undoClick();
+      await waitFor(() => expect(patches()).toHaveLength(2));
+      expect(patches()[1][2]).toEqual({ stage_id: "s0", offer_type: null });
+    });
   });
 
   it("a double click is one request", async () => {

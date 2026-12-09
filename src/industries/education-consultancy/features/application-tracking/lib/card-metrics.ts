@@ -47,11 +47,12 @@ export function initialsOf(name: string): string {
 /** Counsellor = application assignee, else the lead's assignee, else none. */
 export function resolveCounsellor(
   app: { assigned_to: string | null; leads?: { assigned_to?: string | null } | null },
-  names: Record<string, string> | undefined,
+  /** The CURRENT team roster (user_id -> name). Required on purpose: an id missing from it means "left the team". */
+  names: Record<string, string>,
 ): Counsellor | null {
   const id = app.assigned_to ?? app.leads?.assigned_to ?? null;
   if (!id) return null;
-  const name = names?.[id];
+  const name = names[id];
   if (!name) return { id, name: FORMER_COUNSELLOR_LABEL, initials: "", former: true };
   return { id, name, initials: initialsOf(name) };
 }

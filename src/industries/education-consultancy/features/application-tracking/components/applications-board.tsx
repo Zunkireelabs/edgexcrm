@@ -106,12 +106,15 @@ export function moveCardForDrag(
   appId: string,
   overId: string,
   stageMap: ReadonlyMap<string, unknown>,
+  /** EDGEX-230: the offer_type the dragged card shows while it hovers `toCol` (what the drop will produce). */
+  previewOffer?: (app: Application, toCol: string) => Application["offer_type"],
 ): ColumnsState {
   const fromCol = findAppColumn(prev, appId);
   const toCol = stageMap.has(overId) ? overId : findAppColumn(prev, overId);
   if (!fromCol || !toCol || fromCol === toCol || !prev[toCol]) return prev;
-  const app = prev[fromCol].cards.find((a) => a.id === appId);
-  if (!app) return prev;
+  const found = prev[fromCol].cards.find((a) => a.id === appId);
+  if (!found) return prev;
+  const app = previewOffer ? { ...found, offer_type: previewOffer(found, toCol) } : found;
   const from = prev[fromCol].cards.filter((a) => a.id !== appId);
   const to = [...prev[toCol].cards];
   const overIdx = to.findIndex((a) => a.id === overId);
@@ -148,7 +151,7 @@ interface ApplicationsBoardProps {
   onAddToStage: (stageId: string) => void;
   onEditStages: (opts?: { addStage?: boolean }) => void;
   /** user_id -> display name, for resolving a card's counsellor. */
-  assigneeNames?: Record<string, string>;
+  assigneeNames: Record<string, string>;
   /**
    * Below md (EDGEX-141 Phase 5): one stage at a time with a stage strip, no drag (no DndContext),
    * and a Move sheet for admins. Same columns, paging and pinning.
@@ -294,7 +297,12 @@ export function ApplicationsBoard({
     if (isPingPong(last, appId, toCol, now)) return;
     lastMoveRef.current = { appId, from: fromCol, to: toCol, at: now };
 
-    setColumns((prev) => moveCardForDrag(prev, appId, overId, stageMap));
+    // The card previews what the drop will do to its offer type (from the offer type it had when the drag began),
+    // so hovering Applied never flashes "Check offer" for an offer the drop is about to clear.
+    const dragStartOffer = (id: string) => allCards(prevColumnsRef.current ?? latest).find((a) => a.id === id)?.offer_type ?? null;
+    setColumns((prev) =>
+      moveCardForDrag(prev, appId, overId, stageMap, (_a, toCol) => offerTypeAfterMove(dragStartOffer(appId), stageMap.get(toCol) as ApplicationStage | undefined, stages)),
+    );
   }
 
   function handleDragCancel() {

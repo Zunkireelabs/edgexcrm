@@ -170,7 +170,7 @@ export function ApplicationDetailPage({
 
   // EDGEX-216 item 4: the ONE stage-move path for the button, its menu, the Stage tile link and the stage bar.
   const stageMove = useStageMove({
-    applicationId: application.id, stages: pipelineStages, currentStageId: application.stage_id, canManage: canEdit, onStageChange: handleStageChange,
+    applicationId: application.id, stages: pipelineStages, currentStageId: application.stage_id, canManage: canEdit, onStageChange: handleStageChange, offerType: application.offer_type,
   });
   const next = nextStage(pipelineStages, application.stage_id);
 

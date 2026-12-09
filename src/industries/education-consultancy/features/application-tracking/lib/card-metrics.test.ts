@@ -36,9 +36,9 @@ describe("resolveCounsellor: a counsellor who left (EDGEX-230)", () => {
     const c = resolveCounsellor({ assigned_to: "gone", leads: { assigned_to: "lead1" } }, { lead1: "Binod Rai" });
     expect(c).toEqual({ id: "gone", name: "Former team member", initials: "", former: true });
   });
-  it("same for a lead's assignee who left, and for an empty roster", () => {
+  it("same for a lead's assignee who left, and for an empty roster (the roster argument is required, so a caller cannot forget it)", () => {
     expect(resolveCounsellor({ assigned_to: null, leads: { assigned_to: "gone" } }, {})?.former).toBe(true);
-    expect(resolveCounsellor({ assigned_to: "gone" }, undefined)?.name).toBe("Former team member");
+    expect(resolveCounsellor({ assigned_to: "gone" }, {})?.name).toBe("Former team member");
   });
   it("a real counsellor has no former flag; no assignee at all stays null", () => {
     expect(resolveCounsellor({ assigned_to: "a" }, { a: "Asha Tamang" })).toEqual({ id: "a", name: "Asha Tamang", initials: "AT" });

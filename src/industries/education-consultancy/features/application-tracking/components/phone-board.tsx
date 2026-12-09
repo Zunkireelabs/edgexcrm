@@ -32,7 +32,7 @@ export interface PhoneBoardProps {
   pinRef: React.MutableRefObject<{ appId: string; stageId: string; card: Application } | null>;
   canManageApplications: boolean;
   trackTime: (stageId: string) => boolean;
-  assigneeNames?: Record<string, string>;
+  assigneeNames: Record<string, string>;
   onOpenDetail: (app: Application) => void;
   onAddToStage: (stageId: string) => void;
   onRefresh: () => void;
@@ -168,14 +168,14 @@ export function PhoneBoard({
   );
 
   const move = useCallback(
-    async (app: Application, from: string, to: string, isUndo = false) => {
+    async (app: Application, from: string, to: string, isUndo = false, restoreOffer?: Application["offer_type"]) => {
       const doFetch = fetchImpl ?? fetch;
       const toStage = stageById.get(to);
       try {
         const res = await doFetch(`/api/v1/applications/${app.id}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ stage_id: to }),
+          body: JSON.stringify(restoreOffer === undefined ? { stage_id: to } : { stage_id: to, offer_type: restoreOffer }),
         });
         if (!res.ok) throw new Error(`PATCH ${res.status}`);
         const json = (await res.json().catch(() => ({}))) as { data?: Partial<Application> };
@@ -193,7 +193,11 @@ export function PhoneBoard({
         onRefresh();
         const name = toStage?.name ?? "stage";
         if (isUndo) toast.success(`Moved back to ${name}`);
-        else toast.success(`Moved to ${name}`, { action: { label: "Undo", onClick: () => void move(moved, to, from, true) } });
+        else {
+          // EDGEX-230: if the move changed the offer type, Undo sends the old one explicitly so it restores stage AND offer.
+          const restore = moved.offer_type !== app.offer_type ? app.offer_type : undefined;
+          toast.success(`Moved to ${name}`, { action: { label: "Undo", onClick: () => void move(moved, to, from, true, restore) } });
+        }
       } catch {
         toast.error("Couldn't move the application. Please try again.");
       }

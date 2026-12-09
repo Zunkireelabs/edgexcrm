@@ -46,6 +46,7 @@ function mount(surface: Surface, app: Application, stage: ApplicationStage) {
           <ApplicationCard
             application={app}
             disabled
+            assigneeNames={{}}
             stage={stage}
             pipelineStages={STAGES}
             onMoveRequest={surface === "phone card" ? vi.fn() : undefined}
@@ -54,7 +55,7 @@ function mount(surface: Surface, app: Application, stage: ApplicationStage) {
       </DndContext>,
     );
   }
-  if (surface === "overlay") return render(<ApplicationCardOverlay application={app} stage={stage} pipelineStages={STAGES} />);
+  if (surface === "overlay") return render(<ApplicationCardOverlay application={app} assigneeNames={{}} stage={stage} pipelineStages={STAGES} />);
   const props: ApplicationsListProps = {
     stateQuery: "", fetchPage: vi.fn(async (): Promise<ListPage> => ({ rows: [app], total: 1, summary: { applications: 1, universities: 1, stages: 1, medianDaysInStage: 0, counsellors: 0, dueSoon: 0 }, truncated: false })),
     page: 1, pageSize: 25, onPage: vi.fn(), onPageSize: vi.fn(),
@@ -107,7 +108,7 @@ describe("EDGEX-230 sister-page: one verdict on every surface", () => {
     render(
       <DndContext>
         <SortableContext items={["x"]}>
-          <ApplicationCard application={mkApp(applied, "conditional", { id: "x" })} disabled />
+          <ApplicationCard application={mkApp(applied, "conditional", { id: "x" })} disabled assigneeNames={{}} />
         </SortableContext>
       </DndContext>,
     );

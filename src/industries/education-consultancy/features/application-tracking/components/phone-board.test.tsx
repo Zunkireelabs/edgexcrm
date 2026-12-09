@@ -60,6 +60,7 @@ function renderBoard(over: { canManage: boolean; phone: boolean }) {
   const onRefresh = vi.fn();
   const utils = render(
     <ApplicationsBoard
+      assigneeNames={{}}
       stages={stages}
       board={board}
       fetchPage={fetchPage}
@@ -168,7 +169,7 @@ describe("stage strip", () => {
   it("hides entirely when every stage is 0 (the no-results state takes over)", async () => {
     const empty = serverFor([]);
     render(
-      <ApplicationsBoard stages={stages} board={empty.board} fetchPage={empty.fetchPage} stageTotals={{}} pipelineId="p1" userId="u1"
+      <ApplicationsBoard assigneeNames={{}} stages={stages} board={empty.board} fetchPage={empty.fetchPage} stageTotals={{}} pipelineId="p1" userId="u1"
         canManageApplications isAdmin onRefresh={vi.fn()} onAddToStage={vi.fn()} onEditStages={vi.fn()} phone />,
     );
     await new Promise((r) => setTimeout(r, 10));
@@ -341,6 +342,7 @@ describe("Move to stage sheet: offer_type follows the move (EDGEX-230)", () => {
     const { board, fetchPage } = serverFor(list, offerStages);
     render(
       <ApplicationsBoard
+        assigneeNames={{}}
         stages={offerStages} board={board} fetchPage={fetchPage} stageTotals={{}} pipelineId="p1" userId="u1"
         canManageApplications isAdmin onRefresh={vi.fn()} onAddToStage={vi.fn()} onEditStages={vi.fn()} phone
       />,
@@ -369,6 +371,24 @@ describe("Move to stage sheet: offer_type follows the move (EDGEX-230)", () => {
       expect(within(c).queryByTestId("offer-check-tag")).toBeNull();
       expect(within(c).queryByText(/offer$/)).toBeNull();
     });
+  });
+
+  it("Undo restores the offer type the move cleared: the Undo PATCH carries stage_id AND the old offer_type", async () => {
+    const appId = await openAndMove([app("1", "o2", { offer_type: "conditional" })], "Applied", { status: "applied", offer_type: null });
+    await landed("o1", appId, () => {});
+    const undo = toastMock.success.mock.calls[0][1].action.onClick as () => void;
+    act(() => undo());
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ stage_id: "o2", offer_type: "conditional" });
+  });
+
+  it("Undo after a move that changed nothing sends only the stage", async () => {
+    const appId = await openAndMove([app("1", "o1", { offer_type: "conditional" })], "Deposit", { status: "deposit", offer_type: "conditional" });
+    await landed("o3", appId, () => {});
+    const undo = toastMock.success.mock.calls[0][1].action.onClick as () => void;
+    act(() => undo());
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ stage_id: "o1" });
   });
 
   it("an answer without offer_type keeps the card's own value (old server / mock): Applied + conditional reads Check offer", async () => {

@@ -30,7 +30,7 @@ interface ApplicationColumnProps {
   /** Owner/admin: the "···" menu. */
   isAdmin: boolean;
   trackTime: boolean;
-  assigneeNames?: Record<string, string>;
+  assigneeNames: Record<string, string>;
   /** The pipeline's stages, so a card can judge its offer tag against the offer stages (EDGEX-230). */
   pipelineStages?: ApplicationStage[];
   onOpenDetail?: (app: Application) => void;

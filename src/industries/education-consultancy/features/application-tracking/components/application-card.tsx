@@ -28,7 +28,7 @@ interface ApplicationCardProps {
   disabled: boolean;
   onOpenDetail?: (app: Application) => void;
   /** user_id -> display name, to resolve the counsellor. */
-  assigneeNames?: Record<string, string>;
+  assigneeNames: Record<string, string>;
   /** The stage is a finished one: the age pill is always neutral. */
   finished?: boolean;
   /** Show the time-in-stage pill (per-column "Track time in stage" pref). */

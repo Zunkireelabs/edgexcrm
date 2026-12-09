@@ -30,11 +30,12 @@ interface StagePatchResult {
   offerType?: Application["offer_type"];
 }
 
-async function patchStage(applicationId: string, stageId: string): Promise<StagePatchResult> {
+/** `restoreOffer` (Undo only): the offer_type the application had before the move, sent explicitly so it wins over the stage rule. */
+async function patchStage(applicationId: string, stageId: string, restoreOffer?: Application["offer_type"]): Promise<StagePatchResult> {
   const res = await fetch(`/api/v1/applications/${applicationId}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ stage_id: stageId }),
+    body: JSON.stringify(restoreOffer === undefined ? { stage_id: stageId } : { stage_id: stageId, offer_type: restoreOffer }),
   });
   if (!res.ok) throw new Error("stage update failed");
   const { data } = await res.json();
@@ -49,13 +50,15 @@ function notify(cb: (id: string, status: string, offerType?: Application["offer_
 }
 
 export function useStageMove({
-  applicationId, stages, currentStageId, canManage, onStageChange,
+  applicationId, stages, currentStageId, canManage, onStageChange, offerType,
 }: {
   applicationId: string;
   stages: ApplicationStage[];
   currentStageId: string;
   canManage: boolean;
   onStageChange: (newStageId: string, newStatus: string, offerType?: Application["offer_type"]) => void;
+  /** The application's offer_type now (EDGEX-230): Undo puts it back if the move changed it. */
+  offerType?: Application["offer_type"];
 }): StageMove {
   const [movingTo, setMovingTo] = useState<string | null>(null);
   const [pending, setPending] = useState<StageMove["pending"]>(null);
@@ -80,9 +83,13 @@ export function useStageMove({
     setMovingTo(target.id);
     const fromId = currentStageId;
     const from = stages.find((s) => s.id === fromId) ?? null;
+    const offerBefore = offerType;
     try {
       const moved = await patchStage(applicationId, target.id);
       notify(onStageChange, target.id, moved.status ?? target.slug, moved.offerType);
+      // EDGEX-230: if the move changed the offer type, Undo sends the old one explicitly (it wins over the stage rule),
+      // so Undo restores the stage AND the offer. Nothing changed (or unknown) -> no offer_type in the request.
+      const restoreOffer = offerBefore !== undefined && moved.offerType !== undefined && moved.offerType !== offerBefore ? offerBefore : undefined;
 
       const undo = async () => {
         toastId.current = null;
@@ -90,7 +97,7 @@ export function useStageMove({
         busy.current = true;
         setMovingTo(from.id);
         try {
-          const back = await patchStage(applicationId, from.id);
+          const back = await patchStage(applicationId, from.id, restoreOffer);
           notify(onStageChange, from.id, back.status ?? from.slug, back.offerType);
           toast.success(`Moved back to ${from.name}`);
         } catch {
@@ -112,7 +119,7 @@ export function useStageMove({
       busy.current = false;
       setMovingTo(null);
     }
-  }, [applicationId, currentStageId, stages, onStageChange]);
+  }, [applicationId, currentStageId, stages, onStageChange, offerType]);
 
   const request = useCallback((stage: ApplicationStage) => {
     if (!canManage || busy.current || stage.id === currentStageId) return;
