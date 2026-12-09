@@ -52,9 +52,9 @@ export const SEG_OPT_ON =
   "bg-white text-ds-ink shadow-[0_0_0_.5px_rgba(0,0,0,.06),0_1px_1px_-1px_rgba(0,0,0,.1),0_1px_2px_rgba(0,0,0,.05)] hover:text-ds-ink";
 
 /**
- * Pick-one trigger (Select + SearchableSelect share it so they cannot drift): 32px, 8px radius,
+ * Pick-one trigger (Select + SearchableSelect share it so they cannot drift): fills its column (w-full; inline/toolbar callers pass w-auto), 36px, 8px radius,
  * hairline ring, a darker ring when open/focused (no blue glow), red ring when invalid.
  */
 export const SELECT_TRIGGER =
-  "flex h-9 w-fit items-center justify-between gap-2 rounded-[8px] bg-white px-2.5 text-left text-[14px] !font-normal font-[inherit] whitespace-nowrap text-ds-ink outline-none shadow-[0_0_0_.5px_rgba(0,0,0,.14),0_1px_2px_rgba(0,0,0,.05)] transition-shadow data-[placeholder]:text-black/[.40] focus-visible:shadow-[0_0_0_1px_rgba(0,0,0,.28)] data-[state=open]:shadow-[0_0_0_1px_rgba(0,0,0,.28)] aria-expanded:shadow-[0_0_0_1px_rgba(0,0,0,.28)] aria-invalid:bg-[#fffafa] aria-invalid:shadow-[0_0_0_1px_rgba(240,68,56,.55)] disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0";
+  "flex h-9 w-full items-center justify-between gap-2 rounded-[8px] bg-white px-2.5 text-left text-[14px] !font-normal font-[inherit] whitespace-nowrap text-ds-ink outline-none shadow-[0_0_0_.5px_rgba(0,0,0,.14),0_1px_2px_rgba(0,0,0,.05)] transition-shadow data-[placeholder]:text-black/[.40] focus-visible:shadow-[0_0_0_1px_rgba(0,0,0,.28)] data-[state=open]:shadow-[0_0_0_1px_rgba(0,0,0,.28)] aria-expanded:shadow-[0_0_0_1px_rgba(0,0,0,.28)] aria-invalid:bg-[#fffafa] aria-invalid:shadow-[0_0_0_1px_rgba(240,68,56,.55)] disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0";
 export const SELECT_TRIGGER_SM = "h-8";

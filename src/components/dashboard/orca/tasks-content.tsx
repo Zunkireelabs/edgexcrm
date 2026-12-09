@@ -176,7 +176,7 @@ export function TasksContent({ tasks: matrixRows }: TasksContentProps) {
 
         {/* Role Filter */}
         <Select value={filterRole} onValueChange={setFilterRole}>
-          <SelectTrigger aria-label="Role" className="min-w-[140px]"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="Role" className="w-auto min-w-[140px]"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All Roles</SelectItem>
             {uniqueRoles.map((role) => (

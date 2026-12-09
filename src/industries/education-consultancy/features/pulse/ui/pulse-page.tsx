@@ -92,7 +92,7 @@ export function PulsePage() {
             )}
             {data && data.branches.length > 1 && (
               <Select value={data.branchId ?? "all"} onValueChange={(v) => setBranch(v)}>
-                <SelectTrigger aria-label="Branch" size="sm" className="min-w-[150px]"><SelectValue /></SelectTrigger>
+                <SelectTrigger aria-label="Branch" size="sm" className="w-auto min-w-[150px]"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">All branches</SelectItem>
                   {data.branches.map((b) => <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>)}
