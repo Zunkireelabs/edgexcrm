@@ -7,7 +7,6 @@ import { useState } from "react";
 import Link from "next/link";
 import { InfoIcon, StackIcon } from "@/components/icons";
 import { cn } from "@/lib/utils";
-import { RailSection } from "../../lead-detail/right-rail";
 import { applicationDetailHref } from "../lib/applications-url";
 import { OTHER_SHOWN, firstNameOf, isEnded, otherApplicationsNotice, type OtherApplication } from "../lib/other-applications";
 import { useOtherApplications } from "../hooks/use-other-applications";
