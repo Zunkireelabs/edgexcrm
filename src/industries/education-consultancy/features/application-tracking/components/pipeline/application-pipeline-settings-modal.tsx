@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { Button } from "@/components/ui/button";
 import { useDiscardGuard } from "@/components/ui/discard-guard";
 import { Input } from "@/components/ui/input";
-import { CaretDownIcon, DotsSixVerticalIcon, DotsThreeIcon, PlusIcon } from "@/components/icons";
+import { DotsSixVerticalIcon, DotsThreeIcon, PlusIcon } from "@/components/icons";
 import { toast } from "sonner";
 import {
   diffToOps,
@@ -18,6 +18,7 @@ import {
   type OpRequest,
 } from "../../lib/pipeline-settings-ops";
 import type { ApplicationPipelineWithCounts, ApplicationStage } from "@/types/database";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 interface ApplicationPipelineSettingsModalProps {
   open: boolean;
@@ -140,21 +141,20 @@ function StageRow({
       )}
 
       {finished && (
-        <span className="relative">
-          <select
+        // "" = nothing chosen yet: the trigger shows the "Choose…" placeholder (there is no empty item).
+        <Select value={stage.terminal_type ?? ""} onValueChange={(v) => onPatch(stage, { terminal_type: v as "won" | "lost" })}>
+          <SelectTrigger
             aria-label="Outcome"
-            value={stage.terminal_type ?? ""}
-            onChange={(e) => onPatch(stage, { terminal_type: (e.target.value || null) as "won" | "lost" | null })}
-            className={`h-6 appearance-none rounded-[6px] bg-white pr-5 pl-2 text-[12px] font-medium shadow-[inset_0_0_0_1px_#e8e9eb] ${
-              stage.terminal_type === "lost" ? "text-[#b42318]" : "text-[#127a4a]"
-            }`}
+            size="sm"
+            className={`h-7 w-auto gap-1 px-2 text-[12px] !font-medium ${stage.terminal_type === "lost" ? "text-[#b42318]" : stage.terminal_type ? "text-[#127a4a]" : ""}`}
           >
-            {!stage.terminal_type && <option value="">Choose…</option>}
-            <option value="won">Won</option>
-            <option value="lost">Lost</option>
-          </select>
-          <CaretDownIcon className="pointer-events-none absolute top-1/2 right-1.5 h-3 w-3 -translate-y-1/2 text-[#9a9ea5]" />
-        </span>
+            <SelectValue placeholder="Choose…" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="won">Won</SelectItem>
+            <SelectItem value="lost">Lost</SelectItem>
+          </SelectContent>
+        </Select>
       )}
 
       <span className="w-16 text-right text-[12px] text-[#9a9ea5] tabular-nums">{count} apps</span>

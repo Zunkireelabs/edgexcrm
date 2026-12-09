@@ -12,7 +12,6 @@ import { AttentionList } from "./attention-list";
 import { PulseBriefingCard } from "./briefing-card";
 import { EvidenceDrawer } from "./evidence-drawer";
 import type { EvidenceTarget } from "./evidence";
-import { Caret } from "./icons";
 import { MetricStrip } from "./metric-strip";
 import { PersonDrawer } from "./person-drawer";
 import { Scoreboard } from "./scoreboard";
@@ -22,6 +21,7 @@ import "./pulse.css";
 import { PageTitle } from "@/components/ui/page-title";
 import { DateRangePresets } from "@/components/ui/date-range-presets";
 import { formatTime } from "@/lib/date";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 const SEG: Array<{ key: WindowSelection["key"]; label: string }> = [
   { key: "today", label: "Today" }, { key: "7d", label: "Last 7 days" }, { key: "30d", label: "Last 30 days" }, { key: "custom", label: "Custom" },
@@ -91,13 +91,13 @@ export function PulsePage() {
               </div>
             )}
             {data && data.branches.length > 1 && (
-              <span className="selwrap">
-                <select aria-label="Branch" value={data.branchId ?? "all"} onChange={(e) => setBranch(e.target.value)}>
-                  <option value="all">All branches</option>
-                  {data.branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-                </select>
-                <Caret />
-              </span>
+              <Select value={data.branchId ?? "all"} onValueChange={(v) => setBranch(v)}>
+                <SelectTrigger aria-label="Branch" size="sm" className="min-w-[150px]"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All branches</SelectItem>
+                  {data.branches.map((b) => <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>)}
+                </SelectContent>
+              </Select>
             )}
             <Button look="v2" variant="ghost" onClick={exportCsv} disabled={!data}><DownloadIcon className="i s" aria-hidden />Export</Button>
           </div>

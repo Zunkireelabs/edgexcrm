@@ -3,6 +3,8 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent, cleanup, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
+// Radix Select needs pointer events jsdom lacks: use the native stand-in (same as the outreach tests).
+vi.mock("@/components/ui/select", async () => await import("@/industries/_shared/features/outreach/ui/test-select-mock"));
 import { HandoverDialog } from "./HandoverDialog";
 
 afterEach(cleanup);
@@ -27,7 +29,9 @@ describe("HandoverDialog", () => {
     show();
     expect(screen.getByText(/Who should handle Ram Sharma's chat/)).toBeInTheDocument();
     const options = Array.from(screen.getByLabelText("Hand over to").querySelectorAll("option")).map((o) => o.textContent);
-    expect(options).toEqual(["Choose a teammate…", "Bijay Dahal", "Sadin Shrestha"]);
+    // "Choose a teammate…" is the Select placeholder (the mock shows it as the empty option)
+    // "Choose a teammate…" is now the Select placeholder (no empty option; the native stand-in just lists the people)
+    expect(options).toEqual(["Bijay Dahal", "Sadin Shrestha"]);
   });
 
   it("can't hand over until someone is chosen", () => {
@@ -60,6 +64,7 @@ describe("HandoverDialog", () => {
     fireEvent.change(screen.getByLabelText("Hand over to"), { target: { value: "bijay" } });
     rerender(<HandoverDialog open={false} onOpenChange={onOpenChange} members={MEMBERS} currentUserId="me" contactName="Ram" onConfirm={onConfirm} />);
     rerender(<HandoverDialog open onOpenChange={onOpenChange} members={MEMBERS} currentUserId="me" contactName="Ram" onConfirm={onConfirm} />);
-    expect((screen.getByLabelText("Hand over to") as HTMLSelectElement).value).toBe("");
+    // nothing chosen again: Hand over is disabled (the native stand-in cannot show an empty value)
+    expect(screen.getByRole("button", { name: "Hand over" })).toBeDisabled();
   });
 });

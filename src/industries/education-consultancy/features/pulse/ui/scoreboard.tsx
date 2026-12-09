@@ -6,11 +6,12 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { rowNote } from "../lib/notes";
 import { pluralLabel } from "../lib/positions";
 import type { CellValues, EventsQuery, PersonRow, PulseGroup, PulseResponse, StageSeries } from "../lib/types";
-import { Caret, Spark } from "./icons";
+import { Spark } from "./icons";
 import { avatarColor, initials } from "./format";
 import { changeVsUsual } from "../lib/compare";
 import { NA_ROLES, sumVisible } from "../lib/scoreboard-cols";
 import { evidenceLabels } from "./evidence";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 type Open = (title: string, crumbs: string[], q: EventsQuery) => void;
 type RowLike = Pick<PersonRow | PulseGroup, "current" | "previous" | "usual" | "forwardByStage" | "hasUsual" | "previousCovered">;
@@ -221,12 +222,12 @@ export function Scoreboard({
             onValueChange={(k) => setView(k as "role" | "branch" | "none")}
             items={[{ value: "role", label: "By role" }, { value: "branch", label: "By branch" }, { value: "none", label: "Everyone" }]}
           />
-          <span className="selwrap">
-            <select aria-label="Sort scoreboard" value={sort} onChange={(e) => setSort(e.target.value as SortKey)}>
-              {SORTS.map((s) => <option key={s.key} value={s.key}>Sort: {s.label}</option>)}
-            </select>
-            <Caret />
-          </span>
+          <Select value={sort} onValueChange={(v) => setSort(v as SortKey)}>
+            <SelectTrigger aria-label="Sort scoreboard" size="sm" className="min-w-[170px]"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {SORTS.map((s) => <SelectItem key={s.key} value={s.key}>Sort: {s.label}</SelectItem>)}
+            </SelectContent>
+          </Select>
         </div>
       </div>
 

@@ -4,7 +4,8 @@
 // tokens, the column menu, View settings, pagination). Leads must render byte-identical markup.
 // The hashes below were recorded on the commit BEFORE those parts were shared (29fde16c); any change
 // to what Leads renders fails this test. (EDGEX-236 deliberately restyled the shared popover tokens: the
-// column-menu and View-settings hashes were re-recorded there; the grid, header and row hashes did not move.)
+// column-menu and View-settings hashes were re-recorded there; the grid, header and row hashes did not move.
+// EDGEX-236 Phase 2 re-recorded ONLY the pagination hash: its page-size native <select> became the shared Select.)
 
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { createHash } from "node:crypto";
@@ -106,7 +107,7 @@ describe("Leads v2 grid markup is unchanged by the Applications List (EDGEX-141 
     const { container } = render(
       <GridPagination total={201} start={25} end={50} page={2} totalPages={9} pageSize={25} onPage={() => {}} onPageSize={() => {}} />,
     );
-    expect(sha(container.innerHTML)).toMatchInlineSnapshot(`"7bf36b8f246ce836"`);
+    expect(sha(container.innerHTML)).toMatchInlineSnapshot(`"9116a0650b33892d"`);
   });
 
   it("column header menu (sortable + filterable + pin/move/rename/hide)", () => {
