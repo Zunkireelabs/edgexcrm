@@ -29,7 +29,8 @@ import { appliedDateForNewApplication } from "@/lib/applications/applied-date";
 import { getFeatureAccess } from "@/industries/_loader";
 import { FEATURES } from "@/industries/_registry";
 import { createAuditLog, emitEvent } from "@/lib/api/audit";
-import { normalizeDestinations, normalizeFieldOfStudy, normalizeDegreeLevel } from "@/lib/leads/destination-normalize";
+import { canonicalizeDestinationsForTenant } from "@/lib/leads/destination-catalog";
+import { normalizeFieldOfStudy, normalizeDegreeLevel } from "@/lib/leads/destination-normalize";
 import { touchLeadUpdatedAt } from "@/lib/leads/touch-updated-at";
 
 interface RouteContext {
@@ -318,7 +319,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     }
     // Same normalization as leads.destinations — strip decoration, dedupe, never
     // rewrite to a different spelling than the tenant's own catalog.
-    insert.countries = normalizeDestinations(body.countries);
+    insert.countries = await canonicalizeDestinationsForTenant(await createServiceClient(), auth.tenantId, body.countries);
   }
   if (body.application_deadline) insert.application_deadline = String(body.application_deadline);
   if (body.application_fee_paid !== undefined) insert.application_fee_paid = Boolean(body.application_fee_paid);

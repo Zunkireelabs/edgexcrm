@@ -31,7 +31,8 @@ import {
   recordOwnerGateBypass,
 } from "@/lib/leads/applications-readiness";
 import { alignStageToCountryPipeline } from "@/lib/applications/pipeline-resolution";
-import { normalizeDestinations, normalizeFieldOfStudy, normalizeDegreeLevel } from "@/lib/leads/destination-normalize";
+import { canonicalizeDestinationsForTenant } from "@/lib/leads/destination-catalog";
+import { normalizeFieldOfStudy, normalizeDegreeLevel } from "@/lib/leads/destination-normalize";
 
 // GET keeps its response shape and params (stage_id, status, country, lead_id, assigned_to, page,
 // pageSize) but scopes through the ONE rule the board uses (EDGEX-141 Phase 3, B1):
@@ -282,7 +283,7 @@ export async function POST(request: NextRequest) {
     }
     // Same normalization as leads.destinations — strip decoration, dedupe, never
     // rewrite to a different spelling than the tenant's own catalog.
-    insert.countries = normalizeDestinations(body.countries);
+    insert.countries = await canonicalizeDestinationsForTenant(await createServiceClient(), auth.tenantId, body.countries);
   }
   if (body.application_deadline) insert.application_deadline = String(body.application_deadline);
   if (body.application_fee_paid !== undefined) insert.application_fee_paid = Boolean(body.application_fee_paid);
