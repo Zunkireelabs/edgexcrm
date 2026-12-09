@@ -25,6 +25,11 @@ export interface BrandedBrand {
   links?: FooterLinks | null;
   /** Base URL of the hosted social icons (https only, e.g. https://app/email/social). null/absent = text links instead of icons. */
   iconBase?: string | null;
+  /**
+   * EDGEX-237: "education" = the new footer wording (education_consultancy tenants). Anything else, or missing = "classic":
+   * today's footer ("Need help? Write to …", mailing address in the reply footer). Set server-side from the tenant's industry.
+   */
+  footerStyle?: "education" | "classic";
 }
 
 const TEXT_COLOR = "#1A1A2E";
@@ -157,8 +162,63 @@ export function footerBodyText(brand: Pick<BrandedBrand, "name" | "links" | "hel
   return lines;
 }
 
-/** The company-email footer, as one table row: the company name, then the shared footer body. */
+/**
+ * CLASSIC footer (every industry except education_consultancy; byte-identical to before EDGEX-237). The footer's link block (EDGEX-212), only what is filled in: a row of social icons (each an <a> around a 24px PNG, in a table:
+ * no flexbox, SVG or background-image), the website as text, then "Privacy Policy | Terms of Service". Without a hosted https icon
+ * base the networks are plain text links. Returns "" when there is nothing to show, so an empty setup is byte-for-byte today's footer.
+ */
+function classicFooterLinksBlock(brand: Pick<BrandedBrand, "links" | "iconBase">, on: { muted: string; light: boolean }, link: string, align: "left" | "center" = "left"): string {
+  const links = cleanFooterLinks(brand.links);
+  if (!links) return "";
+  const base = brand.iconBase && /^https:\/\/[^\s"'<>]+$/i.test(brand.iconBase) ? brand.iconBase.replace(/\/+$/, "") : null;
+  const socials = SOCIAL_KEYS.filter((k) => links[k]);
+  const center = align === "center";
+  const ta = center ? ";text-align:center" : "";
+  let out = "";
+  if (socials.length) {
+    if (base) {
+      const file = (k: string) => `${base}/${k}${on.light ? "-dark" : ""}.png`;
+      out += `<table role="presentation" cellpadding="0" cellspacing="0" border="0"${center ? ' align="center"' : ""} style="margin-top:14px${center ? ";margin-left:auto;margin-right:auto" : ""}"><tr>${socials
+        .map((k, i) => `<td style="padding-right:${i === socials.length - 1 ? 0 : 10}px"><a href="${escapeHtml(links[k]!)}" style="text-decoration:none"><img src="${escapeHtml(file(k))}" width="24" height="24" alt="${SOCIAL_LABELS[k]}" style="display:block;border:0;outline:none;text-decoration:none;width:24px;height:24px"></a></td>`)
+        .join("")}</tr></table>`;
+    } else {
+      out += `<div style="margin-top:12px;font-size:13px;line-height:19px;color:${on.muted}${ta}">${socials
+        .map((k) => `<a href="${escapeHtml(links[k]!)}" style="color:${link};text-decoration:underline">${SOCIAL_LABELS[k]}</a>`)
+        .join(" &nbsp;&middot;&nbsp; ")}</div>`;
+    }
+  }
+  if (links.website) {
+    out += `<div style="margin-top:12px;font-size:13px;line-height:19px${ta}"><a href="${escapeHtml(links.website)}" style="color:${link};text-decoration:underline">${escapeHtml(hostOf(links.website))}</a></div>`;
+  }
+  const legal = [
+    links.privacy ? `<a href="${escapeHtml(links.privacy)}" style="color:${on.muted};text-decoration:underline">Privacy Policy</a>` : "",
+    links.terms ? `<a href="${escapeHtml(links.terms)}" style="color:${on.muted};text-decoration:underline">Terms of Service</a>` : "",
+  ].filter(Boolean);
+  if (legal.length) out += `<div style="margin-top:12px;font-size:12px;line-height:18px;color:${on.muted}${ta}">${legal.join(" &nbsp;|&nbsp; ")}</div>`;
+  return out;
+}
+
+/** CLASSIC two-line footer, as one table row: the company name, and "Need help? Write to <address>" when there is one. */
+function classicFooterRows(brand: BrandedBrand): string {
+  const { color, accent } = colors(brand);
+  const on = readableOn(color);
+  const name = escapeHtml(brand.name);
+  const help = brand.helpEmail && EMAIL.test(brand.helpEmail.trim()) ? brand.helpEmail.trim() : null;
+  // The accent only colours the link when the footer is dark (a yellow link on a light footer would be unreadable).
+  const link = accent && !on.light ? accent : on.text;
+  const helpLine = help
+    ? `<div style="margin-top:3px;font-size:13px;line-height:19px;color:${on.muted}">Need help? Write to <a href="mailto:${escapeHtml(help)}" style="color:${link};text-decoration:underline">${escapeHtml(help)}</a></div>`
+    : "";
+  return (
+    `<tr><td class="pad" align="center" bgcolor="${color}" style="padding:22px 32px;background:${color};font-family:${FONT};text-align:center">` +
+    `<div style="font-size:14.5px;line-height:20px;font-weight:700;color:${on.text}">${name}</div>${helpLine}${classicFooterLinksBlock(brand, on, link, "center")}</td></tr>`
+  );
+}
+
+/** The company-email footer, as one table row (education tenants: the company name, then the shared footer body). */
 export function brandedFooterRows(brand: BrandedBrand): string {
+  // EDGEX-237: the new wording is for education_consultancy only; anything else (or no field) keeps today's footer exactly.
+  if (brand.footerStyle !== "education") return classicFooterRows(brand);
   const { color, accent } = colors(brand);
   const on = readableOn(color);
   const name = escapeHtml(brand.name);
@@ -252,8 +312,11 @@ export function brandedReplyTailRows(input: Pick<BrandedReplyInput, "brand" | "s
     ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td width="36" valign="middle"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td width="36" height="36" align="center" valign="middle" bgcolor="${color}" style="width:36px;height:36px;background:${color};border-radius:18px;color:#ffffff;font-family:${FONT};font-size:13px;font-weight:bold;line-height:36px">${escapeHtml(initialsOf(person))}</td></tr></table></td><td valign="middle" style="padding-left:12px;font-family:${FONT};font-size:13px;line-height:19px;color:${MUTED}"><div style="font-size:14px;font-weight:bold;color:${TEXT_COLOR}">${escapeHtml(person)}</div>${company}</td></tr></table>`
     : `<div style="font-family:${FONT};font-size:14px;line-height:22px;color:${TEXT_COLOR}">The ${company} team</div>`;
   const help = validHelpEmail(brand.helpEmail);
-  // EDGEX-237: the mailing address is no longer printed in any of the three footers (the field stays in the types / API).
-  const parts = [company, help ? `<a href="mailto:${escapeHtml(help)}" style="color:${MUTED};text-decoration:underline">${escapeHtml(help)}</a>` : ""].filter(Boolean);
+  // EDGEX-237: education tenants no longer print the mailing address in the reply footer (the field stays in the types / API);
+  // every other industry keeps it exactly as before.
+  const edu = brand.footerStyle === "education";
+  const address = !edu && input.mailingAddress?.trim() ? escapeHtml(input.mailingAddress.trim()) : "";
+  const parts = [company, help ? `<a href="mailto:${escapeHtml(help)}" style="color:${MUTED};text-decoration:underline">${escapeHtml(help)}</a>` : "", address].filter(Boolean);
   return (
     `<tr><td class="pad" style="padding:4px 32px 20px;background:#ffffff">${sig}</td></tr>` +
     `<tr><td class="pad" style="padding:0 32px 22px;background:#ffffff"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="border-top:1px solid #E5E7EB;padding-top:12px;font-family:${FONT};font-size:12px;line-height:18px;color:${MUTED}">${parts.join(" &middot; ")}</td></tr></table></td></tr>`
@@ -301,7 +364,7 @@ ${brandedReplyTailRows(input)}
     person ? `${person}\n${brand.name}` : `The ${brand.name} team`,
     "",
     "--",
-    [brand.name, help].filter(Boolean).join(" · "),
+    [brand.name, help, brand.footerStyle === "education" ? "" : (input.mailingAddress?.trim() ?? "")].filter(Boolean).join(" · "),
   ].join("\n");
   return { html, text };
 }

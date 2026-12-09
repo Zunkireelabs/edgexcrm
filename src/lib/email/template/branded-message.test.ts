@@ -13,6 +13,7 @@ const BRAND: BrandedBrand = {
   color: "#0D1282",
   accent: "#FDED22",
   helpEmail: "hello@admizz.com",
+  footerStyle: "education",
 };
 const html = (over: Partial<BrandedBrand> = {}, bodyHtml = "<p>Hello</p>") => renderBrandedMessage({ bodyHtml, brand: { ...BRAND, ...over } });
 
@@ -156,7 +157,7 @@ describe("fragments for the pop-up", () => {
 import { brandedReplyHeaderHtml, brandedReplyTailHtml, renderBrandedReply } from "./branded-message";
 
 describe("renderBrandedReply (the light look for replies)", () => {
-  const brand = { name: "Admizz Education", logoUrl: "https://cdn.example.com/logo.png", color: "#0D1282", accent: "#FDED22", helpEmail: "hello@admizz.com" };
+  const brand = { name: "Admizz Education", logoUrl: "https://cdn.example.com/logo.png", color: "#0D1282", accent: "#FDED22", helpEmail: "hello@admizz.com", footerStyle: "education" as const };
   const reply = (over: Record<string, unknown> = {}) =>
     renderBrandedReply({ bodyHtml: "<p>Hi Sita, thanks for the documents.</p>", brand, senderName: "Manish Sharma", mailingAddress: "Putalisadak, Kathmandu", title: "Re: Documents", ...over });
 
@@ -204,11 +205,13 @@ describe("renderBrandedReply (the light look for replies)", () => {
   });
 });
 
+import { CLASSIC_CASES } from "./classic-cases";
+import golden from "./fixtures/classic-249b8583.json";
 import { footerBodyText, websiteText, renderBrandedMessage as renderMsg } from "./branded-message";
 import { toPlain } from "./to-plain";
 
 describe("footer links (EDGEX-212)", () => {
-  const base = { name: "Admizz Education", logoUrl: null, color: "#0D1282", accent: null, helpEmail: "hello@admizz.com" };
+  const base = { name: "Admizz Education", logoUrl: null, color: "#0D1282", accent: null, helpEmail: "hello@admizz.com", footerStyle: "education" as const };
   const all = {
     website: "https://www.admizzeducation.com", facebook: "https://facebook.com/admizz", instagram: "https://instagram.com/admizz",
     linkedin: "https://linkedin.com/company/admizz", youtube: "https://youtube.com/@admizz", tiktok: "https://tiktok.com/@admizz", x: "https://x.com/admizz",
@@ -289,7 +292,7 @@ describe("footer links (EDGEX-212)", () => {
 });
 
 describe("EDGEX-237: the footer in Admizz's wording (company email footer)", () => {
-  const base = { name: "Admizz Education", logoUrl: null, color: "#0D1282", accent: "#FDED22", helpEmail: "hello@admizz.com" };
+  const base = { name: "Admizz Education", logoUrl: null, color: "#0D1282", accent: "#FDED22", helpEmail: "hello@admizz.com", footerStyle: "education" as const };
   const links = {
     website: "https://admizzeducation.com/", facebook: "https://facebook.com/admizz", instagram: "https://instagram.com/admizz",
     privacy: "https://admizzeducation.com/privacy", terms: "https://admizzeducation.com/terms",
@@ -351,5 +354,41 @@ describe("EDGEX-237: the footer in Admizz's wording (company email footer)", () 
     expect(text).not.toContain("Putalisadak");
     expect(html).toContain("hello@admizz.com");
     expect(text).toContain("Admizz Education · hello@admizz.com");
+  });
+});
+
+describe("EDGEX-237 fix round 1: every non-education tenant keeps today's footers exactly", () => {
+  const cases = CLASSIC_CASES;
+  // Missing field, "classic", and an explicit non-education brand must all give the 249b8583 output, byte for byte.
+  for (const style of [undefined, "classic"] as const) {
+    it(`footerStyle ${String(style)}: company footer, message, reply tail and reply equal the stored 249b8583 output`, () => {
+      cases.forEach((c, i) => {
+        const brand = { ...c.brand, ...(style ? { footerStyle: style } : {}) };
+        expect(brandedFooterHtml(brand)).toBe(golden[i].footer);
+        expect(renderMsg({ bodyHtml: "<p>Hi</p>", brand, title: "T" })).toBe(golden[i].message);
+        expect(brandedReplyTailHtml({ brand, senderName: "Manish", mailingAddress: c.address })).toBe(golden[i].replyTail);
+        expect(renderBrandedReply({ bodyHtml: "<p>Hi</p>", brand, senderName: "Manish", mailingAddress: c.address, title: "Re" })).toEqual(golden[i].reply);
+      });
+    });
+  }
+  it("never says 'studying abroad' or 'Follow us on:'; says 'Need help? Write to'; the reply keeps the mailing address (HTML and text)", () => {
+    for (const c of cases) {
+      const f = brandedFooterHtml(c.brand);
+      expect(f).not.toContain("studying abroad");
+      expect(f).not.toContain("Follow us on:");
+      expect(f).not.toContain("Have questions?");
+      if (c.brand.helpEmail) expect(f).toContain("Need help? Write to");
+      if (c.address) {
+        const r = renderBrandedReply({ bodyHtml: "<p>Hi</p>", brand: c.brand, senderName: "M", mailingAddress: c.address });
+        expect(r.html).toContain(c.address.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"));
+        expect(r.text).toContain(c.address);
+      }
+    }
+  });
+  it("education brand still gets the new footer and no address in the reply", () => {
+    const b = { ...cases[1].brand, footerStyle: "education" as const };
+    expect(brandedFooterHtml(b)).toContain("studying abroad");
+    expect(brandedFooterHtml(b)).not.toContain("Need help");
+    expect(renderBrandedReply({ bodyHtml: "<p>Hi</p>", brand: b, senderName: "M", mailingAddress: "12 King St" }).html).not.toContain("12 King St");
   });
 });

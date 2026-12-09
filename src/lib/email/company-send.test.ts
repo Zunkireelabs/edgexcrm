@@ -38,7 +38,7 @@ const ACTIVE_MEMBERS = new Set(["user-1", "11111111-aaaa-4aaa-8aaa-111111111111"
 vi.mock("@/lib/supabase/queries", () => ({
   resolveUserNames: async (ids: string[]) => new Map(ids.filter((i) => userNames[i]).map((i) => [i, userNames[i]])),
 }));
-const companyBrand = { brand: { name: "Admizz Education", logoUrl: "https://cdn.example.com/company-logo.png", color: "#123456", accent: "#ABCDEF", helpEmail: "hello@admizz.com" }, mailingAddress: "Putalisadak, Kathmandu" };
+const companyBrand = { brand: { name: "Admizz Education", logoUrl: "https://cdn.example.com/company-logo.png", color: "#123456", accent: "#ABCDEF", helpEmail: "hello@admizz.com", footerStyle: "education" as const }, mailingAddress: "Putalisadak, Kathmandu" };
 vi.mock("./template-brand", () => ({ resolveCompanyTemplateBrand: async () => companyBrand }));
 vi.mock("./outbound/rate-limit", () => ({ acquireResendRateLimitSlot: async () => {} }));
 vi.mock("./outbound/suppression", () => ({
@@ -75,6 +75,7 @@ const NO_REPLY = {
     color: "#0D1282",
     accent: "#FDED22",
     helpEmail: "hello@admizz.com",
+    footerStyle: "education" as const,
   },
 };
 

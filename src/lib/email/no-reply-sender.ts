@@ -38,6 +38,7 @@ interface TenantRow {
   name: string | null;
   logo_url: string | null;
   primary_color: string | null;
+  industry_id?: string | null;
 }
 
 /**
@@ -54,7 +55,7 @@ export async function resolveNoReplySender(tenantId: string): Promise<NoReplySen
         .select("from_name, from_address, reply_to, domain_verified, no_reply_address, template_color, template_accent, template_logo_url, mailing_address")
         .eq("tenant_id", tenantId)
         .maybeSingle(),
-      supabase.from("tenants").select("name, logo_url, primary_color").eq("id", tenantId).maybeSingle(),
+      supabase.from("tenants").select("name, logo_url, primary_color, industry_id").eq("id", tenantId).maybeSingle(),
     ]);
     const s = settingsRes.data as unknown as SettingsRow | null;
     const t = tenantRes.data as unknown as TenantRow | null;

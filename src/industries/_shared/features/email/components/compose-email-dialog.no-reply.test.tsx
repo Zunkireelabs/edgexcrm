@@ -33,6 +33,7 @@ const BRAND = {
   color: "#0D1282",
   accent: "#FDED22",
   helpEmail: "hello@admizz.com",
+  footerStyle: "education" as const,
 };
 const COMPANY_WITH_NO_REPLY = {
   email: "hello@mail.admizz.com",
@@ -220,6 +221,26 @@ describe("Preview", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Preview" }));
     return await screen.findByTitle(/Email preview/);
   }
+
+  it("EDGEX-237: a non-education tenant's Preview (and frame) shows today's footer, not the new wording", async () => {
+    const classic = { ...COMPANY_WITH_NO_REPLY, no_reply: { ...COMPANY_WITH_NO_REPLY.no_reply, brand: { ...BRAND, footerStyle: "classic" as const } } };
+    const frame = await (async () => {
+      inboxes = [];
+      company = classic;
+      renderDialog();
+      await waitFor(() => expect(screen.getByText(COMPANY_LABEL)).toBeInTheDocument());
+      await chooseFrom(NO_REPLY_LABEL);
+      expect(screen.getByTestId("template-footer")).toHaveTextContent("Need help? Write to hello@admizz.com");
+      fireEvent.change(screen.getByPlaceholderText("Subject"), { target: { value: "Hello" } });
+      fireEvent.change(screen.getByTestId("body"), { target: { value: "<p>Hi</p>" } });
+      fireEvent.click(await screen.findByRole("button", { name: "Preview" }));
+      return await screen.findByTitle(/Email preview/);
+    })();
+    const doc = frame.getAttribute("srcdoc") ?? "";
+    expect(doc).toContain("Need help? Write to");
+    expect(doc).not.toContain("studying abroad");
+    expect(doc).not.toContain("Have questions?");
+  });
 
   it("shows the finished email in the existing preview pane: Subject, From, Reply-to, then logo, message and footer", async () => {
     const frame = await openPreview();
