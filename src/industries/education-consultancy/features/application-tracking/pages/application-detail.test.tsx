@@ -108,13 +108,16 @@ describe("ApplicationDetailPage layout", () => {
     // The stage bar moved out of the middle column into its own card above the columns.
     expect(within(screen.getByTestId("application-stage-card")).getByTestId("stepper")).toBeInTheDocument();
     expect(within(mid).getByText("TABS CONTENT")).toBeInTheDocument();
-    // EDGEX-216 item 5: two columns. No right column; Details sits in the left column, under Pre-application.
-    expect(screen.queryByTestId("application-right")).toBeNull();
-    expect(screen.queryByRole("complementary", { name: "Application details" })).toBeNull();
-    const details = within(left).getByTestId("app-details");
+    // EDGEX-234: three columns again. Details is in the right column, not under Pre-application.
+    const right = screen.getByTestId("application-right");
+    expect(screen.getByRole("complementary", { name: "Application details" })).toBe(right);
+    expect(within(left).queryByTestId("app-details")).toBeNull();
+    const details = within(right).getByTestId("app-details");
     expect(within(details).getByText("Details")).toBeInTheDocument();
     expect(within(details).queryByText("CONSENT CARD")).toBeNull();
-    expect(within(left).getByTestId("app-consent").compareDocumentPosition(details) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(right).queryByTestId("app-consent")).toBeNull();
+    // The right column follows the middle one (left, middle, right).
+    expect(mid.compareDocumentPosition(right) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("hides the offer-type pill when the stage already says it, keeps it when they differ (no status pill in the header)", () => {
@@ -421,7 +424,7 @@ describe("application page clean-up (EDGEX-216)", () => {
   it("empty Details: empty state (title, one line, '+ Add details', which opens the Edit dialog); read-only users get no button", async () => {
     const { unmount } = renderPage();
     const empty = screen.getByTestId("app-details-empty");
-    expect(within(screen.getByTestId("application-left")).getByTestId("app-details-empty")).toBe(empty);
+    expect(within(screen.getByTestId("application-right")).getByTestId("app-details-empty")).toBe(empty);
     expect(empty).toHaveTextContent("No extra details yet");
     expect(empty).toHaveTextContent("Degree level, field of study, applied date and start date.");
     expect(empty.querySelector("svg")).not.toBeNull(); // the icon tile
@@ -441,15 +444,21 @@ describe("application page clean-up (EDGEX-216)", () => {
     expect(within(mid).queryByText(/^Created .* · Updated /)).toBeNull();
   });
 
-  it("the stage button sits in the header before Edit, and only for people who can edit", () => {
+  it("the Move block sits in the left column under the quick actions and above 'View student record', only for people who can edit (EDGEX-234)", () => {
     const three = [0, 1, 2].map((i) => ({ ...stages[0], id: `s${i}`, name: ["New", "Shortlisted", "Applied"][i], slug: `s${i}`, position: i, is_default: i === 0 })) as never;
-    const { unmount } = render(<ApplicationDetailPage application={{ ...app("a2"), stage_id: "s0" } as never} stages={three} fullLead={lead} activityTimeline={[]} canEdit canDelete canManageFee currentUserId="u1" />);
-    const strip = screen.getByTestId("application-header-strip");
-    const btn = within(strip).getByTestId("stage-move-next");
-    expect(btn).toHaveTextContent("Move to Shortlisted");
-    expect(btn.compareDocumentPosition(within(strip).getByRole("button", { name: "Edit application" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const { unmount } = render(<ApplicationDetailPage application={{ ...app("a2"), stage_id: "s1" } as never} stages={three} fullLead={lead} activityTimeline={[]} canEdit canDelete canManageFee currentUserId="u1" />);
+    // Not in the top bar any more.
+    expect(within(screen.getByTestId("application-header-strip")).queryByTestId("stage-move-next")).toBeNull();
+    const left = screen.getByTestId("application-left");
+    const block = within(left).getByTestId("stage-move-block");
+    expect(within(block).getByTestId("stage-move-next")).toHaveTextContent("Move to Applied");
+    expect(within(block).getByTestId("stage-move-revert")).toHaveTextContent("Revert to New");
+    expect(within(block).getByTestId("stage-move-menu")).toHaveTextContent("Move to…");
+    const quick = within(left).getByRole("button", { name: "Add task" });
+    expect(quick.compareDocumentPosition(block) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(block.compareDocumentPosition(within(left).getByText(/View student record/)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     unmount();
     render(<ApplicationDetailPage application={{ ...app("a2"), stage_id: "s0" } as never} stages={three} fullLead={lead} activityTimeline={[]} canEdit={false} canDelete={false} canManageFee={false} currentUserId="u1" />);
-    expect(screen.queryByTestId("stage-move-button")).toBeNull();
+    expect(screen.queryByTestId("stage-move-block")).toBeNull();
   });
 });
