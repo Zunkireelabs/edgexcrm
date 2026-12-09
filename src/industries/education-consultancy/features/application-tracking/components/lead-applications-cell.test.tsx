@@ -58,16 +58,22 @@ describe("LeadApplicationsCell with applications", () => {
       cleanup();
     }
   });
-  it("EDGEX-235 Option C classes: wrapping row; each chip shares the line down to 72px and is never wider than its text", () => {
-    show([app("a"), app("b")]);
+  it("EDGEX-235 always one line: the row never wraps (nowrap, clipped, no row gap); chips shrink from their text size down to ~30px", () => {
+    show([app("a"), app("b"), app("c"), app("d"), app("e")]);
     const btn = screen.getByRole("button", { name: /applications for Ram Hari/ });
-    expect(btn.className).toContain("flex-wrap");
+    expect(btn.className).toContain("flex-nowrap");
+    expect(btn.className).not.toMatch(/(^|\s)flex-wrap(\s|$)/);
+    expect(btn.className).not.toContain("gap-y");
+    expect(btn.className).toContain("overflow-hidden");
     expect(btn.className).toContain("min-w-0");
     for (const chip of within(btn).getAllByTestId("application-chip")) {
-      expect(chip.className).toContain("flex-[1_1_72px]");
-      expect(chip.className).toContain("min-w-[72px]");
-      expect(chip.className).toContain("max-w-fit");
+      expect(chip.className).toContain("flex-[0_1_auto]");
+      expect(chip.className).toContain("min-w-[30px]");
+      expect(chip.className).not.toContain("72px");
+      expect(chip.className).not.toContain("max-w-fit");
     }
+    // the count badge never shrinks
+    expect(within(btn).getByText("5").className).toContain("shrink-0");
   });
   it("EDGEX-235: the pop-up second line ends with the country in ink: one country, two countries, none (no dangling dot)", () => {
     show([

@@ -15,7 +15,7 @@ import type { LeadApplicationSummary } from "../lib/lead-application-summaries";
 //   applications === null       -> still loading: a muted "…" (never claims "None" before we know)
 //   error                       -> "—"
 //   []                          -> "None"
-//   [..]                        -> count chip + one chip per university (EDGEX-235: never "+N"); click or hover opens the list.
+//   [..]                        -> count chip + one chip per university on ONE line (EDGEX-235: never "+N", never wraps); click or hover opens the list.
 
 const HOVER_OPEN_MS = 150;
 const HOVER_CLOSE_MS = 200;
@@ -71,13 +71,13 @@ export function LeadApplicationsCell({
             // A click always OPENS (hover may already have opened it; Radix's own toggle would close it again).
             // Radix skips its toggle when the click is default-prevented. Enter/Space fire this click too.
             onClick={(e) => { e.preventDefault(); clear(); setOpen(true); }}
-            // EDGEX-235 Option C: chips share the line and shorten with "…" down to 72px each; only when 72px each cannot fit
-            // does the rest wrap to a second line. The count chip never shrinks.
-            className="-ml-1 flex w-full min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 rounded-ds-xs px-1 py-0.5 text-left hover:bg-ds-hover"
+            // EDGEX-235: ALWAYS ONE LINE. The count chip never shrinks; every university chip shares what is left and
+            // shortens with "…" (down to ~30px: a letter and the dots). Never wraps, never "+N".
+            className="-ml-1 flex w-full min-w-0 flex-nowrap items-center gap-1.5 overflow-hidden rounded-ds-xs px-1 py-0.5 text-left hover:bg-ds-hover"
           >
             <Badge look="v2" variant="neutral" className="shrink-0 font-semibold tabular-nums">{n}</Badge>
             {applications.map((a) => (
-              <Badge key={a.id} look="v2" variant="neutral" data-testid="application-chip" className="min-w-[72px] max-w-fit flex-[1_1_72px]">
+              <Badge key={a.id} look="v2" variant="neutral" data-testid="application-chip" className="min-w-[30px] flex-[0_1_auto]">
                 <TruncatedText text={a.university_name} />
               </Badge>
             ))}
