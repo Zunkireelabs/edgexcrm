@@ -20,7 +20,7 @@ describe("useLeadBackDestination", () => {
   it("keeps the filters of the page it came from", async () => {
     sessionStorage.setItem(PREVIOUS_PAGE_KEY, "/applications?tab=mine");
     const { result } = renderHook(() => useLeadBackDestination());
-    await waitFor(() => expect(result.current).toEqual({ href: "/applications?tab=mine", label: "Applications" }));
+    await waitFor(() => expect(result.current).toEqual({ href: "/applications?tab=mine", label: "Uni applications" }));
   });
   it("nothing recorded: All Leads", () => {
     const { result } = renderHook(() => useLeadBackDestination());
@@ -28,6 +28,6 @@ describe("useLeadBackDestination", () => {
   });
   it("labels the pages people open leads from", () => {
     expect(labelForPath("/contacts")).toBe("Contacts");
-    expect(labelForPath("/applications")).toBe("Applications");
+    expect(labelForPath("/applications")).toBe("Uni applications");
   });
 });

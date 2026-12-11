@@ -84,6 +84,17 @@ describe("contexts", () => {
     expect(c.ids).toHaveLength(MAX_BOARD_NAV_IDS);
     expect(c.total).toBe(MAX_BOARD_NAV_IDS);
   });
+  it("both views are labelled \"Uni applications\" (EDGEX-251)", () => {
+    expect(listNavContext({ href: "/applications?view=list", query: "", offset: 0, limit: 25, ids: ["a"], total: 1 }).viewLabel).toBe("Uni applications");
+    expect(boardNavContext({ href: "/applications", query: "", stageIds: [], cardsByStage: {} }).viewLabel).toBe("Uni applications");
+  });
+  it("a context stored before the rename (viewLabel \"Applications\") still reads and resolves", () => {
+    const old = ctx({ viewLabel: "Applications" });
+    const s = memory();
+    s.m.set(APPLICATION_NAV_KEY, JSON.stringify(old));
+    expect(readApplicationNav(s)).toEqual(old);
+    expect(resolveApplicationNav(old, "e")).toMatchObject({ viewLabel: "Applications" });
+  });
   it("an empty board still builds a valid context", () => {
     const c = boardNavContext({ href: "/applications", query: "", stageIds: [], cardsByStage: {} });
     expect(c.pageSize).toBe(1);

@@ -37,6 +37,12 @@ describe("EDUCATION_NAV_LAYOUT", () => {
     expect(all.some((k) => k.includes("archive"))).toBe(false);
   });
 
+  it("the Students menu item for /applications reads \"Uni applications\" (EDGEX-251)", () => {
+    const entry = manifest.sidebar.flatMap((e) => (e.kind === "group" ? e.children : [e])).find((i) => i.href === "/applications");
+    expect(entry?.label).toBe("Uni applications");
+    expect(EDUCATION_NAV_LABELS["/applications" as EducationNavEntryKey]).toBeUndefined(); // no override hides it
+  });
+
   it("every href key is a manifest sidebar entry (no orphaned keys)", () => {
     const hrefs = new Set(manifest.sidebar.flatMap((e) => (e.kind === "group" ? e.children : [e])).map((i) => i.href));
     for (const k of EDUCATION_NAV_LAYOUT.flatMap((s) => s.entries)) {

@@ -1,12 +1,12 @@
 import { createServiceClient } from "@/lib/supabase/server";
-import { requireLeadBranchAccess, isOwnBranchContact, type AuthContext } from "@/lib/api/auth";
-import { getLeadMembership } from "@/lib/leads/branch-membership";
-import { isLeadCollaborator } from "@/lib/leads/collaborators";
-import { shouldRestrictToSelf } from "@/lib/api/permissions";
+import { scopedClient } from "@/lib/supabase/scoped";
+import { isOwnBranchContact, type AuthContext } from "@/lib/api/auth";
+import { canViewLead, type ViewableLead } from "@/lib/ai/tools/universal/lib/lead-visibility";
 import { createNotificationsExcept, NotificationTypes } from "@/lib/notifications";
 import { createAuditLog } from "@/lib/api/audit";
 import { createRequestLogger } from "@/lib/logger";
 import { touchLeadUpdatedAt } from "@/lib/leads/touch-updated-at";
+import { getMentionableUserIds } from "@/lib/leads/mentionable-users";
 
 export interface CreateLeadNoteInput {
   content: string;
@@ -37,6 +37,12 @@ export type CreateLeadNoteOutcome =
  * filters (not scopedClient) — same sanctioned-legacy reasoning as
  * apply-lead-patch.ts, see BRIEF-PHASE-4C-NOTE-AND-KB-WRITES.md §2.
  */
+/** The note's first ~80 characters on one line, for the mention notification. */
+export function noteSnippet(content: string, max = 80): string {
+  const oneLine = content.replace(/\s+/g, " ").trim();
+  return oneLine.length <= max ? oneLine : `${oneLine.slice(0, max - 1).trimEnd()}…`;
+}
+
 export async function createLeadNote(
   auth: AuthContext,
   leadId: string,
@@ -58,7 +64,7 @@ export async function createLeadNote(
 
   const { data: lead } = await supabase
     .from("leads")
-    .select("id, first_name, last_name, assigned_to, branch_id, tags")
+    .select("id, first_name, last_name, assigned_to, branch_id, pipeline_id, list_id, tags")
     .eq("id", leadId)
     .eq("tenant_id", auth.tenantId)
     .is("deleted_at", null)
@@ -66,16 +72,12 @@ export async function createLeadNote(
 
   if (!lead) return { kind: "not_found" };
 
-  // Exception: walk-in "other" contacts are writable by any user in their branch.
-  const membership = await getLeadMembership(supabase, auth.tenantId, leadId);
-  if (
-    shouldRestrictToSelf(auth.permissions) &&
-    !isOwnBranchContact(auth, lead) &&
-    !(membership.some((m) => m.assigned_to === auth.userId) || lead.assigned_to === auth.userId) &&
-    !(await isLeadCollaborator(supabase, auth.tenantId, leadId, auth.userId))
-  )
+  // Anyone who can see the lead (same rule as GET /api/v1/leads/[id], collaborators
+  // included) may add a note. Exception: walk-in "other" contacts are writable by
+  // any user in their branch.
+  const db = await scopedClient(auth);
+  if (!isOwnBranchContact(auth, lead) && !(await canViewLead(db, auth, lead as ViewableLead)))
     return { kind: "not_found" };
-  if (!requireLeadBranchAccess(auth, lead, membership)) return { kind: "not_found" };
 
   const content = input.content.trim();
   if (!content) {
@@ -114,19 +116,17 @@ export async function createLeadNote(
   // Keep "Updated At" reflecting real activity, not just direct field edits.
   await touchLeadUpdatedAt(supabase, auth.tenantId, leadId);
 
-  // Notify mentioned users — but only those that genuinely belong to the
-  // lead's branch/tenant (don't trust the client's id list blindly).
+  // Notify mentioned users — only those the @ list offers for this lead
+  // (getMentionableUserIds: branch members ∪ assignees ∪ collaborators);
+  // never trust the client's id list blindly.
   if (mentionedUserIds.length > 0) {
-    let memberQuery = supabase
-      .from("tenant_users")
-      .select("user_id")
-      .eq("tenant_id", auth.tenantId)
-      .in("user_id", mentionedUserIds);
-    if (lead.branch_id) memberQuery = memberQuery.eq("branch_id", lead.branch_id);
-
-    const { data: validRows } = await memberQuery;
-    const validIds = new Set(
-      ((validRows ?? []) as unknown as { user_id: string }[]).map((r) => r.user_id)
+    // On a failed lookup the note is still saved; only the notifications are skipped.
+    const validIds = await getMentionableUserIds(db, lead).then(
+      (ids) => new Set(ids),
+      (err) => {
+        log.error({ err }, "Mention check failed; note saved without notifications");
+        return new Set<string>();
+      },
     );
     const toNotify = mentionedUserIds.filter((uid) => validIds.has(uid));
 
@@ -145,8 +145,8 @@ export async function createLeadNote(
           tenantId: auth.tenantId,
           userId: uid,
           type: NotificationTypes.NOTE_MENTION,
-          title: "You were mentioned in a note",
-          message: `${authorName} mentioned you in a note on ${leadName}`,
+          title: `${authorName} mentioned you`,
+          message: `on ${leadName}: "${noteSnippet(content)}"`,
           link: `/leads/${leadId}`,
         }))
       );

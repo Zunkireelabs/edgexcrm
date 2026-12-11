@@ -103,7 +103,7 @@ export function ApplicationDetailPage({
   const fromLeadId = searchParams.get("from") === "lead" ? searchParams.get("leadId") : null;
   // From the board: back to the board with its filters (?back=, same-origin board path only, B3).
   const backHref = fromLeadId ? `/leads/${fromLeadId}` : boardBackHref(searchParams.get(BOARD_BACK_PARAM));
-  const backLabel = fromLeadId ? "Back to Lead" : "Applications";
+  const backLabel = fromLeadId ? "Back to Lead" : "Uni applications";
 
   const [application, setApplication] = useState<Application>(initialApplication);
   const [teamMemberEmails, setTeamMemberEmails] = useState<Record<string, string>>({});

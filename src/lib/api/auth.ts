@@ -171,6 +171,19 @@ export function requireAdmin(auth: AuthContext): boolean {
   return isOwnerOrAdmin(auth.role);
 }
 
+/**
+ * Is the caller a CURRENT assignee of this lead (branch roster row or the lead's
+ * own assigned_to)? The one named rule for "assignee only" writes — reads use
+ * canViewLead (src/lib/ai/tools/universal/lib/lead-visibility.ts) instead.
+ */
+export function isLeadAssignee(
+  auth: Pick<AuthContext, "userId">,
+  lead: { assigned_to: string | null },
+  membership: LeadMembership,
+): boolean {
+  return membership.some((m) => m.assigned_to === auth.userId) || lead.assigned_to === auth.userId;
+}
+
 export function requireLeadBranchAccess(
   auth: Pick<AuthContext, "userId" | "branchId" | "branchMemberIds"> & {
     permissions: Pick<ResolvedPermissions, "leadScope">;
@@ -179,7 +192,7 @@ export function requireLeadBranchAccess(
   membership: LeadMembership,
 ): boolean {
   if (auth.permissions.leadScope !== "team") return true;
-  if (!auth.branchId) return membership.some((m) => m.assigned_to === auth.userId) || lead.assigned_to === auth.userId; // §4.1
+  if (!auth.branchId) return isLeadAssignee(auth, lead, membership); // §4.1
   // A team manager may read any lead in their branch — via the lead_branches
   // roster, a direct branch_id, or an assignee who is a branch member. Mirrors
   // requireLeadAccess + the getLeads list scope so detail/sub-resource reads
@@ -263,7 +276,7 @@ export function requireLeadAccess(
   const p = auth.permissions;
   if (p.baseTier === "owner" || p.baseTier === "admin") return true;
   if (!p.canEditLeads) return false;
-  const isAssignee = membership.some((m) => m.assigned_to === auth.userId) || lead.assigned_to === auth.userId;
+  const isAssignee = isLeadAssignee(auth, lead, membership);
   if (p.leadScope === "own") return isAssignee;
   if (p.leadScope === "team") {
     if (!auth.branchId) return isAssignee; // §4.1 NULL-branch fallback

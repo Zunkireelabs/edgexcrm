@@ -241,10 +241,18 @@ export function applyLeadVisibilityPlan(query: LeadsQuery, plan: LeadVisibilityP
  * assignee/collaborator, team-scope branch membership, cross-branch pool,
  * or pipeline access? Mirrors that route's GET handler.
  */
+export type ViewableLead = {
+  id: string;
+  assigned_to: string | null;
+  branch_id: string | null;
+  pipeline_id: string;
+  list_id?: string | null;
+};
+
 export async function canViewLead(
   db: ScopedClient,
   auth: ScopedActor,
-  lead: { id: string; assigned_to: string | null; branch_id: string | null; pipeline_id: string; list_id?: string | null },
+  lead: ViewableLead,
 ): Promise<boolean> {
   const membership = await getLeadMembership(db, lead.id);
   const userId = actorUserId(auth);

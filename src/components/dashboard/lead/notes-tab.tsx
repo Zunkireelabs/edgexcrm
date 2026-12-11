@@ -77,6 +77,8 @@ export const NotesTab = forwardRef<NotesTabRef, NotesTabProps>(
     const [mentionOpen, setMentionOpen] = useState(false);
     const [mentionQuery, setMentionQuery] = useState("");
     const [mentionStart, setMentionStart] = useState<number | null>(null);
+    // Never fail silently: a failed load shows a hint, an empty list says so on "@".
+    const [mentionLoad, setMentionLoad] = useState<"loading" | "ok" | "failed">("loading");
     const [activeIdx, setActiveIdx] = useState(0);
 
     useImperativeHandle(ref, () => ({
@@ -85,15 +87,20 @@ export const NotesTab = forwardRef<NotesTabRef, NotesTabProps>(
       },
     }));
 
-    // Load the branch-scoped mentionable users for this lead.
+    // Load the people who can be mentioned on this lead (branch + assignees + collaborators).
     useEffect(() => {
       let cancelled = false;
+      setMentionLoad("loading");
       fetch(`/api/v1/leads/${leadId}/mentionable-users`)
-        .then((r) => (r.ok ? r.json() : null))
+        .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
         .then((json) => {
-          if (!cancelled && json?.data) setMentionUsers(json.data as MentionUser[]);
+          if (cancelled) return;
+          setMentionUsers(Array.isArray(json?.data) ? (json.data as MentionUser[]) : []);
+          setMentionLoad("ok");
         })
-        .catch(() => {});
+        .catch(() => {
+          if (!cancelled) setMentionLoad("failed");
+        });
       return () => {
         cancelled = true;
       };
@@ -275,10 +282,15 @@ export const NotesTab = forwardRef<NotesTabRef, NotesTabProps>(
                     ))}
                   </div>
                 )}
+                {mentionOpen && mentionLoad === "ok" && mentionUsers.length === 0 && (
+                  <div className="absolute left-2 right-2 top-11 z-50 rounded-md border bg-popover px-3 py-1.5 text-sm text-muted-foreground shadow-lg">
+                    No one to mention
+                  </div>
+                )}
               </div>
               <div className="flex items-center justify-between">
                 <p className="text-xs text-muted-foreground">
-                  Type @ to mention · ⌘+Enter to save
+                  {mentionLoad === "failed" ? "Couldn't load people to mention" : "Type @ to mention"} · ⌘+Enter to save
                 </p>
                 <Button
                   size="sm"

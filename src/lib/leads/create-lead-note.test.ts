@@ -8,12 +8,26 @@ const isLeadCollaboratorMock = vi.fn(async () => false);
 const createAuditLogMock = vi.fn(async () => {});
 const createNotificationsExceptMock = vi.fn(async () => {});
 
-vi.mock("@/lib/leads/branch-membership", () => ({
-  getLeadMembership: getLeadMembershipMock,
+// The access gate is the real canViewLead (same rule as the lead page); its two
+// lookups (lead_branches roster, lead_collaborators) are answered by these mocks.
+function fakeScopedTable(table: string) {
+  const b = {
+    select: () => b,
+    eq: () => b,
+    maybeSingle: async () => ({ data: (await isLeadCollaboratorMock()) ? { lead_id: "lead-1" } : null, error: null }),
+    then: (resolve: (v: { data: unknown; error: unknown }) => void) => {
+      if (table !== "lead_branches") throw new Error(`unexpected scoped table ${table}`);
+      void getLeadMembershipMock().then((data) => resolve({ data, error: null }));
+    },
+  };
+  return b;
+}
+vi.mock("@/lib/supabase/scoped", () => ({
+  scopedClient: async () => ({ from: fakeScopedTable }),
 }));
-vi.mock("@/lib/leads/collaborators", () => ({
-  isLeadCollaborator: isLeadCollaboratorMock,
-}));
+// The @ list rule (branch ∪ assignees ∪ collaborators) is unit-tested in mentionable-users.test.ts.
+const getMentionableUserIdsMock = vi.fn(async () => [] as string[]);
+vi.mock("@/lib/leads/mentionable-users", () => ({ getMentionableUserIds: getMentionableUserIdsMock }));
 vi.mock("@/lib/api/audit", () => ({
   createAuditLog: createAuditLogMock,
 }));
@@ -28,7 +42,6 @@ vi.mock("@/lib/logger", () => ({
 // ── Scripted fake supabase client ──────────────────────────────────────
 interface FakeSupabaseOpts {
   lead: Record<string, unknown> | null;
-  tenantUsers?: Record<string, { user_id: string; branch_id?: string }>;
   insertError?: { message: string } | null;
   authorMeta?: Record<string, unknown> | null;
 }
@@ -45,30 +58,6 @@ function makeFakeSupabase(opts: FakeSupabaseOpts) {
       update: () => b,
       then: (resolve: (v: { data: unknown; error: unknown }) => void) => {
         resolve({ data: null, error: null });
-      },
-    };
-    return b;
-  }
-
-  function tenantUsersBuilder() {
-    const state: { userIds: string[]; branchId?: string } = { userIds: [] };
-    const b = {
-      select: () => b,
-      eq: (col: string, val: unknown) => {
-        if (col === "branch_id") state.branchId = val as string;
-        return b;
-      },
-      in: (_col: string, vals: string[]) => {
-        state.userIds = vals;
-        return b;
-      },
-      then: (resolve: (v: { data: unknown; error: unknown }) => void) => {
-        const rows = state.userIds
-          .map((uid) => (opts.tenantUsers ?? {})[uid])
-          .filter((r): r is { user_id: string; branch_id?: string } => !!r)
-          .filter((r) => (state.branchId ? r.branch_id === state.branchId : true))
-          .map((r) => ({ user_id: r.user_id }));
-        resolve({ data: rows, error: null });
       },
     };
     return b;
@@ -95,7 +84,6 @@ function makeFakeSupabase(opts: FakeSupabaseOpts) {
   const db = {
     from: (table: string) => {
       if (table === "leads") return leadsBuilder();
-      if (table === "tenant_users") return tenantUsersBuilder();
       if (table === "lead_notes") return leadNotesBuilder();
       throw new Error(`unexpected table ${table}`);
     },
@@ -131,10 +119,10 @@ function fixtureAuth(overrides: Partial<AuthContext> = {}): AuthContext {
     positionSlug: null,
     branchId: null,
     branchMemberIds: [],
-    permissions: { leadScope: "all" } as unknown as ResolvedPermissions,
     plan: "free",
     entitlements: {} as AuthContext["entitlements"],
     ...overrides,
+    permissions: { leadScope: "all", pipelineAccess: "all", ...overrides.permissions } as unknown as ResolvedPermissions,
   };
 }
 
@@ -146,6 +134,7 @@ describe("createLeadNote", () => {
     isLeadCollaboratorMock.mockReset().mockResolvedValue(false);
     createAuditLogMock.mockReset();
     createNotificationsExceptMock.mockReset();
+    getMentionableUserIdsMock.mockReset().mockResolvedValue([]);
   });
 
   it("not_found when the lead doesn't exist", async () => {
@@ -226,26 +215,46 @@ describe("createLeadNote", () => {
     expect(insertedRows[0]).toMatchObject({ created_via: "ai_assistant", ai_tool_call_id: "tc-123" });
   });
 
-  it("mention notifications are filtered to genuine tenant/branch members only", async () => {
-    await withFakeDb({
-      lead: { id: "lead-1", assigned_to: "user-1", branch_id: "branch-1", first_name: "Aisha", last_name: "Khan", tags: [] },
-      tenantUsers: {
-        "good-user": { user_id: "good-user", branch_id: "branch-1" },
-        "wrong-branch-user": { user_id: "wrong-branch-user", branch_id: "branch-2" },
-      },
-    });
+  it("mention notifications go only to people the @ list offers for this lead (getMentionableUserIds)", async () => {
+    const lead = { id: "lead-1", assigned_to: "user-1", branch_id: "branch-1", first_name: "Aisha", last_name: "Khan", tags: [] };
+    await withFakeDb({ lead });
+    getMentionableUserIdsMock.mockResolvedValue(["good-user", "other-branch-collaborator"]);
     const { createLeadNote } = await import("./create-lead-note");
     const outcome = await createLeadNote(
       fixtureAuth(),
       "lead-1",
-      { content: "hi", mentionedUserIds: ["good-user", "wrong-branch-user", "not-a-member"] },
+      { content: "hi", mentionedUserIds: ["good-user", "other-branch-collaborator", "not-on-the-list"] },
       OPTS,
     );
     expect(outcome.kind).toBe("ok");
+    expect(getMentionableUserIdsMock).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ id: "lead-1", branch_id: "branch-1" }));
     expect(createNotificationsExceptMock).toHaveBeenCalledTimes(1);
     const [, notifications] = createNotificationsExceptMock.mock.calls[0] as unknown as [unknown, Array<Record<string, unknown>>];
-    expect(notifications).toHaveLength(1);
-    expect(notifications[0]).toMatchObject({ userId: "good-user", type: "note.mention" });
+    expect(notifications.map((n) => n.userId)).toEqual(["good-user", "other-branch-collaborator"]);
+    expect(notifications[0]).toMatchObject({
+      type: "note.mention",
+      title: "user1@example.com mentioned you",
+      message: 'on Aisha Khan: "hi"',
+      link: "/leads/lead-1",
+    });
+  });
+
+  it("noteSnippet: one line, ~80 chars, ellipsis only when cut", async () => {
+    const { noteSnippet } = await import("./create-lead-note");
+    expect(noteSnippet("  Call   back\n tomorrow  ")).toBe("Call back tomorrow");
+    const long = "a".repeat(120);
+    expect(noteSnippet(long)).toHaveLength(80);
+    expect(noteSnippet(long).endsWith("…")).toBe(true);
+    expect(noteSnippet("b".repeat(80))).toBe("b".repeat(80));
+  });
+
+  it("if the @ list lookup fails, the note is still saved and no one is notified", async () => {
+    await withFakeDb({ lead: { id: "lead-1", assigned_to: "user-1", branch_id: "branch-1", tags: [] } });
+    getMentionableUserIdsMock.mockRejectedValue(new Error("mentionable users lookup failed: boom"));
+    const { createLeadNote } = await import("./create-lead-note");
+    const outcome = await createLeadNote(fixtureAuth(), "lead-1", { content: "hi", mentionedUserIds: ["good-user"] }, OPTS);
+    expect(outcome.kind).toBe("ok");
+    expect(createNotificationsExceptMock).not.toHaveBeenCalled();
   });
 
   it("no mention notifications sent when mentionedUserIds is omitted", async () => {

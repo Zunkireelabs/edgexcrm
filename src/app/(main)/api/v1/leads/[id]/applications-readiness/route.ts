@@ -1,9 +1,8 @@
 import { NextRequest } from "next/server";
 import { createServiceClient } from "@/lib/supabase/server";
-import { authenticateRequest, requireLeadBranchAccess } from "@/lib/api/auth";
-import { getLeadMembership } from "@/lib/leads/branch-membership";
-import { isLeadCollaborator } from "@/lib/leads/collaborators";
-import { shouldRestrictToSelf } from "@/lib/api/permissions";
+import { authenticateRequest } from "@/lib/api/auth";
+import { canViewLead, type ViewableLead } from "@/lib/ai/tools/universal/lib/lead-visibility";
+import { scopedClient } from "@/lib/supabase/scoped";
 import { checkApplicationsReadiness, applicationsGateMessage, applicationsGateApplies } from "@/lib/leads/applications-readiness";
 import { apiSuccess, apiUnauthorized, apiNotFound } from "@/lib/api/response";
 
@@ -29,27 +28,16 @@ export async function GET(_request: NextRequest, context: RouteContext) {
 
   const { data: lead } = await supabase
     .from("leads")
-    .select("id, assigned_to, branch_id")
+    .select("id, assigned_to, branch_id, pipeline_id, list_id")
     .eq("id", id)
     .eq("tenant_id", auth.tenantId)
     .is("deleted_at", null)
     .single();
   if (!lead) return apiNotFound("Lead");
-  const leadRow = lead as { id: string; assigned_to: string | null; branch_id: string | null };
+  const leadRow = lead as ViewableLead;
 
-  // Same visibility rule as the lead's other read routes.
-  const membership = await getLeadMembership(supabase, auth.tenantId, id);
-  const isRestrictedAndUnassigned =
-    shouldRestrictToSelf(auth.permissions) &&
-    !(
-      membership.some((m: { assigned_to: string | null }) => m.assigned_to === auth.userId) ||
-      leadRow.assigned_to === auth.userId
-    );
-  if (isRestrictedAndUnassigned) {
-    if (!(await isLeadCollaborator(supabase, auth.tenantId, id, auth.userId))) return apiNotFound("Lead");
-  } else if (!requireLeadBranchAccess(auth, leadRow, membership)) {
-    if (!(await isLeadCollaborator(supabase, auth.tenantId, id, auth.userId))) return apiNotFound("Lead");
-  }
+  // Same rule as the lead page itself (GET /api/v1/leads/[id]).
+  if (!(await canViewLead(await scopedClient(auth), auth, leadRow))) return apiNotFound("Lead");
 
   const readiness = await checkApplicationsReadiness(supabase, auth.tenantId, id);
   return apiSuccess({

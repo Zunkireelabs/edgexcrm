@@ -3,6 +3,8 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+import { playDing } from "@/lib/ui/ding";
 import { BellIcon, ChecksIcon, GearIcon, XIcon } from "@/components/icons";
 import {
   NotificationList,
@@ -13,6 +15,8 @@ import {
 
 // The panel is a quick look at the latest notifications; everything older lives on /notifications.
 const PANEL_LIMIT = 30;
+// shortcut: polling, so a mention can take up to ~15s to arrive; true realtime needs a DB/realtime change.
+const POLL_MS = 15_000;
 
 export function NotificationsDropdown() {
   const router = useRouter();
@@ -26,6 +30,30 @@ export function NotificationsDropdown() {
   const tabRef = useRef(tab);
   tabRef.current = tab;
   const inflightRef = useRef(false);
+  // New-mention alert: the first load sets the baseline (newest created_at), so old mentions never ding.
+  const baselineRef = useRef<string | null>(null);
+  const alertedRef = useRef(new Set<string>());
+  const routerRef = useRef(router);
+  routerRef.current = router;
+
+  // shortcut: every open tab dings, and the sound only plays after the person has clicked the page once
+  // (browser rule); fine for now, a cross-tab "leader" would fix the first if it annoys people.
+  const alertNewMentions = useCallback((list: Notification[]) => {
+    if (baselineRef.current === null) {
+      baselineRef.current = list.reduce((max, n) => (n.created_at > max ? n.created_at : max), "");
+      return;
+    }
+    const baseline = baselineRef.current;
+    for (const n of list) {
+      if (n.type !== "note.mention" || n.read_at || n.created_at <= baseline || alertedRef.current.has(n.id)) continue;
+      alertedRef.current.add(n.id);
+      playDing();
+      toast.info(n.title, {
+        description: n.message,
+        action: n.link ? { label: "View note", onClick: () => routerRef.current.push(n.link!) } : undefined,
+      });
+    }
+  }, []);
 
   const fetchNotifications = useCallback(async () => {
     if (inflightRef.current) return;
@@ -39,14 +67,16 @@ export function NotificationsDropdown() {
       if (forTab !== tabRef.current) return; // tab changed while the request was in flight
 
       const json = await res.json();
-      setNotifications(json.data?.notifications || []);
+      const list: Notification[] = json.data?.notifications || [];
+      alertNewMentions(list);
+      setNotifications(list);
       setUnreadCount(json.data?.unread_count || 0);
     } catch (error) {
       console.error("Failed to fetch notifications:", error);
     } finally {
       inflightRef.current = false;
     }
-  }, []);
+  }, [alertNewMentions]);
 
   // Unread count for the bell badge, even while the panel is closed.
   useEffect(() => {
@@ -62,10 +92,14 @@ export function NotificationsDropdown() {
     fetchNotifications().finally(() => setLoading(false));
   }, [isOpen, tab, fetchNotifications]);
 
-  // Poll for new notifications every 30 seconds
+  // Poll for new notifications, and check again whenever the window gets focus.
   useEffect(() => {
-    const interval = setInterval(fetchNotifications, 30000);
-    return () => clearInterval(interval);
+    const interval = setInterval(fetchNotifications, POLL_MS);
+    window.addEventListener("focus", fetchNotifications);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener("focus", fetchNotifications);
+    };
   }, [fetchNotifications]);
 
   // Esc closes the panel

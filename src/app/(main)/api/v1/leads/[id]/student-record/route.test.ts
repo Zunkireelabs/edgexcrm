@@ -31,6 +31,8 @@ function makeChain(table: string) {
   const inList: Record<string, unknown[]> = {};
 
   const run = (single: boolean) => {
+    // canViewLead's collaborator lookup (the GET uses the real lead-page rule).
+    if (table === "lead_collaborators") return { data: state.collaborator ? { lead_id: LEAD_ID } : null, error: null };
     if (table === "leads") {
       if (mode === "update") { state.leadUpdates.push(payload); return { data: null, error: null }; }
       return { data: single ? state.lead : [state.lead], error: null };
@@ -67,7 +69,6 @@ vi.mock("@/lib/api/auth", async (importOriginal) => {
 vi.mock("@/industries/_loader", () => ({ getFeatureAccess: (industry: string | null) => industry === "education_consultancy" }));
 vi.mock("@/lib/supabase/scoped", () => ({ scopedClient: vi.fn(async () => ({ from: (t: string) => makeChain(t), raw: () => ({}) })) }));
 vi.mock("@/lib/leads/branch-membership", () => ({ getLeadMembership: vi.fn(async () => []) }));
-vi.mock("@/lib/leads/collaborators", () => ({ isLeadCollaborator: vi.fn(async () => state.collaborator) }));
 vi.mock("@/lib/api/audit", () => ({ createAuditLog: (input: Record<string, unknown>) => state.audit(input) }));
 vi.mock("@/lib/logger", () => ({ createRequestLogger: () => ({ info: vi.fn(), error: vi.fn(), warn: vi.fn() }) }));
 
@@ -79,7 +80,7 @@ const putReq = (body: unknown) =>
   new Request(`http://localhost/api/v1/leads/${LEAD_ID}/student-record`, { method: "PUT", body: typeof body === "string" ? body : JSON.stringify(body) }) as unknown as Parameters<typeof PUT>[0];
 const asAuth = (over: Record<string, unknown> = {}, perms: Record<string, unknown> = {}) => ({
   userId: "u-me", email: "c@x.com", tenantId: "t-1", role: "staff", industryId: "education_consultancy", branchId: null, branchMemberIds: [],
-  permissions: { baseTier: "member", leadScope: "own", canEditLeads: true, ...perms },
+  permissions: { baseTier: "member", leadScope: "own", canEditLeads: true, pipelineAccess: "all", ...perms },
   ...over,
 });
 const error = async (res: Response) => (await res.json()).error as { code: string; message: string; details?: Record<string, string[]> };

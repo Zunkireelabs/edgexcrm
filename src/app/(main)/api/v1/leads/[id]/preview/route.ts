@@ -1,11 +1,9 @@
 import { NextRequest } from "next/server";
-import { authenticateRequest, requireLeadBranchAccess } from "@/lib/api/auth";
+import { authenticateRequest } from "@/lib/api/auth";
+import { canViewLead, type ViewableLead } from "@/lib/ai/tools/universal/lib/lead-visibility";
 import { createServiceClient } from "@/lib/supabase/server";
 import { scopedClient } from "@/lib/supabase/scoped";
 import { resolveUserNames } from "@/lib/supabase/queries";
-import { getLeadMembership } from "@/lib/leads/branch-membership";
-import { isLeadCollaborator } from "@/lib/leads/collaborators";
-import { shouldRestrictToSelf } from "@/lib/api/permissions";
 import { checkApplicationsReadiness, applicationsGateApplies } from "@/lib/leads/applications-readiness";
 import { apiSuccess, apiUnauthorized, apiForbidden, apiNotFound, apiError } from "@/lib/api/response";
 import { humanizeIntakeValue } from "@/components/dashboard/lead/activities/lead-activity-labels";
@@ -46,27 +44,16 @@ export async function GET(request: NextRequest, context: RouteContext) {
   const db = await scopedClient(auth);
   const { data: lead } = await db
     .from("leads")
-    .select("id, assigned_to, branch_id, form_config_id, intake_source, intake_medium, intake_campaign, ref_code, city, created_at, pre_app_fee_status, intake_term, custom_fields")
+    .select("id, assigned_to, branch_id, pipeline_id, list_id, form_config_id, intake_source, intake_medium, intake_campaign, ref_code, city, created_at, pre_app_fee_status, intake_term, custom_fields")
     .eq("id", id)
     .is("deleted_at", null)
     .maybeSingle();
   if (!lead) return apiNotFound("Lead");
-  const leadRow = lead as unknown as Row & { id: string; assigned_to: string | null; branch_id: string | null };
+  const leadRow = lead as unknown as Row & ViewableLead;
 
-  // Visibility — the exact block from applications-readiness/route.ts (own-scope, branch access, collaborator fallback → 404).
+  // Same rule as the lead page itself (GET /api/v1/leads/[id]).
+  if (!(await canViewLead(db, auth, leadRow))) return apiNotFound("Lead");
   const raw = await createServiceClient();
-  const membership = await getLeadMembership(raw, auth.tenantId, id);
-  const isRestrictedAndUnassigned =
-    shouldRestrictToSelf(auth.permissions) &&
-    !(
-      membership.some((m: { assigned_to: string | null }) => m.assigned_to === auth.userId) ||
-      leadRow.assigned_to === auth.userId
-    );
-  if (isRestrictedAndUnassigned) {
-    if (!(await isLeadCollaborator(raw, auth.tenantId, id, auth.userId))) return apiNotFound("Lead");
-  } else if (!requireLeadBranchAccess(auth, leadRow, membership)) {
-    if (!(await isLeadCollaborator(raw, auth.tenantId, id, auth.userId))) return apiNotFound("Lead");
-  }
 
   const feedAll = request.nextUrl.searchParams.get("feed") === "all";
   const feedLimit = feedAll ? 50 : 3;

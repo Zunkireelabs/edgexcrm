@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { createServiceClient } from "@/lib/supabase/server";
-import { authenticateRequest, requireAdmin, requireLeadBranchAccess, getClientIp } from "@/lib/api/auth";
+import { authenticateRequest, requireAdmin, requireLeadBranchAccess, isLeadAssignee, getClientIp } from "@/lib/api/auth";
+import { canViewLead, type ViewableLead } from "@/lib/ai/tools/universal/lib/lead-visibility";
 import { getLeadMembership } from "@/lib/leads/branch-membership";
 import { shouldRestrictToSelf, canManageApplications } from "@/lib/api/permissions";
 import {
@@ -130,28 +131,18 @@ export async function GET(_request: NextRequest, context: RouteContext) {
   // Verify lead belongs to tenant (with the profile columns, so the readiness check below needs no re-read)
   const { data: lead } = await supabase
     .from("leads")
-    .select(`id, assigned_to, branch_id, ${CONSENT_PROFILE_COLUMNS}`)
+    .select(`id, assigned_to, branch_id, pipeline_id, list_id, ${CONSENT_PROFILE_COLUMNS}`)
     .eq("id", id)
     .eq("tenant_id", auth.tenantId)
     .is("deleted_at", null)
     .single();
 
   if (!lead) return apiNotFound("Lead");
-  const leadRow = lead as { id: string; assigned_to: string | null; branch_id: string | null; email: string | null };
+  const leadRow = lead as ViewableLead & { email: string | null };
 
-  const membership = await getLeadMembership(supabase, auth.tenantId, id);
-  if (
-    shouldRestrictToSelf(auth.permissions) &&
-    !(
-      leadRow.assigned_to === auth.userId ||
-      membership.some((m: { assigned_to: string | null }) => m.assigned_to === auth.userId)
-    )
-  ) {
-    return apiNotFound("Lead");
-  }
-  if (!requireLeadBranchAccess(auth, leadRow, membership)) return apiNotFound("Lead");
-
+  // Same rule as the lead page itself (GET /api/v1/leads/[id]) — collaborators included.
   const db = await scopedClient(auth);
+  if (!(await canViewLead(db, auth, leadRow))) return apiNotFound("Lead");
 
   // Check if tenant has an active consent template
   const { data: tpl } = await db
@@ -243,13 +234,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
   };
 
   const membership = await getLeadMembership(supabase, auth.tenantId, id);
-  if (
-    shouldRestrictToSelf(auth.permissions) &&
-    !(
-      leadRow.assigned_to === auth.userId ||
-      membership.some((m: { assigned_to: string | null }) => m.assigned_to === auth.userId)
-    )
-  ) {
+  if (shouldRestrictToSelf(auth.permissions) && !isLeadAssignee(auth, leadRow, membership)) {
     return apiNotFound("Lead");
   }
   if (!requireLeadBranchAccess(auth, leadRow, membership)) return apiNotFound("Lead");

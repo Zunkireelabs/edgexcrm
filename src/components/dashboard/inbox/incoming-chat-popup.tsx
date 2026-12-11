@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { createClient } from "@/lib/supabase/client";
 import { mergeById, useQuietPoll } from "@/lib/inbox/quiet-refresh";
 import { cn } from "@/lib/utils";
+import { playDing } from "@/lib/ui/ding";
 
 // "New website chat": a card in the bottom-right corner of ANY EdgeX page when a visitor writes in the website chat and
 // nobody has accepted it yet. Accept makes it yours (the first person wins); View just opens it. Everyone who can open
@@ -36,33 +37,6 @@ interface PendingChat {
   ai_replying?: boolean;
   /** The AI handed this chat over: a person is needed. */
   needs_human?: boolean;
-}
-
-/** A short, soft two-note chime. Never throws: browsers only allow sound after the person has clicked on the page once. */
-function playDing() {
-  try {
-    const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!AC) return;
-    const ctx = new AC();
-    void ctx.resume?.();
-    [880, 1175].forEach((freq, i) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = "sine";
-      osc.frequency.value = freq;
-      const t0 = ctx.currentTime + i * 0.14;
-      gain.gain.setValueAtTime(0.0001, t0);
-      gain.gain.exponentialRampToValueAtTime(0.12, t0 + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.3);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(t0);
-      osc.stop(t0 + 0.32);
-    });
-    setTimeout(() => void ctx.close?.(), 900);
-  } catch {
-    // no audio available: stay silent
-  }
 }
 
 function ago(iso: string | null): string {

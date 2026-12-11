@@ -372,7 +372,7 @@ export function ApplicationsWorkspace({
     <div className="flex flex-col flex-1 min-h-0">
       {/* Header (phone: title, pipeline button, 32px ink "+"; count pill and gear hidden) */}
       <div className={cn(LIST_PAGE_FRAME.titleRow, "shrink-0 gap-2.5 max-md:h-8 max-md:min-h-0 max-md:gap-2 max-md:p-0")} data-testid="applications-title-row">
-        <PageTitle>Applications</PageTitle>
+        <PageTitle>University applications</PageTitle>
         <span
           data-testid="header-count"
           className="rounded-full bg-[#f6f7f9] px-2 py-0.5 text-[12px] leading-4 text-[#6b6f76] tabular-nums max-md:hidden"
