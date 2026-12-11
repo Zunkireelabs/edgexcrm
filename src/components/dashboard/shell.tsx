@@ -119,6 +119,18 @@ function NavFallback({ icon, label }: { icon?: Icon; label: string }) {
   );
 }
 
+/** Scroll fade over the nav edge, fading toward `dir` (top fade: "bottom", bottom fade: "top"). One helper for both keeps the gradient count down. */
+function navFadeStyle(dir: "bottom" | "top"): React.CSSProperties {
+  const mask = `linear-gradient(to ${dir}, black, transparent)`;
+  return {
+    background: `linear-gradient(to ${dir}, var(--sidebar-bg) 0%, transparent 100%)`,
+    backdropFilter: "blur(4px)",
+    WebkitBackdropFilter: "blur(4px)",
+    maskImage: mask,
+    WebkitMaskImage: mask,
+  };
+}
+
 /** The 26px "E" brand tile (EDGEX-253): ink tile, sidebar-coloured letter. */
 function BrandMark() {
   return (
@@ -900,13 +912,7 @@ export function DashboardShell({
           className={`pointer-events-none absolute top-0 left-0 right-0 h-6 z-10 transition-opacity duration-200 ${
             navScrolled ? "opacity-100" : "opacity-0"
           }`}
-          style={{
-            background: "linear-gradient(to bottom, var(--sidebar-bg) 0%, transparent 100%)",
-            backdropFilter: "blur(4px)",
-            WebkitBackdropFilter: "blur(4px)",
-            maskImage: "linear-gradient(to bottom, black, transparent)",
-            WebkitMaskImage: "linear-gradient(to bottom, black, transparent)",
-          }}
+          style={navFadeStyle("bottom")}
         />
         {/* Bottom fade — signals more nav items below (EDGEX-253) */}
         <div
@@ -914,13 +920,7 @@ export function DashboardShell({
           className={`pointer-events-none absolute bottom-0 left-0 right-0 h-6 z-10 transition-opacity duration-200 motion-reduce:transition-none ${
             navMoreBelow ? "opacity-100" : "opacity-0"
           }`}
-          style={{
-            background: "linear-gradient(to top, var(--sidebar-bg) 0%, transparent 100%)",
-            backdropFilter: "blur(4px)",
-            WebkitBackdropFilter: "blur(4px)",
-            maskImage: "linear-gradient(to top, black, transparent)",
-            WebkitMaskImage: "linear-gradient(to top, black, transparent)",
-          }}
+          style={navFadeStyle("top")}
         />
         <nav
           ref={navRef}
