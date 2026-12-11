@@ -126,7 +126,8 @@ export function useAdvancedFilters(registry: FieldRegistry, persistKey?: string 
 
   // EDGEX-239: an edit shows at once (`pending`) and is written to the URL ~500ms after the LAST edit, with
   // history.replaceState (Next syncs useSearchParams from it): no server round-trip per tick. The fetch effects still read
-  // the URL tree, so they refetch once per burst.
+  // the URL tree, so they refetch once per burst. The state arg MUST be null: Next's patched replaceState ignores a call that
+  // carries its own history.state (`__NA`), so passing window.history.state left useSearchParams stale (EDGEX-244).
   const [pending, setPending] = useState<FilterTree | null>(null);
   const pendingRef = useRef<{ tree: FilterTree; deleteParams: Set<string> } | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -152,7 +153,7 @@ export function useAdvancedFilters(registry: FieldRegistry, persistKey?: string 
       return;
     }
     flushedRef.current = true;
-    window.history.replaceState(window.history.state, "", qs ? `${pathnameRef.current}?${qs}` : pathnameRef.current);
+    window.history.replaceState(null, "", qs ? `${pathnameRef.current}?${qs}` : pathnameRef.current);
   }, []);
 
   // The URL caught up: the pending copy has done its job.
