@@ -6,6 +6,7 @@ import { createNotificationsExcept, NotificationTypes } from "@/lib/notification
 import { createAuditLog } from "@/lib/api/audit";
 import { createRequestLogger } from "@/lib/logger";
 import { touchLeadUpdatedAt } from "@/lib/leads/touch-updated-at";
+import { getMentionableUserIds } from "@/lib/leads/mentionable-users";
 
 export interface CreateLeadNoteInput {
   content: string;
@@ -68,7 +69,8 @@ export async function createLeadNote(
   // Anyone who can see the lead (same rule as GET /api/v1/leads/[id], collaborators
   // included) may add a note. Exception: walk-in "other" contacts are writable by
   // any user in their branch.
-  if (!isOwnBranchContact(auth, lead) && !(await canViewLead(await scopedClient(auth), auth, lead as ViewableLead)))
+  const db = await scopedClient(auth);
+  if (!isOwnBranchContact(auth, lead) && !(await canViewLead(db, auth, lead as ViewableLead)))
     return { kind: "not_found" };
 
   const content = input.content.trim();
@@ -108,20 +110,11 @@ export async function createLeadNote(
   // Keep "Updated At" reflecting real activity, not just direct field edits.
   await touchLeadUpdatedAt(supabase, auth.tenantId, leadId);
 
-  // Notify mentioned users — but only those that genuinely belong to the
-  // lead's branch/tenant (don't trust the client's id list blindly).
+  // Notify mentioned users — only those the @ list offers for this lead
+  // (getMentionableUserIds: branch members ∪ assignees ∪ collaborators);
+  // never trust the client's id list blindly.
   if (mentionedUserIds.length > 0) {
-    let memberQuery = supabase
-      .from("tenant_users")
-      .select("user_id")
-      .eq("tenant_id", auth.tenantId)
-      .in("user_id", mentionedUserIds);
-    if (lead.branch_id) memberQuery = memberQuery.eq("branch_id", lead.branch_id);
-
-    const { data: validRows } = await memberQuery;
-    const validIds = new Set(
-      ((validRows ?? []) as unknown as { user_id: string }[]).map((r) => r.user_id)
-    );
+    const validIds = new Set(await getMentionableUserIds(db, lead));
     const toNotify = mentionedUserIds.filter((uid) => validIds.has(uid));
 
     if (toNotify.length > 0) {
