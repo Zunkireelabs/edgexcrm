@@ -76,6 +76,15 @@ describe("useAdvancedFilters: instant tick + one debounced URL write (EDGEX-239)
     expect(result.current.tree.conditions[0].value).toEqual(["a", "b", "c"]); // the URL tree caught up: data code sees it once
   });
 
+  it("EDGEX-244: the URL write passes null state, never Next's own __NA entry (Next ignores a replaceState carrying __NA, so useSearchParams stays stale)", () => {
+    realReplace({ __NA: true }, "", "/leads"); // what Next leaves in history.state
+    const { result } = renderHook(() => useAdvancedFilters(registry));
+    act(() => result.current.setTree(tree("a")));
+    act(() => { vi.advanceTimersByTime(FILTER_URL_DEBOUNCE_MS); });
+    expect(replaceSpy).toHaveBeenCalledTimes(1);
+    expect(replaceSpy.mock.calls[0][0]).toBeNull();
+  });
+
   it("closing the popover (flushPendingFilters) writes at once", () => {
     const { result } = renderHook(() => useAdvancedFilters(registry));
     act(() => result.current.setTree(tree("a", "b")));
