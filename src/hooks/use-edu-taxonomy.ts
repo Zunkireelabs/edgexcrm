@@ -7,6 +7,63 @@ import {
   DEGREE_LEVELS,
 } from "@/industries/_shared/features/lead-lists/taxonomies";
 
+// EDGEX-256: ~20 components use this hook and every mounted one used to fire its own 5 fetches. The 5 lists are now
+// fetched once per browser tab (shared promise, kept 5 minutes) and every instance reads the same result. A failed
+// fetch is never kept, so the next mount retries. invalidateEduTaxonomy() (Settings edits) refetches and repaints all.
+type RawLists = { data?: { name: string }[] }[];
+const TAXONOMY_TTL_MS = 5 * 60 * 1000;
+let cache: { raw: RawLists; at: number } | null = null;
+let inflight: Promise<RawLists> | null = null;
+let generation = 0; // bumped by invalidate so an older fetch finishing late cannot overwrite the fresh result
+const subscribers = new Set<(raw: RawLists) => void>();
+
+function loadTaxonomy(): Promise<RawLists> {
+  if (cache && Date.now() - cache.at < TAXONOMY_TTL_MS) return Promise.resolve(cache.raw);
+  if (inflight) return inflight;
+  const myGeneration = generation;
+  let allOk = true;
+  const get = async (url: string) => {
+    const r = await fetch(url);
+    if (r.ok) return r.json();
+    allOk = false;
+    return { data: [] };
+  };
+  const p: Promise<RawLists> = Promise.all([
+    get("/api/v1/countries"),
+    get("/api/v1/courses"),
+    get("/api/v1/study-levels"),
+    get("/api/v1/intake-months"),
+    get("/api/v1/intake-years"),
+  ])
+    .then((raw) => {
+      if (allOk && myGeneration === generation) cache = { raw, at: Date.now() }; // a non-OK answer is not kept either
+      return raw;
+    })
+    .finally(() => {
+      if (inflight === p) inflight = null;
+    });
+  inflight = p;
+  return p;
+}
+
+/** Drop the shared lists, refetch once, and repaint every mounted instance. Call after Settings edits these lists. */
+export function invalidateEduTaxonomy(): Promise<void> {
+  generation++;
+  cache = null;
+  inflight = null;
+  return loadTaxonomy()
+    .then((raw) => subscribers.forEach((fn) => fn(raw)))
+    .catch(() => {}); // keep what is on screen; the next mount retries
+}
+
+/** Test-only: forget all shared state between tests. */
+export function __resetEduTaxonomyForTests(): void {
+  cache = null;
+  inflight = null;
+  generation++;
+  subscribers.clear();
+}
+
 interface EduTaxonomy {
   destinations: string[];
   fieldsOfStudy: string[];
@@ -23,8 +80,8 @@ interface EduTaxonomy {
 export function useEduTaxonomy(options?: { enabled?: boolean }): EduTaxonomy {
   // `enabled` (default true, so every pre-existing caller is unaffected) lets a
   // universal/shared consumer — e.g. leads-table.tsx, used by every industry, not
-  // just education_consultancy — skip firing these three fetches entirely instead
-  // of hitting three routes that are gated to APPLICATION_TRACKING (education_
+  // just education_consultancy — skip firing these fetches entirely instead
+  // of hitting routes that are gated to APPLICATION_TRACKING (education_
   // consultancy only, see courses/study-levels/countries routes) and 403 for
   // every other tenant on every leads-table mount.
   const enabled = options?.enabled ?? true;
@@ -43,26 +100,22 @@ export function useEduTaxonomy(options?: { enabled?: boolean }): EduTaxonomy {
     // ever needing to touch state for that case.
     if (!enabled) return;
     let cancelled = false;
-    Promise.all([
-      fetch("/api/v1/countries").then((r) => (r.ok ? r.json() : { data: [] })),
-      fetch("/api/v1/courses").then((r) => (r.ok ? r.json() : { data: [] })),
-      fetch("/api/v1/study-levels").then((r) => (r.ok ? r.json() : { data: [] })),
-      fetch("/api/v1/intake-months").then((r) => (r.ok ? r.json() : { data: [] })),
-      fetch("/api/v1/intake-years").then((r) => (r.ok ? r.json() : { data: [] })),
-    ])
-      .then(([countriesRes, coursesRes, studyLevelsRes, intakeMonthsRes, intakeYearsRes]) => {
-        if (cancelled) return;
-        const countries: { name: string }[] = countriesRes.data ?? [];
-        const courses: { name: string }[] = coursesRes.data ?? [];
-        const levels: { name: string }[] = studyLevelsRes.data ?? [];
-        const months: { name: string }[] = intakeMonthsRes.data ?? [];
-        const years: { name: string }[] = intakeYearsRes.data ?? [];
-        if (countries.length > 0) setDestinations(countries.map((c) => c.name));
-        if (courses.length > 0) setFieldsOfStudy(courses.map((c) => c.name));
-        if (levels.length > 0) setStudyLevels(levels.map((l) => l.name));
-        if (months.length > 0) setIntakeMonths(months.map((m) => m.name));
-        if (years.length > 0) setIntakeYears(years.map((y) => y.name));
-      })
+    const apply = ([countriesRes, coursesRes, studyLevelsRes, intakeMonthsRes, intakeYearsRes]: RawLists) => {
+      if (cancelled) return;
+      const countries = countriesRes.data ?? [];
+      const courses = coursesRes.data ?? [];
+      const levels = studyLevelsRes.data ?? [];
+      const months = intakeMonthsRes.data ?? [];
+      const years = intakeYearsRes.data ?? [];
+      if (countries.length > 0) setDestinations(countries.map((c) => c.name));
+      if (courses.length > 0) setFieldsOfStudy(courses.map((c) => c.name));
+      if (levels.length > 0) setStudyLevels(levels.map((l) => l.name));
+      if (months.length > 0) setIntakeMonths(months.map((m) => m.name));
+      if (years.length > 0) setIntakeYears(years.map((y) => y.name));
+    };
+    subscribers.add(apply);
+    loadTaxonomy()
+      .then(apply)
       .catch(() => {
         // keep hardcoded fallback values
       })
@@ -71,6 +124,7 @@ export function useEduTaxonomy(options?: { enabled?: boolean }): EduTaxonomy {
       });
     return () => {
       cancelled = true;
+      subscribers.delete(apply);
     };
   }, [enabled]);
 
