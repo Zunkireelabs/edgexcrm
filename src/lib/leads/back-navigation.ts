@@ -1,5 +1,5 @@
 // Maps a pathname to the human-readable label shown on the Lead Detail
-// page's back button (e.g. "← Applications"). Order matters — first match
+// page's back button (e.g. "← Uni applications"). Order matters — first match
 // wins, so more specific routes must come before broader ones.
 const ROUTE_LABELS: { test: (path: string) => boolean; label: string }[] = [
   { test: (p) => p.startsWith("/leads-organise"), label: "Leads Organize" },
