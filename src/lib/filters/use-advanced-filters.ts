@@ -13,7 +13,7 @@
 // instead of a silent write that the next page load then rejects.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams, usePathname } from "next/navigation";
+import { useSearchParams, usePathname, useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { decodeFilterTree, encodeFilterTree, FILTER_PARAM, isEmptyTree, MAX_ENCODED_LEN } from "./serialize";
 import { EMPTY_TREE, type FieldRegistry, type FilterCondition, type FilterTree } from "./types";
@@ -38,7 +38,12 @@ export interface UseAdvancedFiltersResult {
   displayTree: FilterTree;
   /** Writes a pending edit to the URL now (popover closed, Clear, chip remove). */
   flush: () => void;
-  setTree: (next: FilterTree, opts?: { deleteParams?: string[]; immediate?: boolean }) => void;
+  /**
+   * `navigate`: write the URL with a real router navigation instead of replaceState, so server props re-render. Use it
+   * when a deleted param is route SCOPE the page reads on the server (leaving a locked `?list=` tab, EDGEX-259).
+   * Implies `immediate`.
+   */
+  setTree: (next: FilterTree, opts?: { deleteParams?: string[]; immediate?: boolean; navigate?: boolean }) => void;
   clear: () => void;
   /** Raw `?f=` value currently on the URL, or null if absent. */
   encoded: string | null;
@@ -109,6 +114,9 @@ function writePersisted(key: string, encoded: string | null): void {
 export function useAdvancedFilters(registry: FieldRegistry, persistKey?: string | null): UseAdvancedFiltersResult {
   const searchParams = useSearchParams();
   const pathname = usePathname();
+  const router = useRouter();
+  const routerRef = useRef(router);
+  routerRef.current = router;
 
   const raw = searchParams.get(FILTER_PARAM);
 
@@ -129,7 +137,7 @@ export function useAdvancedFilters(registry: FieldRegistry, persistKey?: string 
   // the URL tree, so they refetch once per burst. The state arg MUST be null: Next's patched replaceState ignores a call that
   // carries its own history.state (`__NA`), so passing window.history.state left useSearchParams stale (EDGEX-244).
   const [pending, setPending] = useState<FilterTree | null>(null);
-  const pendingRef = useRef<{ tree: FilterTree; deleteParams: Set<string> } | null>(null);
+  const pendingRef = useRef<{ tree: FilterTree; deleteParams: Set<string>; navigate: boolean } | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const flushedRef = useRef(false);
   const pathnameRef = useRef(pathname);
@@ -153,7 +161,10 @@ export function useAdvancedFilters(registry: FieldRegistry, persistKey?: string 
       return;
     }
     flushedRef.current = true;
-    window.history.replaceState(null, "", qs ? `${pathnameRef.current}?${qs}` : pathnameRef.current);
+    const url = qs ? `${pathnameRef.current}?${qs}` : pathnameRef.current;
+    // Leaving server-read scope (EDGEX-259): replaceState alone would leave the server props (e.g. activeListSlug) stale.
+    if (p.navigate) routerRef.current.replace(url, { scroll: false });
+    else window.history.replaceState(null, "", url);
   }, []);
 
   // The URL caught up: the pending copy has done its job.
@@ -173,7 +184,7 @@ export function useAdvancedFilters(registry: FieldRegistry, persistKey?: string 
   }, [flush]);
 
   const setTree = useCallback(
-    (next: FilterTree, opts?: { deleteParams?: string[]; immediate?: boolean }) => {
+    (next: FilterTree, opts?: { deleteParams?: string[]; immediate?: boolean; navigate?: boolean }) => {
       if (isEmptyTree(next)) {
         if (persistKey) writePersisted(persistKey, null);
       } else {
@@ -192,9 +203,10 @@ export function useAdvancedFilters(registry: FieldRegistry, persistKey?: string 
       const urlCount = tree.conditions.length + (tree.groups ?? []).length;
       const nextCount = next.conditions.length + (next.groups ?? []).length;
       const removal = isEmptyTree(next) || nextCount < (pending ? pending.conditions.length + (pending.groups ?? []).length : urlCount);
-      pendingRef.current = { tree: next, deleteParams };
+      const navigate = !!(prev?.navigate || opts?.navigate);
+      pendingRef.current = { tree: next, deleteParams, navigate };
       setPending(next);
-      if (opts?.immediate || removal) {
+      if (opts?.immediate || navigate || removal) {
         flush();
         return;
       }

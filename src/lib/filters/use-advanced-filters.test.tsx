@@ -10,14 +10,20 @@ const { toastError } = vi.hoisted(() => ({ toastError: vi.fn() }));
 vi.mock("sonner", () => ({ toast: { error: toastError } }));
 
 // A stand-in for Next's patched history: replaceState updates window.location AND notifies useSearchParams (Next dispatches
-// ACTION_RESTORE for the same purpose). router.replace must never be used by the hook, so it is not even provided.
+// ACTION_RESTORE for the same purpose). router.replace is used ONLY for `navigate` writes (EDGEX-259); every other write
+// must stay on replaceState, which the tests below pin.
 const listeners = new Set<() => void>();
 const realReplace = window.history.replaceState.bind(window.history);
 const replaceSpy = vi.fn((data: unknown, unused: string, url?: string | URL | null) => {
   realReplace(data, unused, url);
   listeners.forEach((l) => l());
 });
+const routerReplace = vi.fn((url: string) => {
+  realReplace(null, "", url);
+  listeners.forEach((l) => l());
+});
 vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: routerReplace }),
   usePathname: () => "/leads",
   useSearchParams: () => {
     const search = useSyncExternalStore(
@@ -42,6 +48,7 @@ beforeEach(() => {
   window.history.replaceState = replaceSpy as never;
   realReplace(null, "", "/leads");
   replaceSpy.mockClear();
+  routerReplace.mockClear();
   toastError.mockClear();
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); window.history.replaceState = realReplace; });
@@ -133,6 +140,33 @@ describe("useAdvancedFilters: instant tick + one debounced URL write (EDGEX-239)
     expect(window.location.search).not.toContain("list=");
     expect(window.location.search).not.toContain("page=");
     expect(urlF()).toBe(encodeFilterTree(tree("a")));
+  });
+
+  it("ticks and scope deletes without `navigate` never use the router (instant path stays replaceState)", () => {
+    realReplace(null, "", "/leads?list=abc");
+    const { result } = renderHook(() => useAdvancedFilters(registry));
+    act(() => result.current.setTree(tree("a"), { deleteParams: ["list"] }));
+    act(() => { vi.advanceTimersByTime(FILTER_URL_DEBOUNCE_MS); });
+    expect(routerReplace).not.toHaveBeenCalled();
+    expect(replaceSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("EDGEX-259: `navigate` (leaving a locked ?list tab) is ONE immediate router.replace, list dropped, f written", () => {
+    realReplace(null, "", "/leads?list=applications");
+    const { result } = renderHook(() => useAdvancedFilters(registry));
+    act(() => result.current.setTree(tree("a"), { deleteParams: ["list"], navigate: true }));
+    expect(routerReplace).toHaveBeenCalledTimes(1); // no debounce wait
+    expect(routerReplace).toHaveBeenCalledWith(`/leads?${FILTER_PARAM}=${encodeURIComponent(encodeFilterTree(tree("a")))}`, { scroll: false });
+    expect(replaceSpy).not.toHaveBeenCalled();
+    expect(window.location.search).not.toContain("list=");
+    expect(result.current.tree).toEqual(tree("a"));
+  });
+
+  it("EDGEX-259: `navigate` with an empty tree (× on the only chip) lands on the bare page", () => {
+    realReplace(null, "", "/leads?list=applications");
+    const { result } = renderHook(() => useAdvancedFilters(registry));
+    act(() => result.current.setTree(EMPTY_TREE, { deleteParams: ["list"], navigate: true }));
+    expect(routerReplace).toHaveBeenCalledWith("/leads", { scroll: false });
   });
 
   it("a consumer that fetches from the URL tree (Leads / Applications do) refetches once per burst, after the write", () => {

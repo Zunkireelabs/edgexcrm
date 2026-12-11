@@ -41,7 +41,8 @@ import { SortControl } from "@/components/dashboard/leads/toolbar/sort-control";
 import { AddFilterButton } from "@/components/filters/add-filter-button";
 import { SavedFiltersMenu } from "@/industries/education-consultancy/features/saved-lead-filters/components/saved-filters-menu";
 import { useFilterOptions } from "@/components/filters/use-filter-options";
-import { newConditionId, addOrMergeCondition } from "@/components/filters/condition-defaults";
+import { addOrMergeCondition } from "@/components/filters/condition-defaults";
+import { SYNTHETIC_STAGE_ID, stageTabEdit } from "@/components/dashboard/leads/stage-tab-edit";
 import type { FilterCondition, FilterTree } from "@/lib/filters/types";
 import type { FilterOption } from "@/components/filters/types";
 import { useAdvancedFilters } from "@/lib/filters/use-advanced-filters";
@@ -567,7 +568,6 @@ export function LeadsTable({
   // reaches `?f=` unless the user actually edits it into something that isn't
   // exactly "this one tab" (see handleAdvancedFilterChange below), at which point a
   // single-list route can no longer represent it and the tab lock is dropped.
-  const SYNTHETIC_STAGE_CONDITION_ID = "synthetic-stage";
   const activeStageList = useMemo(
     // Trash/Archive are special cross-cutting views, not part of the Stage
     // tab-switching model (Pre-qualified/Qualified/…) — no synthetic chip there.
@@ -585,7 +585,7 @@ export function LeadsTable({
       ...advancedFilters.displayTree,
       conditions: [
         ...advancedFilters.displayTree.conditions,
-        { id: SYNTHETIC_STAGE_CONDITION_ID, field: "stage", op: "is", value: activeStageList.id },
+        { id: SYNTHETIC_STAGE_ID, field: "stage", op: "is", value: activeStageList.id },
       ],
     };
   }, [activeStageList, realStageCondition, advancedFilters.displayTree]);
@@ -595,13 +595,6 @@ export function LeadsTable({
   // because it also gates the mount-time SSR-resync skip (see the effect below);
   // broadening that one would wrongly skip the resync on every plain tab visit.
   const showAdvancedFilterChips = advancedFiltersEnabled && (!isEmptyTree(advancedFilters.displayTree) || !!activeStageList);
-
-  function stageConditionMatchesActiveList(cond: FilterCondition | undefined, list: LeadList): boolean {
-    if (!cond) return false;
-    if (cond.op === "is") return cond.value === list.id;
-    if (cond.op === "is_any_of" && Array.isArray(cond.value)) return cond.value.length === 1 && cond.value[0] === list.id;
-    return false;
-  }
 
   // The one handler every filter-tree edit routes through while a tab is locked
   // (chip edits AND "+ Add filter" both call this — see handleAddAdvancedFilter
@@ -615,20 +608,9 @@ export function LeadsTable({
       advancedFilters.setTree(next);
       return;
     }
-    const stageConditions = next.conditions.filter((c) => c.field === "stage");
-    const stillMatchesTab = stageConditions.length === 1 && stageConditionMatchesActiveList(stageConditions[0], activeStageList);
-
-    if (stillMatchesTab) {
-      // Still exactly the current tab — never let the synthetic mirror leak into `?f=`.
-      advancedFilters.setTree({ ...next, conditions: next.conditions.filter((c) => c.id !== SYNTHETIC_STAGE_CONDITION_ID) });
-      return;
-    }
-
-    const persisted: FilterTree = {
-      ...next,
-      conditions: next.conditions.map((c) => (c.id === SYNTHETIC_STAGE_CONDITION_ID ? { ...c, id: newConditionId() } : c)),
-    };
-    advancedFilters.setTree(persisted, { deleteParams: ["list"] });
+    const { tree, leaveTab } = stageTabEdit(next, activeStageList.id);
+    // `list` is read by the server page (activeListSlug), so leaving the tab must be a real navigation (EDGEX-259).
+    advancedFilters.setTree(tree, leaveTab ? { deleteParams: ["list"], navigate: true } : undefined);
   }
 
   // EDGEX-146: the SSR `leads` prop -> localLeads sync lives below the fetch effect (it needs the
@@ -3139,9 +3121,9 @@ export function LeadsTable({
   const toolbarScopeTree: FilterTree = useMemo(
     () => ({
       conjunction: "and",
-      conditions: displayFilterTree.conditions.filter((c) => c.id === SYNTHETIC_STAGE_CONDITION_ID),
+      conditions: displayFilterTree.conditions.filter((c) => c.id === SYNTHETIC_STAGE_ID),
     }),
-    [displayFilterTree, SYNTHETIC_STAGE_CONDITION_ID]
+    [displayFilterTree]
   );
 
   // Per-option numbers for the Pick-values panel. Assignee/source/collaborator/destination counts
@@ -3717,13 +3699,13 @@ export function LeadsTable({
             emptyState={
               <GridEmptyState
                 variant={emptyVariant({
-                  hasUserFilters: displayFilterTree.conditions.some((c) => c.id !== SYNTHETIC_STAGE_CONDITION_ID),
+                  hasUserFilters: displayFilterTree.conditions.some((c) => c.id !== SYNTHETIC_STAGE_ID),
                   hasSearch: search.trim() !== "",
                   viewMode,
                 })}
                 onClearFilters={() => {
                   setSearch("");
-                  handleAdvancedFilterChange({ ...displayFilterTree, conditions: displayFilterTree.conditions.filter((c) => c.id === SYNTHETIC_STAGE_CONDITION_ID) });
+                  handleAdvancedFilterChange({ ...displayFilterTree, conditions: displayFilterTree.conditions.filter((c) => c.id === SYNTHETIC_STAGE_ID) });
                 }}
                 onClearSearch={() => setSearch("")}
                 onAddLead={canCreateLead && tenantId ? () => setAddLeadOpen(true) : undefined}
