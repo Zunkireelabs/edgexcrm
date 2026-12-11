@@ -223,7 +223,7 @@ export function Scoreboard({
             items={[{ value: "role", label: "By role" }, { value: "branch", label: "By branch" }, { value: "none", label: "Everyone" }]}
           />
           <Select value={sort} onValueChange={(v) => setSort(v as SortKey)}>
-            <SelectTrigger aria-label="Sort scoreboard" size="sm" className="min-w-[170px]"><SelectValue /></SelectTrigger>
+            <SelectTrigger aria-label="Sort scoreboard" size="sm" className="w-auto min-w-[170px]"><SelectValue /></SelectTrigger>
             <SelectContent>
               {SORTS.map((s) => <SelectItem key={s.key} value={s.key}>Sort: {s.label}</SelectItem>)}
             </SelectContent>

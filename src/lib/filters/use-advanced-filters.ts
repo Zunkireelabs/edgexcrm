@@ -12,17 +12,33 @@
 // decodeFilterTree, so a caller gets a real message ("save this as a view")
 // instead of a silent write that the next page load then rejects.
 
-import { useCallback, useEffect, useMemo, useRef } from "react";
-import { useRouter, useSearchParams, usePathname } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams, usePathname } from "next/navigation";
 import { toast } from "sonner";
 import { decodeFilterTree, encodeFilterTree, FILTER_PARAM, isEmptyTree, MAX_ENCODED_LEN } from "./serialize";
 import { EMPTY_TREE, type FieldRegistry, type FilterCondition, type FilterTree } from "./types";
 
 const STORAGE_PREFIX = "edgex:advanced-filters:";
 
+/** EDGEX-239: how long the URL write waits after the LAST change (one write for a burst of ticks). */
+export const FILTER_URL_DEBOUNCE_MS = 500;
+
+// Every mounted hook registers its flush here so a popover that closes (or any caller) can write the pending URL at once
+// without threading a callback through the toolbar. Nothing pending = a no-op.
+const flushers = new Set<() => void>();
+/** Writes any pending advanced-filter change to the URL right now. */
+export function flushPendingFilters(): void {
+  for (const f of [...flushers]) f();
+}
+
 export interface UseAdvancedFiltersResult {
+  /** The tree in the URL. Data code (fetches, counts, saved views) reads this: it changes once per burst of edits. */
   tree: FilterTree;
-  setTree: (next: FilterTree, opts?: { deleteParams?: string[] }) => void;
+  /** What the UI shows: the URL tree plus any edit not written to the URL yet. Ticks appear at once through this. */
+  displayTree: FilterTree;
+  /** Writes a pending edit to the URL now (popover closed, Clear, chip remove). */
+  flush: () => void;
+  setTree: (next: FilterTree, opts?: { deleteParams?: string[]; immediate?: boolean }) => void;
   clear: () => void;
   /** Raw `?f=` value currently on the URL, or null if absent. */
   encoded: string | null;
@@ -92,7 +108,6 @@ function writePersisted(key: string, encoded: string | null): void {
  */
 export function useAdvancedFilters(registry: FieldRegistry, persistKey?: string | null): UseAdvancedFiltersResult {
   const searchParams = useSearchParams();
-  const router = useRouter();
   const pathname = usePathname();
 
   const raw = searchParams.get(FILTER_PARAM);
@@ -109,38 +124,83 @@ export function useAdvancedFilters(registry: FieldRegistry, persistKey?: string 
     // effects don't re-run on unrelated re-renders, so no manual dedup needed.
   }, [raw, degrade]);
 
-  const setTree = useCallback(
-    (next: FilterTree, opts?: { deleteParams?: string[] }) => {
-      const params = new URLSearchParams(searchParams.toString());
+  // EDGEX-239: an edit shows at once (`pending`) and is written to the URL ~500ms after the LAST edit, with
+  // history.replaceState (Next syncs useSearchParams from it): no server round-trip per tick. The fetch effects still read
+  // the URL tree, so they refetch once per burst.
+  const [pending, setPending] = useState<FilterTree | null>(null);
+  const pendingRef = useRef<{ tree: FilterTree; deleteParams: Set<string> } | null>(null);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const flushedRef = useRef(false);
+  const pathnameRef = useRef(pathname);
+  pathnameRef.current = pathname;
 
+  const flush = useCallback(() => {
+    if (timerRef.current) clearTimeout(timerRef.current);
+    timerRef.current = null;
+    const p = pendingRef.current;
+    if (!p) return;
+    pendingRef.current = null;
+    const params = new URLSearchParams(window.location.search);
+    if (isEmptyTree(p.tree)) params.delete(FILTER_PARAM);
+    else params.set(FILTER_PARAM, encodeFilterTree(p.tree));
+    // A scope param (e.g. `list`) moves in lockstep with `f` in the SAME write.
+    for (const key of p.deleteParams) params.delete(key);
+    const qs = params.toString();
+    const same = qs === window.location.search.replace(/^\?/, "");
+    if (same) {
+      setPending(null); // nothing changed in the URL (ticked then unticked): the URL tree is already right
+      return;
+    }
+    flushedRef.current = true;
+    window.history.replaceState(window.history.state, "", qs ? `${pathnameRef.current}?${qs}` : pathnameRef.current);
+  }, []);
+
+  // The URL caught up: the pending copy has done its job.
+  useEffect(() => {
+    if (flushedRef.current && !pendingRef.current) {
+      flushedRef.current = false;
+      setPending(null);
+    }
+  }, [raw]);
+
+  useEffect(() => {
+    flushers.add(flush);
+    return () => {
+      flushers.delete(flush);
+      flush(); // never lose a pick on unmount
+    };
+  }, [flush]);
+
+  const setTree = useCallback(
+    (next: FilterTree, opts?: { deleteParams?: string[]; immediate?: boolean }) => {
       if (isEmptyTree(next)) {
-        params.delete(FILTER_PARAM);
         if (persistKey) writePersisted(persistKey, null);
       } else {
         const encoded = encodeFilterTree(next);
         if (encoded.length > MAX_ENCODED_LEN) {
+          // Checked at tick time: the pick does not tick.
           toast.error("This filter has too many values to fit in a link — save it as a view instead.");
           return;
         }
-        params.set(FILTER_PARAM, encoded);
-        // Saved unconditionally alongside every real change (not just on
-        // unmount/interval) so storage is never stale relative to the URL —
-        // whichever navigation path brings the user back, it reflects the
-        // last thing they actually set, including an explicit clear above.
+        // Saved with every real change so storage is never stale relative to what the person set.
         if (persistKey) writePersisted(persistKey, encoded);
       }
-
-      // For a caller that needs a scope param (e.g. `list`) to move in lockstep
-      // with `f` in ONE navigation — e.g. a Stage filter outgrowing the tab it's
-      // locked to. Doing this as two separate router calls would race (the second
-      // read of `searchParams` may not see the first replace yet); folding it into
-      // this same call is what keeps it atomic.
-      for (const key of opts?.deleteParams ?? []) params.delete(key);
-
-      const qs = params.toString();
-      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+      const prev = pendingRef.current;
+      const deleteParams = new Set([...(prev?.deleteParams ?? []), ...(opts?.deleteParams ?? [])]);
+      // A removal (fewer conditions) or an empty tree is a deliberate action: write it now. Ticks are debounced.
+      const urlCount = tree.conditions.length + (tree.groups ?? []).length;
+      const nextCount = next.conditions.length + (next.groups ?? []).length;
+      const removal = isEmptyTree(next) || nextCount < (pending ? pending.conditions.length + (pending.groups ?? []).length : urlCount);
+      pendingRef.current = { tree: next, deleteParams };
+      setPending(next);
+      if (opts?.immediate || removal) {
+        flush();
+        return;
+      }
+      if (timerRef.current) clearTimeout(timerRef.current);
+      timerRef.current = setTimeout(flush, FILTER_URL_DEBOUNCE_MS);
     },
-    [searchParams, router, pathname, persistKey]
+    [persistKey, flush, tree, pending]
   );
 
   // Restore-from-storage: fires at most ONCE, the first time persistKey is
@@ -170,7 +230,7 @@ export function useAdvancedFilters(registry: FieldRegistry, persistKey?: string 
       writePersisted(persistKey, null); // stale/corrupt — don't keep re-checking it
       return;
     }
-    setTree(savedTree);
+    setTree(savedTree, { immediate: true });
     // Deliberately keyed on persistKey ONLY, not raw/registry/setTree too —
     // restoredRef is what actually enforces "only once"; re-running this
     // effect on every raw/registry/setTree identity change (which happens on
@@ -181,5 +241,5 @@ export function useAdvancedFilters(registry: FieldRegistry, persistKey?: string 
 
   const clear = useCallback(() => setTree(EMPTY_TREE), [setTree]);
 
-  return { tree, setTree, clear, encoded: raw };
+  return { tree, displayTree: pending ?? tree, flush, setTree, clear, encoded: raw };
 }

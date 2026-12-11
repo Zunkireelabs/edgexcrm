@@ -52,6 +52,15 @@ describe("ValuesPanel (EDGEX-236)", () => {
     expect(screen.getByTestId("filter-picked-count")).toHaveTextContent("2 picked");
   });
 
+  it("EDGEX-239: no keyboard-hint bar; Clear stays in a slim row on the right, and the keyboard still works", () => {
+    render(<Harness start={["offer"]} />);
+    for (const t of ["move", "pick", "Esc to close", "open"]) expect(screen.queryByText(new RegExp(`^${t}$|\\s${t}$`))).toBeNull();
+    expect(document.querySelector("kbd")).toBeNull();
+    const clear = screen.getByTestId("filter-clear");
+    expect(clear.parentElement?.className).toContain("h-9");
+    expect(clear.parentElement?.className).toContain("justify-end");
+  });
+
   it("hides the picked count at 0", () => {
     render(<Harness start={[]} />);
     expect(screen.queryByTestId("filter-picked-count")).toBeNull();
@@ -111,7 +120,7 @@ describe("FieldMenuPanel (EDGEX-236)", () => {
     expect(screen.getByRole("option", { name: /Stage/ })).toHaveTextContent("2");
     expect(screen.getByRole("option", { name: /Country/ })).not.toHaveTextContent(/\d/);
     expect(document.querySelectorAll("[role=option] svg").length).toBeGreaterThanOrEqual(4);
-    expect(screen.getByText("Esc to close")).toBeInTheDocument();
+    expect(screen.queryByText("Esc to close")).toBeNull(); // EDGEX-239: no keyboard-hint bar
   });
   it("no matching fields uses the No results state", () => {
     render(<FieldMenuPanel fields={FIELDS} mostUsedKeys={[]} onSelect={() => {}} />);
