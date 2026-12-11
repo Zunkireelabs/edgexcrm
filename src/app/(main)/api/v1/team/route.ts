@@ -1,4 +1,4 @@
-import { authenticateRequest, requireAdmin } from "@/lib/api/auth";
+import { authenticateRequest, requireAdmin, invalidateAuthCache } from "@/lib/api/auth";
 import { canSeeNav, deriveRole, resolvePermissions, normalizeRole, positionPermissionsFromEmbed } from "@/lib/api/permissions";
 import type { PositionPermissions } from "@/lib/api/permissions";
 import { scopedClient } from "@/lib/supabase/scoped";
@@ -167,6 +167,7 @@ export async function DELETE(request: Request) {
     return apiServiceUnavailable("Failed to remove team member");
   }
 
+  invalidateAuthCache(); // EDGEX-248: removal can change other managers' branchMemberIds
   log.info({ userId: body.user_id }, "Team member removed");
   return apiSuccess({ user_id: body.user_id, removed: true });
 }
@@ -338,6 +339,7 @@ export async function PATCH(request: Request) {
     log.error({ err: error }, "Failed to update team member");
     return apiServiceUnavailable("Failed to update team member");
   }
+  invalidateAuthCache(); // EDGEX-248: role/position/branch/suspension feed AuthContext (branch moves hit other managers too)
 
   if (body.position_id !== undefined) {
     Promise.all([

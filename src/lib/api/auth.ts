@@ -47,6 +47,40 @@ export async function buildUserAuthContext(
   tenantId?: string,
   email?: string,
 ): Promise<AuthContext | null> {
+  // EDGEX-248: every request used to pay a DB trip here. The built context is kept per process for AUTH_CACHE_TTL_MS;
+  // in-app writes that change it call invalidateAuthCache(). Keyed on email too so a caller never gets another's email.
+  const key = `${userId}|${tenantId ?? ""}|${email ?? ""}`;
+  const hit = authCache.get(key);
+  if (hit && hit.expires > Date.now()) return { ...hit.ctx };
+  authCache.delete(key);
+
+  const ctx = await loadUserAuthContext(userId, tenantId, email);
+  if (!ctx) return null; // never cache "no membership" / suspended
+  if (authCache.size >= AUTH_CACHE_MAX) authCache.delete(authCache.keys().next().value as string); // oldest first
+  authCache.set(key, { ctx, expires: Date.now() + AUTH_CACHE_TTL_MS });
+  return { ...ctx };
+}
+
+const AUTH_CACHE_TTL_MS = 30_000;
+const AUTH_CACHE_MAX = 1000;
+const authCache = new Map<string, { ctx: AuthContext; expires: number }>();
+
+/**
+ * Drop cached auth contexts after an in-app write that changes what loadUserAuthContext reads (role, position,
+ * branch, suspension, position permissions, branch membership). No arg = clear all — use it when the change can
+ * affect other users too (position permissions, branch moves change other managers' branchMemberIds).
+ * Per process only: a change made outside the app is picked up within AUTH_CACHE_TTL_MS.
+ */
+export function invalidateAuthCache(userId?: string): void {
+  if (userId === undefined) return authCache.clear();
+  for (const key of authCache.keys()) if (key.startsWith(`${userId}|`)) authCache.delete(key);
+}
+
+async function loadUserAuthContext(
+  userId: string,
+  tenantId?: string,
+  email?: string,
+): Promise<AuthContext | null> {
   // Use service client to bypass RLS for tenant lookup
   const serviceClient = await createServiceClient();
   let membershipQuery = serviceClient

@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { authenticateRequest, requireAdmin } from "@/lib/api/auth";
+import { authenticateRequest, requireAdmin, invalidateAuthCache } from "@/lib/api/auth";
 import { scopedClient } from "@/lib/supabase/scoped";
 import {
   apiSuccess,
@@ -116,6 +116,7 @@ export async function DELETE(
     return apiServiceUnavailable("Failed to delete branch");
   }
 
+  invalidateAuthCache(); // EDGEX-248: tenant_users.branch_id was set NULL by the FK
   log.info({ branchId: id }, "Branch deleted");
   return apiSuccess({ id, deleted: true });
 }
