@@ -4,6 +4,7 @@ import { getCurrentUserTenant, getFormConfigsForTenant, getBranches, getLeadList
 import { getCachedUser } from "@/lib/supabase/server";
 import { navGroupsCookieName, parseGroupsCookie } from "@/components/dashboard/nav-groups";
 import { DashboardShell } from "@/components/dashboard/shell";
+import { EmailComposeHost } from "@/industries/_shared/features/email/components/email-compose-host";
 import { RouteProgress } from "@/components/ui/route-progress";
 import { AIAssistantProvider } from "@/contexts/ai-assistant-context";
 import { SettingsModalProvider } from "@/contexts/settings-modal-context";
@@ -156,6 +157,8 @@ export default async function DashboardLayout({
             {modal}
             <RouteProgress />
           </DashboardShell>
+          {/* EDGEX-238: one EdgeX email pop-up for every Email button (education tenants; mailto elsewhere). */}
+          <EmailComposeHost industryId={tenantData.tenant.industry_id} currentUserId={user.id} enabled={getFeatureAccess(tenantData.tenant.industry_id, FEATURES.EMAIL)} />
         </GlobalSearchProvider>
       </SettingsModalProvider>
     </AIAssistantProvider>

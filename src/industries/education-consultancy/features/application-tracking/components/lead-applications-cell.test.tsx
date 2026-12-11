@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent, cleanup, act, within } from "@testing-library/react";
-import { LeadApplicationsCell, intakeLabel } from "./lead-applications-cell";
+import { LeadApplicationsCell, intakeLabel, applicationsMinWidth, APPLICATION_CHIP_MIN_PX } from "./lead-applications-cell";
 import type { LeadApplicationSummary } from "../lib/lead-application-summaries";
 
 // TruncatedText watches its size; jsdom has no ResizeObserver.
@@ -58,7 +58,7 @@ describe("LeadApplicationsCell with applications", () => {
       cleanup();
     }
   });
-  it("EDGEX-235 always one line: the row never wraps (nowrap, clipped, no row gap); chips shrink from their text size down to ~30px", () => {
+  it("EDGEX-235 always one line: the row never wraps (nowrap, clipped, no row gap); chips shrink from their text size down to 64px (EDGEX-240)", () => {
     show([app("a"), app("b"), app("c"), app("d"), app("e")]);
     const btn = screen.getByRole("button", { name: /applications for Ram Hari/ });
     expect(btn.className).toContain("flex-nowrap");
@@ -68,7 +68,7 @@ describe("LeadApplicationsCell with applications", () => {
     expect(btn.className).toContain("min-w-0");
     for (const chip of within(btn).getAllByTestId("application-chip")) {
       expect(chip.className).toContain("flex-[0_1_auto]");
-      expect(chip.className).toContain("min-w-[30px]");
+      expect(chip.className).toContain("min-w-[64px]");
       expect(chip.className).not.toContain("72px");
       expect(chip.className).not.toContain("max-w-fit");
     }
@@ -176,5 +176,18 @@ describe("intakeLabel", () => {
     expect(intakeLabel({ intake_term: null, intake_start_date: "2027-02-01" })).toBe("Feb 2027");
     expect(intakeLabel({ intake_term: null, intake_start_date: null })).toBe("Intake not set");
     expect(intakeLabel({ intake_term: null, intake_start_date: "garbage" })).toBe("Intake not set");
+  });
+});
+
+describe("EDGEX-240: the column minimum keeps every chip in view", () => {
+  it("each chip keeps at least ~4 letters and the dots (64px); the minimum grows with the widest row, 0 with no chips", () => {
+    expect(APPLICATION_CHIP_MIN_PX).toBe(64);
+    expect(applicationsMinWidth(0)).toBe(0);
+    const one = applicationsMinWidth(1), three = applicationsMinWidth(3), five = applicationsMinWidth(5);
+    expect(one).toBeGreaterThan(APPLICATION_CHIP_MIN_PX);
+    // at the minimum width, count + n chips at 64px + gaps + padding all fit: each extra chip costs exactly chip + gap
+    expect(three - one).toBe(2 * (APPLICATION_CHIP_MIN_PX + 6));
+    expect(five - three).toBe(2 * (APPLICATION_CHIP_MIN_PX + 6));
+    expect(applicationsMinWidth(Number.NaN)).toBe(0);
   });
 });

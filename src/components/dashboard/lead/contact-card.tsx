@@ -1,5 +1,6 @@
 "use client";
 
+import { composeOrMailto } from "@/industries/_shared/features/email/lib/compose-bus";
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import {
@@ -262,9 +263,7 @@ export function ContactCard({
   const showDisplayId = industryId === "education_consultancy" && !!lead.display_id;
 
   const handleEmailClick = () => {
-    if (lead.email) {
-      window.location.href = `mailto:${lead.email}`;
-    }
+    if (lead.email) void composeOrMailto({ to: lead.email, leadId: lead.id, firstName: lead.first_name, lastName: lead.last_name });
   };
 
   const handleCallClick = () => {

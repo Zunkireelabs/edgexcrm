@@ -11,10 +11,12 @@ import {
 } from "@/lib/api/response";
 import { createRequestLogger } from "@/lib/logger";
 import { scopedClient } from "@/lib/supabase/scoped";
+import { createServiceClient } from "@/lib/supabase/server";
 import { getFeatureAccess } from "@/industries/_loader";
 import { FEATURES } from "@/industries/_registry";
 import { createAuditLog, emitEvent } from "@/lib/api/audit";
-import { normalizeDestinations, normalizeFieldOfStudy, normalizeDegreeLevel } from "@/lib/leads/destination-normalize";
+import { canonicalizeDestinationsForTenant } from "@/lib/leads/destination-catalog";
+import { normalizeFieldOfStudy, normalizeDegreeLevel } from "@/lib/leads/destination-normalize";
 import { appliedDateForStage, type AppliedStageLike } from "@/industries/education-consultancy/features/application-tracking/lib/applied-date";
 import { tenantToday } from "@/lib/applications/applied-date";
 import { offerTypeForStageMove, type OfferStageLike } from "@/industries/education-consultancy/features/application-tracking/lib/offer-tag";
@@ -204,7 +206,7 @@ export async function PATCH(request: NextRequest, { params }: Props) {
     if (!Array.isArray(body.countries) || !body.countries.every((c) => typeof c === "string")) {
       return apiValidationError({ countries: ["Must be an array of strings"] });
     }
-    patch.countries = normalizeDestinations(body.countries);
+    patch.countries = await canonicalizeDestinationsForTenant(await createServiceClient(), auth.tenantId, body.countries);
   }
 
   // Stamp note authorship whenever the notes text actually changes (migration
