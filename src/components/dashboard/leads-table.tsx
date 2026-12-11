@@ -574,26 +574,27 @@ export function LeadsTable({
     () => (viewMode === "normal" && activeListSlug ? (leadLists.find((l) => l.slug === activeListSlug) ?? null) : null),
     [viewMode, activeListSlug, leadLists]
   );
+  // EDGEX-239: the UI shows `displayTree` (ticks appear at once); data code keeps the URL `tree`.
   const realStageCondition = useMemo(
-    () => advancedFilters.tree.conditions.find((c) => c.field === "stage") ?? null,
-    [advancedFilters.tree]
+    () => advancedFilters.displayTree.conditions.find((c) => c.field === "stage") ?? null,
+    [advancedFilters.displayTree]
   );
   const displayFilterTree: FilterTree = useMemo(() => {
-    if (!activeStageList || realStageCondition) return advancedFilters.tree;
+    if (!activeStageList || realStageCondition) return advancedFilters.displayTree;
     return {
-      ...advancedFilters.tree,
+      ...advancedFilters.displayTree,
       conditions: [
-        ...advancedFilters.tree.conditions,
+        ...advancedFilters.displayTree.conditions,
         { id: SYNTHETIC_STAGE_CONDITION_ID, field: "stage", op: "is", value: activeStageList.id },
       ],
     };
-  }, [activeStageList, realStageCondition, advancedFilters.tree]);
+  }, [activeStageList, realStageCondition, advancedFilters.displayTree]);
   // Row 2 (the chip strip) should show up whenever there's something to show —
   // a real `?f=` filter OR the synthetic current-tab chip — unlike
   // `advancedFilterActive` above, which stays narrowly "a real filter is set"
   // because it also gates the mount-time SSR-resync skip (see the effect below);
   // broadening that one would wrongly skip the resync on every plain tab visit.
-  const showAdvancedFilterChips = advancedFiltersEnabled && (!isEmptyTree(advancedFilters.tree) || !!activeStageList);
+  const showAdvancedFilterChips = advancedFiltersEnabled && (!isEmptyTree(advancedFilters.displayTree) || !!activeStageList);
 
   function stageConditionMatchesActiveList(cond: FilterCondition | undefined, list: LeadList): boolean {
     if (!cond) return false;

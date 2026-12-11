@@ -28,13 +28,9 @@ export const POP_SEP = "mx-1.5 my-1 h-px bg-black/[.06]";
 export const POP_SEARCH =
   "-mx-1 -mt-1 mb-1 flex h-9 items-center gap-2 rounded-t-[12px] border-b border-black/[.06] px-2.5 text-black/[.56]";
 
-/** Hint bar pinned to the bottom of a popover (keyboard hints + a trailing action). */
+/** Slim row pinned to the bottom of a popover (a trailing action such as Clear). */
 export const POP_FOOT =
   "-mx-1 -mb-1 mt-1 flex h-8 items-center gap-3 rounded-b-[12px] border-t border-black/[.06] px-2.5 text-[12px] text-black/[.56]";
-
-/** <kbd> inside POP_FOOT. */
-export const KBD =
-  "inline-flex h-4 min-w-4 items-center justify-center rounded-[4px] bg-black/[.06] px-1 text-[10.5px] font-medium text-black/[.63]";
 
 /**
  * Filter-only 14px checkbox (EDGEX-236). The global ui/checkbox stays as is until a later phase.
@@ -56,9 +52,9 @@ export const SEG_OPT_ON =
   "bg-white text-ds-ink shadow-[0_0_0_.5px_rgba(0,0,0,.06),0_1px_1px_-1px_rgba(0,0,0,.1),0_1px_2px_rgba(0,0,0,.05)] hover:text-ds-ink";
 
 /**
- * Pick-one trigger (Select + SearchableSelect share it so they cannot drift): 32px, 8px radius,
+ * Pick-one trigger (Select + SearchableSelect share it so they cannot drift): fills its column (w-full; inline/toolbar callers pass w-auto), 36px, 8px radius,
  * hairline ring, a darker ring when open/focused (no blue glow), red ring when invalid.
  */
 export const SELECT_TRIGGER =
-  "flex h-9 w-fit items-center justify-between gap-2 rounded-[8px] bg-white px-2.5 text-left text-[14px] !font-normal font-[inherit] whitespace-nowrap text-ds-ink outline-none shadow-[0_0_0_.5px_rgba(0,0,0,.14),0_1px_2px_rgba(0,0,0,.05)] transition-shadow data-[placeholder]:text-black/[.40] focus-visible:shadow-[0_0_0_1px_rgba(0,0,0,.28)] data-[state=open]:shadow-[0_0_0_1px_rgba(0,0,0,.28)] aria-expanded:shadow-[0_0_0_1px_rgba(0,0,0,.28)] aria-invalid:bg-[#fffafa] aria-invalid:shadow-[0_0_0_1px_rgba(240,68,56,.55)] disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0";
+  "flex h-9 w-full items-center justify-between gap-2 rounded-[8px] bg-white px-2.5 text-left text-[14px] !font-normal font-[inherit] whitespace-nowrap text-ds-ink outline-none shadow-[0_0_0_.5px_rgba(0,0,0,.14),0_1px_2px_rgba(0,0,0,.05)] transition-shadow data-[placeholder]:text-black/[.40] focus-visible:shadow-[0_0_0_1px_rgba(0,0,0,.28)] data-[state=open]:shadow-[0_0_0_1px_rgba(0,0,0,.28)] aria-expanded:shadow-[0_0_0_1px_rgba(0,0,0,.28)] aria-invalid:bg-[#fffafa] aria-invalid:shadow-[0_0_0_1px_rgba(240,68,56,.55)] disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0";
 export const SELECT_TRIGGER_SM = "h-8";
