@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { createServiceClient } from "@/lib/supabase/server";
-import { authenticateRequest, requireLeadBranchAccess } from "@/lib/api/auth";
+import { authenticateRequest, requireLeadBranchAccess, isLeadAssignee } from "@/lib/api/auth";
 import { getLeadMembership } from "@/lib/leads/branch-membership";
 import { shouldRestrictToSelf } from "@/lib/api/permissions";
 import {
@@ -37,7 +37,7 @@ export async function DELETE(
 
   // Counselor: own-only; branch-manager: membership-based
   const membership = await getLeadMembership(supabase, auth.tenantId, leadId);
-  if (shouldRestrictToSelf(auth.permissions) && !(membership.some((m) => m.assigned_to === auth.userId) || lead.assigned_to === auth.userId)) return apiNotFound("Lead");
+  if (shouldRestrictToSelf(auth.permissions) && !isLeadAssignee(auth, lead, membership)) return apiNotFound("Lead");
   if (!requireLeadBranchAccess(auth, lead, membership)) return apiNotFound("Lead");
 
   // Get the activity first to check ownership

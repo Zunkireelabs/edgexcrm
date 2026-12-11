@@ -1,8 +1,8 @@
 import { NextRequest } from "next/server";
 import { createServiceClient } from "@/lib/supabase/server";
-import { authenticateRequest, requireLeadBranchAccess } from "@/lib/api/auth";
-import { getLeadMembership } from "@/lib/leads/branch-membership";
-import { shouldRestrictToSelf } from "@/lib/api/permissions";
+import { authenticateRequest } from "@/lib/api/auth";
+import { canViewLead, type ViewableLead } from "@/lib/ai/tools/universal/lib/lead-visibility";
+import { scopedClient } from "@/lib/supabase/scoped";
 import {
   apiSuccess,
   apiUnauthorized,
@@ -30,7 +30,7 @@ export async function GET(
 
   const { data: lead } = await supabase
     .from("leads")
-    .select("id, assigned_to, branch_id")
+    .select("id, assigned_to, branch_id, pipeline_id, list_id")
     .eq("id", id)
     .eq("tenant_id", auth.tenantId)
     .is("deleted_at", null)
@@ -38,10 +38,8 @@ export async function GET(
 
   if (!lead) return apiNotFound("Lead");
 
-  // Counselor: own-only; branch-manager: membership-based
-  const membership = await getLeadMembership(supabase, auth.tenantId, id);
-  if (shouldRestrictToSelf(auth.permissions) && !(membership.some((m) => m.assigned_to === auth.userId) || lead.assigned_to === auth.userId)) return apiNotFound("Lead");
-  if (!requireLeadBranchAccess(auth, lead, membership)) return apiNotFound("Lead");
+  // Same rule as the lead page itself (GET /api/v1/leads/[id]).
+  if (!(await canViewLead(await scopedClient(auth), auth, lead as ViewableLead))) return apiNotFound("Lead");
 
   const { data, error } = await supabase
     .from("lead_submissions")

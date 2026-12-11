@@ -8,11 +8,22 @@ const isLeadCollaboratorMock = vi.fn(async () => false);
 const createAuditLogMock = vi.fn(async () => {});
 const createNotificationsExceptMock = vi.fn(async () => {});
 
-vi.mock("@/lib/leads/branch-membership", () => ({
-  getLeadMembership: getLeadMembershipMock,
-}));
-vi.mock("@/lib/leads/collaborators", () => ({
-  isLeadCollaborator: isLeadCollaboratorMock,
+// The access gate is the real canViewLead (same rule as the lead page); its two
+// lookups (lead_branches roster, lead_collaborators) are answered by these mocks.
+function fakeScopedTable(table: string) {
+  const b = {
+    select: () => b,
+    eq: () => b,
+    maybeSingle: async () => ({ data: (await isLeadCollaboratorMock()) ? { lead_id: "lead-1" } : null, error: null }),
+    then: (resolve: (v: { data: unknown; error: unknown }) => void) => {
+      if (table !== "lead_branches") throw new Error(`unexpected scoped table ${table}`);
+      void getLeadMembershipMock().then((data) => resolve({ data, error: null }));
+    },
+  };
+  return b;
+}
+vi.mock("@/lib/supabase/scoped", () => ({
+  scopedClient: async () => ({ from: fakeScopedTable }),
 }));
 vi.mock("@/lib/api/audit", () => ({
   createAuditLog: createAuditLogMock,
@@ -131,10 +142,10 @@ function fixtureAuth(overrides: Partial<AuthContext> = {}): AuthContext {
     positionSlug: null,
     branchId: null,
     branchMemberIds: [],
-    permissions: { leadScope: "all" } as unknown as ResolvedPermissions,
     plan: "free",
     entitlements: {} as AuthContext["entitlements"],
     ...overrides,
+    permissions: { leadScope: "all", pipelineAccess: "all", ...overrides.permissions } as unknown as ResolvedPermissions,
   };
 }
 

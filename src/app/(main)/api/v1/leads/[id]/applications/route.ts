@@ -1,8 +1,8 @@
 import { NextRequest } from "next/server";
 import { createServiceClient } from "@/lib/supabase/server";
-import { authenticateRequest, requireLeadBranchAccess } from "@/lib/api/auth";
+import { authenticateRequest, requireLeadBranchAccess, isLeadAssignee } from "@/lib/api/auth";
+import { canViewLead, type ViewableLead } from "@/lib/ai/tools/universal/lib/lead-visibility";
 import { getLeadMembership } from "@/lib/leads/branch-membership";
-import { isLeadCollaborator } from "@/lib/leads/collaborators";
 import { shouldRestrictToSelf } from "@/lib/api/permissions";
 import { canCreateOrReorderApplications } from "@/lib/api/applications";
 import { checkLeadProfileCompleteness } from "@/lib/leads/profile-completeness";
@@ -50,7 +50,7 @@ export async function GET(_request: NextRequest, context: RouteContext) {
   // Verify lead exists and belongs to tenant
   const { data: lead } = await supabase
     .from("leads")
-    .select("id, assigned_to, branch_id")
+    .select("id, assigned_to, branch_id, pipeline_id, list_id")
     .eq("id", id)
     .eq("tenant_id", auth.tenantId)
     .is("deleted_at", null)
@@ -58,25 +58,11 @@ export async function GET(_request: NextRequest, context: RouteContext) {
 
   if (!lead) return apiNotFound("Lead");
 
-  const leadRow = lead as { id: string; assigned_to: string | null; branch_id: string | null };
-
-  // Counselor: own leads only; branch-manager: membership-based. Lead collaborators
-  // (ever-assigned, incl. reassigned away) keep VIEW access — mirrors the lead-detail
-  // view scope which already admits collaborators.
-  const membership = await getLeadMembership(supabase, auth.tenantId, id);
-  const isRestrictedAndUnassigned =
-    shouldRestrictToSelf(auth.permissions) &&
-    !(
-      membership.some((m: { assigned_to: string | null }) => m.assigned_to === auth.userId) ||
-      leadRow.assigned_to === auth.userId
-    );
-  if (isRestrictedAndUnassigned) {
-    if (!(await isLeadCollaborator(supabase, auth.tenantId, id, auth.userId))) return apiNotFound("Lead");
-  } else if (!requireLeadBranchAccess(auth, leadRow, membership)) {
-    if (!(await isLeadCollaborator(supabase, auth.tenantId, id, auth.userId))) return apiNotFound("Lead");
-  }
+  const leadRow = lead as ViewableLead;
 
   const db = await scopedClient(auth);
+  // Same rule as the lead page itself (GET /api/v1/leads/[id]).
+  if (!(await canViewLead(db, auth, leadRow))) return apiNotFound("Lead");
   const { data, error } = await db
     .from("applications")
     .select("*, application_stages!applications_stage_id_fkey(id,name,slug,color,position,terminal_type)")
@@ -177,10 +163,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
   const membership = await getLeadMembership(supabase, auth.tenantId, id);
   if (
     shouldRestrictToSelf(auth.permissions) &&
-    !(
-      leadRow.assigned_to === auth.userId ||
-      membership.some((m: { assigned_to: string | null }) => m.assigned_to === auth.userId)
-    )
+    !isLeadAssignee(auth, leadRow, membership)
   ) {
     return apiNotFound("Lead");
   }

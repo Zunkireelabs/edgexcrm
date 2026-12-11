@@ -1,8 +1,7 @@
 import { createServiceClient } from "@/lib/supabase/server";
-import { requireLeadBranchAccess, isOwnBranchContact, type AuthContext } from "@/lib/api/auth";
-import { getLeadMembership } from "@/lib/leads/branch-membership";
-import { isLeadCollaborator } from "@/lib/leads/collaborators";
-import { shouldRestrictToSelf } from "@/lib/api/permissions";
+import { scopedClient } from "@/lib/supabase/scoped";
+import { isOwnBranchContact, type AuthContext } from "@/lib/api/auth";
+import { canViewLead, type ViewableLead } from "@/lib/ai/tools/universal/lib/lead-visibility";
 import { createNotificationsExcept, NotificationTypes } from "@/lib/notifications";
 import { createAuditLog } from "@/lib/api/audit";
 import { createRequestLogger } from "@/lib/logger";
@@ -58,7 +57,7 @@ export async function createLeadNote(
 
   const { data: lead } = await supabase
     .from("leads")
-    .select("id, first_name, last_name, assigned_to, branch_id, tags")
+    .select("id, first_name, last_name, assigned_to, branch_id, pipeline_id, list_id, tags")
     .eq("id", leadId)
     .eq("tenant_id", auth.tenantId)
     .is("deleted_at", null)
@@ -66,16 +65,11 @@ export async function createLeadNote(
 
   if (!lead) return { kind: "not_found" };
 
-  // Exception: walk-in "other" contacts are writable by any user in their branch.
-  const membership = await getLeadMembership(supabase, auth.tenantId, leadId);
-  if (
-    shouldRestrictToSelf(auth.permissions) &&
-    !isOwnBranchContact(auth, lead) &&
-    !(membership.some((m) => m.assigned_to === auth.userId) || lead.assigned_to === auth.userId) &&
-    !(await isLeadCollaborator(supabase, auth.tenantId, leadId, auth.userId))
-  )
+  // Anyone who can see the lead (same rule as GET /api/v1/leads/[id], collaborators
+  // included) may add a note. Exception: walk-in "other" contacts are writable by
+  // any user in their branch.
+  if (!isOwnBranchContact(auth, lead) && !(await canViewLead(await scopedClient(auth), auth, lead as ViewableLead)))
     return { kind: "not_found" };
-  if (!requireLeadBranchAccess(auth, lead, membership)) return { kind: "not_found" };
 
   const content = input.content.trim();
   if (!content) {

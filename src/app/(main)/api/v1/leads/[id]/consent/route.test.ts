@@ -28,6 +28,8 @@ vi.mock("@/lib/api/auth", async () => {
   };
 });
 vi.mock("@/lib/supabase/scoped", () => ({ scopedClient: scopedClientMock }));
+const canViewLeadMock = vi.fn(async () => true);
+vi.mock("@/lib/ai/tools/universal/lib/lead-visibility", () => ({ canViewLead: canViewLeadMock }));
 vi.mock("@/lib/supabase/server", () => ({ createServiceClient: async () => serviceClient() }));
 vi.mock("@/industries/_loader", () => ({ getFeatureAccess: () => true }));
 vi.mock("@/lib/leads/branch-membership", () => ({ getLeadMembership: async () => [] }));
