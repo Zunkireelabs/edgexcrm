@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { createClient } from "@/lib/supabase/client";
+import { watchUserChange } from "@/lib/supabase/on-user-change";
 import {
   DESTINATIONS,
   FIELDS_OF_STUDY,
@@ -19,31 +19,16 @@ let generation = 0; // bumped by invalidate so an older fetch finishing late can
 const subscribers = new Set<(raw: RawLists) => void>();
 
 // The lists are tenant data and logout/login are client navigations (no page reload), so the module state outlives the
-// session. Watch the browser auth state once and drop the shared lists whenever the signed-in user changes or signs out;
-// if the watch cannot be set up, nothing is cached at all (fail closed).
+// session: drop it when the signed-in user changes or signs out. If the watch cannot be set up, nothing is cached.
 let watching = false;
-let ownerId: string | null | undefined; // undefined until the first auth event gives the baseline
 function dropShared() {
   generation++;
   cache = null;
   inflight = null;
 }
-function watchAuth() {
-  if (watching || typeof window === "undefined") return;
-  try {
-    createClient().auth.onAuthStateChange((event, session) => {
-      const uid = session?.user?.id ?? null;
-      if (ownerId !== undefined && (event === "SIGNED_OUT" || uid !== ownerId)) dropShared();
-      ownerId = uid;
-    });
-    watching = true;
-  } catch {
-    // no auth client (e.g. missing env): stay uncached
-  }
-}
 
 function loadTaxonomy(): Promise<RawLists> {
-  watchAuth();
+  if (!watching) watching = watchUserChange(dropShared);
   if (cache && Date.now() - cache.at < TAXONOMY_TTL_MS) return Promise.resolve(cache.raw);
   if (inflight) return inflight;
   const myGeneration = generation;
@@ -87,7 +72,6 @@ export function __resetEduTaxonomyForTests(): void {
   dropShared();
   subscribers.clear();
   watching = false;
-  ownerId = undefined;
 }
 
 interface EduTaxonomy {

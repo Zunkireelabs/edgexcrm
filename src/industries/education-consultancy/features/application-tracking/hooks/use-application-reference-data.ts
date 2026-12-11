@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
 import { sameDestination } from "@/lib/leads/destination-normalize";
+import { watchUserChange } from "@/lib/supabase/on-user-change";
 
 export interface AgentOption {
   id: string;
@@ -144,10 +145,11 @@ async function fetchReferenceData(): Promise<{ data: ReferenceData; failed: stri
 // the session. Also guards against a slow load resolving after a local
 // mutation (e.g. addPartnerCollege) by checking cacheVersion before writing.
 function loadReferenceData(): Promise<ReferenceData> {
+  ensureUserWatch();
   const startVersion = cacheVersion;
-  const promise = fetchReferenceData().then(({ data, failed }) => {
-    inFlight = null;
-    if (failed.length === 0 && cacheVersion === startVersion) {
+  const promise: Promise<ReferenceData> = fetchReferenceData().then(({ data, failed }) => {
+    if (inFlight === promise) inFlight = null; // a drop may already have replaced it
+    if (watching && failed.length === 0 && cacheVersion === startVersion) {
       cache = data;
     }
     return cache ?? data;
@@ -163,9 +165,32 @@ export function invalidateApplicationReferenceData() {
   cacheVersion++;
 }
 
+/** Test-only: forget all shared state between tests. */
+export function __resetApplicationReferenceDataForTests() {
+  dropAllReferenceData();
+  watching = false;
+}
+
 // ── Programs cache (keyed by university_id) ─────────────────────────────────
 const programsCache = new Map<string, ProgramOption[]>();
 const programsInFlight = new Map<string, Promise<ProgramOption[]>>();
+let programsVersion = 0; // bumped on a user change so a late program fetch is not put back
+
+// EDGEX-258: all of the above is tenant data and logout/login never reload the page, so drop it all when the
+// signed-in user changes or signs out. If the watch cannot be set up, nothing is cached (fail closed).
+// Mounted instances are not repainted: on logout they unmount, and the next mount refetches.
+let watching = false;
+function dropAllReferenceData() {
+  cache = null;
+  inFlight = null;
+  cacheVersion++;
+  programsCache.clear();
+  programsInFlight.clear();
+  programsVersion++;
+}
+function ensureUserWatch() {
+  if (!watching) watching = watchUserChange(dropAllReferenceData);
+}
 const programSubscribers = new Set<(universityId: string, programs: ProgramOption[]) => void>();
 function broadcastPrograms(universityId: string, programs: ProgramOption[]) {
   programSubscribers.forEach((setter) => setter(universityId, programs));
@@ -179,9 +204,11 @@ async function fetchProgramsForUniversity(universityId: string): Promise<Program
 }
 
 function loadPrograms(universityId: string): Promise<ProgramOption[]> {
-  const promise = fetchProgramsForUniversity(universityId).then((result) => {
-    programsInFlight.delete(universityId);
-    programsCache.set(universityId, result);
+  ensureUserWatch();
+  const startVersion = programsVersion;
+  const promise: Promise<ProgramOption[]> = fetchProgramsForUniversity(universityId).then((result) => {
+    if (programsInFlight.get(universityId) === promise) programsInFlight.delete(universityId);
+    if (watching && programsVersion === startVersion) programsCache.set(universityId, result);
     return result;
   });
   programsInFlight.set(universityId, promise);
@@ -329,7 +356,7 @@ export function useApplicationReferenceData(enabled: boolean = true) {
       const created = json.data as ProgramOption;
       const existing = programsCache.get(universityId) ?? [];
       const updated = [...existing.filter((p) => p.id !== created.id), created].sort((a, b) => a.name.localeCompare(b.name));
-      programsCache.set(universityId, updated);
+      if (watching) programsCache.set(universityId, updated);
       broadcastPrograms(universityId, updated);
       toast.success(`"${name}" added to programs`);
       return created;
