@@ -107,6 +107,15 @@ describe("POST /api/v1/applications — stage + pipeline wiring", () => {
     expect(inserted.current).toMatchObject({ stage_id: "entry-uk", status: "uk-shortlisted", pipeline_id: "pipe-uk" });
   });
 
+  it("EDGEX-241: the pipeline is picked from the CLEANED countries (flags and lists stripped), the same list that is stored", async () => {
+    alignMock.mockResolvedValue({ stageId: "entry-uk", stageSlug: "uk-shortlisted", pipelineId: "pipe-uk" });
+    const res = await POST(post({ lead_id: "lead-1", countries: ["🇬🇧 UK, 🇮🇳 India"] }));
+    expect(res.status).toBe(201);
+    const args = alignMock.mock.calls[0][2];
+    expect(args.countries).toEqual(["UK", "India"]); // the same pipeline a plain "UK" first country gets
+    expect(inserted.current).toMatchObject({ countries: ["UK", "India"], pipeline_id: "pipe-uk" });
+  });
+
   it("never stores a client-supplied pipeline_id", async () => {
     alignMock.mockResolvedValue({ stageId: "entry-uk", stageSlug: "uk-shortlisted", pipelineId: "pipe-uk" });
     await POST(post({ lead_id: "lead-1", countries: ["UK"], pipeline_id: "pipe-evil" }));

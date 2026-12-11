@@ -29,7 +29,8 @@ import { appliedDateForNewApplication } from "@/lib/applications/applied-date";
 import { getFeatureAccess } from "@/industries/_loader";
 import { FEATURES } from "@/industries/_registry";
 import { createAuditLog, emitEvent } from "@/lib/api/audit";
-import { normalizeDestinations, normalizeFieldOfStudy, normalizeDegreeLevel } from "@/lib/leads/destination-normalize";
+import { canonicalizeDestinationsForTenant } from "@/lib/leads/destination-catalog";
+import { normalizeFieldOfStudy, normalizeDegreeLevel } from "@/lib/leads/destination-normalize";
 import { touchLeadUpdatedAt } from "@/lib/leads/touch-updated-at";
 
 interface RouteContext {
@@ -279,10 +280,13 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
   // Resolve the pipeline from the first declared country (server-side only — never trust a
   // client-supplied pipeline_id) and make sure the stage belongs to it. Shared with the global create route.
-  const countries = body.countries as string[] | undefined;
+  // EDGEX-241: clean ONCE (split, no flags, catalog spelling); the same cleaned list picks the pipeline and is stored.
+  const countries = Array.isArray(body.countries) && body.countries.every((c) => typeof c === "string")
+    ? await canonicalizeDestinationsForTenant(supabase, auth.tenantId, body.countries as string[])
+    : undefined;
   const aligned = await alignStageToCountryPipeline(supabase, db, {
     tenantId: auth.tenantId,
-    countries: Array.isArray(countries) && countries.every((c) => typeof c === "string") ? countries : undefined,
+    countries,
     stageId,
     stageSlug,
   });
@@ -318,7 +322,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     }
     // Same normalization as leads.destinations — strip decoration, dedupe, never
     // rewrite to a different spelling than the tenant's own catalog.
-    insert.countries = normalizeDestinations(body.countries);
+    insert.countries = countries ?? [];
   }
   if (body.application_deadline) insert.application_deadline = String(body.application_deadline);
   if (body.application_fee_paid !== undefined) insert.application_fee_paid = Boolean(body.application_fee_paid);

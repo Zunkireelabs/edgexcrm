@@ -1,5 +1,6 @@
 "use client";
 
+import { composeOrMailto } from "@/industries/_shared/features/email/lib/compose-bus";
 import { useState } from "react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
@@ -129,7 +130,7 @@ export function LeadCard({ lead, disabled, pipelineId, onMovedToPipeline, assign
   };
 
   const handleEmailClick = () => {
-    if (lead.email) window.location.href = `mailto:${lead.email}`;
+    if (lead.email) void composeOrMailto({ to: lead.email, leadId: lead.id, firstName: lead.first_name, lastName: lead.last_name });
   };
 
   const handlePhoneClick = () => {

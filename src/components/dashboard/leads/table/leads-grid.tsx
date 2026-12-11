@@ -175,7 +175,9 @@ export function LeadsGrid(props: LeadsGridProps) {
   // would re-open it. Remember the key for a moment so that echo is swallowed.
   const justClosed = useRef<string | null>(null);
 
-  const widthOf = useCallback((col: LeadColumn) => widths[col.key] ?? col.v2?.width ?? DEFAULT_COLUMN_WIDTH, [widths]);
+  // EDGEX-240: a column may carry its own minimum (Applications: every chip stays in view). Never below the global MIN_WIDTH.
+  const minWidthOf = useCallback((col: LeadColumn) => Math.max(MIN_WIDTH, Math.ceil(col.v2?.minWidth?.(leads, ctx) ?? 0)), [leads, ctx]);
+  const widthOf = useCallback((col: LeadColumn) => Math.max(minWidthOf(col), widths[col.key] ?? col.v2?.width ?? DEFAULT_COLUMN_WIDTH), [widths, minWidthOf]);
   const titleOf = useCallback((col: LeadColumn) => labels[col.key] ?? col.v2?.label ?? col.label, [labels]);
   const defaultTitleOf = (col: LeadColumn) => col.v2?.label ?? col.label;
 
@@ -194,11 +196,11 @@ export function LeadsGrid(props: LeadsGridProps) {
   }, [onPreviewToggle]);
 
   // Drag-to-resize (min 60px). The handle never opens the column menu.
-  const drag = useRef<{ key: string; startX: number; startWidth: number } | null>(null);
-  const startResize = useCallback((e: ReactMouseEvent<HTMLSpanElement>, key: string, current: number) => {
+  const drag = useRef<{ key: string; startX: number; startWidth: number; min: number } | null>(null);
+  const startResize = useCallback((e: ReactMouseEvent<HTMLSpanElement>, key: string, current: number, min: number) => {
     e.preventDefault();
     e.stopPropagation();
-    drag.current = { key, startX: e.clientX, startWidth: current };
+    drag.current = { key, startX: e.clientX, startWidth: current, min };
     document.body.style.cursor = "col-resize";
     document.body.style.userSelect = "none";
   }, []);
@@ -206,7 +208,7 @@ export function LeadsGrid(props: LeadsGridProps) {
     function onMove(e: MouseEvent) {
       const d = drag.current;
       if (!d) return;
-      onWidthChange(d.key, Math.max(MIN_WIDTH, Math.round(d.startWidth + e.clientX - d.startX)));
+      onWidthChange(d.key, Math.max(d.min, Math.round(d.startWidth + e.clientX - d.startX)));
     }
     function onUp() {
       if (!drag.current) return;
@@ -364,7 +366,7 @@ export function LeadsGrid(props: LeadsGridProps) {
                   <span
                     role="separator"
                     aria-orientation="vertical"
-                    onMouseDown={(e) => startResize(e, col.key, width)}
+                    onMouseDown={(e) => startResize(e, col.key, width, minWidthOf(col))}
                     onClick={(e) => e.stopPropagation()}
                     className="absolute right-0 top-0 z-10 h-full w-1.5 cursor-col-resize touch-none select-none hover:bg-ds-accent/40 active:bg-ds-accent/60"
                   />
