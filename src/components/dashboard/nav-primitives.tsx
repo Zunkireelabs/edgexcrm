@@ -24,7 +24,7 @@ export function NavIcon({ icon: IconCmp, active = false }: { icon: Icon; active?
  * key={children} remounts it when the count changes, so it pops in (EDGEX-253); it also pops on first paint. */
 export function NavCountPill({ children }: { children: ReactNode }) {
   return (
-    <span key={String(children)} className="animate-in zoom-in-75 duration-300 ml-auto grid h-4 min-w-4 shrink-0 place-items-center rounded-md bg-ds-accent px-1 text-xs font-medium leading-4 tabular-nums text-white">
+    <span key={String(children)} className="animate-in zoom-in-75 duration-300 motion-reduce:animate-none ml-auto grid h-4 min-w-4 shrink-0 place-items-center rounded-md bg-ds-accent px-1 text-xs font-medium leading-4 tabular-nums text-white">
       {children}
     </span>
   );
@@ -37,12 +37,12 @@ export function NavCountPill({ children }: { children: ReactNode }) {
 // tracking, 6px icon gap, 8px/4px side padding. Hover is the --sidebar-row-hover fill; the active row has no fill of
 // its own: it renders <ActiveRowCard />, a raised card that glides between rows (EDGEX-253). `relative isolate` holds it.
 export const NAV_ROW =
-  "relative isolate flex h-7 w-full shrink-0 items-center gap-1.5 rounded-[9px] pl-2 pr-1 text-sm font-medium leading-5 tracking-[-0.07px] transition-[background-color,scale] active:scale-[0.985]";
+  "relative isolate flex h-7 w-full shrink-0 items-center gap-1.5 rounded-[9px] pl-2 pr-1 text-sm font-medium leading-5 tracking-[-0.07px] transition-[background-color,scale] active:scale-[0.985] motion-reduce:active:scale-100";
 export const NAV_ROW_IDLE = "text-ds-ink hover:bg-[var(--sidebar-row-hover)]";
 export const NAV_ROW_ACTIVE = "text-ds-ink";
 export const navRowTone = (active: boolean) => (active ? NAV_ROW_ACTIVE : NAV_ROW_IDLE);
 export const NAV_ROW_COLLAPSED = "justify-center px-0";
-const SUB_ROW = "relative isolate flex h-7 w-full shrink-0 items-center rounded-[9px] px-2 text-sm font-medium leading-5 tracking-[-0.07px] transition-[background-color,color,scale] active:scale-[0.985]";
+const SUB_ROW = "relative isolate flex h-7 w-full shrink-0 items-center rounded-[9px] px-2 text-sm font-medium leading-5 tracking-[-0.07px] transition-[background-color,color,scale] active:scale-[0.985] motion-reduce:active:scale-100";
 const SUB_IDLE = "text-ds-muted hover:bg-[var(--sidebar-row-hover)] hover:text-ds-ink";
 const SUB_ACTIVE = "text-ds-ink";
 // The rail flyout is a popover, not the sidebar: its active row keeps the plain fill (no gliding card there).
@@ -71,7 +71,7 @@ export function ActiveRowCard() {
 function Collapse({ open, className, children }: { open: boolean; className?: string; children: ReactNode }) {
   return (
     <div
-      className="grid shrink-0 transition-[grid-template-rows,opacity] duration-200 ease-[var(--ease-soft)]"
+      className="grid shrink-0 transition-[grid-template-rows,opacity] duration-200 ease-[var(--ease-soft)] motion-reduce:transition-none"
       style={{ gridTemplateRows: open ? "1fr" : "0fr", opacity: open ? 1 : 0 }}
       inert={!open}
     >
@@ -117,7 +117,7 @@ export function NavGroup({
           size={12}
           aria-hidden
           className={cn(
-            "shrink-0 text-ds-faint transition-[rotate,opacity] duration-200 ease-[var(--ease-soft)]",
+            "shrink-0 text-ds-faint transition-[rotate,opacity] duration-200 ease-[var(--ease-soft)] motion-reduce:transition-none",
             open ? "opacity-0 group-hover/hdr:opacity-100 group-focus-visible/hdr:opacity-100" : "-rotate-90",
           )}
         />

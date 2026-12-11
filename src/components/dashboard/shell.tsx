@@ -911,7 +911,7 @@ export function DashboardShell({
         {/* Bottom fade — signals more nav items below (EDGEX-253) */}
         <div
           aria-hidden
-          className={`pointer-events-none absolute bottom-0 left-0 right-0 h-6 z-10 transition-opacity duration-200 ${
+          className={`pointer-events-none absolute bottom-0 left-0 right-0 h-6 z-10 transition-opacity duration-200 motion-reduce:transition-none ${
             navMoreBelow ? "opacity-100" : "opacity-0"
           }`}
           style={{

@@ -22,7 +22,7 @@ export function SidebarTip({ label, enabled = true, children }: SidebarTipProps)
   return (
     <Tooltip>
       <TooltipTrigger asChild>{children}</TooltipTrigger>
-      <TooltipContent side="right" sideOffset={8} className="z-[100] !zoom-in-100 data-[side=right]:!slide-in-from-left-0.5 data-[state=closed]:!zoom-out-100 duration-[140ms] ease-[var(--ease-soft)]">
+      <TooltipContent side="right" sideOffset={8} className="z-[100] !zoom-in-100 data-[side=right]:!slide-in-from-left-0.5 data-[state=closed]:!zoom-out-100 duration-[140ms] ease-[var(--ease-soft)] motion-reduce:animate-none">
         {label}
       </TooltipContent>
     </Tooltip>

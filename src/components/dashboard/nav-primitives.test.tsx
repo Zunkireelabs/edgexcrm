@@ -30,4 +30,9 @@ describe("NavGroup (EDGEX-253)", () => {
     expect(screen.getByRole("button", { name: "Grow" })).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByText("Outreach").closest("[inert]")).toBeNull();
   });
+
+  it("the slide is switched off for reduce-motion users", () => {
+    render(group(false));
+    expect(screen.getByText("Outreach").closest("[inert]")).toHaveClass("motion-reduce:transition-none");
+  });
 });
