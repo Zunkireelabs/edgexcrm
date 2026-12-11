@@ -4,7 +4,8 @@ import { authenticateRequest } from "@/lib/api/auth";
 import { canViewLead, type ViewableLead } from "@/lib/ai/tools/universal/lib/lead-visibility";
 import { scopedClient } from "@/lib/supabase/scoped";
 import { getMentionableUserIds } from "@/lib/leads/mentionable-users";
-import { apiSuccess, apiUnauthorized, apiNotFound } from "@/lib/api/response";
+import { apiSuccess, apiUnauthorized, apiNotFound, apiServiceUnavailable } from "@/lib/api/response";
+import { createRequestLogger } from "@/lib/logger";
 
 /**
  * GET /api/v1/leads/[id]/mentionable-users
@@ -20,6 +21,11 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
+  const log = createRequestLogger({
+    requestId: crypto.randomUUID(),
+    method: "GET",
+    path: `/api/v1/leads/${id}/mentionable-users`,
+  });
 
   const auth = await authenticateRequest();
   if (!auth) return apiUnauthorized();
@@ -41,7 +47,13 @@ export async function GET(
   const db = await scopedClient(auth);
   if (!(await canViewLead(db, auth, lead as ViewableLead))) return apiNotFound("Lead");
 
-  const memberIds = await getMentionableUserIds(db, lead as ViewableLead);
+  let memberIds: string[];
+  try {
+    memberIds = await getMentionableUserIds(db, lead as ViewableLead);
+  } catch (err) {
+    log.error({ err }, "Failed to fetch mentionable users");
+    return apiServiceUnavailable("Failed to load people to mention");
+  }
 
   // Enrich with names/emails from auth.users (service-only admin API).
   const { data: authData } = await supabase.auth.admin.listUsers({ perPage: 1000 });

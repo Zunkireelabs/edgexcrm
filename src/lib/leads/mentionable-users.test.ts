@@ -5,7 +5,7 @@ import { getMentionableUserIds } from "./mentionable-users";
 // No DB: a fake ScopedClient over in-memory tables (tenant filter is the wrapper's job, so not modelled).
 type Row = Record<string, unknown>;
 
-function fakeDb(tables: Record<string, Row[]>) {
+function fakeDb(tables: Record<string, Row[]>, failTable?: string) {
   return {
     from(table: string) {
       const filters: Array<(r: Row) => boolean> = [];
@@ -13,8 +13,12 @@ function fakeDb(tables: Record<string, Row[]>) {
         select: () => chain,
         eq: (col: string, val: unknown) => (filters.push((r) => r[col] === val), chain),
         in: (col: string, vals: unknown[]) => (filters.push((r) => vals.includes(r[col])), chain),
-        then: (resolve: (v: { data: Row[]; error: null }) => unknown) =>
-          Promise.resolve({ data: (tables[table] ?? []).filter((r) => filters.every((f) => f(r))), error: null }).then(resolve),
+        then: (resolve: (v: unknown) => unknown) =>
+          Promise.resolve(
+            table === failTable
+              ? { data: null, error: { message: "boom" } }
+              : { data: (tables[table] ?? []).filter((r) => filters.every((f) => f(r))), error: null },
+          ).then(resolve),
       };
       return chain;
     },
@@ -61,5 +65,10 @@ describe("getMentionableUserIds", () => {
     const db = fakeDb({ tenant_users: TENANT_USERS, lead_branches: [], lead_collaborators: [] });
     const ids = await getMentionableUserIds(db, { id: "lead-1", assigned_to: null, branch_id: null });
     expect(ids.sort()).toEqual(TENANT_USERS.map((u) => u.user_id).sort());
+  });
+
+  it.each(["tenant_users", "lead_branches", "lead_collaborators"])("throws when the %s lookup fails (never a silently short list)", async (table) => {
+    const db = fakeDb({ tenant_users: TENANT_USERS, lead_branches: [], lead_collaborators: [] }, table);
+    await expect(getMentionableUserIds(db, { id: "lead-1", assigned_to: "brt-assignee", branch_id: "ktm" })).rejects.toThrow(/lookup failed/);
   });
 });

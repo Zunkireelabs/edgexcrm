@@ -12,7 +12,8 @@ const ALLOWLIST: Record<string, string> = {
   "route.ts": "the original rule; canViewLead mirrors its GET",
 };
 
-const HAND_ROLLED = /assigned_to\s*(===|!==)\s*auth\.userId/;
+// Either order: `x.assigned_to === auth.userId` or `auth.userId !== x.assigned_to`.
+const HAND_ROLLED = /assigned_to\s*(===|!==)\s*auth\.userId|auth\.userId\s*(===|!==)\s*[\w.?]*assigned_to/;
 
 function routeFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -24,6 +25,16 @@ function routeFiles(dir: string): string[] {
 
 describe("leads/[id] access guard", () => {
   const files = routeFiles(ROOT);
+
+  it("catches both orders of the comparison (sanity)", () => {
+    for (const code of [
+      "lead.assigned_to === auth.userId",
+      "m.assigned_to !== auth.userId",
+      "auth.userId === lead.assigned_to",
+      "auth.userId !== leadRow?.assigned_to",
+    ]) expect(code).toMatch(HAND_ROLLED);
+    expect("assignedTo === auth.userId").not.toMatch(HAND_ROLLED);
+  });
 
   it("finds the lead routes (sanity)", () => {
     expect(files.length).toBeGreaterThan(20);

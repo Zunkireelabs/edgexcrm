@@ -114,7 +114,14 @@ export async function createLeadNote(
   // (getMentionableUserIds: branch members ∪ assignees ∪ collaborators);
   // never trust the client's id list blindly.
   if (mentionedUserIds.length > 0) {
-    const validIds = new Set(await getMentionableUserIds(db, lead));
+    // On a failed lookup the note is still saved; only the notifications are skipped.
+    const validIds = await getMentionableUserIds(db, lead).then(
+      (ids) => new Set(ids),
+      (err) => {
+        log.error({ err }, "Mention check failed; note saved without notifications");
+        return new Set<string>();
+      },
+    );
     const toNotify = mentionedUserIds.filter((uid) => validIds.has(uid));
 
     if (toNotify.length > 0) {

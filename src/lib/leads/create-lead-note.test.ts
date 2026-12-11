@@ -234,6 +234,15 @@ describe("createLeadNote", () => {
     expect(notifications[0]).toMatchObject({ type: "note.mention" });
   });
 
+  it("if the @ list lookup fails, the note is still saved and no one is notified", async () => {
+    await withFakeDb({ lead: { id: "lead-1", assigned_to: "user-1", branch_id: "branch-1", tags: [] } });
+    getMentionableUserIdsMock.mockRejectedValue(new Error("mentionable users lookup failed: boom"));
+    const { createLeadNote } = await import("./create-lead-note");
+    const outcome = await createLeadNote(fixtureAuth(), "lead-1", { content: "hi", mentionedUserIds: ["good-user"] }, OPTS);
+    expect(outcome.kind).toBe("ok");
+    expect(createNotificationsExceptMock).not.toHaveBeenCalled();
+  });
+
   it("no mention notifications sent when mentionedUserIds is omitted", async () => {
     await withFakeDb({ lead: { id: "lead-1", assigned_to: "user-1", branch_id: null, tags: [] } });
     const { createLeadNote } = await import("./create-lead-note");

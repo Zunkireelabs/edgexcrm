@@ -7,6 +7,7 @@ import type { NextRequest } from "next/server";
 
 const state = vi.hoisted(() => ({
   collaborator: true,
+  failTable: null as string | null,
   auth: null as Record<string, unknown> | null,
 }));
 
@@ -33,7 +34,8 @@ function chain(table: string) {
   for (const m of ["select", "eq", "is", "in", "order", "limit", "neq", "delete"]) c[m] = () => c;
   c.single = async () => ({ data: rows()[0] ?? null, error: rows()[0] ? null : { message: "none" } });
   c.maybeSingle = async () => ({ data: rows()[0] ?? null, error: null });
-  c.then = (resolve: (v: unknown) => unknown) => Promise.resolve({ data: rows(), error: null }).then(resolve);
+  c.then = (resolve: (v: unknown) => unknown) =>
+    Promise.resolve(state.failTable === table ? { data: null, error: { message: "boom" } } : { data: rows(), error: null }).then(resolve);
   return c;
 }
 const client = {
@@ -83,6 +85,7 @@ const READS = {
 
 beforeEach(() => {
   state.collaborator = true;
+  state.failTable = null;
   state.auth = counselor();
 });
 
@@ -95,6 +98,11 @@ describe("collaborator (not assignee, other branch) — reads open like the lead
     const res = await READS["mentionable-users"]();
     const ids = ((await res.json()).data as { user_id: string }[]).map((u) => u.user_id).sort();
     expect(ids).toEqual(["assignee", "ktm-colleague"]);
+  });
+
+  it("if the people lookup fails → 503 (so the Notes box says \"Couldn't load\", not \"No one to mention\")", async () => {
+    state.failTable = "tenant_users";
+    expect((await READS["mentionable-users"]()).status).toBe(503);
   });
 });
 
