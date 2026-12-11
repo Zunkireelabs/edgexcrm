@@ -51,10 +51,42 @@ export default async function LeadsPage({
 
   const branchCookieVal = cookieStore.get("edgex_branch")?.value ?? null;
 
+  // EDGEX-249: these need only the tenant, so they start now and run alongside everything below (awaited once, further down).
+  const independentP = Promise.all([
+    getTeamMembers(tenantData.tenant.id),
+    getPipelineStages(tenantData.tenant.id),
+    getFormConfigsForTenant(tenantData.tenant.id),
+    tenantData.tenant.industry_id
+      ? serviceClient
+          .from("industries")
+          .select("*")
+          .eq("id", tenantData.tenant.industry_id)
+          .single()
+      : Promise.resolve({ data: null }),
+    serviceClient
+      .from("tenant_entities")
+      .select("*")
+      .eq("tenant_id", tenantData.tenant.id)
+      .eq("is_active", true)
+      .order("position", { ascending: true }),
+    // Follow-up-needed / callback-due row badges (education_consultancy only) need the
+    // same tenant-configurable thresholds the Team & Lead Performance dashboard reads —
+    // one threshold, one meaning (see resolveThresholds()'s own doc comment).
+    tenantData.tenant.industry_id === "education_consultancy"
+      ? serviceClient.from("tenants").select("config").eq("id", tenantData.tenant.id).single()
+      : Promise.resolve({ data: null }),
+  ]);
+  independentP.catch(() => {}); // awaited below; this only stops an unhandled-rejection warning if a notFound()/redirect() exits first
+
+  const hasLeadLists = getFeatureAccess(tenantData.tenant.industry_id, FEATURES.LEAD_LISTS);
+
   // Fetch branches up front (also reused below for the table's branch picker) so the
   // stale/invalid edgex_branch cookie can be validated before it's applied to scope.
-  const branches =
-    tenantData.entitlements.maxBranches > 1 ? await getBranches(tenantData.tenant.id) : [];
+  // Branches and the lead lists are independent, so they load together.
+  const [branches, listsFetched] = await Promise.all([
+    tenantData.entitlements.maxBranches > 1 ? getBranches(tenantData.tenant.id) : Promise.resolve([]),
+    hasLeadLists ? getLeadListsByTenant(tenantData.tenant.id) : Promise.resolve([] as LeadList[]),
+  ]);
   const effectiveBranch = resolveEffectiveBranch(
     branchCookieVal,
     branches.map((b) => b.id),
@@ -70,7 +102,6 @@ export default async function LeadsPage({
     scope.branchId = effectiveBranch;
   }
 
-  const hasLeadLists = getFeatureAccess(tenantData.tenant.industry_id, FEATURES.LEAD_LISTS);
   const isAdminOrOwner = tenantData.role === "owner" || tenantData.role === "admin";
 
   // Resolve list slug → list object (and archive exclusion for master view)
@@ -78,7 +109,7 @@ export default async function LeadsPage({
   let allLists: LeadList[] = [];
   let activeFunnelLists: LeadList[] = [];
   if (hasLeadLists) {
-    allLists = await getLeadListsByTenant(tenantData.tenant.id);
+    allLists = listsFetched;
 
     // it_agency funnel workspace (?funnel=lead_processing|sales_leads, no ?list=): all
     // of the funnel's stage-lists at once. Access-filtered same as any other list.
@@ -155,6 +186,21 @@ export default async function LeadsPage({
   // Funnel-level kanban: columns are the funnel's stages (lists), not one list's statuses.
   const canShowFunnelKanban = viewMode2 === "kanban" && activeList === null && activeFunnelLists.length > 0;
 
+  const isKanban = canShowKanban || canShowFunnelKanban;
+  const excludeOtherType = tenantData.tenant.industry_id === "education_consultancy";
+  const LIST_PAGE_SIZE = 25;
+
+  // EDGEX-249: `scope` is final here, so the list view's first page starts now and loads while the pipeline below does.
+  const leadsP = isKanban
+    ? Promise.resolve({ leads: [] as Lead[], total: 0 })
+    : getLeadsPage(tenantData.tenant.id, { ...scope, excludeOtherType }, 1, LIST_PAGE_SIZE, {
+        // EDGEX-122: v2 table (same condition as leads-table.tsx useToolbarV2) paints in its own default sort.
+        v2DefaultSort:
+          process.env.NEXT_PUBLIC_ADVANCED_FILTERS === "1" &&
+          tenantData.tenant.industry_id === "education_consultancy",
+      });
+  leadsP.catch(() => {}); // awaited below; see independentP
+
   // Load the list's pipeline when kanban is requested
   const listPipelineResult =
     canShowKanban && activeList
@@ -183,10 +229,7 @@ export default async function LeadsPage({
     }
   }
 
-  const excludeOtherType = tenantData.tenant.industry_id === "education_consultancy";
-  const LIST_PAGE_SIZE = 25;
   const KANBAN_PAGE_SIZE = 20;
-  const isKanban = canShowKanban || canShowFunnelKanban;
 
   // Kanban: per-column first pages (20 cards) + true counts from lead_aggregates
   // (migration 194) — replaces the old full-list-load getLeads(50000) (KANBAN-
@@ -275,47 +318,23 @@ export default async function LeadsPage({
     }
   }
 
-  const [leadsResult, teamMembers, stages, formConfigs, industryResult, entitiesResult, tenantConfigResult] =
-    await Promise.all([
-      isKanban
-        ? Promise.resolve({ leads: [] as Lead[], total: 0 })
-        : getLeadsPage(tenantData.tenant.id, { ...scope, excludeOtherType }, 1, LIST_PAGE_SIZE, {
-            // EDGEX-122: v2 table (same condition as leads-table.tsx useToolbarV2) paints in its own default sort.
-            v2DefaultSort:
-              process.env.NEXT_PUBLIC_ADVANCED_FILTERS === "1" &&
-              tenantData.tenant.industry_id === "education_consultancy",
-          }),
-      getTeamMembers(tenantData.tenant.id),
-      getPipelineStages(tenantData.tenant.id),
-      getFormConfigsForTenant(tenantData.tenant.id),
-      tenantData.tenant.industry_id
-        ? serviceClient
-            .from("industries")
-            .select("*")
-            .eq("id", tenantData.tenant.industry_id)
-            .single()
-        : Promise.resolve({ data: null }),
-      serviceClient
-        .from("tenant_entities")
-        .select("*")
-        .eq("tenant_id", tenantData.tenant.id)
-        .eq("is_active", true)
-        .order("position", { ascending: true }),
-      // Follow-up-needed / callback-due row badges (education_consultancy only) need the
-      // same tenant-configurable thresholds the Team & Lead Performance dashboard reads —
-      // one threshold, one meaning (see resolveThresholds()'s own doc comment).
-      tenantData.tenant.industry_id === "education_consultancy"
-        ? serviceClient.from("tenants").select("config").eq("id", tenantData.tenant.id).single()
-        : Promise.resolve({ data: null }),
-    ]);
+  const [leadsResult, [teamMembers, stages, formConfigs, industryResult, entitiesResult, tenantConfigResult]] =
+    await Promise.all([leadsP, independentP]);
   const { leads, total: leadsTotal } = leadsResult;
   const touchThresholds = resolveThresholds((tenantConfigResult.data?.config ?? null) as TenantConfig | null);
 
-  const leadCollaboratorsMap = await getLeadCollaboratorsMapForLeads(
-    serviceClient,
-    tenantData.tenant.id,
-    isKanban ? Object.values(kanbanColumns).flatMap((c) => c.cards.map((l) => l.id)) : leads.map((l) => l.id),
-  );
+  // it_agency "no next task" signal (Sales Leads) — cheap at today's volumes; scoped to
+  // this render's lead set, not the whole tenant. Independent of the collaborators lookup, so they load together.
+  const [leadCollaboratorsMap, openTaskLeadIds] = await Promise.all([
+    getLeadCollaboratorsMapForLeads(
+      serviceClient,
+      tenantData.tenant.id,
+      isKanban ? Object.values(kanbanColumns).flatMap((c) => c.cards.map((l) => l.id)) : leads.map((l) => l.id),
+    ),
+    tenantData.tenant.industry_id === "it_agency" && leads.length > 0
+      ? getOpenTaskLeadIds(tenantData.tenant.id, leads.map((l) => l.id))
+      : Promise.resolve(undefined),
+  ]);
 
   const memberMap = Object.fromEntries(teamMembers.map((m) => [m.user_id, m.email]));
   const memberNames = Object.fromEntries(teamMembers.map((m) => [m.user_id, m.name]));
@@ -418,13 +437,6 @@ export default async function LeadsPage({
 
   // Default: list view
   const hasListPipeline = !!(activeList && activeList.pipeline_id) || activeFunnelLists.length > 0;
-
-  // it_agency "no next task" signal (Sales Leads) — cheap at today's volumes; scoped to
-  // this render's lead set, not the whole tenant.
-  const openTaskLeadIds =
-    tenantData.tenant.industry_id === "it_agency" && leads.length > 0
-      ? await getOpenTaskLeadIds(tenantData.tenant.id, leads.map((l) => l.id))
-      : undefined;
 
   return (
     <div className="flex flex-col h-full min-h-0">

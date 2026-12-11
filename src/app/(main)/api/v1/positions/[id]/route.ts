@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { authenticateRequest, requireAdmin } from "@/lib/api/auth";
+import { authenticateRequest, requireAdmin, invalidateAuthCache } from "@/lib/api/auth";
 import {
   apiSuccess,
   apiUnauthorized,
@@ -108,6 +108,7 @@ export async function PATCH(request: NextRequest, { params }: Props) {
     return apiError("DB_ERROR", "Failed to update position", 500);
   }
 
+  invalidateAuthCache(); // EDGEX-248: position permissions feed every holder's AuthContext
   const updatedPosition = updated as unknown as Position;
 
   // Role re-sync: if base_tier or leadScope changed, update all holder roles
@@ -132,6 +133,7 @@ export async function PATCH(request: NextRequest, { params }: Props) {
     } else {
       log.info({ positionId: id, newRole }, "Re-synced role for all position holders");
     }
+    invalidateAuthCache(); // roles changed after the first clear
   }
 
   Promise.all([
@@ -204,6 +206,7 @@ export async function DELETE(_request: NextRequest, { params }: Props) {
     log.error({ error }, "Failed to delete position");
     return apiError("DB_ERROR", "Failed to delete position", 500);
   }
+  invalidateAuthCache(); // EDGEX-248
 
   Promise.all([
     createAuditLog({
