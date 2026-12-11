@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import type { Icon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
+import { invalidateEduTaxonomy } from "@/hooks/use-edu-taxonomy";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
@@ -46,6 +47,14 @@ interface LookupFormState {
 function buildDefaultForm(): LookupFormState {
   return { name: "", description: "" };
 }
+
+const SHARED_TAXONOMY_PATHS = [
+  "/api/v1/countries",
+  "/api/v1/courses",
+  "/api/v1/study-levels",
+  "/api/v1/intake-months",
+  "/api/v1/intake-years",
+];
 
 export interface LookupTableManagerProps {
   /** Card anchor id, e.g. "countries", "courses", "intake-months". */
@@ -110,6 +119,11 @@ export function LookupTableManager({
     setDialogOpen(true);
   }
 
+  // EDGEX-256: these lists feed the shared useEduTaxonomy copy every screen reads; refresh it after a successful change.
+  function syncSharedLists() {
+    if (SHARED_TAXONOMY_PATHS.includes(apiPath)) void invalidateEduTaxonomy();
+  }
+
   function openEdit(item: LookupRow) {
     setEditingItem(item);
     setForm({ name: item.name, description: item.description ?? "" });
@@ -139,6 +153,7 @@ export function LookupTableManager({
 
       toast.success(editingItem ? `${itemLabel} updated` : `${itemLabel} added`);
       setDialogOpen(false);
+      syncSharedLists();
       fetchItems();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : `Couldn't save ${itemLabel.toLowerCase()}. Try again.`);
@@ -156,6 +171,7 @@ export function LookupTableManager({
         throw new Error(err.error?.message || `Couldn't delete ${itemLabel.toLowerCase()}. Try again.`);
       }
       toast.success(`${itemLabel} deleted`);
+      syncSharedLists();
       fetchItems();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Couldn't delete. Try again.");
@@ -170,6 +186,7 @@ export function LookupTableManager({
         body: JSON.stringify({ is_active: !item.is_active }),
       });
       if (!res.ok) throw new Error(`Couldn't update ${itemLabel.toLowerCase()}. Try again.`);
+      syncSharedLists();
       fetchItems();
     } catch {
       toast.error(`Couldn't update ${itemLabel.toLowerCase()}. Try again.`);
