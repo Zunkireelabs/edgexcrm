@@ -231,7 +231,21 @@ describe("createLeadNote", () => {
     expect(createNotificationsExceptMock).toHaveBeenCalledTimes(1);
     const [, notifications] = createNotificationsExceptMock.mock.calls[0] as unknown as [unknown, Array<Record<string, unknown>>];
     expect(notifications.map((n) => n.userId)).toEqual(["good-user", "other-branch-collaborator"]);
-    expect(notifications[0]).toMatchObject({ type: "note.mention" });
+    expect(notifications[0]).toMatchObject({
+      type: "note.mention",
+      title: "user1@example.com mentioned you",
+      message: 'on Aisha Khan: "hi"',
+      link: "/leads/lead-1",
+    });
+  });
+
+  it("noteSnippet: one line, ~80 chars, ellipsis only when cut", async () => {
+    const { noteSnippet } = await import("./create-lead-note");
+    expect(noteSnippet("  Call   back\n tomorrow  ")).toBe("Call back tomorrow");
+    const long = "a".repeat(120);
+    expect(noteSnippet(long)).toHaveLength(80);
+    expect(noteSnippet(long).endsWith("…")).toBe(true);
+    expect(noteSnippet("b".repeat(80))).toBe("b".repeat(80));
   });
 
   it("if the @ list lookup fails, the note is still saved and no one is notified", async () => {

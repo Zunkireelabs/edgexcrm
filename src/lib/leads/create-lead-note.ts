@@ -37,6 +37,12 @@ export type CreateLeadNoteOutcome =
  * filters (not scopedClient) — same sanctioned-legacy reasoning as
  * apply-lead-patch.ts, see BRIEF-PHASE-4C-NOTE-AND-KB-WRITES.md §2.
  */
+/** The note's first ~80 characters on one line, for the mention notification. */
+export function noteSnippet(content: string, max = 80): string {
+  const oneLine = content.replace(/\s+/g, " ").trim();
+  return oneLine.length <= max ? oneLine : `${oneLine.slice(0, max - 1).trimEnd()}…`;
+}
+
 export async function createLeadNote(
   auth: AuthContext,
   leadId: string,
@@ -139,8 +145,8 @@ export async function createLeadNote(
           tenantId: auth.tenantId,
           userId: uid,
           type: NotificationTypes.NOTE_MENTION,
-          title: "You were mentioned in a note",
-          message: `${authorName} mentioned you in a note on ${leadName}`,
+          title: `${authorName} mentioned you`,
+          message: `on ${leadName}: "${noteSnippet(content)}"`,
           link: `/leads/${leadId}`,
         }))
       );
