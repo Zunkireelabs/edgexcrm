@@ -131,18 +131,6 @@ function navFadeStyle(dir: "bottom" | "top"): React.CSSProperties {
   };
 }
 
-/** The 26px "E" brand tile (EDGEX-253): ink tile, sidebar-coloured letter. */
-function BrandMark() {
-  return (
-    <span
-      aria-hidden
-      className="grid size-[26px] shrink-0 place-items-center rounded-[7px] bg-ds-ink text-[13px] font-bold tracking-[-0.02em] text-[var(--sidebar-bg)]"
-    >
-      E
-    </span>
-  );
-}
-
 function SidebarGroupRender({
   group,
   pathname,
@@ -795,25 +783,22 @@ export function DashboardShell({
     <MotionConfig reducedMotion="user">
     <LayoutGroup id={inDrawer ? "nav-drawer" : "nav-desktop"}>
     <div className="flex flex-col h-full bg-sidebar-bg">
-      {/* Brand: "E" mark + EdgeX wordmark + tenant name (EDGEX-253), and the sidebar collapse toggle, same row */}
+      {/* Brand: EdgeX wordmark + tenant name (EDGEX-253; no "E" tile, EDGEX-260), and the sidebar collapse toggle, same row.
+          The rail shows only the toggle, as before EDGEX-253. */}
       <div
-        className={`flex items-center gap-2 ${
-          rail ? "flex-col justify-center px-2 pb-1 pt-3" : "h-12 justify-between py-0 pl-4 pr-5"
+        className={`flex items-center gap-2 py-0 ${
+          rail ? "h-[38px] justify-center px-2" : "h-12 justify-between pl-4 pr-5"
         }`}
       >
-        {rail && <BrandMark />}
         {!rail && (
-          <div className="flex min-w-0 items-center gap-2">
-            <BrandMark />
-            <div className="min-w-0">
-              <div className="text-[15px] font-semibold leading-5 tracking-tight text-ds-ink truncate">
-                EdgeX
-                {brandSuffix && (
-                  <span className="font-normal text-ds-accent">{brandSuffix}</span>
-                )}
-              </div>
-              <div className="truncate text-xs leading-4 text-ds-muted">{tenant.name}</div>
+          <div className="min-w-0">
+            <div className="text-[15px] font-semibold leading-5 tracking-tight text-ds-ink truncate">
+              EdgeX
+              {brandSuffix && (
+                <span className="font-normal text-ds-accent">{brandSuffix}</span>
+              )}
             </div>
+            <div className="truncate text-xs leading-4 text-ds-muted">{tenant.name}</div>
           </div>
         )}
         {!inDrawer && (
