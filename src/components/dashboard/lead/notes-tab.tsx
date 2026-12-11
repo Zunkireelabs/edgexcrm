@@ -1,6 +1,7 @@
 "use client";
 
 import { mergeNewestFirst } from "./merge-timeline";
+import { matchMentionUsers, mentionLabel, readMentionQuery } from "./mention-search";
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -23,10 +24,6 @@ interface MentionUser {
   email: string;
 }
 
-/** The label inserted/matched for a mention — real name when known, else email. */
-function mentionLabel(u: MentionUser): string {
-  return u.name || u.email;
-}
 
 interface NotesTabProps {
   leadId: string;
@@ -109,36 +106,24 @@ export const NotesTab = forwardRef<NotesTabRef, NotesTabProps>(
     // Labels of all mentionable users — used to highlight @mentions in saved notes.
     const mentionLabels = useMemo(() => mentionUsers.map(mentionLabel), [mentionUsers]);
 
-    const mentionMatches = useMemo(() => {
-      const q = mentionQuery.trim().toLowerCase();
-      const list = q
-        ? mentionUsers.filter(
-            (u) =>
-              (u.name || "").toLowerCase().includes(q) ||
-              u.email.toLowerCase().includes(q),
-          )
-        : mentionUsers;
-      return list.slice(0, 6);
-    }, [mentionUsers, mentionQuery]);
+    // Every word must match; no cap, the picker scrolls (EDGEX-252).
+    const mentionMatches = useMemo(() => matchMentionUsers(mentionUsers, mentionQuery), [mentionUsers, mentionQuery]);
 
-    // Detect an active "@query" right before the cursor (no spaces in the query,
-    // so an already-inserted "@Full Name " never re-triggers the picker).
+    // Keep the arrow-key row visible in the scrolling picker.
+    const pickerRef = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+      (pickerRef.current?.children[activeIdx] as HTMLElement | undefined)?.scrollIntoView?.({ block: "nearest" });
+    }, [activeIdx]);
+
+    // Detect an active "@query" right before the cursor; spaces allowed while someone still matches (EDGEX-252).
     const syncMentionState = (value: string, cursor: number) => {
-      const upto = value.slice(0, cursor);
-      const at = upto.lastIndexOf("@");
-      if (at < 0) {
+      const hit = readMentionQuery(value, cursor, mentionUsers);
+      if (!hit) {
         setMentionOpen(false);
         return;
       }
-      const charBefore = at > 0 ? upto[at - 1] : " ";
-      const validStart = at === 0 || /\s/.test(charBefore);
-      const query = upto.slice(at + 1);
-      if (!validStart || /\s/.test(query) || query.length > 40) {
-        setMentionOpen(false);
-        return;
-      }
-      setMentionStart(at);
-      setMentionQuery(query);
+      setMentionStart(hit.start);
+      setMentionQuery(hit.query);
       setActiveIdx(0);
       setMentionOpen(true);
     };
@@ -254,7 +239,7 @@ export const NotesTab = forwardRef<NotesTabRef, NotesTabProps>(
                   className="min-h-[100px] resize-none"
                 />
                 {mentionOpen && mentionMatches.length > 0 && (
-                  <div className="absolute left-2 right-2 top-11 z-50 max-h-[150px] overflow-auto rounded-md border bg-popover shadow-lg">
+                  <div ref={pickerRef} className="absolute left-2 right-2 top-11 z-50 max-h-[240px] overflow-y-auto rounded-md border bg-popover shadow-lg">
                     {mentionMatches.map((u, i) => (
                       <button
                         type="button"
