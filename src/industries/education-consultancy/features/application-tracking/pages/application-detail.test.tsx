@@ -190,7 +190,7 @@ describe("ApplicationDetailPage layout", () => {
   it("back keeps today's logic: board with filters, or the lead", () => {
     search = "back=%2Fapplications%3Ftab%3Dmine";
     const { unmount } = renderPage();
-    expect(screen.getByRole("link", { name: /Applications/ })).toHaveAttribute("href", "/applications?tab=mine");
+    expect(screen.getByRole("link", { name: /Uni applications/ })).toHaveAttribute("href", "/applications?tab=mine");
     unmount();
     search = "from=lead&leadId=lead-1";
     renderPage();

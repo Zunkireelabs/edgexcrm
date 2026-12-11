@@ -5,7 +5,7 @@ const ROUTE_LABELS: { test: (path: string) => boolean; label: string }[] = [
   { test: (p) => p.startsWith("/leads-organise"), label: "Leads Organize" },
   { test: (p) => p === "/leads" || p.startsWith("/leads?"), label: "All Leads" },
   { test: (p) => p.startsWith("/pipeline"), label: "Pipeline" },
-  { test: (p) => p.startsWith("/applications"), label: "Applications" },
+  { test: (p) => p.startsWith("/applications"), label: "Uni applications" },
   { test: (p) => p.startsWith("/check-in"), label: "Check-In" },
   { test: (p) => p.startsWith("/classes"), label: "Classes" },
   { test: (p) => p.startsWith("/contacts"), label: "Contacts" },
