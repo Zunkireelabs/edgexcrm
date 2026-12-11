@@ -497,7 +497,7 @@ function renderWithMentions(content: string, labels: string[]): React.ReactNode 
     out.push(
       <span
         key={key++}
-        className="rounded bg-primary/10 px-1 font-medium text-primary"
+        className="rounded bg-ds-accent/10 px-1 font-medium text-ds-accent"
       >
         @{m[1]}
       </span>,
