@@ -35,6 +35,8 @@ interface PendingChat {
   contact_phone: string | null;
   last_message_preview: string | null;
   last_message_at: string | null;
+  /** "inbound" = the visitor spoke last; "outbound" = us or the AI. */
+  last_message_direction?: string | null;
   /** The Admizz AI is answering this chat (nobody has accepted it yet). */
   ai_replying?: boolean;
   /** The AI handed this chat over: a person is needed. */
@@ -52,12 +54,15 @@ function ago(iso: string | null): string {
 // conversation id -> the chat's last_message_at when this person hid it (null if it had none).
 type Hidden = Record<string, string | null>;
 
-// Hidden only while the chat has nothing newer than what was there when it was hidden.
+// Hidden until the VISITOR writes again: a newer last_message_at only counts when the last message is theirs (the AI's own
+// replies also move last_message_at and must not bring a closed card back).
+// shortcut: if the visitor wrote while the tab was closed and the AI replied after, it stays hidden until their next message;
+// upgrade by returning the last inbound time from pending-claims.
 function isHidden(map: Hidden, c: PendingChat): boolean {
   if (!(c.id in map)) return false;
   const was = Date.parse(map[c.id] ?? "");
   const now = Date.parse(c.last_message_at ?? "");
-  return !(now > was); // NaN (no date) compares false, so it stays hidden
+  return !(now > was && c.last_message_direction === "inbound"); // NaN (no date) compares false, so it stays hidden
 }
 
 export function IncomingChatPopup({ tenantId }: { tenantId: string }) {

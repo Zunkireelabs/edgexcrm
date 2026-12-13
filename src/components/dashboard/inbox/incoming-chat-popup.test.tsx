@@ -230,7 +230,24 @@ describe("Dismiss (✕)", () => {
     expect(cards()).toHaveLength(0);
     second.unmount();
 
-    pending = [chat("c1", { last_message_at: T1 })];
+    pending = [chat("c1", { last_message_at: T1, last_message_direction: "inbound" })];
+    show();
+    await waitFor(() => expect(cards()).toHaveLength(1));
+  });
+
+  it("the AI's own reply (newer, outbound) doesn't bring a closed card back, but a visitor message (inbound) does", async () => {
+    pending = [chat("c1", { last_message_at: T0, last_message_direction: "inbound" })];
+    const first = show();
+    await close();
+    first.unmount();
+
+    pending = [chat("c1", { last_message_at: T1, last_message_direction: "outbound", ai_replying: true })];
+    const second = show();
+    await waitFor(() => expect(calls.filter((c) => c.url.includes("pending-claims")).length).toBeGreaterThan(1));
+    expect(cards()).toHaveLength(0);
+    second.unmount();
+
+    pending = [chat("c1", { last_message_at: T1, last_message_direction: "inbound" })];
     show();
     await waitFor(() => expect(cards()).toHaveLength(1));
   });
