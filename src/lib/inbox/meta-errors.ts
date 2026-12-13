@@ -109,6 +109,7 @@ function storedCode(stored: string | null | undefined): number | null {
 }
 
 /** True only when a stored error carries a retryable Meta code. */
+// Also true for a failed-status webhook's code: Meta reported it undelivered, so a retry can't double-send.
 export function isRetryableStoredError(stored: string | null | undefined): boolean {
   return isRetryableCode(storedCode(stored));
 }

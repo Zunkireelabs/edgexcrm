@@ -31,6 +31,7 @@ export function fakeSupabase(initial: Record<string, Row[]> = {}) {
         if (kind === "in") return (v as unknown[]).includes(r[col]);
         if (kind === "notnull") return r[col] !== null && r[col] !== undefined;
         if (kind === "gte") return String(r[col]) >= String(v);
+        if (kind === "gt") return typeof v === "number" ? Number(r[col]) > v : String(r[col]) > String(v);
         if (kind === "lt") return String(r[col]) < String(v);
         return true;
       });
@@ -100,6 +101,10 @@ export function fakeSupabase(initial: Record<string, Row[]> = {}) {
       },
       gte(col: string, v: unknown) {
         filters.push(["gte", col, v]);
+        return q;
+      },
+      gt(col: string, v: unknown) {
+        filters.push(["gt", col, v]);
         return q;
       },
       lt(col: string, v: unknown) {

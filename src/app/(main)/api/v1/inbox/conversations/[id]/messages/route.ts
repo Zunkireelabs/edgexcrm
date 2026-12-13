@@ -87,15 +87,18 @@ export async function GET(
   const { data, error } = await query;
   if (error) return apiSuccess([]);
 
-  // Reset unread count when messages are fetched
-  await supabase
+  // Reset unread count when messages are fetched. Only a real reset (there was something unread) returns a row.
+  const { data: wasUnread } = await supabase
     .from("conversations")
     .update({ unread_count: 0 })
     .eq("id", id)
-    .eq("tenant_id", auth.tenantId);
+    .eq("tenant_id", auth.tenantId)
+    .gt("unread_count", 0)
+    .select("id");
 
-  // WhatsApp: tell the student their latest message was read (blue ticks). After the response, best-effort.
-  if (access.conv.provider === "whatsapp") {
+  // WhatsApp: tell the student their latest message was read (blue ticks), once per batch of unread messages,
+  // never on the 12 s background refreshes. After the response, best-effort.
+  if (access.conv.provider === "whatsapp" && (wasUnread?.length ?? 0) > 0) {
     const tenantId = auth.tenantId;
     after(async () => {
       try {

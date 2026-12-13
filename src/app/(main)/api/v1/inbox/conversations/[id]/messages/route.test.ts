@@ -41,7 +41,7 @@ const get = () => GET({ url: "http://x/api/v1/inbox/conversations/conv-1/message
 
 function seed(provider: string) {
   fake = fakeSupabase({
-    conversations: [{ id: "conv-1", tenant_id: "t1", lead_id: null, provider, assignee_type: "unassigned", assigned_to_user_id: null }],
+    conversations: [{ id: "conv-1", tenant_id: "t1", lead_id: null, provider, assignee_type: "unassigned", assigned_to_user_id: null, unread_count: 2 }],
     tenants: [{ id: "t1", timezone: "Asia/Kathmandu" }],
     inbox_channels: [{ id: "ch1", tenant_id: "t1", provider, external_account_id: "pn", display_name: "WA", status: "active", access_token: "enc", webhook_verify_token_hash: null, meta: {} }],
     messages: [
@@ -128,6 +128,24 @@ describe("GET /messages — WhatsApp mark-read", () => {
     const res = await get();
     expect(res.status).toBe(200);
     await expect(afterMock.mock.calls[0][0]()).resolves.toBeUndefined();
+  });
+
+  it("two GETs in a row (open, then a 12 s refresh) → markRead exactly once", async () => {
+    await get();
+    await get();
+    expect(afterMock).toHaveBeenCalledTimes(1);
+    await afterMock.mock.calls[0][0]();
+    expect(markReadMock).toHaveBeenCalledTimes(1);
+    expect(fake.tables.conversations[0].unread_count).toBe(0);
+  });
+
+  it("a chat with nothing unread → no mark-read, and the GET response is the same", async () => {
+    fake.tables.conversations[0].unread_count = 0;
+    const res = await get();
+    expect(res.status).toBe(200);
+    expect((await res.json()).data.map((m: Row) => m.id)).toEqual(["in-old", "in-new"]);
+    expect(afterMock).not.toHaveBeenCalled();
+    expect(markReadMock).not.toHaveBeenCalled();
   });
 
   it("nothing to mark when the latest inbound is older than 30 days", async () => {

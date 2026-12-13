@@ -103,6 +103,7 @@ export async function POST(
         .select("id, tenant_id")
         .eq("provider", provider)
         .eq("external_account_id", s.channelRef ?? "")
+        .eq("status", "active") // same rule as inbound: an inactive channel's statuses are ignored
         .maybeSingle();
       if (!statusChannel) {
         logger.debug({ provider, channelRef: s.channelRef }, "meta webhook: status for an unknown channel, skipped");

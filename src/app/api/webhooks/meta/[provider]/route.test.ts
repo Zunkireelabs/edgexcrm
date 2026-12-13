@@ -258,6 +258,17 @@ describe("POST /api/webhooks/meta/[provider] — status callbacks (EDGEX-264)", 
     expect(fake.tables.events).toHaveLength(0);
   });
 
+  it("a status for an inactive channel is not applied and nothing is parked", async () => {
+    CHANNELS[0].status = "disconnected";
+    try {
+      const { fake } = await post([failed("wamid.1")], [{ id: "m1", channel_id: "ch1", provider_message_id: "wamid.1", status: "sent" }]);
+      expect(fake.tables.messages[0].status).toBe("sent");
+      expect(fake.tables.events).toHaveLength(0);
+    } finally {
+      CHANNELS[0].status = "active";
+    }
+  });
+
   it("an unknown wamid → exactly one inbox.status_pending event carrying the status", async () => {
     const s = failed("wamid.early");
     const { res, fake } = await post([s], []);
