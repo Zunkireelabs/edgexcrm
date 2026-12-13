@@ -180,7 +180,8 @@ export function LeftColumn(p: LeftColumnProps) {
   })() : null;
 
   const sourceName = data?.source_name ?? (lead.intake_source ? lead.intake_source.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase()) : null);
-  const created = `Added ${addedLabel(lead.created_at)}${sourceName ? ` · ${sourceName}` : ""}`;
+  // Source is deliberately not shown under the name (EDGEX-262, client asked); it stays in Details.
+  const created = `Added ${addedLabel(lead.created_at)}`;
 
   const copyLink = async () => { try { await navigator.clipboard.writeText(`${window.location.origin}/leads/${lead.id}`); toast.success("Link copied"); } catch { toast.error("Couldn't copy. Try again."); } };
   const copyId = async () => { try { await navigator.clipboard.writeText(lead.display_id ?? lead.id); toast.success("Lead ID copied"); } catch { toast.error("Couldn't copy. Try again."); } };
