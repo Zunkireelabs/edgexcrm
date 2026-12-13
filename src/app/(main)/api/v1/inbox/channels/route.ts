@@ -14,6 +14,10 @@ import {
 } from "@/lib/api/response";
 import { scopedClient } from "@/lib/supabase/scoped";
 import { encryptToken } from "@/lib/inbox/crypto";
+import { checkWhatsAppHealth } from "@/lib/inbox/whatsapp-health";
+
+// Meta codes that mean the details themselves are wrong: a bad token (0, 190) or a bad phone number ID (100).
+const BAD_DETAILS_CODES = new Set([0, 190, 100]);
 
 function webhookUrl(provider: string): string {
   const base = process.env.NEXT_PUBLIC_APP_URL ?? process.env.NEXTAUTH_URL ?? "";
@@ -27,7 +31,7 @@ export async function GET() {
   const db = await scopedClient(auth);
   const { data, error } = await db
     .from("inbox_channels")
-    .select("id, provider, external_account_id, display_name, status, access_token, webhook_verify_token_hash, created_at, updated_at")
+    .select("id, provider, external_account_id, display_name, status, access_token, webhook_verify_token_hash, meta, created_at, updated_at")
     .order("created_at", { ascending: true });
 
   if (error) return apiInternalError();
@@ -41,6 +45,7 @@ export async function GET() {
       status: string;
       access_token: string | null;
       webhook_verify_token_hash: string | null;
+      meta: Record<string, unknown> | null;
       created_at: string;
       updated_at: string;
     };
@@ -54,6 +59,8 @@ export async function GET() {
       // blob reveals nothing useful but looks like a real token fragment).
       access_token_set: !!row.access_token,
       webhook_url: webhookUrl(row.provider),
+      waba_id: typeof row.meta?.waba_id === "string" ? row.meta.waba_id : null,
+      health: row.meta?.health ?? null,
       created_at: row.created_at,
       updated_at: row.updated_at,
     };
@@ -79,6 +86,7 @@ export async function POST(request: NextRequest) {
   const externalAccountId = typeof b.external_account_id === "string" ? b.external_account_id.trim() : "";
   const accessToken = typeof b.access_token === "string" ? b.access_token.trim() : "";
   const displayName = typeof b.display_name === "string" ? b.display_name.trim() : "";
+  const wabaId = typeof b.waba_id === "string" ? b.waba_id.trim() : "";
 
   const errors: Record<string, string[]> = {};
   if (!provider) errors.provider = ["Required"];
@@ -86,7 +94,15 @@ export async function POST(request: NextRequest) {
   if (!externalAccountId) errors.external_account_id = ["Required"];
   if (!accessToken) errors.access_token = ["Required"];
   if (!displayName) errors.display_name = ["Required"];
+  if (wabaId && !/^\d+$/.test(wabaId)) errors.waba_id = ["Digits only"];
   if (Object.keys(errors).length > 0) return apiValidationError(errors);
+
+  // Read-only check before saving: a wrong token or phone number ID is refused here and nothing is saved.
+  const health = await checkWhatsAppHealth({ phoneNumberId: externalAccountId, wabaId: wabaId || null, token: accessToken });
+  if (!health.ok && health.last_error_code !== null && BAD_DETAILS_CODES.has(health.last_error_code)) {
+    const field = health.last_error_code === 100 ? "external_account_id" : "access_token";
+    return apiValidationError({ [field]: [health.last_error ?? "WhatsApp rejected these details."] });
+  }
 
   // Encrypt the token at rest
   let encryptedToken: string;
@@ -98,7 +114,7 @@ export async function POST(request: NextRequest) {
 
   // Generate a per-channel verify-token hash (SHA-256 of a random salt + tenant) so
   // each channel can have a unique verify token. Here we reuse the global
-  // META_WEBHOOK_VERIFY_TOKEN — it's set once per env and shown to the admin.
+  // META_WEBHOOK_VERIFY_TOKEN — it's set once per env (never returned to the browser).
   // The hash stored on the row is used by the sandbox pattern; for Meta channels
   // the webhook verify check uses the env var directly.
   const verifyToken = process.env.META_WEBHOOK_VERIFY_TOKEN ?? "";
@@ -117,6 +133,7 @@ export async function POST(request: NextRequest) {
       access_token: encryptedToken,
       webhook_verify_token_hash: verifyTokenHash,
       connected_by_user_id: auth.userId,
+      meta: { ...(wabaId && { waba_id: wabaId }), health },
     })
     .select("id, provider, external_account_id, display_name, status, created_at")
     .single();
@@ -148,6 +165,6 @@ export async function POST(request: NextRequest) {
       created_at: row.created_at,
     },
     webhook_url: webhookUrl(provider),
-    verify_token: verifyToken,
+    health,
   }, 201);
 }

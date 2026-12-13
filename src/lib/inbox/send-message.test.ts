@@ -449,3 +449,123 @@ describe("sendMessage — rich blocks", () => {
     }
   });
 });
+
+// EDGEX-264: plain-English failures, the reply-window answer, and an atomic text-only Retry.
+describe("sendMessage — EDGEX-264 reliability", () => {
+  const HOUR = 3600 * 1000;
+  const CONV = { id: "conv-1", tenant_id: "tenant-1", channel_id: "channel-1", provider: "whatsapp", external_contact_id: "977", contact_phone: null, contact_display_name: null, lead_id: null, ai_autonomy: "off" };
+  const CHANNEL = { id: "channel-1", tenant_id: "tenant-1", provider: "whatsapp", external_account_id: "pn", display_name: "WA", status: "active", access_token: "enc", webhook_verify_token_hash: null, meta: {} };
+  const inbound = (msAgo: number) => ({ id: "in-1", tenant_id: "tenant-1", conversation_id: "conv-1", direction: "inbound", provider_timestamp: new Date(Date.now() - msAgo).toISOString(), created_at: new Date(Date.now() - msAgo).toISOString() });
+
+  async function load(messages: Record<string, unknown>[], adapter: Record<string, unknown>) {
+    const { fakeSupabase: makeFake } = await import("@/test/fake-supabase");
+    const fake = makeFake({ conversations: [CONV, { ...CONV, id: "conv-2" }], inbox_channels: [CHANNEL], messages });
+    getAdapterMock.mockReset();
+    getAdapterMock.mockReturnValue({ capabilities: WHATSAPP_CAPABILITIES, ...adapter });
+    vi.resetModules();
+    vi.doMock("@/lib/supabase/server", () => ({ createServiceClient: () => Promise.resolve(fake.db) }));
+    vi.doMock("./adapters", () => ({ getAdapter: getAdapterMock }));
+    vi.doMock("./crypto", () => ({ decryptToken: decryptTokenMock }));
+    const mod = await import("./send-message");
+    const errors = await import("./meta-errors");
+    return { fake, ...mod, ...errors };
+  }
+
+  const human = { type: "human_agent" as const, userId: "user-1" };
+
+  it("outside the window: no insert, no adapter call, error OUTSIDE_SESSION_WINDOW and windowClosedAt = last inbound + 24h", async () => {
+    const send = vi.fn();
+    const { fake, sendMessage } = await load([inbound(30 * HOUR)], { sendMessage: send });
+    const r = await sendMessage({ tenantId: "tenant-1", conversationId: "conv-1", content: "late", author: human });
+    expect(r).toMatchObject({ status: "failed", error: "OUTSIDE_SESSION_WINDOW", messageId: "", retryable: false });
+    const expected = new Date(new Date(fake.tables.messages[0].provider_timestamp as string).getTime() + 24 * HOUR).toISOString();
+    expect(r.windowClosedAt).toBe(expected);
+    expect(send).not.toHaveBeenCalled();
+    expect(fake.calls.some((c) => c.op === "insert")).toBe(false);
+  });
+
+  it("outside the window with no inbound ever: windowClosedAt is null", async () => {
+    const { sendMessage } = await load([], { sendMessage: vi.fn() });
+    const r = await sendMessage({ tenantId: "tenant-1", conversationId: "conv-1", content: "hi", author: human });
+    expect(r.error).toBe("OUTSIDE_SESSION_WINDOW");
+    expect(r.windowClosedAt).toBeNull();
+  });
+
+  it("provider failure: returns the plain message + retryable, stores [code] on the row", async () => {
+    const send = vi.fn();
+    const { fake, sendMessage, MetaSendError } = await load([inbound(HOUR)], { sendMessage: send });
+    send.mockRejectedValue(new MetaSendError({ code: 131000, message: "WhatsApp had a temporary problem. Retry in a moment.", retryable: true }));
+    const r = await sendMessage({ tenantId: "tenant-1", conversationId: "conv-1", content: "hello", author: human });
+    expect(r).toMatchObject({ status: "failed", error: "WhatsApp had a temporary problem. Retry in a moment.", retryable: true, providerMessageId: null });
+    const row = fake.tables.messages.find((m) => m.id === r.messageId)!;
+    expect(row).toMatchObject({ status: "failed", error: "[131000] WhatsApp had a temporary problem. Retry in a moment." });
+  });
+
+  it("a non-Meta error is stored as-is and never retryable", async () => {
+    const { sendMessage } = await load([inbound(HOUR)], { sendMessage: vi.fn().mockRejectedValue(new Error("boom")) });
+    const r = await sendMessage({ tenantId: "tenant-1", conversationId: "conv-1", content: "x", author: human });
+    expect(r).toMatchObject({ status: "failed", error: "boom", retryable: false });
+  });
+
+  it("a failed file send notes the file (no bytes) and is never retryable", async () => {
+    const upload = vi.fn();
+    const { fake, sendMessage, MetaSendError } = await load([inbound(HOUR)], { sendMessage: vi.fn(), uploadMedia: upload });
+    upload.mockRejectedValue(new MetaSendError({ code: 131000, message: "temp", retryable: true }));
+    const r = await sendMessage({
+      tenantId: "tenant-1", conversationId: "conv-1", content: "", author: human,
+      attachment: { bytes: new Uint8Array([1]), filename: "a.pdf", mimeType: "application/pdf", type: "document" },
+    });
+    expect(r.retryable).toBe(false);
+    const row = fake.tables.messages.find((m) => m.id === r.messageId)!;
+    expect(row.attachments).toEqual([{ type: "document", filename: "a.pdf", mime_type: "application/pdf", error: "not sent" }]);
+  });
+
+  const failedRow = (over: Record<string, unknown> = {}) => ({
+    id: "failed-1", tenant_id: "tenant-1", conversation_id: "conv-1", direction: "outbound", status: "failed",
+    content_text: "the original text", attachments: null, error: "[131000] temp", ...over,
+  });
+
+  it("retry flips only that failed row, sends its own content_text, and a second retry is refused", async () => {
+    const send = vi.fn().mockResolvedValue({ providerMessageId: "wamid.retry", sentAt: new Date().toISOString() });
+    const { fake, sendMessage, RetryNotAllowedError } = await load([inbound(HOUR), failedRow()], { sendMessage: send });
+    const r = await sendMessage({ tenantId: "tenant-1", conversationId: "conv-1", content: "", author: human, retryMessageId: "failed-1" });
+    expect(r).toMatchObject({ messageId: "failed-1", status: "sent", providerMessageId: "wamid.retry" });
+    expect(send.mock.calls[0][2].text).toBe("the original text");
+    expect(fake.calls.some((c) => c.op === "insert")).toBe(false);
+    const row = fake.tables.messages.find((m) => m.id === "failed-1")!;
+    expect(row).toMatchObject({ status: "sent", error: null });
+
+    await expect(sendMessage({ tenantId: "tenant-1", conversationId: "conv-1", content: "", author: human, retryMessageId: "failed-1" })).rejects.toBeInstanceOf(RetryNotAllowedError);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("retry is refused for another tenant's or another conversation's row", async () => {
+    const send = vi.fn();
+    const { sendMessage, RetryNotAllowedError } = await load([inbound(HOUR), failedRow({ tenant_id: "tenant-2" }), failedRow({ id: "failed-2", conversation_id: "conv-2" })], { sendMessage: send });
+    for (const id of ["failed-1", "failed-2"]) {
+      await expect(sendMessage({ tenantId: "tenant-1", conversationId: "conv-1", content: "", author: human, retryMessageId: id })).rejects.toBeInstanceOf(RetryNotAllowedError);
+    }
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("retry is refused for a row with attachments or a non-retryable code, and the row stays failed", async () => {
+    const send = vi.fn();
+    const { fake, sendMessage, RetryNotAllowedError } = await load(
+      [inbound(HOUR), failedRow({ attachments: [{ type: "image" }] }), failedRow({ id: "failed-2", error: "[131047] window" }), failedRow({ id: "failed-3", error: "no code" })],
+      { sendMessage: send }
+    );
+    for (const id of ["failed-1", "failed-2", "failed-3"]) {
+      await expect(sendMessage({ tenantId: "tenant-1", conversationId: "conv-1", content: "", author: human, retryMessageId: id })).rejects.toBeInstanceOf(RetryNotAllowedError);
+    }
+    expect(send).not.toHaveBeenCalled();
+    expect(fake.tables.messages.filter((m) => m.status === "failed")).toHaveLength(3);
+  });
+
+  it("the draft path is unchanged: a draft is flipped and sent", async () => {
+    const send = vi.fn().mockResolvedValue({ providerMessageId: "wamid.d", sentAt: new Date().toISOString() });
+    const { fake, sendMessage } = await load([inbound(HOUR), { id: "draft-1", tenant_id: "tenant-1", conversation_id: "conv-1", direction: "outbound", status: "draft", content_text: "drafted" }], { sendMessage: send });
+    const r = await sendMessage({ tenantId: "tenant-1", conversationId: "conv-1", content: "drafted", author: human, fromDraftMessageId: "draft-1" });
+    expect(r).toMatchObject({ messageId: "draft-1", status: "sent" });
+    expect(fake.tables.messages.find((m) => m.id === "draft-1")!.status).toBe("sent");
+  });
+});

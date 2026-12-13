@@ -17,7 +17,8 @@ import { lagMs, parseProviderTimestamp } from "@/lib/inbox/ai-reply/timing";
 import { updateCallbackTaskContact } from "@/lib/inbox/ai-reply/callback-task";
 import { decryptToken } from "./crypto";
 import { resolveAndStoreAttachments } from "./media";
-import type { InboundMediaDescriptor } from "./adapters/types";
+import type { InboundMediaDescriptor, StatusEventResult } from "./adapters/types";
+import { applyStatusUpdate } from "./status";
 
 interface InboundEventPayload {
   channel_id: string;
@@ -92,6 +93,50 @@ export async function processInboundEventsByIds(ids: string[]): Promise<ProcessR
   }
 
   return runEventLoop(supabase, (events ?? []) as EventRow[]);
+}
+
+// Statuses (delivered/read/failed) that reached the webhook before our row had its provider_message_id
+// are parked as inbox.status_pending events. Applied here once the row exists; given up after 3 tries.
+export async function processPendingStatuses(limit = 100): Promise<{ applied: number; waiting: number; failed: number; errors: number }> {
+  const supabase = await createServiceClient();
+  const { data: events, error: fetchErr } = await supabase
+    .from("events")
+    .select("id, entity_id, payload, attempts")
+    .eq("type", "inbox.status_pending")
+    .eq("status", "pending")
+    .order("created_at", { ascending: true })
+    .limit(limit);
+
+  if (fetchErr) {
+    logger.error({ err: fetchErr }, "processPendingStatuses: failed to fetch events");
+    return { applied: 0, waiting: 0, failed: 0, errors: 1 };
+  }
+
+  let applied = 0;
+  let waiting = 0;
+  let failed = 0;
+  let errors = 0;
+  for (const evt of (events ?? []) as { id: string; entity_id: string; payload: StatusEventResult; attempts: number | null }[]) {
+    try {
+      const outcome = await applyStatusUpdate(supabase, evt.entity_id, evt.payload);
+      if (outcome !== "not_found") {
+        await supabase.from("events").update({ status: "completed" }).eq("id", evt.id);
+        applied++;
+        continue;
+      }
+      const attempts = (evt.attempts ?? 0) + 1;
+      await supabase
+        .from("events")
+        .update({ attempts, last_error: "message not found yet", status: attempts >= 3 ? "failed" : "pending" })
+        .eq("id", evt.id);
+      if (attempts >= 3) failed++;
+      else waiting++;
+    } catch (err) {
+      errors++;
+      logger.error({ err, eventId: evt.id }, "processPendingStatuses: failed to apply status");
+    }
+  }
+  return { applied, waiting, failed, errors };
 }
 
 async function runEventLoop(

@@ -124,6 +124,14 @@ describe("PATCH /api/v1/inbox/channels/[id]", () => {
     const res = await PATCH(patchReq({}), params());
     expect(res.status).toBe(422);
   });
+
+  it("EDGEX-264: waba_id is merged into meta (health and other keys kept); non-digits refused", async () => {
+    state.existingChannel = { id: "chan-1", meta: { health: { ok: true }, other: 1 } };
+    const res = await PATCH(patchReq({ waba_id: "777" }), params());
+    expect(res.status).toBe(200);
+    expect(state.lastUpdatePatch).toEqual({ meta: { health: { ok: true }, other: 1, waba_id: "777" } });
+    expect((await PATCH(patchReq({ waba_id: "77a" }), params())).status).toBe(422);
+  });
 });
 
 describe("DELETE /api/v1/inbox/channels/[id]", () => {

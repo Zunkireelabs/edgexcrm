@@ -1,8 +1,8 @@
 // GET  /api/v1/inbox/conversations/[id]/messages  — list messages in thread
 // POST /api/v1/inbox/conversations/[id]/messages  — human composer send
-//      body: { content: string, approve_draft_id?: string }
+//      body: { content: string, approve_draft_id?: string, retry_message_id?: string }
 
-import { NextRequest } from "next/server";
+import { NextRequest, after } from "next/server";
 import { authenticateRequest, type AuthContext } from "@/lib/api/auth";
 import {
   apiUnauthorized,
@@ -12,7 +12,13 @@ import {
   apiError,
 } from "@/lib/api/response";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
-import { sendMessage, type OutboundAttachmentInput } from "@/lib/inbox/send-message";
+import { sendMessage, RetryNotAllowedError, type OutboundAttachmentInput } from "@/lib/inbox/send-message";
+import { getAdapter } from "@/lib/inbox/adapters";
+import type { InboxChannel } from "@/lib/inbox/adapters/types";
+import { decryptToken } from "@/lib/inbox/crypto";
+import { logger } from "@/lib/logger";
+import { formatDateTime } from "@/lib/date";
+import { resolveTenantTz } from "@/lib/filters/tenant-tz";
 import { canAccessConversationLead, type InboxScopeClients } from "@/lib/inbox/scope";
 import { replyLock } from "@/lib/inbox/claim";
 
@@ -81,14 +87,61 @@ export async function GET(
   const { data, error } = await query;
   if (error) return apiSuccess([]);
 
-  // Reset unread count when messages are fetched
-  await supabase
+  // Reset unread count when messages are fetched. Only a real reset (there was something unread) returns a row.
+  const { data: wasUnread } = await supabase
     .from("conversations")
     .update({ unread_count: 0 })
     .eq("id", id)
-    .eq("tenant_id", auth.tenantId);
+    .eq("tenant_id", auth.tenantId)
+    .gt("unread_count", 0)
+    .select("id");
+
+  // WhatsApp: tell the student their latest message was read (blue ticks), once per batch of unread messages,
+  // never on the 12 s background refreshes. After the response, best-effort.
+  if (access.conv.provider === "whatsapp" && (wasUnread?.length ?? 0) > 0) {
+    const tenantId = auth.tenantId;
+    after(async () => {
+      try {
+        await markLatestInboundRead(supabase, tenantId, id);
+      } catch (err) {
+        logger.warn({ err, conversationId: id }, "inbox: mark-read failed");
+      }
+    });
+  }
 
   return apiSuccess(data ?? []);
+}
+
+async function markLatestInboundRead(
+  supabase: Awaited<ReturnType<typeof createServiceClient>>,
+  tenantId: string,
+  conversationId: string
+) {
+  const { data: latest } = await supabase
+    .from("messages")
+    .select("provider_message_id, channel_id")
+    .eq("conversation_id", conversationId)
+    .eq("tenant_id", tenantId)
+    .eq("direction", "inbound")
+    .not("provider_message_id", "is", null)
+    .gte("created_at", new Date(Date.now() - 30 * 24 * 3600 * 1000).toISOString())
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  const msg = latest as { provider_message_id: string; channel_id: string } | null;
+  if (!msg) return;
+
+  const { data: ch } = await supabase
+    .from("inbox_channels")
+    .select("id, tenant_id, provider, external_account_id, display_name, status, access_token, webhook_verify_token_hash, meta")
+    .eq("id", msg.channel_id)
+    .eq("tenant_id", tenantId)
+    .maybeSingle();
+  const channel = ch as InboxChannel | null;
+  if (!channel?.access_token) return;
+
+  const adapter = getAdapter("whatsapp");
+  await adapter.markRead?.({ ...channel, access_token: decryptToken(channel.access_token) }, msg.provider_message_id);
 }
 
 export async function POST(
@@ -112,6 +165,7 @@ export async function POST(
   const contentType = request.headers.get("content-type") ?? "";
   let content: string | undefined;
   let approveDraftId: string | undefined;
+  let retryMessageId: string | undefined;
   let attachment: OutboundAttachmentInput | undefined;
 
   // A file picked in the composer arrives as multipart/form-data (D4); the plain-text
@@ -132,12 +186,13 @@ export async function POST(
       };
     }
   } else {
-    const body = await request.json().catch(() => ({})) as { content?: string; approve_draft_id?: string };
+    const body = await request.json().catch(() => ({})) as { content?: string; approve_draft_id?: string; retry_message_id?: string };
     content = body.content?.trim();
     approveDraftId = body.approve_draft_id;
+    retryMessageId = typeof body.retry_message_id === "string" ? body.retry_message_id : undefined;
   }
 
-  if (!content && !approveDraftId && !attachment) {
+  if (!content && !approveDraftId && !attachment && !retryMessageId) {
     return apiError("VALIDATION_ERROR", "content, approve_draft_id, or a file is required", 422);
   }
 
@@ -155,14 +210,42 @@ export async function POST(
     messageContent = (draft as { content_text: string | null }).content_text ?? "";
   }
 
-  const result = await sendMessage({
-    tenantId: auth.tenantId,
-    conversationId: id,
-    content: messageContent,
-    author: { type: "human_agent", userId: auth.userId },
-    fromDraftMessageId: approveDraftId,
-    attachment,
-  });
+  let result;
+  try {
+    result = await sendMessage({
+      tenantId: auth.tenantId,
+      conversationId: id,
+      content: messageContent,
+      author: { type: "human_agent", userId: auth.userId },
+      fromDraftMessageId: approveDraftId,
+      attachment,
+      retryMessageId,
+    });
+  } catch (err) {
+    // Not a failed, retryable message of this chat (or another tenant's id, or a second click): nothing was sent.
+    if (err instanceof RetryNotAllowedError) return apiError("RETRY_NOT_ALLOWED", err.message, 409);
+    throw err;
+  }
+
+  if (result.error === "OUTSIDE_SESSION_WINDOW") {
+    let closed = "";
+    if (result.windowClosedAt) {
+      // In the team's own time zone (the server runs in UTC).
+      const { data: tenant } = await supabase.from("tenants").select("timezone").eq("id", auth.tenantId).maybeSingle();
+      closed = ` on ${formatDateTime(result.windowClosedAt, resolveTenantTz((tenant as { timezone?: string } | null)?.timezone))}`;
+    }
+    return apiError(
+      "OUTSIDE_SESSION_WINDOW",
+      `The 24-hour reply window closed${closed}. WhatsApp only allows an approved template now.`,
+      422
+    );
+  }
+  if (result.status === "failed") {
+    return apiError("SEND_FAILED", result.error ?? "Message not sent", 502, {
+      messageId: result.messageId,
+      retryable: result.retryable ?? false,
+    });
+  }
 
   return apiSuccess(result);
 }

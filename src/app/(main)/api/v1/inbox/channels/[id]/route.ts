@@ -42,12 +42,14 @@ export async function PATCH(
   const b = body as Record<string, unknown>;
   const accessToken = typeof b.access_token === "string" ? b.access_token.trim() : undefined;
   const displayName = typeof b.display_name === "string" ? b.display_name.trim() : undefined;
+  const wabaId = typeof b.waba_id === "string" ? b.waba_id.trim() : undefined;
 
   const errors: Record<string, string[]> = {};
   if (accessToken !== undefined && !accessToken) errors.access_token = ["Cannot be blank"];
   if (displayName !== undefined && !displayName) errors.display_name = ["Cannot be blank"];
-  if (accessToken === undefined && displayName === undefined) {
-    errors.body = ["Provide access_token and/or display_name"];
+  if (wabaId && !/^\d+$/.test(wabaId)) errors.waba_id = ["Digits only"];
+  if (accessToken === undefined && displayName === undefined && wabaId === undefined) {
+    errors.body = ["Provide access_token, display_name and/or waba_id"];
   }
   if (Object.keys(errors).length > 0) return apiValidationError(errors);
 
@@ -55,13 +57,20 @@ export async function PATCH(
 
   const { data: existing } = await db
     .from("inbox_channels")
-    .select("id")
+    .select("id, meta")
     .eq("id", id)
     .maybeSingle();
 
   if (!existing) return apiNotFound("Channel");
 
   const patch: Record<string, unknown> = {};
+  if (wabaId !== undefined) {
+    // Merge into meta (keeps health and any other keys); an empty value clears it.
+    const meta = { ...((existing as { meta?: Record<string, unknown> | null }).meta ?? {}) };
+    if (wabaId) meta.waba_id = wabaId;
+    else delete meta.waba_id;
+    patch.meta = meta;
+  }
   if (displayName !== undefined) patch.display_name = displayName;
   if (accessToken !== undefined) {
     try {

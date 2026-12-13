@@ -7,6 +7,8 @@
 
 import { createHmac, timingSafeEqual } from "crypto";
 import { GRAPH_API_BASE } from "../graph-api";
+import { logger } from "@/lib/logger";
+import { MetaSendError, explainMetaError } from "../meta-errors";
 import type {
   ChannelAdapter,
   ChannelCapabilities,
@@ -140,6 +142,7 @@ interface WAStatus {
   id: string;
   status: string;
   timestamp: string;
+  errors?: { code?: number; title?: string }[];
 }
 interface WAValue {
   contacts?: WAContact[];
@@ -155,6 +158,25 @@ interface WAEntry {
 }
 interface WAPayload {
   entry?: WAEntry[];
+}
+
+const UNREACHABLE = "Couldn't reach WhatsApp. The message may or may not have been sent; check before resending.";
+
+// fetch() that throws (network, timeout) becomes a MetaSendError the send path can explain.
+async function metaFetch(url: string, init: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url, init);
+  } catch (err) {
+    logger.warn({ err, url }, "whatsapp: request to Meta did not complete");
+    throw new MetaSendError({ code: null, message: UNREACHABLE, retryable: false });
+  }
+}
+
+// A non-ok Meta answer → MetaSendError with the plain-English reason. The raw body is logged (never the token).
+async function throwMetaError(res: Response, what: string): Promise<never> {
+  const raw = await res.text().catch(() => "");
+  logger.warn({ httpStatus: res.status, body: raw }, `whatsapp: ${what} failed`);
+  throw new MetaSendError(explainMetaError(res.status, raw));
 }
 
 const NOT_ENABLED = "WhatsApp channel is built but not yet enabled (INBOX_WHATSAPP_ENABLED is not set)";
@@ -243,15 +265,22 @@ export const whatsappAdapter: ChannelAdapter = {
       for (const change of entry?.changes ?? []) {
         const statuses = change?.value?.statuses;
         if (!statuses) continue;
+        const channelRef = change?.value?.metadata?.phone_number_id ?? "";
         for (const s of statuses) {
-          if (s.status !== "delivered" && s.status !== "read") continue;
-          results.push({
+          if (s.status !== "delivered" && s.status !== "read" && s.status !== "failed") continue;
+          const result: StatusEventResult = {
             providerMessageId: s.id,
-            status: s.status as "delivered" | "read",
+            status: s.status,
             timestamp: s.timestamp
               ? new Date(parseInt(s.timestamp, 10) * 1000).toISOString()
               : null,
-          });
+            channelRef,
+          };
+          if (s.status === "failed") {
+            result.errorCode = typeof s.errors?.[0]?.code === "number" ? s.errors[0].code : null;
+            result.errorMessage = s.errors?.[0]?.title ?? null;
+          }
+          results.push(result);
         }
       }
     }
@@ -288,7 +317,7 @@ export const whatsappAdapter: ChannelAdapter = {
             text: { body: content.text },
           };
 
-    const res = await fetch(url, {
+    const res = await metaFetch(url, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -297,10 +326,7 @@ export const whatsappAdapter: ChannelAdapter = {
       body: JSON.stringify(body),
     });
 
-    if (!res.ok) {
-      const err = await res.text().catch(() => "unknown error");
-      throw new Error(`WhatsApp send failed (${res.status}): ${err}`);
-    }
+    if (!res.ok) await throwMetaError(res, "send");
 
     const data = (await res.json()) as { messages?: { id?: string }[] };
     return {
@@ -321,19 +347,33 @@ export const whatsappAdapter: ChannelAdapter = {
     form.append("messaging_product", "whatsapp");
     form.append("file", new Blob([bytes as unknown as BlobPart], { type: mimeType }), filename ?? "upload");
 
-    const res = await fetch(`${GRAPH_API_BASE}/${channel.external_account_id}/media`, {
+    const res = await metaFetch(`${GRAPH_API_BASE}/${channel.external_account_id}/media`, {
       method: "POST",
       headers: { Authorization: `Bearer ${token}` },
       body: form,
     });
 
-    if (!res.ok) {
-      const err = await res.text().catch(() => "unknown error");
-      throw new Error(`WhatsApp media upload failed (${res.status}): ${err}`);
-    }
+    if (!res.ok) await throwMetaError(res, "media upload");
 
     const data = (await res.json()) as { id?: string };
     if (!data.id) throw new Error("WhatsApp media upload response had no id");
     return { providerMediaId: data.id };
+  },
+
+  // Blue ticks for the student. Best-effort: never throws, a failure is only logged.
+  async markRead(channel, providerMessageId): Promise<void> {
+    try {
+      if (!process.env.INBOX_WHATSAPP_ENABLED || !channel.access_token) return;
+      const res = await fetch(`${GRAPH_API_BASE}/${channel.external_account_id}/messages`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${channel.access_token}` },
+        body: JSON.stringify({ messaging_product: "whatsapp", status: "read", message_id: providerMessageId }),
+      });
+      if (!res.ok) {
+        logger.warn({ httpStatus: res.status, body: await res.text().catch(() => "") }, "whatsapp: mark-read failed");
+      }
+    } catch (err) {
+      logger.warn({ err }, "whatsapp: mark-read failed");
+    }
   },
 };

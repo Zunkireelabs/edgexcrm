@@ -29,7 +29,19 @@ import {
 } from "@/components/icons";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
-import { formatDate } from "@/lib/date";
+import { formatDate, formatDateTime } from "@/lib/date";
+
+interface ChannelHealth {
+  ok: boolean;
+  checked_at: string;
+  display_phone_number: string | null;
+  verified_name: string | null;
+  name_status: string | null;
+  quality_rating: string | null;
+  connected: boolean;
+  subscribed_apps: string[] | null;
+  last_error: string | null;
+}
 
 interface InboxChannel {
   id: string;
@@ -39,6 +51,8 @@ interface InboxChannel {
   status: string;
   access_token_set: boolean;
   webhook_url: string;
+  waba_id: string | null;
+  health: ChannelHealth | null;
   created_at: string;
   updated_at: string;
 }
@@ -46,7 +60,49 @@ interface InboxChannel {
 interface ConnectResult {
   channel: { id: string; display_name: string; provider: string };
   webhook_url: string;
-  verify_token: string;
+}
+
+/** The API's own words: a validation error's first field message, else error.message. */
+function apiErrorText(json: unknown, fallback: string): string {
+  const err = (json as { error?: { message?: string; details?: Record<string, string[]> } } | null)?.error;
+  const firstDetail = err?.details ? Object.values(err.details).flat()[0] : undefined;
+  return firstDetail ?? err?.message ?? fallback;
+}
+
+function HealthRows({ ch }: { ch: InboxChannel }) {
+  const h = ch.health;
+  if (!h) return <p className="text-xs text-muted-foreground">Not checked yet.</p>;
+  const rows: [string, string][] = [
+    ["Number", h.display_phone_number ?? "—"],
+    ["Verified name", h.verified_name ?? "—"],
+    ["Display name status", h.name_status ?? "—"],
+    ["Quality", h.quality_rating ?? "—"],
+    ["Connected", h.ok ? (h.connected ? "✓" : "✗") : "—"],
+    [
+      "Apps subscribed",
+      !ch.waba_id
+        ? "add the WhatsApp Business Account ID to check"
+        : h.subscribed_apps === null
+          ? "—"
+          : h.subscribed_apps.length === 0
+            ? "none"
+            : h.subscribed_apps.join(", "),
+    ],
+  ];
+  return (
+    <div className="space-y-1">
+      <dl className="grid grid-cols-[max-content_1fr] gap-x-3 gap-y-0.5 text-xs">
+        {rows.map(([k, v]) => (
+          <div key={k} className="contents">
+            <dt className="text-muted-foreground">{k}</dt>
+            <dd>{v}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="text-xs text-muted-foreground">Last checked {formatDateTime(h.checked_at)}</p>
+      {h.last_error && <p className="text-xs text-destructive">{h.last_error}</p>}
+    </div>
+  );
 }
 
 function CopyBox({ label, value }: { label: string; value: string }) {
@@ -81,12 +137,17 @@ export function ChannelsCard() {
   const [deleteTarget, setDeleteTarget] = useState<InboxChannel | null>(null);
   const [successResult, setSuccessResult] = useState<ConnectResult | null>(null);
 
-  const [form, setForm] = useState({ phone_number_id: "", access_token: "", display_name: "" });
+  const [form, setForm] = useState({ phone_number_id: "", access_token: "", display_name: "", waba_id: "" });
   const [saving, setSaving] = useState(false);
 
   const [tokenTarget, setTokenTarget] = useState<InboxChannel | null>(null);
   const [newToken, setNewToken] = useState("");
+  const [newWabaId, setNewWabaId] = useState("");
   const [updatingToken, setUpdatingToken] = useState(false);
+
+  const [checkingId, setCheckingId] = useState<string | null>(null);
+  const [registerTarget, setRegisterTarget] = useState<InboxChannel | null>(null);
+  const [pin, setPin] = useState("");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -118,17 +179,17 @@ export function ChannelsCard() {
           external_account_id: form.phone_number_id,
           access_token: form.access_token,
           display_name: form.display_name,
+          ...(form.waba_id.trim() && { waba_id: form.waba_id.trim() }),
         }),
       });
-      const json = await res.json() as { data?: ConnectResult; error?: string; message?: string };
+      const json = await res.json().catch(() => null) as { data?: ConnectResult } | null;
       if (!res.ok) {
-        const msg = json.message ?? json.error ?? "Failed to connect channel";
-        toast.error(msg);
+        toast.error(apiErrorText(json, "Couldn't connect WhatsApp. Try again."));
         return;
       }
       setConnectOpen(false);
-      setForm({ phone_number_id: "", access_token: "", display_name: "" });
-      setSuccessResult(json.data ?? null);
+      setForm({ phone_number_id: "", access_token: "", display_name: "", waba_id: "" });
+      setSuccessResult(json?.data ?? null);
       await load();
       router.refresh();
     } finally {
@@ -137,8 +198,9 @@ export function ChannelsCard() {
   }
 
   async function handleUpdateToken() {
-    if (!tokenTarget || !newToken.trim()) {
-      toast.error("Enter a new access token");
+    const wabaChanged = !!tokenTarget && newWabaId.trim() !== (tokenTarget.waba_id ?? "");
+    if (!tokenTarget || (!newToken.trim() && !wabaChanged)) {
+      toast.error("Enter a new access token or Business Account ID");
       return;
     }
     setUpdatingToken(true);
@@ -146,14 +208,17 @@ export function ChannelsCard() {
       const res = await fetch(`/api/v1/inbox/channels/${tokenTarget.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ access_token: newToken.trim() }),
+        body: JSON.stringify({
+          ...(newToken.trim() && { access_token: newToken.trim() }),
+          ...(wabaChanged && { waba_id: newWabaId.trim() }),
+        }),
       });
-      const json = await res.json() as { message?: string; error?: string };
+      const json = await res.json().catch(() => null);
       if (!res.ok) {
-        toast.error(json.message ?? json.error ?? "Couldn't update token. Try again.");
+        toast.error(apiErrorText(json, "Couldn't update. Try again."));
         return;
       }
-      toast.success(`${tokenTarget.display_name} token updated`);
+      toast.success(`${tokenTarget.display_name} updated`);
       setTokenTarget(null);
       setNewToken("");
       await load();
@@ -161,6 +226,41 @@ export function ChannelsCard() {
     } finally {
       setUpdatingToken(false);
     }
+  }
+
+  // Read-only check, or (with a PIN) register the number first. Either way the card then shows the latest health.
+  async function verify(ch: InboxChannel, registerPin?: string): Promise<boolean> {
+    setCheckingId(ch.id);
+    try {
+      const res = await fetch(`/api/v1/inbox/channels/${ch.id}/verify`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(registerPin ? { register: { pin: registerPin } } : {}),
+      });
+      const json = await res.json().catch(() => null) as { data?: ChannelHealth } | null;
+      if (!res.ok || !json?.data) {
+        toast.error(apiErrorText(json, "Couldn't check the connection. Try again."));
+        return false;
+      }
+      const health = json.data;
+      setChannels((list) => list.map((c) => (c.id === ch.id ? { ...c, health } : c)));
+      if (health.last_error) toast.error(health.last_error);
+      else toast.success(health.connected ? "WhatsApp is connected" : "Checked. The number isn't connected yet");
+      return !health.last_error;
+    } finally {
+      setCheckingId(null);
+    }
+  }
+
+  async function handleRegister() {
+    if (!registerTarget) return;
+    if (!/^\d{6}$/.test(pin)) {
+      toast.error("Enter the 6-digit PIN");
+      return;
+    }
+    const ok = await verify(registerTarget, pin);
+    setPin("");
+    if (ok) setRegisterTarget(null);
   }
 
   async function handleDelete() {
@@ -208,9 +308,9 @@ export function ChannelsCard() {
               {channels.map((ch) => (
                 <div
                   key={ch.id}
-                  className="flex items-center justify-between rounded-md border p-3"
+                  className="flex items-start justify-between gap-3 rounded-md border p-3"
                 >
-                  <div className="space-y-0.5">
+                  <div className="space-y-2 min-w-0">
                     <div className="flex items-center gap-2">
                       <span className="text-sm font-medium">{ch.display_name}</span>
                       <Badge
@@ -230,14 +330,27 @@ export function ChannelsCard() {
                         ? `set · updated ${formatDate(ch.updated_at)}`
                         : "not set"}
                     </p>
+                    {ch.provider === "whatsapp" && <HealthRows ch={ch} />}
                   </div>
-                  <div className="flex items-center gap-1">
+                  <div className="flex items-center gap-1 shrink-0">
+                    {ch.provider === "whatsapp" && (
+                      <>
+                        {ch.health?.ok && !ch.health.connected && (
+                          <Button size="sm" variant="outline" onClick={() => { setRegisterTarget(ch); setPin(""); }}>
+                            Register number
+                          </Button>
+                        )}
+                        <Button size="sm" variant="outline" disabled={checkingId === ch.id} onClick={() => void verify(ch)}>
+                          {checkingId === ch.id ? "Checking…" : "Check connection"}
+                        </Button>
+                      </>
+                    )}
                     <Button
                       size="sm"
                       variant="ghost"
                       className="h-8 w-8 p-0"
                       title="Update token"
-                      onClick={() => { setTokenTarget(ch); setNewToken(""); }}
+                      onClick={() => { setTokenTarget(ch); setNewToken(""); setNewWabaId(ch.waba_id ?? ""); }}
                     >
                       <KeyIcon className="h-4 w-4" />
                     </Button>
@@ -298,6 +411,19 @@ export function ChannelsCard() {
                 onChange={(e) => setForm((f) => ({ ...f, display_name: e.target.value }))}
               />
             </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="waba_id">WhatsApp Business Account ID (optional)</Label>
+              <Input
+                id="waba_id"
+                inputMode="numeric"
+                placeholder="1234567890123"
+                value={form.waba_id}
+                onChange={(e) => setForm((f) => ({ ...f, waba_id: e.target.value }))}
+              />
+              <p className="text-xs text-muted-foreground">
+                Lets EdgeX check which apps receive this number&apos;s messages.
+              </p>
+            </div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setConnectOpen(false)}>
@@ -335,7 +461,7 @@ export function ChannelsCard() {
       <Dialog open={!!tokenTarget} onOpenChange={(open) => { if (!open) { setTokenTarget(null); setNewToken(""); } }}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Update token for {tokenTarget?.display_name}</DialogTitle>
+            <DialogTitle>Update {tokenTarget?.display_name}</DialogTitle>
           </DialogHeader>
           <div className="space-y-1.5">
             <Label htmlFor="new_access_token">New Access Token</Label>
@@ -347,15 +473,62 @@ export function ChannelsCard() {
               onChange={(e) => setNewToken(e.target.value)}
             />
             <p className="text-xs text-muted-foreground">
-              This keeps the channel&apos;s conversation history, unlike disconnecting and reconnecting.
+              Leave empty to keep the current token. This keeps the channel&apos;s conversation history, unlike
+              disconnecting and reconnecting.
             </p>
           </div>
+          {tokenTarget?.provider === "whatsapp" && (
+            <div className="space-y-1.5">
+              <Label htmlFor="edit_waba_id">WhatsApp Business Account ID (optional)</Label>
+              <Input
+                id="edit_waba_id"
+                inputMode="numeric"
+                value={newWabaId}
+                onChange={(e) => setNewWabaId(e.target.value)}
+              />
+            </div>
+          )}
           <DialogFooter>
             <Button variant="outline" onClick={() => { setTokenTarget(null); setNewToken(""); }}>
               Cancel
             </Button>
             <Button onClick={handleUpdateToken} disabled={updatingToken}>
-              {updatingToken ? "Updating…" : "Update token"}
+              {updatingToken ? "Updating…" : "Save"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Register number (only offered when Meta says it isn't connected) */}
+      <Dialog open={!!registerTarget} onOpenChange={(open) => { if (!open) { setRegisterTarget(null); setPin(""); } }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Register {registerTarget?.display_name}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3">
+            <p className="text-sm text-muted-foreground">
+              Meta allows 10 registration attempts per 72 hours. If two-step verification is already on, enter that
+              PIN; otherwise this PIN becomes the new one. Keep it safe; EdgeX doesn&apos;t store it.
+            </p>
+            <div className="space-y-1.5">
+              <Label htmlFor="register_pin">6-digit PIN</Label>
+              <Input
+                id="register_pin"
+                type="password"
+                inputMode="numeric"
+                autoComplete="off"
+                maxLength={6}
+                value={pin}
+                onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 6))}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => { setRegisterTarget(null); setPin(""); }}>
+              Cancel
+            </Button>
+            <Button onClick={handleRegister} disabled={pin.length !== 6 || checkingId === registerTarget?.id}>
+              {checkingId === registerTarget?.id ? "Registering…" : "Register"}
             </Button>
           </DialogFooter>
         </DialogContent>
