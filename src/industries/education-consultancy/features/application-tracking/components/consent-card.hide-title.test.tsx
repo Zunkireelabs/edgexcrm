@@ -32,4 +32,11 @@ describe("ConsentCard title", () => {
     fireEvent.click(toggle);
     expect(await screen.findByTestId("pre-app-warning")).toBeInTheDocument();
   });
+  it("EDGEX-269: the status chip stays visible while the card is open (no empty band above the red box)", async () => {
+    renderCard(true);
+    await screen.findByText("Pre Application");
+    fireEvent.click(screen.getByRole("button", { expanded: false }));
+    await screen.findByTestId("pre-app-warning");
+    expect(screen.getByText("Required")).toBeInTheDocument();
+  });
 });

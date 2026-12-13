@@ -9,6 +9,7 @@ import { useState } from "react";
 
 class RO { observe() {} unobserve() {} disconnect() {} }
 (globalThis as unknown as { ResizeObserver: typeof RO }).ResizeObserver = RO;
+Element.prototype.scrollIntoView = () => {};
 
 type ToastOpts = { action?: { label: string; onClick: () => void }; duration?: number };
 const toast = vi.hoisted(() => ({ success: vi.fn<(...args: unknown[]) => string>(() => "toast-1"), error: vi.fn(), dismiss: vi.fn() }));
@@ -45,10 +46,12 @@ function Harness({ start = "s0", canManage = true, onChange = vi.fn(), appId = "
   );
 }
 const patches = () => fetchMock.mock.calls.map(([u, i]) => [u, (i as RequestInit).method, JSON.parse(String((i as RequestInit).body))]);
+// EDGEX-269: "Move to…" is the lead page's searchable Picker (options, not menu items).
 const openMenu = async () => {
-  fireEvent.pointerDown(screen.getByTestId("stage-move-menu"), { button: 0, ctrlKey: false });
-  await screen.findAllByRole("menuitem");
+  fireEvent.click(screen.getByTestId("stage-move-menu"));
+  await screen.findAllByRole("option");
 };
+const option = (name: RegExp) => screen.getByRole("option", { name });
 const lastToast = () => toast.success.mock.calls.at(-1) as [string, ToastOpts];
 
 describe("next-stage button", () => {
@@ -236,21 +239,27 @@ describe("leaving the application", () => {
 });
 
 describe("⌄ menu + check before big moves", () => {
-  it("lists every stage; current ticked and disabled, next marked, Rejected last in red after a divider", async () => {
+  it("lists every stage with a search box; the current one is greyed and says Current, Rejected comes last under 'Ended' (EDGEX-269)", async () => {
     render(<Harness />);
     await openMenu();
-    const items = screen.getAllByRole("menuitem");
-    expect(items.map((i) => i.textContent)).toEqual(["Need to Startnow", "Shortlistednext", "Applied", "Enrolled", "Rejected"]);
-    expect(items[0]).toHaveAttribute("data-disabled");
-    expect(items[4].className).toContain("text-[#b3261e]");
-    expect(screen.getByRole("separator")).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("Move to…")).toBeInTheDocument();
+    const items = screen.getAllByRole("option");
+    expect(items.map((i) => i.textContent)).toEqual(["Need to StartCurrent", "Shortlisted", "Applied", "Enrolled", "Rejected"]);
+    expect(items[0]).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByText("Ended")).toBeInTheDocument();
+  });
+
+  it("typing in the search box filters the stages", async () => {
+    render(<Harness />);
+    await openMenu();
+    fireEvent.change(screen.getByPlaceholderText("Move to…"), { target: { value: "short" } });
+    expect(screen.getAllByRole("option").map((i) => i.textContent)).toEqual(["Shortlisted"]);
   });
 
   it("each item shows the stage's own colour dot (EDGEX-216 item 5)", async () => {
     render(<Harness />);
     await openMenu();
-    const items = screen.getAllByRole("menuitem");
-    for (const i of items) {
+    for (const i of screen.getAllByRole("option")) {
       const dot = within(i).getByTestId("stage-menu-dot");
       expect(dot.style.backgroundColor).toBe("rgb(0, 0, 0)"); // STAGES use color "#000"
       expect(dot.className).toContain("size-2");
@@ -261,7 +270,7 @@ describe("⌄ menu + check before big moves", () => {
     const onChange = vi.fn();
     render(<Harness onChange={onChange} />);
     await openMenu();
-    fireEvent.click(screen.getByTestId("stage-menu-rej"));
+    fireEvent.click(option(/Rejected/));
     const dialog = await screen.findByTestId("stage-move-confirm");
     expect(dialog).toHaveTextContent("Move to Rejected?");
     expect(dialog).toHaveTextContent("This ends the application. You can move it back later.");
@@ -270,7 +279,7 @@ describe("⌄ menu + check before big moves", () => {
     expect(fetchMock).not.toHaveBeenCalled();
 
     await openMenu();
-    fireEvent.click(screen.getByTestId("stage-menu-rej"));
+    fireEvent.click(option(/Rejected/));
     await screen.findByTestId("stage-move-confirm");
     fireEvent.click(screen.getByRole("button", { name: "Move to Rejected" }));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("rej", "rej"));
@@ -280,12 +289,12 @@ describe("⌄ menu + check before big moves", () => {
   it("a skip and a step back ask first with their own line", async () => {
     const { unmount } = render(<Harness />);
     await openMenu();
-    fireEvent.click(screen.getByTestId("stage-menu-s2"));
+    fireEvent.click(option(/Applied/));
     expect(await screen.findByTestId("stage-move-confirm")).toHaveTextContent("This skips from Need to Start to Applied.");
     unmount();
     render(<Harness start="s2" />);
     await openMenu();
-    fireEvent.click(screen.getByTestId("stage-menu-s0"));
+    fireEvent.click(option(/Need to Start/));
     expect(await screen.findByTestId("stage-move-confirm")).toHaveTextContent("This goes back from Applied to Need to Start.");
     expect(fetchMock).not.toHaveBeenCalled();
   });
@@ -316,9 +325,29 @@ describe("⌄ menu + check before big moves", () => {
     expect(await screen.findByTestId("stage-move-confirm")).toHaveTextContent("This goes back from Applied to Shortlisted.");
   });
 
-  it("the first stage has no Revert (EDGEX-234)", () => {
+  it("the first stage shows Revert greyed out, 'Already at the first stage' on hover (EDGEX-269)", () => {
     render(<Harness start="s0" />);
-    expect(screen.queryByTestId("stage-move-revert")).toBeNull();
+    const revert = screen.getByTestId("stage-move-revert");
+    expect(revert).toBeDisabled();
+    expect(revert).toHaveAttribute("title", "Already at the first stage");
+    fireEvent.click(revert);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("any later stage: Revert is enabled and names the previous stage (EDGEX-269)", () => {
+    render(<Harness start="s1" />);
+    const revert = screen.getByTestId("stage-move-revert");
+    expect(revert).toBeEnabled();
+    expect(revert).toHaveTextContent("Revert to Need to Start");
+  });
+
+  it("one Stage card: stage name on a tinted top, 'Next: X', then the buttons (EDGEX-269)", () => {
+    render(<Harness start="s1" />);
+    const card = screen.getByRole("region", { name: "Stage" });
+    expect(within(card).getByTestId("stage-card-name")).toHaveTextContent("Shortlisted");
+    expect(card).toHaveTextContent("Next: Applied");
+    expect(within(card).getByTestId("stage-move-next")).toBeInTheDocument();
+    expect(within(card).getByTestId("stage-move-menu")).toBeInTheDocument();
   });
 
   it("without edit rights a request does nothing", () => {

@@ -325,7 +325,7 @@ export function ApplicationDetailPage({
               {/* EDGEX-234: the Move block (lead-page look) sits under the quick actions; hidden for people who can't edit. */}
               {canEdit && pipelineStages.length > 0 && (
                 <div className="pb-2">
-                  <StageMoveBlock stages={pipelineStages} currentStageId={application.stage_id} move={stageMove} />
+                  <StageMoveBlock stages={pipelineStages} currentStageId={application.stage_id} move={stageMove} stageChangedAt={application.stage_changed_at} />
                 </div>
               )}
               {fullLead && (
