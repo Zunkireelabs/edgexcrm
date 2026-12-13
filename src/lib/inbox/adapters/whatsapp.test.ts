@@ -78,7 +78,8 @@ describe("whatsappAdapter.sendMessage — template vs free-text branching", () =
 
     expect(result.providerMessageId).toBe("wamid.tpl456");
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(url).toBe("https://graph.facebook.com/v19.0/1143343632197234/messages");
+    // EDGEX-264: v19.0 expired; pinned to v27.0 (intentional change).
+    expect(url).toBe("https://graph.facebook.com/v27.0/1143343632197234/messages");
     const body = JSON.parse(init.body as string);
     expect(body.type).toBe("template");
     expect(body.to).toBe("9779818000000");
@@ -113,7 +114,142 @@ describe("whatsappAdapter.sendMessage — template vs free-text branching", () =
         text: "test",
         template: { name: "not_a_real_template", languageCode: "en_US" },
       })
-    ).rejects.toThrow(/WhatsApp send failed \(400\)/);
+    ).rejects.toMatchObject({
+      // EDGEX-264: a MetaSendError in plain words (no code in this body → Meta's own message), not "WhatsApp send failed (400)".
+      name: "MetaSendError",
+      code: null,
+      retryable: false,
+      message: "Template name does not exist in the translation",
+    });
+  });
+});
+
+describe("whatsappAdapter — send/upload errors (EDGEX-264)", () => {
+  beforeEach(() => {
+    process.env.INBOX_WHATSAPP_ENABLED = "true";
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    delete process.env.INBOX_WHATSAPP_ENABLED;
+  });
+
+  it("400 with a Meta code → MetaSendError with that code, its plain reason and retryable=false", async () => {
+    mockFetchOnce({ error: { code: 131047, message: "Re-engagement message" } }, 400);
+    await expect(whatsappAdapter.sendMessage(CHANNEL, CONVERSATION, { text: "hi" })).rejects.toMatchObject({
+      name: "MetaSendError",
+      code: 131047,
+      retryable: false,
+      message: expect.stringMatching(/More than 24 hours/),
+    });
+  });
+
+  it("500 with no code → retryable temporary problem", async () => {
+    mockFetchOnce("<html>oops</html>", 500);
+    await expect(whatsappAdapter.sendMessage(CHANNEL, CONVERSATION, { text: "hi" })).rejects.toMatchObject({
+      code: null,
+      retryable: true,
+      message: "WhatsApp had a temporary problem. Retry in a moment.",
+    });
+  });
+
+  it("a rate-limit code (130429) is retryable", async () => {
+    mockFetchOnce({ error: { code: 130429, message: "Rate limit hit" } }, 400);
+    await expect(whatsappAdapter.sendMessage(CHANNEL, CONVERSATION, { text: "hi" })).rejects.toMatchObject({ code: 130429, retryable: true });
+  });
+
+  it("fetch itself throwing (network/timeout) → MetaSendError code null, never retryable", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("fetch failed")));
+    await expect(whatsappAdapter.sendMessage(CHANNEL, CONVERSATION, { text: "hi" })).rejects.toMatchObject({
+      name: "MetaSendError",
+      code: null,
+      retryable: false,
+      message: expect.stringMatching(/Couldn't reach WhatsApp/),
+    });
+  });
+
+  it("uploadMedia failure → MetaSendError too", async () => {
+    mockFetchOnce({ error: { code: 131053, message: "Media upload error" } }, 400);
+    await expect(
+      whatsappAdapter.uploadMedia!(CHANNEL, new Uint8Array([1]), "image/jpeg", "a.jpg")
+    ).rejects.toMatchObject({ name: "MetaSendError", code: 131053, retryable: false });
+  });
+
+  it("the token never appears in what is logged", async () => {
+    const { logger } = await import("@/lib/logger");
+    const warn = vi.spyOn(logger, "warn").mockImplementation(() => undefined as never);
+    mockFetchOnce({ error: { code: 190, message: "Invalid OAuth access token" } }, 401);
+    await expect(whatsappAdapter.sendMessage(CHANNEL, CONVERSATION, { text: "hi" })).rejects.toBeTruthy();
+    expect(JSON.stringify(warn.mock.calls)).not.toContain("test-token");
+  });
+});
+
+describe("whatsappAdapter.markRead (EDGEX-264)", () => {
+  beforeEach(() => {
+    process.env.INBOX_WHATSAPP_ENABLED = "true";
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    delete process.env.INBOX_WHATSAPP_ENABLED;
+  });
+
+  it("posts Meta's read-receipt payload to the channel's messages endpoint", async () => {
+    const fetchMock = mockFetchOnce({ success: true });
+    await whatsappAdapter.markRead!(CHANNEL, "wamid.in1");
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("https://graph.facebook.com/v27.0/1143343632197234/messages");
+    expect(JSON.parse(init.body as string)).toEqual({ messaging_product: "whatsapp", status: "read", message_id: "wamid.in1" });
+    expect((init.headers as Record<string, string>).Authorization).toBe("Bearer test-token");
+  });
+
+  it("swallows errors: a non-ok answer or a thrown fetch never throws", async () => {
+    mockFetchOnce({ error: { code: 100 } }, 400);
+    await expect(whatsappAdapter.markRead!(CHANNEL, "wamid.in1")).resolves.toBeUndefined();
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("down")));
+    await expect(whatsappAdapter.markRead!(CHANNEL, "wamid.in1")).resolves.toBeUndefined();
+  });
+});
+
+describe("whatsappAdapter.parseStatusEvent (EDGEX-264)", () => {
+  beforeEach(() => {
+    process.env.INBOX_WHATSAPP_ENABLED = "true";
+  });
+  afterEach(() => {
+    delete process.env.INBOX_WHATSAPP_ENABLED;
+  });
+
+  const payload = (statuses: Record<string, unknown>[]) => ({
+    entry: [{ changes: [{ value: { metadata: { phone_number_id: "phone-1" }, statuses } }] }],
+  });
+
+  it("parses failed with errors[0].code/title and the channelRef", () => {
+    const [r] = whatsappAdapter.parseStatusEvent(
+      payload([{ id: "wamid.1", status: "failed", timestamp: "1700000000", errors: [{ code: 131026, title: "Message undeliverable" }] }])
+    );
+    expect(r).toEqual({
+      providerMessageId: "wamid.1",
+      status: "failed",
+      timestamp: new Date(1700000000 * 1000).toISOString(),
+      channelRef: "phone-1",
+      errorCode: 131026,
+      errorMessage: "Message undeliverable",
+    });
+  });
+
+  it("still parses delivered and read (with channelRef), and ignores sent", () => {
+    const rs = whatsappAdapter.parseStatusEvent(
+      payload([
+        { id: "a", status: "sent", timestamp: "1700000000" },
+        { id: "b", status: "delivered", timestamp: "1700000001" },
+        { id: "c", status: "read", timestamp: "1700000002" },
+      ])
+    );
+    expect(rs.map((r) => [r.providerMessageId, r.status, r.channelRef])).toEqual([
+      ["b", "delivered", "phone-1"],
+      ["c", "read", "phone-1"],
+    ]);
+    expect(rs[0].errorCode).toBeUndefined();
   });
 });
 

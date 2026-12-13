@@ -1,0 +1,139 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import type { AuthContext } from "@/lib/api/auth";
+import { fakeSupabase } from "@/test/fake-supabase";
+
+// EDGEX-264: a send that didn't happen is never a 200 (422 window closed, 502 failed, 409 retry refused),
+// and opening a WhatsApp chat marks the student's latest message read, after the response.
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Row = Record<string, any>;
+
+const { authMock, sendMessageMock, afterMock, markReadMock } = vi.hoisted(() => ({
+  authMock: vi.fn(),
+  sendMessageMock: vi.fn(),
+  afterMock: vi.fn(),
+  markReadMock: vi.fn(),
+}));
+let fake: ReturnType<typeof fakeSupabase>;
+
+vi.mock("@/lib/api/auth", () => ({ authenticateRequest: () => authMock() }));
+vi.mock("@/lib/inbox/send-message", () => {
+  class RetryNotAllowedError extends Error {}
+  return { sendMessage: (i: Row) => sendMessageMock(i), RetryNotAllowedError };
+});
+vi.mock("@/lib/inbox/scope", () => ({ canAccessConversationLead: async () => true }));
+vi.mock("@/lib/inbox/claim", () => ({ replyLock: async () => null }));
+vi.mock("@/lib/inbox/adapters", () => ({ getAdapter: () => ({ markRead: markReadMock }) }));
+vi.mock("@/lib/inbox/crypto", () => ({ decryptToken: (t: string) => `plain:${t}` }));
+vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({}), createServiceClient: async () => fake.db }));
+vi.mock("next/server", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("next/server")>();
+  return { ...actual, after: afterMock };
+});
+
+import { GET, POST } from "./route";
+import { RetryNotAllowedError } from "@/lib/inbox/send-message";
+
+const AUTH = { userId: "u1", tenantId: "t1", role: "admin", permissions: {} } as unknown as AuthContext;
+const params = { params: Promise.resolve({ id: "conv-1" }) };
+const postJson = (body: Row) => POST({ headers: { get: () => "application/json" }, json: async () => body } as never, params);
+const get = () => GET({ url: "http://x/api/v1/inbox/conversations/conv-1/messages" } as never, params);
+
+function seed(provider: string) {
+  fake = fakeSupabase({
+    conversations: [{ id: "conv-1", tenant_id: "t1", lead_id: null, provider, assignee_type: "unassigned", assigned_to_user_id: null }],
+    tenants: [{ id: "t1", timezone: "Asia/Kathmandu" }],
+    inbox_channels: [{ id: "ch1", tenant_id: "t1", provider, external_account_id: "pn", display_name: "WA", status: "active", access_token: "enc", webhook_verify_token_hash: null, meta: {} }],
+    messages: [
+      { id: "in-old", tenant_id: "t1", conversation_id: "conv-1", channel_id: "ch1", direction: "inbound", provider_message_id: "wamid.old", created_at: "2026-12-12T08:00:00.000Z" },
+      { id: "in-new", tenant_id: "t1", conversation_id: "conv-1", channel_id: "ch1", direction: "inbound", provider_message_id: "wamid.new", created_at: new Date(Date.now() - 60_000).toISOString() },
+    ],
+  });
+}
+
+beforeEach(() => {
+  authMock.mockReset().mockResolvedValue(AUTH);
+  sendMessageMock.mockReset();
+  afterMock.mockReset();
+  markReadMock.mockReset().mockResolvedValue(undefined);
+  seed("whatsapp");
+});
+
+describe("POST /messages — failures are never a silent 200", () => {
+  it("outside the 24h window → 422 OUTSIDE_SESSION_WINDOW with the close time in the team's time zone", async () => {
+    sendMessageMock.mockResolvedValue({ messageId: "", providerMessageId: null, status: "failed", error: "OUTSIDE_SESSION_WINDOW", windowClosedAt: "2026-12-12T09:00:00.000Z" });
+    const res = await postJson({ content: "late reply" });
+    expect(res.status).toBe(422);
+    const json = await res.json();
+    expect(json.error.code).toBe("OUTSIDE_SESSION_WINDOW");
+    // 09:00 UTC = 2:45 PM in Kathmandu
+    expect(json.error.message).toBe("The 24-hour reply window closed on Dec 12, 2:45 PM. WhatsApp only allows an approved template now.");
+  });
+
+  it("outside the window with no inbound ever → 422 without a date", async () => {
+    sendMessageMock.mockResolvedValue({ messageId: "", providerMessageId: null, status: "failed", error: "OUTSIDE_SESSION_WINDOW", windowClosedAt: null });
+    const json = await (await postJson({ content: "hi" })).json();
+    expect(json.error.message).toBe("The 24-hour reply window closed. WhatsApp only allows an approved template now.");
+  });
+
+  it("a provider failure → 502 SEND_FAILED with the plain reason, messageId and retryable", async () => {
+    sendMessageMock.mockResolvedValue({ messageId: "m9", providerMessageId: null, status: "failed", error: "Sending too fast. Wait a moment and retry.", retryable: true });
+    const res = await postJson({ content: "hi" });
+    expect(res.status).toBe(502);
+    expect(await res.json()).toEqual({
+      error: { code: "SEND_FAILED", message: "Sending too fast. Wait a moment and retry.", details: { messageId: "m9", retryable: true } },
+    });
+  });
+
+  it("retry_message_id alone is accepted and passed through → 200 on success", async () => {
+    sendMessageMock.mockResolvedValue({ messageId: "failed-1", providerMessageId: "wamid.r", status: "sent" });
+    const res = await postJson({ retry_message_id: "failed-1" });
+    expect(res.status).toBe(200);
+    expect(sendMessageMock.mock.calls[0][0]).toMatchObject({ retryMessageId: "failed-1", tenantId: "t1", conversationId: "conv-1" });
+  });
+
+  it("a refused retry (another tenant's or chat's id, a second click) → 409 and nothing about the row leaks", async () => {
+    sendMessageMock.mockRejectedValue(new RetryNotAllowedError("This message can't be retried."));
+    const res = await postJson({ retry_message_id: "someone-elses" });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: { code: "RETRY_NOT_ALLOWED", message: "This message can't be retried." } });
+  });
+
+  it("a normal send is unchanged (200 with the result)", async () => {
+    sendMessageMock.mockResolvedValue({ messageId: "m1", providerMessageId: "wamid.1", status: "sent" });
+    const res = await postJson({ content: "hello" });
+    expect(res.status).toBe(200);
+    expect((await res.json()).data).toMatchObject({ messageId: "m1", status: "sent" });
+  });
+});
+
+describe("GET /messages — WhatsApp mark-read", () => {
+  it("WhatsApp: schedules after() that marks the latest inbound (with a wamid) read on its channel", async () => {
+    const res = await get();
+    expect(res.status).toBe(200);
+    expect(afterMock).toHaveBeenCalledTimes(1);
+    expect(markReadMock).not.toHaveBeenCalled(); // only after the response
+    await afterMock.mock.calls[0][0]();
+    expect(markReadMock).toHaveBeenCalledWith(expect.objectContaining({ id: "ch1", access_token: "plain:enc" }), "wamid.new");
+  });
+
+  it("not WhatsApp: no mark-read is scheduled", async () => {
+    seed("chatwoot");
+    await get();
+    expect(afterMock).not.toHaveBeenCalled();
+  });
+
+  it("a mark-read failure never affects GET (200) and is swallowed", async () => {
+    markReadMock.mockRejectedValue(new Error("meta down"));
+    const res = await get();
+    expect(res.status).toBe(200);
+    await expect(afterMock.mock.calls[0][0]()).resolves.toBeUndefined();
+  });
+
+  it("nothing to mark when the latest inbound is older than 30 days", async () => {
+    fake.tables.messages.forEach((m) => (m.created_at = "2025-01-01T00:00:00.000Z"));
+    await get();
+    await afterMock.mock.calls[0][0]();
+    expect(markReadMock).not.toHaveBeenCalled();
+  });
+});

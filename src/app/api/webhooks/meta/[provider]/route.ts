@@ -13,6 +13,7 @@ import { getAdapter } from "@/lib/inbox/adapters";
 import type { StatusEventResult } from "@/lib/inbox/adapters/types";
 import { logger } from "@/lib/logger";
 import { processInboundEventsByIds } from "@/lib/inbox/process-inbound";
+import { applyStatusUpdate } from "@/lib/inbox/status";
 
 type MetaProvider = "whatsapp" | "messenger" | "instagram";
 
@@ -85,8 +86,7 @@ export async function POST(
 
   const supabase = await createServiceClient();
 
-  // ── Status callbacks (delivered/read) ────────────────────────────────────────
-  // Process forward-only: delivered → ok; read → ok; never downgrade read→delivered.
+  // ── Status callbacks (delivered/read/failed) ────────────────────────────────────────
   let statusResults: StatusEventResult[];
   try {
     statusResults = adapter.parseStatusEvent(payload);
@@ -94,26 +94,35 @@ export async function POST(
     statusResults = [];
   }
 
-  if (statusResults.length > 0) {
-    for (const s of statusResults) {
-      const { data: msgRow } = await supabase
-        .from("messages")
-        .select("id, status, channel_id")
-        .eq("provider_message_id", s.providerMessageId)
+  // Each status is matched inside its own channel (phone_number_id). A status that beats our
+  // provider_message_id write is parked as an inbox.status_pending event; ops-inbox-process applies it later.
+  for (const s of statusResults) {
+    try {
+      const { data: statusChannel } = await supabase
+        .from("inbox_channels")
+        .select("id, tenant_id")
+        .eq("provider", provider)
+        .eq("external_account_id", s.channelRef ?? "")
         .maybeSingle();
-
-      if (!msgRow) continue;
-
-      const row = msgRow as { id: string; status: string; channel_id: string };
-      // Forward-only: skip if already at a higher rank
-      const rank: Record<string, number> = { sent: 1, delivered: 2, read: 3 };
-      if ((rank[row.status] ?? 0) >= (rank[s.status] ?? 0)) continue;
-
-      const patch: Record<string, unknown> = { status: s.status };
-      if (s.status === "delivered" && s.timestamp) patch.delivered_at = s.timestamp;
-      if (s.status === "read" && s.timestamp) patch.read_at = s.timestamp;
-
-      await supabase.from("messages").update(patch).eq("id", row.id);
+      if (!statusChannel) {
+        logger.debug({ provider, channelRef: s.channelRef }, "meta webhook: status for an unknown channel, skipped");
+        continue;
+      }
+      const ch = statusChannel as { id: string; tenant_id: string };
+      const outcome = await applyStatusUpdate(supabase, ch.id, s);
+      if (outcome === "not_found") {
+        await supabase.from("events").insert({
+          tenant_id: ch.tenant_id,
+          type: "inbox.status_pending",
+          entity_type: "inbox_channel",
+          entity_id: ch.id,
+          payload: s,
+          status: "pending",
+        });
+      }
+    } catch (err) {
+      // One bad status must never stop the others or the inbound messages below.
+      logger.error({ err, providerMessageId: s.providerMessageId }, "meta webhook: status update failed");
     }
   }
 

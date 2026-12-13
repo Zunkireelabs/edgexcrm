@@ -195,8 +195,23 @@ export function InboxUI({
     };
   }, [tenantId]);
 
-  const handleSend = async (content: string, approveDraftId?: string, files?: File[]) => {
-    if (!selectedId) return;
+  // A send that wasn't accepted always says why (toast). On 502 the failed bubble exists, so sync to show it.
+  const reportSendFailure = async (res: Response) => {
+    toast.error(await apiMessage(res, "Message not sent"));
+    if (res.status === 502) void quietSync();
+  };
+
+  const postMessage = (body: Record<string, string> | FormData) =>
+    fetch(`/api/v1/inbox/conversations/${selectedId}/messages`, {
+      method: "POST",
+      ...(body instanceof FormData
+        ? { body }
+        : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
+    });
+
+  /** Returns false when nothing was sent, so the composer can give the typed text back. */
+  const handleSend = async (content: string, approveDraftId?: string, files?: File[]): Promise<boolean> => {
+    if (!selectedId) return false;
 
     // The provider only lets ONE attachment ride a single message, so multiple picked
     // files become multiple sequential sends — the caption/content text rides with the
@@ -207,24 +222,33 @@ export function InboxUI({
         const form = new FormData();
         if (i === 0 && content) form.append("content", content);
         form.append("file", files[i]);
-        const res = await fetch(`/api/v1/inbox/conversations/${selectedId}/messages`, { method: "POST", body: form });
-        if (!res.ok) ok = false;
+        const res = await postMessage(form);
+        if (!res.ok) {
+          ok = false;
+          await reportSendFailure(res); // one toast per failed file
+        }
       }
       if (ok) void quietSync();
-      return;
+      return ok;
     }
 
     const body: Record<string, string> = { content };
     if (approveDraftId) body.approve_draft_id = approveDraftId;
-    const res = await fetch(`/api/v1/inbox/conversations/${selectedId}/messages`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
+    const res = await postMessage(body);
     if (res.ok) {
       // Show it right away (the live feed would also add it, but must not be the only way)
       void quietSync();
+      return true;
     }
+    await reportSendFailure(res);
+    return false;
+  };
+
+  const handleRetry = async (messageId: string) => {
+    if (!selectedId) return;
+    const res = await postMessage({ retry_message_id: messageId });
+    if (res.ok) void quietSync();
+    else await reportSendFailure(res);
   };
 
   const apiMessage = async (res: Response, fallback: string): Promise<string> => {
@@ -318,6 +342,7 @@ export function InboxUI({
             currentUserId={userId}
             userRole={userRole}
             onSend={handleSend}
+            onRetry={handleRetry}
             onApproveDraft={handleApproveDraft}
             ownerName={selectedOwnerId ? ownerNames[selectedOwnerId] ?? null : null}
             onAccept={handleAccept}

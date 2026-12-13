@@ -11,6 +11,29 @@ import { INBOX_MEDIA_BUCKET } from "./media";
 import { counselorFirstNameFor } from "./claim";
 import { getStorageProvider } from "@/lib/storage/provider";
 import type { InboxProvider, TemplateContent, OutboundMediaRef } from "./adapters/types";
+import { MetaSendError, formatStoredError, isRetryableStoredError } from "./meta-errors";
+
+/** A retry was asked for a message that isn't a failed, retryable, text-only outbound row of this chat (or was already retried). */
+export class RetryNotAllowedError extends Error {
+  constructor(message = "This message can't be retried.") {
+    super(message);
+    this.name = "RetryNotAllowedError";
+  }
+}
+
+// A note of a file that was never sent (no bytes stored): the bubble names it, and Retry is never offered for it.
+function unsentNote(a: OutboundAttachmentInput) {
+  return [{ type: a.type, filename: a.filename, mime_type: a.mimeType, error: "not sent" }];
+}
+
+// What a thrown send/upload error stores (with its Meta code) and shows (plain words), and whether Retry is offered.
+function describeSendError(err: unknown): { stored: string; message: string; retryable: boolean } {
+  if (err instanceof MetaSendError) {
+    return { stored: formatStoredError(err.code, err.message), message: err.message, retryable: err.retryable };
+  }
+  const message = err instanceof Error ? err.message : String(err);
+  return { stored: message, message, retryable: false };
+}
 
 // Outbound attachment the caller (the composer route) already has in hand — raw bytes,
 // not yet uploaded anywhere. send-message.ts uploads to the provider FIRST (D4: Meta
@@ -64,6 +87,8 @@ export interface SendMessageInput {
   richText?: string;
   /** Ask the visitor for this detail under the message (website chat only; ignored by every other channel). */
   ask?: "whatsapp";
+  /** Re-send a failed outbound text row of this conversation (its own content_text is sent; `content` is ignored). */
+  retryMessageId?: string;
 }
 
 export interface SendMessageResult {
@@ -71,6 +96,10 @@ export interface SendMessageResult {
   providerMessageId: string | null;
   status: string;
   error?: string;
+  /** On a failed send: whether the Retry button may be offered. */
+  retryable?: boolean;
+  /** On OUTSIDE_SESSION_WINDOW: when the reply window closed (null when the contact never messaged). */
+  windowClosedAt?: string | null;
 }
 
 interface ConversationRow {
@@ -130,6 +159,24 @@ export async function sendMessage(input: SendMessageInput): Promise<SendMessageR
   }
   const channel = ch as ChannelRow;
 
+  // Retry: read the failed row first; refuse files and non-retryable codes. The atomic flip below is the double-click guard.
+  if (input.retryMessageId) {
+    const { data: failedRow } = await supabase
+      .from("messages")
+      .select("id, content_text, attachments, error")
+      .eq("id", input.retryMessageId)
+      .eq("tenant_id", input.tenantId)
+      .eq("conversation_id", input.conversationId)
+      .eq("direction", "outbound")
+      .eq("status", "failed")
+      .maybeSingle();
+    const row = failedRow as { content_text: string | null; attachments: unknown[] | null; error: string | null } | null;
+    if (!row || (row.attachments?.length ?? 0) > 0 || !isRetryableStoredError(row.error)) {
+      throw new RetryNotAllowedError();
+    }
+    input = { ...input, content: row.content_text ?? "", attachment: undefined, template: undefined };
+  }
+
   mark("loaded");
   const adapter = getAdapter(conversation.provider as InboxProvider);
 
@@ -161,12 +208,21 @@ export async function sendMessage(input: SendMessageInput): Promise<SendMessageR
       Date.now() - new Date(lastInboundTs).getTime() > windowHours * 3600 * 1000;
 
     if (outsideWindow) {
-      const errMsg = `OUTSIDE_SESSION_WINDOW: no inbound message in the last ${windowHours}h — a pre-approved template is required to initiate this conversation`;
       logger.warn(
         { conversationId: input.conversationId, provider: conversation.provider, lastInboundTs },
-        errMsg
+        `OUTSIDE_SESSION_WINDOW: no inbound message in the last ${windowHours}h — a pre-approved template is required`
       );
-      return { messageId: "", providerMessageId: null, status: "failed", error: errMsg };
+      // No row and no provider call: the route turns this into a 422 the composer shows.
+      return {
+        messageId: "",
+        providerMessageId: null,
+        status: "failed",
+        error: "OUTSIDE_SESSION_WINDOW",
+        retryable: false,
+        windowClosedAt: lastInboundTs
+          ? new Date(new Date(lastInboundTs).getTime() + windowHours * 3600 * 1000).toISOString()
+          : null,
+      };
     }
   }
 
@@ -175,7 +231,21 @@ export async function sendMessage(input: SendMessageInput): Promise<SendMessageR
 
   let messageId: string;
 
-  if (input.fromDraftMessageId) {
+  if (input.retryMessageId) {
+    // failed → queued, only if still failed (a second click finds nothing and is refused).
+    const { data: flipped } = await supabase
+      .from("messages")
+      .update({ status: "queued", error: null })
+      .eq("id", input.retryMessageId)
+      .eq("tenant_id", input.tenantId)
+      .eq("conversation_id", input.conversationId)
+      .eq("direction", "outbound")
+      .eq("status", "failed")
+      .select("id")
+      .maybeSingle();
+    if (!flipped) throw new RetryNotAllowedError();
+    messageId = (flipped as { id: string }).id;
+  } else if (input.fromDraftMessageId) {
     // Flip existing draft row: draft → queued
     const { data: updated, error: updateErr } = await supabase
       .from("messages")
@@ -301,10 +371,10 @@ export async function sendMessage(input: SendMessageInput): Promise<SendMessageR
       );
       media = { type: input.attachment.type, providerMediaId: uploaded.providerMediaId, filename: input.attachment.filename ?? undefined };
     } catch (err) {
-      const errMsg = err instanceof Error ? err.message : String(err);
+      const e = describeSendError(err);
       logger.error({ err, conversationId: input.conversationId }, "sendMessage: attachment upload failed");
-      await supabase.from("messages").update({ status: "failed", error: errMsg }).eq("id", messageId).eq("tenant_id", input.tenantId);
-      return { messageId, providerMessageId: null, status: "failed", error: errMsg };
+      await supabase.from("messages").update({ status: "failed", error: e.stored, attachments: unsentNote(input.attachment) }).eq("id", messageId).eq("tenant_id", input.tenantId);
+      return { messageId, providerMessageId: null, status: "failed", error: e.message, retryable: false };
     }
   }
 
@@ -312,7 +382,7 @@ export async function sendMessage(input: SendMessageInput): Promise<SendMessageR
 
   // Attempt delivery
   let providerMessageId: string | null = null;
-  let finalStatus = "sent";
+  const finalStatus = "sent";
 
   try {
     const result = await adapter.sendMessage(
@@ -323,15 +393,15 @@ export async function sendMessage(input: SendMessageInput): Promise<SendMessageR
     providerMessageId = result.providerMessageId;
     mark("posted");
   } catch (err) {
-    finalStatus = "failed";
-    const errMsg = err instanceof Error ? err.message : String(err);
+    const e = describeSendError(err);
     logger.error({ err, conversationId: input.conversationId }, "sendMessage: provider delivery failed");
+    const unsent = input.attachment ? unsentNote(input.attachment) : undefined;
     await supabase
       .from("messages")
-      .update({ status: "failed", error: errMsg })
+      .update({ status: "failed", error: e.stored, ...(unsent && { attachments: unsent }) })
       .eq("id", messageId)
       .eq("tenant_id", input.tenantId);
-    return { messageId, providerMessageId: null, status: "failed" };
+    return { messageId, providerMessageId: null, status: "failed", error: e.message, retryable: unsent ? false : e.retryable };
   }
 
   // Store our own copy of the attachment too (best-effort — a failure here doesn't
