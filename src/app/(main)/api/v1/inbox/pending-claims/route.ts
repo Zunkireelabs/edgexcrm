@@ -57,6 +57,7 @@ export async function GET() {
       contact_phone: r.contact_phone,
       last_message_preview: r.last_message_preview,
       last_message_at: r.last_message_at,
+      last_message_direction: r.last_message_direction,
       ai_replying: r.ai_autonomy === "autonomous",
       needs_human: readNeedsHuman(r.meta) !== null,
     }))

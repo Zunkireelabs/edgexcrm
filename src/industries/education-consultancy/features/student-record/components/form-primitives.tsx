@@ -285,7 +285,7 @@ export function EditableField({
         <p className="text-sm font-medium">
           {value
             ? (field.options?.find((opt) => opt.value === value)?.label ?? value)
-            : <span className="text-muted-foreground">—</span>}
+            : <span className="text-muted-foreground">{compact ? "Not added" : "—"}</span>}
         </p>
       )}
     </div>

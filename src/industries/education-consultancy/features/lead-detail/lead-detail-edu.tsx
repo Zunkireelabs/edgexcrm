@@ -101,13 +101,24 @@ export function LeadDetailEdu(props: LeadDetailEduProps) {
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [detailsKey, setDetailsKey] = useState(0);
   const [missingBeforeApplications, setMissingBeforeApplications] = useState<string[]>([]);
+  // false = Edit profile (opens straight in edit); true = View profile (read-only, full profile on one page).
+  const [detailsView, setDetailsView] = useState(false);
   const openStudentDetails = useCallback((missing?: string[]) => {
     if (!studentRecordActive) return false;
     rememberOrigin();
     setMissingBeforeApplications(missing ?? []);
+    setDetailsView(false);
     setDetailsKey((k) => k + 1);
     setDetailsOpen(true);
     return true;
+  }, [studentRecordActive]);
+  const openProfileView = useCallback(() => {
+    if (!studentRecordActive) return;
+    rememberOrigin();
+    setMissingBeforeApplications([]);
+    setDetailsView(true);
+    setDetailsKey((k) => k + 1);
+    setDetailsOpen(true);
   }, [studentRecordActive]);
   const actions = useLeadActions({
     lead: props.lead, userId, leadLists, activeLeadLists, bypassQualification, nextPositionMembers, revertTargetUserId, revertTargetName,
@@ -342,7 +353,7 @@ export function LeadDetailEdu(props: LeadDetailEduProps) {
             isAdmin={isAdmin} leadScope={leadScope} canEdit={canEdit} isEditor={isEditor} canAssign={canAssign} canMoveWithoutChain={canMoveWithoutChain}
             revertTargetUserId={revertTargetUserId} consentEnabled={consentEnabled} consentSigned={consentSignedState}
             assignableMembers={assignableMembers} stageScopedAssignees={stageScopedAssignees} roster={roster}
-            file={file} canManageConsent={canManageApplications ?? isAdmin} onNote={goNote} onTask={goTask} onEmail={goCompose} onEditProfile={openStudentDetails} onDelete={() => setDeleteOpen(true)} onMerge={() => void mergeDuplicates()} mainRef={mainRef}
+            file={file} canManageConsent={canManageApplications ?? isAdmin} onNote={goNote} onTask={goTask} onEmail={goCompose} onEditProfile={openStudentDetails} onViewProfile={openProfileView} onDelete={() => setDeleteOpen(true)} onMerge={() => void mergeDuplicates()} mainRef={mainRef}
           />
         </aside>
 
@@ -395,7 +406,7 @@ export function LeadDetailEdu(props: LeadDetailEduProps) {
           submissionHistory={submissionHistory}
           onLeadUpdate={(patch) => actions.setCurrentLead((prev) => ({ ...prev, ...patch } as Lead))}
           canUploadDocuments={getFeatureAccess(tenant.industry_id, FEATURES.APPLICANT_DOCUMENTS) && canEdit}
-          openInEditMode isAdmin={isAdmin} missingBeforeApplications={missingBeforeApplications}
+          openInEditMode={!detailsView} startInView={detailsView} canEdit={canEdit || isEditor} isAdmin={isAdmin} missingBeforeApplications={missingBeforeApplications}
           onNavKey={(dir) => void goLead(dir)}
           restrictContactFields={isCollaboratorUser && !isAdmin && userId !== lead.assigned_to}
         />
