@@ -32,6 +32,7 @@ import { matchesBelowMd } from "../hooks/use-below-md";
 import { STUCK_DAYS, daysInStage, isFinishedStage } from "../lib/card-metrics";
 import { type BoardPayload } from "../lib/board-index";
 import { applyMoveCounts, columnMoreCount } from "../lib/board-moves";
+import { refusedMoveMessage } from "../lib/move-error";
 import {
   EMPTY_PREFS,
   isStageCollapsed,
@@ -341,7 +342,7 @@ export function ApplicationsBoard({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ stage_id: targetCol }),
         });
-        if (!res.ok) throw new Error("Couldn't move application. Try again.");
+        if (!res.ok) throw new Error((await refusedMoveMessage(res)) ?? "Couldn't move application. Please try again.");
 
         const { data: updated } = await res.json();
         const newStatus: string = (updated as Application)?.status ?? app.status;
@@ -369,9 +370,10 @@ export function ApplicationsBoard({
         else if (newStage?.terminal_type === "lost") toast.error("Application ended.");
 
         onRefresh();
-      } catch {
+      } catch (e) {
+        // The card snaps back; a refused move (EDGEX-270) says why.
         rollback();
-        toast.error("Couldn't move application. Please try again.");
+        toast.error(e instanceof Error && e.message ? e.message : "Couldn't move application. Please try again.");
       }
 
       prevColumnsRef.current = null;

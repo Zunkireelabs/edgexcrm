@@ -24,6 +24,8 @@ import {
 import { validate, required, maxLength } from "@/lib/api/validation";
 import { createRequestLogger } from "@/lib/logger";
 import { scopedClient } from "@/lib/supabase/scoped";
+import { missingMessage } from "@/industries/education-consultancy/features/application-tracking/lib/stage-requirements";
+import { missingForStageMove } from "@/lib/applications/stage-gate";
 import { offerTypeForNewApplication } from "@/lib/applications/offer-default";
 import { appliedDateForNewApplication } from "@/lib/applications/applied-date";
 import { getFeatureAccess } from "@/industries/_loader";
@@ -230,6 +232,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
   // Resolve stage
   let stageId = body.stage_id as string | undefined;
   let stageSlug = "shortlisted";
+  let explicitStageName: string | null = null;
   if (!stageId) {
     const { data: defaultStage } = await db
       .from("application_stages")
@@ -251,12 +254,13 @@ export async function POST(request: NextRequest, context: RouteContext) {
   } else {
     const { data: stageCheck } = await db
       .from("application_stages")
-      .select("id, slug")
+      .select("id, slug, name")
       .eq("id", stageId)
       .maybeSingle();
-    const sc = stageCheck as { id: string; slug: string } | null;
+    const sc = stageCheck as { id: string; slug: string; name?: string } | null;
     if (!sc) return apiError("NOT_FOUND", "Application stage not found", 404);
     stageSlug = sc.slug;
+    explicitStageName = sc.name ?? null;
   }
 
   if (!stageId) return apiError("NO_STAGES", "No application stages found for this tenant", 500);
@@ -336,6 +340,18 @@ export async function POST(request: NextRequest, context: RouteContext) {
   if (body.intake_start_date) insert.intake_start_date = String(body.intake_start_date);
   if (body.degree_level) insert.degree_level = normalizeDegreeLevel(String(body.degree_level));
   if (body.field_of_study) insert.field_of_study = normalizeFieldOfStudy(String(body.field_of_study));
+
+  // EDGEX-270: created straight into a later stage (the client named one): the same "still needed" checks as a move from the
+  // first active stage. Owners skip them, noted with the other bypasses (EDGEX-183).
+  if (body.stage_id) {
+    const missing = await missingForStageMove(db, insert, null, { id: stageId });
+    if (missing.length > 0) {
+      if (!isOwner) {
+        return apiError("STAGE_REQUIREMENTS", missingMessage(explicitStageName ?? "this stage", missing), 422, { missing: missing.map((m) => ({ field: m.field, label: m.label })) });
+      }
+      bypassed.push(...missing.map((m) => m.label));
+    }
+  }
 
   const { data: created, error } = await db
     .from("applications")

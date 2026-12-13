@@ -110,6 +110,17 @@ describe("runBulkPatch", () => {
     expect(calls[0].url).toBe("/api/v1/applications/a0");
     expect(bulkToast(res, "moved")).toEqual({ tone: "error", text: "10 of 12 updated" });
   });
+  it("EDGEX-270: a refused move's reason (422) comes back and ends up in the toast; a 5xx keeps the plain text", async () => {
+    const refuse = (async () => ({ ok: false, status: 422, json: async () => ({ error: { message: "Still needed before Applied: Application fee paid" } }) }) as unknown as Response) as unknown as typeof fetch;
+    const res = await runBulkPatch(["a1", "a2"], { stage_id: "s2" }, refuse);
+    expect(res.failed).toEqual(["a1", "a2"]);
+    expect(res.message).toBe("Still needed before Applied: Application fee paid");
+    expect(bulkToast(res, "moved")).toEqual({ tone: "error", text: "0 of 2 updated. Still needed before Applied: Application fee paid" });
+    const broken = (async () => ({ ok: false, status: 500, json: async () => ({ error: { message: "boom" } }) }) as unknown as Response) as unknown as typeof fetch;
+    const res2 = await runBulkPatch(["a1"], { stage_id: "s2" }, broken);
+    expect(res2.failed).toEqual(["a1"]);
+    expect(res2.message).toBeUndefined();
+  });
   it("all ok -> success toast; one id; empty list", async () => {
     const ok = (async () => ({ ok: true }) as Response) as unknown as typeof fetch;
     expect(bulkToast(await runBulkPatch(["a"], { assigned_to: null }, ok), "updated")).toEqual({ tone: "success", text: "1 application updated" });

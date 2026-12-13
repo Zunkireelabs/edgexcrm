@@ -33,6 +33,7 @@ import type { LeadList } from "@/types/database";
 import { LeadListsNavGroup } from "@/components/dashboard/lead-lists-nav-group";
 import { LeadFunnelNavGroup } from "@/components/dashboard/lead-funnel-nav-group";
 import { LeadsOrganiseNavGroup } from "@/components/dashboard/leads-organise-nav-group";
+import { stageDotColor } from "@/components/dashboard/leads/table/stage-color";
 import { ArchiveNavLinks } from "@/components/dashboard/archive-nav-links";
 import { ReviewNavBadge } from "@/components/dashboard/orca/review-nav-badge";
 import { requireOrcaAccess } from "@/lib/ai/orca-access";
@@ -505,6 +506,10 @@ export function DashboardShell({
         (e): e is SidebarItem => !("children" in e) && (e as SidebarItem).href === href
       );
 
+    // EDGEX-265: Admizz asked for New Leads at the top of All leads (same people as the Organize group: navAllowed gate).
+    const newLeadsList = navAllowed("/leads-organise") ? stagingLists.find((l) => l.slug === "new-leads") : undefined;
+    const organiseLists = newLeadsList ? stagingLists.filter((l) => l !== newLeadsList) : stagingLists;
+
     function resolveEntry(key: EducationNavEntryKey): React.ReactNode {
       switch (key) {
         case "universal:/home":
@@ -524,13 +529,18 @@ export function DashboardShell({
                 collapsed={rail}
                 isAdmin={isAdminUser}
                 label="All leads"
+                defaultExpanded
+                leadingLinks={newLeadsList ? [{
+                  key: newLeadsList.id, href: "/leads-organise/new-leads", label: newLeadsList.name,
+                  active: pathname === "/leads-organise/new-leads", dotColor: stageDotColor(newLeadsList),
+                }] : []}
               />
             </Suspense>
           );
         case "slot:leads-organise":
-          return stagingLists.length > 0 && navAllowed("/leads-organise") ? (
+          return organiseLists.length > 0 && navAllowed("/leads-organise") ? (
             <Suspense key="leads-organise-nav" fallback={<NavFallback label="Organize" />}>
-              <LeadsOrganiseNavGroup lists={stagingLists} onNavigate={closeMobile} collapsed={rail} label="Organize" />
+              <LeadsOrganiseNavGroup lists={organiseLists} onNavigate={closeMobile} collapsed={rail} label="Organize" />
             </Suspense>
           ) : null;
         case "universal:/contacts":

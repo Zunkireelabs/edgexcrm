@@ -547,7 +547,7 @@ export function ApplicationsList(p: ApplicationsListProps) {
     const res = await runBulkPatch([app.id], { stage_id: stageId }, fetchImpl);
     setBusy(false);
     const st = stageById.get(stageId);
-    if (res.failed.length) toast.error("Couldn't move the application");
+    if (res.failed.length) toast.error(res.message ?? "Couldn't move the application");
     else toast.success(`Moved to ${st?.name ?? "stage"}`);
     afterWrite();
   }

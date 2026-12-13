@@ -260,6 +260,19 @@ describe("Move to stage sheet", () => {
     expect(toastMock.success).not.toHaveBeenCalled();
   });
 
+  it("EDGEX-270: a move the server refuses (422) snaps back and toasts the server's reason", async () => {
+    fetchMock.mockResolvedValue({ ok: false, status: 422, json: async () => ({ error: { code: "STAGE_REQUIREMENTS", message: "Still needed before Offer: Offer letter uploaded" } }) });
+    renderBoard({ canManage: true, phone: true });
+    await screen.findByTestId("stage-strip");
+    const first = within(columnOf("s1")).getAllByTestId("application-card")[0];
+    const appId = first.getAttribute("data-app-id")!;
+    fireEvent.click(within(first).getByTestId("card-move"));
+    fireEvent.click(within(await screen.findByTestId("move-stage-sheet")).getAllByRole("option")[2]);
+    await waitFor(() => expect(toastMock.error).toHaveBeenCalledWith("Still needed before Offer: Offer letter uploaded"));
+    expect(columnOf("s1").querySelector(`[data-app-id="${appId}"]`)).not.toBeNull();
+    expect(pillCount("Applied")).toBe("2");
+  });
+
   it("picking the current stage does nothing", async () => {
     renderBoard({ canManage: true, phone: true });
     await screen.findByTestId("stage-strip");

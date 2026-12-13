@@ -154,6 +154,8 @@ interface NavExpandableProps {
   href?: string;
   parentActive?: boolean;
   hasActiveChild?: boolean;
+  /** Start open (the arrow still closes it for that visit). Default closed; opens anyway when a child is active. */
+  defaultExpanded?: boolean;
   links: NavSubLink[];
   /** A trailing quiet action row, e.g. "Manage stages". */
   action?: { label: string; onClick: () => void };
@@ -172,10 +174,11 @@ export function NavExpandable({
   href,
   parentActive = false,
   hasActiveChild = false,
+  defaultExpanded = false,
   links,
   action,
 }: NavExpandableProps) {
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(defaultExpanded);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect

@@ -29,6 +29,7 @@ import { OtherApplicationsSection } from "../components/other-applications";
 import { StageStepperHorizontal } from "../components/stage-stepper-horizontal";
 import { StageMoveBlock, StageMoveConfirm } from "../components/stage-move-controls";
 import { useStageMove } from "../hooks/use-stage-move";
+import type { RequirementField } from "../lib/stage-requirements";
 import { composeOrMailto } from "@/industries/_shared/features/email/lib/compose-bus";
 import { nextStage } from "../lib/stage-move";
 import { resolvePipelineStages } from "../lib/pipeline-stages";
@@ -78,6 +79,8 @@ interface ApplicationDetailPageProps {
   canManageFee: boolean;
   /** Owner/admin (isOwnerOrAdmin) — may "Send anyway" on an incomplete student profile. */
   canOverrideProfileCheck?: boolean;
+  /** Role is exactly "owner": skips the "still needed" stage checks (EDGEX-183 / EDGEX-270). */
+  isOwner?: boolean;
   currentUserId: string;
   /** Tenant's default pipeline — last-resort stage list for an application whose pipeline can't be resolved. */
   defaultPipelineId?: string | null;
@@ -92,6 +95,7 @@ export function ApplicationDetailPage({
   canDelete,
   canManageFee,
   canOverrideProfileCheck = false,
+  isOwner = false,
   currentUserId,
   defaultPipelineId = null,
 }: ApplicationDetailPageProps) {
@@ -110,6 +114,8 @@ export function ApplicationDetailPage({
   const [teamMemberNames, setTeamMemberNames] = useState<Record<string, string>>({});
 
   const [editOpen, setEditOpen] = useState(false);
+  // EDGEX-270: the field an "Add" link wants Edit application to land on (null = the normal open).
+  const [editFocus, setEditFocus] = useState<RequirementField | null>(null);
   // The student card's Note / Task buttons ask the tabs to open that tab's add box (a fresh nonce each click).
   const [tabRequest, setTabRequest] = useState<{ kind: "note" | "task"; nonce: number } | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -325,7 +331,10 @@ export function ApplicationDetailPage({
               {/* EDGEX-234: the Move block (lead-page look) sits under the quick actions; hidden for people who can't edit. */}
               {canEdit && pipelineStages.length > 0 && (
                 <div className="pb-2">
-                  <StageMoveBlock stages={pipelineStages} currentStageId={application.stage_id} move={stageMove} />
+                  <StageMoveBlock
+                    stages={pipelineStages} currentStageId={application.stage_id} move={stageMove} stageChangedAt={application.stage_changed_at}
+                    values={application} isOwner={isOwner} onAdd={(field) => { setEditFocus(field); setEditOpen(true); }}
+                  />
                 </div>
               )}
               {fullLead && (
@@ -501,7 +510,8 @@ export function ApplicationDetailPage({
 
       <EditApplicationDialog
         open={editOpen}
-        onOpenChange={setEditOpen}
+        onOpenChange={(o) => { setEditOpen(o); if (!o) setEditFocus(null); }}
+        focusField={editFocus}
         application={application}
         studentName={leadForCard ? [leadForCard.first_name, leadForCard.last_name].filter(Boolean).join(" ") || undefined : undefined}
         onSaved={handleEditSaved}

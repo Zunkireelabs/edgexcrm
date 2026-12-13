@@ -262,7 +262,8 @@ export function ConsentCard({
   return (
     <>
       <Card className="shadow-none rounded-lg py-0">
-        <CardHeader className="pt-4 pb-3">
+        {/* EDGEX-269: the status chip stays while open and the header tightens, so the red box starts right under it (no empty band). */}
+        <CardHeader className={open ? "pt-4 pb-2" : "pt-4 pb-3"}>
           <button
             type="button"
             onClick={() => setOpen((v) => !v)}
@@ -274,7 +275,7 @@ export function ConsentCard({
               <span className={hideTitle ? "sr-only" : `${SECTION_TITLE_CLASS} whitespace-nowrap`}>
                 {L.sectionTitle}
               </span>
-              {showCollapsedStatus && !open && consentStatus === "none" && (
+              {showCollapsedStatus && consentStatus === "none" && (
                 <span
                   title={L.requiredTitle}
                   className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700"
@@ -283,7 +284,7 @@ export function ConsentCard({
                   Required
                 </span>
               )}
-              {showCollapsedStatus && !open && consentStatus === "signed" && completeness.complete && (
+              {showCollapsedStatus && consentStatus === "signed" && completeness.complete && (
                 <span
                   title={L.signedTitle}
                   className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-green-50 px-2 py-0.5 text-[11px] font-medium text-green-700"
@@ -292,7 +293,7 @@ export function ConsentCard({
                   Signed
                 </span>
               )}
-              {showCollapsedStatus && !open && consentStatus === "signed" && !completeness.complete && (
+              {showCollapsedStatus && consentStatus === "signed" && !completeness.complete && (
                 <span
                   title={`${L.signedTitle} · ${feeIsReported ? "processing fee reported, awaiting verification" : "processing fee pending"}`}
                   className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700"

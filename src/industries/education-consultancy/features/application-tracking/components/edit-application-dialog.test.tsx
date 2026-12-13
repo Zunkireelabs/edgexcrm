@@ -102,13 +102,37 @@ describe("EditApplicationDialog", () => {
     const [url, init] = patches()[0] as [string, RequestInit];
     expect(url).toBe("/api/v1/applications/a1");
     expect(Object.keys(JSON.parse(init.body as string)).sort()).toEqual(
-      ["agent_id", "application_deadline", "countries", "degree_level", "field_of_study", "intake_term",
-        "notes", "offer_letter_url", "program_name", "university_name"].sort(),
+      ["agent_id", "application_deadline", "application_fee_paid", "countries", "degree_level", "deposit_paid", "field_of_study", "intake_term",
+        "notes", "offer_letter_url", "program_name", "tuition_fee", "university_name"].sort(),
     );
     expect(JSON.parse(init.body as string)).toMatchObject({ university_name: "Arden Two", program_name: "MBA", degree_level: "Masters", notes: "a note" });
     await waitFor(() => expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ university_name: "Saved" })));
     expect(toast.success).toHaveBeenCalledWith("Application saved");
     expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("EDGEX-270: Fee paid / Tuition fee / Deposit paid are fields, prefilled from the application and sent on save", async () => {
+    renderDialog(app({ application_fee_paid: true, tuition_fee: 9500, deposit_paid: false }));
+    expect((document.getElementById("edit-app-tuition") as HTMLInputElement).value).toBe("9500");
+    expect(selects()[4].value).toBe("yes"); // Fee paid (after degree, field, intake month, intake year)
+    expect(selects()[5].value).toBe("no"); // Deposit paid
+    fireEvent.change(document.getElementById("edit-app-tuition")!, { target: { value: "12000" } });
+    fireEvent.change(selects()[5], { target: { value: "yes" } });
+    fireEvent.click(save());
+    await waitFor(() => expect(patches()).toHaveLength(1));
+    expect(JSON.parse((patches()[0][1] as RequestInit).body as string)).toMatchObject({ application_fee_paid: true, tuition_fee: 12000, deposit_paid: true });
+  });
+
+  it("EDGEX-270: an empty tuition fee is sent as null", async () => {
+    renderDialog(app({ tuition_fee: null }));
+    fireEvent.click(save());
+    await waitFor(() => expect(patches()).toHaveLength(1));
+    expect(JSON.parse((patches()[0][1] as RequestInit).body as string).tuition_fee).toBeNull();
+  });
+
+  it("EDGEX-270: an Add link opens it on the field it names", async () => {
+    renderDialog(app(), { focusField: "tuition_fee" });
+    await waitFor(() => expect(document.activeElement).toBe(document.getElementById("edit-app-tuition")));
   });
 
   it("legacy intake: touching only one half of an unreadable intake_term is blocked with the same message", async () => {

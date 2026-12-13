@@ -8,6 +8,8 @@ import type { NextRequest } from "next/server";
 
 const createAuditLogMock = vi.fn();
 const emitEventMock = vi.fn();
+// EDGEX-270: forward moves need what the target stages ask for; these tests are about offer_type / applied_date, so the application has it all.
+const FILLED = vi.hoisted(() => ({ intake_term: "Sep 2027", degree_level: "Master", field_of_study: "IT", application_fee_paid: true, offer_letter_url: "https://x/offer.pdf", tuition_fee: 1000, deposit_paid: true, intake_start_date: "2027-09-01" }));
 const state = vi.hoisted(() => ({ existingOffer: null as string | null, existingApplied: null as string | null, stages: [] as Record<string, unknown>[] }));
 
 vi.mock("@/lib/api/auth", () => ({
@@ -18,7 +20,7 @@ vi.mock("@/lib/api/audit", () => ({ createAuditLog: createAuditLogMock, emitEven
 vi.mock("@/lib/api/applications", () => ({
   getApplicationWithAccess: vi.fn(async () => ({
     allowed: true,
-    application: { id: "app-1", lead_id: "lead-1", stage_id: "st-short", pipeline_id: "pipe-a", status: "shortlisted", notes: null, assigned_to: null, offer_type: state.existingOffer, applied_date: state.existingApplied },
+    application: { id: "app-1", lead_id: "lead-1", stage_id: "st-short", pipeline_id: "pipe-a", status: "shortlisted", notes: null, assigned_to: null, offer_type: state.existingOffer, applied_date: state.existingApplied, ...FILLED },
     parentLead: { id: "lead-1", branch_id: null, assigned_to: null },
     membership: [],
     viaCollaborator: false,

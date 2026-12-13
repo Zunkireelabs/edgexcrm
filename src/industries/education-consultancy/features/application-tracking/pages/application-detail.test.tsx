@@ -366,6 +366,7 @@ describe("unchanged behaviour", () => {
     expect(JSON.parse((call[1] as RequestInit).body as string)).toEqual({
       university_name: "Arden Two", program_name: "MBA", intake_term: "Sep 2026", countries: ["UK"], degree_level: null,
       field_of_study: null, application_deadline: null, offer_letter_url: null, notes: "a note", agent_id: null,
+      application_fee_paid: false, tuition_fee: null, deposit_paid: false, // EDGEX-270: the checklist facts, sent back as stored
     }); // no offer_type / applied_date / intake_start_date keys at all (EDGEX-230/233)
   });
 
