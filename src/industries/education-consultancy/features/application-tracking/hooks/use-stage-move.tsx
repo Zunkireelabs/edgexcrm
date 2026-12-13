@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import { TrophyIcon } from "@/components/icons";
 import type { Application, ApplicationStage } from "@/types/database";
 import { confirmKind, type ConfirmKind } from "../lib/stage-move";
+import { refusedMoveMessage } from "../lib/move-error";
 
 export const UNDO_MS = 8000;
 
@@ -50,7 +51,7 @@ async function patchStage(applicationId: string, stageId: string, restore?: Undo
       ...(restore?.appliedDate !== undefined ? { applied_date: restore.appliedDate } : {}),
     }),
   });
-  if (!res.ok) throw new Error("stage update failed");
+  if (!res.ok) throw new Error((await refusedMoveMessage(res)) ?? "stage update failed");
   const { data } = await res.json();
   const offerType = data && "offer_type" in data ? (data.offer_type as Application["offer_type"]) : undefined;
   const appliedDate = data && "applied_date" in data ? (data.applied_date as string | null) : undefined;
@@ -134,8 +135,9 @@ export function useStageMove({
         icon: won ? <TrophyIcon className="size-4 text-[#1e7b34]" aria-hidden /> : undefined,
         action: from ? { label: "Undo", onClick: () => void undo() } : undefined,
       });
-    } catch {
-      toast.error("Couldn't update stage. Please try again.");
+    } catch (e) {
+      // A refused move (EDGEX-270: "Still needed before Applied: ...") says why; anything else keeps the generic line.
+      toast.error(e instanceof Error && e.message !== "stage update failed" ? e.message : "Couldn't update stage. Please try again.");
     } finally {
       busy.current = false;
       setMovingTo(null);

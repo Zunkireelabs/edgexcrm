@@ -22,8 +22,16 @@ import { AddUniversityWithProgramsDialog } from "./add-university-with-programs-
 import { getCollegeSuggestions, useApplicationReferenceData } from "../hooks/use-application-reference-data";
 import { findCollegeId, programSuggestionGroups } from "../lib/program-suggestions";
 import type { Application } from "@/types/database";
+import type { RequirementField } from "../lib/stage-requirements";
 
 type ReferenceData = ReturnType<typeof useApplicationReferenceData>;
+
+// EDGEX-270: where an "Add" link in the Stage card's checklist lands (element ids in the form below).
+const FOCUS_ID: Record<RequirementField, string> = {
+  intake_term: "edit-app-intake-month", degree_level: "edit-app-degree", field_of_study: "edit-app-field",
+  application_fee_paid: "edit-app-fee-paid", offer_letter_url: "edit-app-offer-url", tuition_fee: "edit-app-tuition",
+  deposit_paid: "edit-app-deposit",
+};
 
 // Settings-managed lookup values (intake month/year names) are admin-editable
 // free text, not developer-controlled constants — they must be escaped
@@ -37,6 +45,8 @@ interface EditApplicationDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   application: Application;
+  /** EDGEX-270: open scrolled to and focused on this field (an "Add" link in the checklist). */
+  focusField?: RequirementField | null;
   /** Shown under the title ("for Asha Karki"). */
   studentName?: string;
   /** Called with the saved application; the dialog closes itself and toasts. */
@@ -63,6 +73,7 @@ export function EditApplicationDialog({
   open,
   onOpenChange,
   application,
+  focusField = null,
   studentName,
   onSaved,
   agents,
@@ -103,6 +114,11 @@ export function EditApplicationDialog({
   const [degreeLevel, setDegreeLevel] = useState("");
   const [fieldOfStudy, setFieldOfStudy] = useState("");
   const [offerLetterUrl, setOfferLetterUrl] = useState("");
+  // EDGEX-270: the money / progress facts the stage checklist reads. Yes/No as text so a Select can hold them.
+  const [feePaid, setFeePaid] = useState<"yes" | "no">("no");
+  const [tuition, setTuition] = useState("");
+  const [depositPaid, setDepositPaid] = useState<"yes" | "no">("no");
+
   const [deadline, setDeadline] = useState("");
   const [notes, setNotes] = useState("");
   const [agentId, setAgentId] = useState("");
@@ -157,10 +173,24 @@ export function EditApplicationDialog({
     setFieldOfStudy(application.field_of_study ?? "");
     setDeadline(application.application_deadline ?? "");
     setOfferLetterUrl(application.offer_letter_url ?? "");
+    setFeePaid(application.application_fee_paid ? "yes" : "no");
+    setTuition(application.tuition_fee == null ? "" : String(application.tuition_fee));
+    setDepositPaid(application.deposit_paid ? "yes" : "no");
     setNotes(application.notes ?? "");
     setAgentId(application.agent_id ?? "");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+
+  // EDGEX-270: land on the field an "Add" link named, once the form is on screen.
+  useEffect(() => {
+    if (!open || !focusField) return;
+    const t = setTimeout(() => {
+      const el = document.getElementById(FOCUS_ID[focusField]);
+      el?.scrollIntoView?.({ block: "center" });
+      el?.focus();
+    }, 50);
+    return () => clearTimeout(t);
+  }, [open, focusField]);
 
   // Colleges tagged to any of the selected countries (+ untagged) rank first;
   // every college stays selectable so the autocomplete's dedupe check never
@@ -209,6 +239,7 @@ export function EditApplicationDialog({
     if (saving) return;
     if (!universityName.trim()) { toast.error("University name is required"); return; }
     if (!programName.trim()) { toast.error("Program name is required"); return; }
+    if (tuition.trim() !== "" && (!Number.isFinite(Number(tuition)) || Number(tuition) < 0)) { toast.error("Tuition fee must be a number"); return; }
     // The original intake_term had content that couldn't be fully split into
     // Month + Year (e.g. "Sep 2026" — abbreviated month). Touching only one
     // of the two dropdowns is not enough information to safely replace it:
@@ -240,6 +271,9 @@ export function EditApplicationDialog({
         field_of_study: fieldOfStudy && fieldOfStudy !== "__none__" ? fieldOfStudy : null,
         application_deadline: deadline || null,
         offer_letter_url: offerLetterUrl.trim() || null,
+        application_fee_paid: feePaid === "yes",
+        tuition_fee: tuition.trim() === "" ? null : Number(tuition),
+        deposit_paid: depositPaid === "yes",
         notes: notes.trim() || null,
         agent_id: agentId && agentId !== "__none__" ? agentId : null,
       };
@@ -269,7 +303,7 @@ export function EditApplicationDialog({
 
   // EDGEX-224: closing with changed values asks "Discard your changes?"; after a save it closes with no question.
   const { isDirty } = useChangeSnapshot(
-    { universityName, programName, intakeMonth, intakeYear, countries, degreeLevel, fieldOfStudy, deadline, offerLetterUrl, notes, agentId },
+    { universityName, programName, intakeMonth, intakeYear, countries, degreeLevel, fieldOfStudy, deadline, offerLetterUrl, feePaid, tuition, depositPaid, notes, agentId },
     `${open}:${application.id}:${fillCount}`,
   );
   const guard = useDiscardGuard({ isDirty, onClose: () => onOpenChange(false), onOpen: () => onOpenChange(true) });
@@ -331,7 +365,7 @@ export function EditApplicationDialog({
             <div className="space-y-1.5">
               <Label>Interested degree level</Label>
               <Select value={degreeLevel || "__none__"} onValueChange={setDegreeLevel}>
-                <SelectTrigger>
+                <SelectTrigger id="edit-app-degree">
                   <SelectValue placeholder="Select level" />
                 </SelectTrigger>
                 <SelectContent>
@@ -345,7 +379,7 @@ export function EditApplicationDialog({
             <div className="space-y-1.5">
               <Label>Field of study</Label>
               <Select value={fieldOfStudy || "__none__"} onValueChange={setFieldOfStudy}>
-                <SelectTrigger>
+                <SelectTrigger id="edit-app-field">
                   <SelectValue placeholder="Select field" />
                 </SelectTrigger>
                 <SelectContent>
@@ -366,7 +400,7 @@ export function EditApplicationDialog({
                   value={intakeMonth || "__none__"}
                   onValueChange={(v) => { setIntakeMonth(v === "__none__" ? "" : v); setIntakeTouched(true); }}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger id="edit-app-intake-month">
                     <SelectValue placeholder="Month" />
                   </SelectTrigger>
                   <SelectContent>
@@ -401,6 +435,28 @@ export function EditApplicationDialog({
           <div className="space-y-1.5">
             <Label htmlFor="edit-app-offer-url">Offer letter URL</Label>
             <Input id="edit-app-offer-url" type="url" value={offerLetterUrl} onChange={(e) => setOfferLetterUrl(e.target.value)} placeholder="https://..." />
+          </div>
+
+          {/* EDGEX-270: the facts the Stage card's "still needed" checklist reads. */}
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label>Fee paid</Label>
+              <Select value={feePaid} onValueChange={(v) => setFeePaid(v as "yes" | "no")}>
+                <SelectTrigger id="edit-app-fee-paid"><SelectValue /></SelectTrigger>
+                <SelectContent><SelectItem value="yes">Yes</SelectItem><SelectItem value="no">No</SelectItem></SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-app-tuition">Tuition fee</Label>
+              <Input id="edit-app-tuition" type="number" inputMode="decimal" min={0} value={tuition} onChange={(e) => setTuition(e.target.value)} placeholder="e.g. 12000" />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Deposit paid</Label>
+              <Select value={depositPaid} onValueChange={(v) => setDepositPaid(v as "yes" | "no")}>
+                <SelectTrigger id="edit-app-deposit"><SelectValue /></SelectTrigger>
+                <SelectContent><SelectItem value="yes">Yes</SelectItem><SelectItem value="no">No</SelectItem></SelectContent>
+              </Select>
+            </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3">

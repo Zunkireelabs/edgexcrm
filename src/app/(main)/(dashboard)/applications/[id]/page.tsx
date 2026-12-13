@@ -129,6 +129,7 @@ export default async function ApplicationDetailRoute({ params }: Props) {
       canDelete={canManageApplicationForLead(tenantData, parentLead)}
       canManageFee={isOwnerOrAdmin(tenantData.role)}
       canOverrideProfileCheck={isOwnerOrAdmin(tenantData.role)}
+      isOwner={tenantData.role === "owner"}
       currentUserId={tenantData.userId}
     />
   );

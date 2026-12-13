@@ -6,6 +6,7 @@ import { normalizeLayout, type ColumnLayout } from "@/components/dashboard/leads
 import { clearGridPrefs, loadGridPrefs, saveGridPrefs, type GridPrefs } from "@/components/dashboard/leads/table/grid-prefs";
 import { DEFAULT_LIST_PAGE_SIZE, LIST_PAGE_SIZES } from "./board-index";
 import type { ApplicationSortField } from "./applications-query";
+import { refusedMoveMessage } from "./move-error";
 
 export type ListColumnKey =
   | "university"
@@ -159,6 +160,8 @@ export const BULK_CONCURRENCY = 5;
 export interface BulkResult {
   ok: string[];
   failed: string[];
+  /** The first reason the server gave for a refused move (EDGEX-270: "Still needed before Applied: ..."), when it gave one. */
+  message?: string;
 }
 
 /**
@@ -173,6 +176,7 @@ export async function runBulkPatch(
 ): Promise<BulkResult> {
   const ok: string[] = [];
   const failed: string[] = [];
+  let message: string | undefined;
   let next = 0;
   async function worker() {
     while (next < ids.length) {
@@ -183,7 +187,11 @@ export async function runBulkPatch(
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(body),
         });
-        (res.ok ? ok : failed).push(id);
+        if (res.ok) ok.push(id);
+        else {
+          failed.push(id);
+          message ??= (await refusedMoveMessage(res)) ?? undefined;
+        }
       } catch {
         failed.push(id);
       }
@@ -193,12 +201,12 @@ export async function runBulkPatch(
   // Report in the caller's order.
   const order = new Map(ids.map((id, i) => [id, i]));
   const byOrder = (a: string, b: string) => order.get(a)! - order.get(b)!;
-  return { ok: ok.sort(byOrder), failed: failed.sort(byOrder) };
+  return { ok: ok.sort(byOrder), failed: failed.sort(byOrder), ...(message ? { message } : {}) };
 }
 
 /** Toast text: "3 applications moved" / "3 of 5 updated" (the failed rows stay selected). */
 export function bulkToast(result: BulkResult, verb: string): { tone: "success" | "error"; text: string } {
   const total = result.ok.length + result.failed.length;
   if (result.failed.length === 0) return { tone: "success", text: `${total} ${total === 1 ? "application" : "applications"} ${verb}` };
-  return { tone: "error", text: `${result.ok.length} of ${total} updated` };
+  return { tone: "error", text: `${result.ok.length} of ${total} updated${result.message ? `. ${result.message}` : ""}` };
 }

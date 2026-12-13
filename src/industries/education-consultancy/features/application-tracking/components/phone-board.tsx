@@ -18,6 +18,7 @@ import { ShowMoreButton } from "./column-show-more";
 import { ListPicker, type PickerGroup } from "./list-picker";
 import { columnMoreCount } from "../lib/board-moves";
 import { isFinishedStage } from "../lib/card-metrics";
+import { refusedMoveMessage } from "../lib/move-error";
 import { moveCardBetweenColumns, openingStageId, stripOrder, type PhoneColumnState } from "../lib/phone-board";
 import type { Application, ApplicationStage } from "@/types/database";
 
@@ -181,7 +182,7 @@ export function PhoneBoard({
             ...(restore?.appliedDate !== undefined ? { applied_date: restore.appliedDate } : {}),
           }),
         });
-        if (!res.ok) throw new Error(`PATCH ${res.status}`);
+        if (!res.ok) throw new Error((await refusedMoveMessage(res)) ?? `PATCH ${res.status}`);
         const json = (await res.json().catch(() => ({}))) as { data?: Partial<Application> };
         const moved: Application = {
           ...app,
@@ -206,8 +207,8 @@ export function PhoneBoard({
           const appliedBack = !app.applied_date && !!moved.applied_date ? (null as null) : undefined;
           toast.success(`Moved to ${name}`, { action: { label: "Undo", onClick: () => void move(moved, to, from, true, { offerType: offerBack, appliedDate: appliedBack }) } });
         }
-      } catch {
-        toast.error("Couldn't move the application. Please try again.");
+      } catch (e) {
+        toast.error(e instanceof Error && !e.message.startsWith("PATCH ") ? e.message : "Couldn't move the application. Please try again.");
       }
     },
     [fetchImpl, stageById, pinRef, setColumns, onRefresh],

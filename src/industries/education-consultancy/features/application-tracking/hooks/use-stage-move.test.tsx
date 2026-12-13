@@ -180,6 +180,17 @@ describe("next-stage button", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it("EDGEX-270: a move the server refuses (422) shows the server's reason, changes nothing and unlocks the card", async () => {
+    fetchMock.mockImplementation(async () => ({ ok: false, status: 422, json: async () => ({ error: { code: "STAGE_REQUIREMENTS", message: "Still needed before Shortlisted: Intake" } }) }));
+    const onChange = vi.fn();
+    render(<Harness onChange={onChange} />);
+    fireEvent.click(screen.getByTestId("stage-move-next"));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Still needed before Shortlisted: Intake"));
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.getByTestId("current")).toHaveTextContent("s0");
+    expect(screen.getByTestId("stage-move-next")).toBeEnabled(); // no stuck "moving…"
+  });
+
   it("a failed move: error toast, stage unchanged", async () => {
     fetchMock.mockResolvedValueOnce({ ok: false, json: async () => ({}) });
     render(<Harness />);

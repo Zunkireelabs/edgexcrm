@@ -20,6 +20,9 @@ import { normalizeFieldOfStudy, normalizeDegreeLevel } from "@/lib/leads/destina
 import { appliedDateForStage, type AppliedStageLike } from "@/industries/education-consultancy/features/application-tracking/lib/applied-date";
 import { tenantToday } from "@/lib/applications/applied-date";
 import { offerTypeForStageMove, type OfferStageLike } from "@/industries/education-consultancy/features/application-tracking/lib/offer-tag";
+import { missingMessage } from "@/industries/education-consultancy/features/application-tracking/lib/stage-requirements";
+import { mergedRequirementValues, missingForStageMove } from "@/lib/applications/stage-gate";
+import { ownerBypassesApplicationGates, recordOwnerGateBypass } from "@/lib/leads/applications-readiness";
 
 interface Props {
   params: Promise<{ id: string }>;
@@ -87,6 +90,8 @@ export async function PATCH(request: NextRequest, { params }: Props) {
   let offerTypeFollowedStage = false;
   // EDGEX-233: true when THIS route filled in applied_date because the application reached the submit stage.
   let appliedDateFollowedStage = false;
+  // EDGEX-270: what an owner moved past (they skip the "still needed" checks, as EDGEX-183); noted on the lead after the move.
+  let ownerSkipped: string[] = [];
 
   // Stage change: sync status slug from the new stage
   if (body.stage_id !== undefined && body.stage_id !== existingRow.stage_id) {
@@ -99,6 +104,15 @@ export async function PATCH(request: NextRequest, { params }: Props) {
       | { id: string; slug: string; name?: string; position?: number; is_terminal?: boolean; terminal_type: string | null; pipeline_id: string | null; is_submit_stage?: boolean | null }
       | null;
     if (!stageRow) return apiError("NOT_FOUND", "Application stage not found", 404);
+    // EDGEX-270: a forward move needs what the stages up to the target ask for (back and ended moves never do). Checked on the
+    // stored row merged with this same request's changes, before anything is written.
+    const missing = await missingForStageMove(db, mergedRequirementValues(existingRow, body), existingRow.stage_id, stageRow);
+    if (missing.length > 0) {
+      if (!ownerBypassesApplicationGates(auth)) {
+        return apiError("STAGE_REQUIREMENTS", missingMessage(stageRow.name ?? "this stage", missing), 422, { missing: missing.map((m) => ({ field: m.field, label: m.label })) });
+      }
+      ownerSkipped = missing.map((m) => m.label);
+    }
     patch.stage_id = body.stage_id;
     patch.status = stageRow.slug;
     // Stage-age badge tracks stage moves only, not every field edit — set it here
@@ -231,6 +245,8 @@ export async function PATCH(request: NextRequest, { params }: Props) {
     log.error({ error }, "Failed to update application");
     return apiError("DB_ERROR", "Failed to update application", 500);
   }
+
+  await recordOwnerGateBypass(auth, existingRow.lead_id, ownerSkipped, requestId, "moved forward");
 
   // Stage-move bookkeeping fields (stage_id + the status/stage_changed_at this
   // route derives from it above, incl. pipeline_id when the move crosses pipelines) get their own dedicated "application.
