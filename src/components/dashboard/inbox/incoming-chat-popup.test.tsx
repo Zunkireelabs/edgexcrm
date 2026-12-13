@@ -193,6 +193,71 @@ describe("View", () => {
   });
 });
 
+describe("Dismiss (✕)", () => {
+  const T0 = "2026-12-13T08:00:00.000Z";
+  const T1 = "2026-12-13T09:00:00.000Z";
+  const close = async () => fireEvent.click(await screen.findByRole("button", { name: "Dismiss chat" }));
+
+  it("hides the card without accepting it or opening the Inbox", async () => {
+    pending = [chat("c1", { last_message_at: T0 })];
+    show();
+    await close();
+    await waitFor(() => expect(cards()).toHaveLength(0));
+    expect(claimCalls()).toHaveLength(0);
+    expect(h.push).not.toHaveBeenCalled();
+  });
+
+  it("stays hidden on the next check, and comes back when the visitor writes again", async () => {
+    pending = [chat("c1", { last_message_at: T0 })];
+    show();
+    await close();
+    await emit({ conversation_id: "other", author_type: "system" });
+    await waitFor(() => expect(calls.filter((c) => c.url.includes("pending-claims")).length).toBeGreaterThan(1));
+    expect(cards()).toHaveLength(0);
+
+    await emit({ conversation_id: "c1", author_type: "customer" });
+    await waitFor(() => expect(cards()).toHaveLength(1));
+  });
+
+  it("survives a refresh: hidden if nothing newer, shown again if the visitor wrote meanwhile", async () => {
+    pending = [chat("c1", { last_message_at: T0 })];
+    const first = show();
+    await close();
+    first.unmount();
+
+    const second = show();
+    await waitFor(() => expect(calls.filter((c) => c.url.includes("pending-claims")).length).toBeGreaterThan(1));
+    expect(cards()).toHaveLength(0);
+    second.unmount();
+
+    pending = [chat("c1", { last_message_at: T1 })];
+    show();
+    await waitFor(() => expect(cards()).toHaveLength(1));
+  });
+
+  it("counts the browser tab down", async () => {
+    pending = [chat("a", { last_message_at: T0 }), chat("b", { last_message_at: T0 })];
+    show();
+    await waitFor(() => expect(document.title).toBe("(2) New chat · EdgeX"));
+    fireEvent.click(screen.getAllByRole("button", { name: "Dismiss chat" })[0]);
+    await waitFor(() => expect(document.title).toBe("(1) New chat · EdgeX"));
+  });
+
+  it("still hides the card when the browser won't store it", async () => {
+    const spy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    try {
+      pending = [chat("c1", { last_message_at: T0 })];
+      show();
+      await close();
+      await waitFor(() => expect(cards()).toHaveLength(0));
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});
+
 describe("live updates", () => {
   it("a visitor's new message makes a card appear without waiting for the 30-second check", async () => {
     show();
