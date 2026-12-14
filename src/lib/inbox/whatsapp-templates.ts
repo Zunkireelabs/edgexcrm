@@ -1,6 +1,7 @@
-// WhatsApp approved templates (EDGEX-272, Phase 2a): list them from Meta, keep the ones EdgeX can send, check the
-// blanks the way Meta does, and turn a pick into the text we store + the payload we send.
-// Pure except listApprovedTemplates (one Graph call, paged). Safe to import on the client for validateParams/renderText.
+// WhatsApp templates. 2a (EDGEX-272): list approved ones from Meta, keep the ones EdgeX can send, check the blanks the
+// way Meta does, and turn a pick into the text we store + the payload we send. 2b (EDGEX-273): check a new template
+// against Meta's rules and build its create payload.
+// Pure except listTemplates (one Graph call, paged). Safe to import on the client for the validators and renderText.
 
 import type { TemplateContent, TemplateComponent } from "./adapters/types";
 import { GRAPH_API_BASE } from "./graph-api";
@@ -25,6 +26,9 @@ export interface TemplateParams {
 
 /** Meta's raw template, only the fields we read. */
 export interface RawTemplate {
+  id?: string;
+  status?: string;
+  rejected_reason?: string;
   name?: string;
   language?: string;
   category?: string;
@@ -41,18 +45,24 @@ export interface RawTemplate {
 const MAX_PAGES = 5;
 const GRAPH_HOST = "https://graph.facebook.com/"; // also covers GRAPH_API_BASE, whatever version Meta's link names
 
-/** All APPROVED templates of a WhatsApp Business Account (up to 5 pages of 100). Errors in plain words, never the token. */
-export async function listApprovedTemplates(args: {
+/**
+ * A WhatsApp Business Account's templates (up to 5 pages of 100): only APPROVED ones when asked (sending), else every
+ * status with its id and rejection reason (managing). Errors in plain words, never the token.
+ */
+export async function listTemplates(args: {
   wabaId: string;
   token: string;
+  status?: "APPROVED";
 }): Promise<{ ok: true; templates: RawTemplate[] } | { ok: false; message: string }> {
+  const fields = "name,language,category,components,parameter_format" + (args.status ? "" : ",id,status,rejected_reason");
   let url: string | null =
-    `${GRAPH_API_BASE}/${encodeURIComponent(args.wabaId)}/message_templates` +
-    "?status=APPROVED&fields=name,language,category,components,parameter_format&limit=100";
+    `${GRAPH_API_BASE}/${encodeURIComponent(args.wabaId)}/message_templates?` +
+    (args.status ? `status=${args.status}&` : "") +
+    `fields=${fields}&limit=100`;
   const templates: RawTemplate[] = [];
   for (let page = 0; url && page < MAX_PAGES; page++) {
     const res = await graphGet(url, args.token);
-    if (!res.ok) return { ok: false, message: res.message.split(args.token).join("…") };
+    if (!res.ok) return { ok: false, message: res.message };
     const body = (res.data ?? {}) as { data?: unknown; paging?: { next?: unknown } };
     if (Array.isArray(body.data)) templates.push(...(body.data as RawTemplate[]));
     // Our token rides in the header: follow a next link only on Meta's own host, else stop with what we have.
@@ -164,4 +174,83 @@ export function buildTemplateContent(t: Template, params: TemplateParams): Templ
   if (t.headerParams > 0) components.push({ type: "header", parameters: asParams(params.header) });
   if (t.bodyParams > 0) components.push({ type: "body", parameters: asParams(params.body) });
   return { name: t.name, languageCode: t.language, ...(components.length > 0 && { components }) };
+}
+
+// ── 2b: new templates ───────────────────────────────────────────────────────────────────────────────────────────────
+
+export interface NewTemplateInput {
+  name: string;
+  language: string;
+  category: string;
+  headerText?: string;
+  bodyText: string;
+  footerText?: string;
+  /** One example per blank, which Meta requires to review the template. */
+  examples: { header: string[]; body: string[] };
+}
+
+/** Blanks a new template's text uses, for the form's example boxes. Null when the numbering is wrong. */
+export function blanksIn(text: string | undefined): number | null {
+  return positionalCount(text ?? "");
+}
+
+/** Meta's rules for a new template, checked before anything is sent (server) and to light up Submit (form). */
+export function validateNewTemplate(input: NewTemplateInput): string | null {
+  // It also checks what a client POSTs, so wrong types are refused, never thrown on.
+  const optStr = (v: unknown) => v === undefined || v === null || typeof v === "string";
+  if (!input || typeof input !== "object" || typeof input.bodyText !== "string" || !optStr(input.headerText) || !optStr(input.footerText)) {
+    return "Fill in the template.";
+  }
+  const header = input.headerText?.trim() ?? "";
+  const body = input.bodyText?.trim() ?? "";
+  const footer = input.footerText?.trim() ?? "";
+  if (!/^[a-z0-9_]{1,512}$/.test(input.name ?? "")) return "Name: use lowercase letters, numbers and _ only.";
+  if (!/^[a-z]{2,3}(_[A-Z]{2})?$/.test(input.language ?? "")) return "Language: use a code like en or en_US.";
+  if (input.category !== "UTILITY" && input.category !== "MARKETING") return "Category: pick Utility or Marketing.";
+
+  const headerBlanks = positionalCount(header);
+  if (header.length > 60) return "Header: at most 60 characters.";
+  if (headerBlanks === null || headerBlanks > 1) return "Header: at most one blank, written {{1}}.";
+
+  if (!body) return "Body: write the message.";
+  if (body.length > 1024) return "Body: at most 1024 characters.";
+  const bodyBlanks = positionalCount(body);
+  if (bodyBlanks === null) return "Body: number the blanks {{1}}, {{2}}, … with no gaps.";
+  if (/^\{\{/.test(body) || /\}\}$/.test(body)) return "Body: can't start or end with a blank.";
+
+  if (footer.length > 60) return "Footer: at most 60 characters.";
+  if (/\{\{/.test(footer)) return "Footer: can't have blanks.";
+
+  const ex = input.examples ?? { header: [], body: [] };
+  const filled = (vs: unknown, n: number) => {
+    const list = vs === undefined ? [] : vs;
+    return Array.isArray(list) && list.length === n && list.every((v) => typeof v === "string" && v.trim() !== "");
+  };
+  if (!filled(ex.header, headerBlanks) || !filled(ex.body, bodyBlanks)) return "Give an example for every blank.";
+  return null;
+}
+
+/** Meta's create-template body. Call only after validateNewTemplate passed. */
+export function buildCreatePayload(input: NewTemplateInput) {
+  const header = input.headerText?.trim() ?? "";
+  const body = input.bodyText.trim();
+  const footer = input.footerText?.trim() ?? "";
+  const ex = (vs: string[]) => vs.map((v) => v.trim());
+  const examples = { header: input.examples?.header ?? [], body: input.examples?.body ?? [] };
+  const components: Record<string, unknown>[] = [];
+  if (header) {
+    components.push({
+      type: "HEADER",
+      format: "TEXT",
+      text: header,
+      ...(examples.header.length > 0 && { example: { header_text: ex(examples.header) } }),
+    });
+  }
+  components.push({
+    type: "BODY",
+    text: body,
+    ...(examples.body.length > 0 && { example: { body_text: [ex(examples.body)] } }),
+  });
+  if (footer) components.push({ type: "FOOTER", text: footer });
+  return { name: input.name, language: input.language, category: input.category, components };
 }

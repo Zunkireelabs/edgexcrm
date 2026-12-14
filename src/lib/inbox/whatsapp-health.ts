@@ -24,17 +24,25 @@ export interface WhatsAppHealth {
 
 const PHONE_FIELDS = "display_phone_number,verified_name,quality_rating,code_verification_status,status,name_status";
 
-export async function graphGet(url: string, token: string): Promise<{ ok: true; data: unknown } | { ok: false; code: number | null; message: string }> {
+type GraphResult = { ok: true; data: unknown } | { ok: false; code: number | null; message: string };
+
+// One Graph call: token only in the header, Meta's errors in plain words, and the token scrubbed from them even if Meta
+// echoes it back.
+async function graphRequest(method: "GET" | "POST" | "DELETE", url: string, token: string, json?: unknown): Promise<GraphResult> {
   let res: Response;
   try {
-    res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+    res = await fetch(url, {
+      ...(method !== "GET" && { method }), // a GET stays exactly the call it always was (the read-only check's tests rely on it)
+      headers: { Authorization: `Bearer ${token}`, ...(json !== undefined && { "Content-Type": "application/json" }) },
+      ...(json !== undefined && { body: JSON.stringify(json) }),
+    });
   } catch {
     return { ok: false, code: null, message: "Couldn't reach WhatsApp. Try again in a moment." };
   }
   const raw = await res.text().catch(() => "");
   if (!res.ok) {
     const e = explainMetaError(res.status, raw);
-    return { ok: false, code: e.code, message: e.message };
+    return { ok: false, code: e.code, message: token ? e.message.split(token).join("…") : e.message };
   }
   try {
     return { ok: true, data: JSON.parse(raw) };
@@ -42,6 +50,10 @@ export async function graphGet(url: string, token: string): Promise<{ ok: true; 
     return { ok: true, data: null };
   }
 }
+
+export const graphGet = (url: string, token: string) => graphRequest("GET", url, token);
+export const graphPost = (url: string, token: string, json: unknown) => graphRequest("POST", url, token, json);
+export const graphDelete = (url: string, token: string) => graphRequest("DELETE", url, token);
 
 const str = (v: unknown): string | null => (typeof v === "string" ? v : null);
 
