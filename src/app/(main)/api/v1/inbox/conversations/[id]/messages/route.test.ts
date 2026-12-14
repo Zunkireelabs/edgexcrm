@@ -228,3 +228,36 @@ describe("POST /messages — EDGEX-272 send an approved template", () => {
     expect(sendMessageMock).not.toHaveBeenCalled();
   });
 });
+
+describe("GET /messages — EDGEX-266 newest page first", () => {
+  const getUrl = (qs: string) => GET({ url: `http://x/api/v1/inbox/conversations/conv-1/messages${qs}` } as never, params);
+  const msg = (id: string, created_at: string) => ({ id, tenant_id: "t1", conversation_id: "conv-1", channel_id: "ch1", direction: "outbound", provider_message_id: null, created_at });
+
+  beforeEach(() => {
+    fake.tables.messages = [
+      msg("a", "2026-12-01T00:00:00.000Z"),
+      msg("b", "2026-12-02T00:00:00.000Z"),
+      msg("c2", "2026-12-03T00:00:00.000Z"), // c1 + c2 share one created_at (one transaction)
+      msg("c1", "2026-12-03T00:00:00.000Z"),
+      msg("d", "2026-12-04T00:00:00.000Z"),
+    ];
+  });
+
+  it("orders created_at desc then id desc, takes the newest `limit`, returns them oldest→newest", async () => {
+    const res = await getUrl("?limit=3");
+    expect((await res.json()).data.map((m: Row) => m.id)).toEqual(["c1", "c2", "d"]);
+  });
+
+  it("id breaks a created_at tie: with limit 2 the page edge keeps c2 (higher id) and drops c1", async () => {
+    const res = await getUrl("?limit=2");
+    expect((await res.json()).data.map((m: Row) => m.id)).toEqual(["c2", "d"]);
+  });
+
+  it("`before` is inclusive (lte), so rows sharing the edge created_at are not skipped", async () => {
+    const res = await getUrl("?before=2026-12-03T00:00:00.000Z&limit=50");
+    expect((await res.json()).data.map((m: Row) => m.id)).toEqual(["a", "b", "c1", "c2"]);
+    const sel = fake.calls.find((c) => c.table === "messages" && c.op === "select")!;
+    expect(sel.filters).toContainEqual(["lte", "created_at", "2026-12-03T00:00:00.000Z"]);
+    expect(sel.filters.some(([k]) => k === "lt")).toBe(false);
+  });
+});
