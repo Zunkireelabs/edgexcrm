@@ -46,17 +46,40 @@ describe("chevrons", () => {
     expect(b[4].className).toContain("bg-[#efeff1]");
   });
 
-  it("won / lost keep their labels and emphasis", () => {
-    const stages = mk(4, { 2: { terminal_type: "won", name: "Enrolled stage" }, 3: { terminal_type: "lost", name: "Rejected" } });
+  it("won keeps its label and emphasis; lost stages are not on the bar (EDGEX-216 item 5)", () => {
+    const stages = mk(5, { 2: { terminal_type: "won", name: "Enrolled stage" }, 3: { terminal_type: "lost", name: "Rejected" }, 4: { terminal_type: "lost", name: "Withdrawn" } });
     renderBar({ stages, current: "s0" });
+    expect(bar()).toHaveLength(3); // the path ends at Enrolled
     expect(bar()[2]).toHaveTextContent("Enrolled");
-    expect(bar()[3]).toHaveTextContent("Ended");
+    expect(screen.queryByText("Rejected")).toBeNull();
+    expect(screen.queryByText("Withdrawn")).toBeNull();
+    expect(screen.queryByTestId("stage-ended-pill")).toBeNull();
     cleanup();
     renderBar({ stages, current: "s2" });
     expect(bar()[2].className).toContain("bg-[#1e7b34]");
-    cleanup();
+  });
+
+  it("an ended application: red 'Ended: <stage>' pill after the bar; path reached up to the last dated stage", () => {
+    const stages = mk(6, { 4: { terminal_type: "won", name: "Enrolled" }, 5: { terminal_type: "lost", name: "Rejected" } });
+    const { onRequestMove } = renderBar({ stages, current: "s5", stageDates: { s0: "2026-01-02T00:00:00Z", s1: "2026-02-03T00:00:00Z" } });
+    const b = bar();
+    expect(b).toHaveLength(5);
+    expect(b.filter((x) => x.hasAttribute("aria-current"))).toHaveLength(0);
+    expect(screen.getByTestId("stage-ended-pill")).toHaveTextContent("Ended: Rejected");
+    expect(b[0].className).toContain("bg-[#dcdcdc]");
+    expect(b[1].className).toContain("bg-[#dcdcdc]");
+    expect(b[2].className).toContain("bg-[#efeff1]");
+    expect(screen.queryByTestId("stage-position")).toBeNull();
+    // A path stage still reopens it through the page's move path (which asks first).
+    fireEvent.click(b[1]);
+    expect(onRequestMove).toHaveBeenCalledWith(stages[1]);
+  });
+
+  it("an ended application without reached dates: no path stage highlighted", () => {
+    const stages = mk(4, { 3: { terminal_type: "lost", name: "Withdrawn" } });
     renderBar({ stages, current: "s3" });
-    expect(bar()[3].className).toContain("bg-[#b3261e]");
+    for (const b of bar()) expect(b.className).toContain("bg-[#efeff1]");
+    expect(screen.getByTestId("stage-ended-pill")).toHaveTextContent("Ended: Withdrawn");
   });
 
   it("phone form: position line and non-current names are screen-reader-only", () => {

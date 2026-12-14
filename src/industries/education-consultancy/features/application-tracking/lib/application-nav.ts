@@ -3,7 +3,7 @@ import { navState } from "../../record-preview/lib/nav";
 /**
  * Prev/next context for the application detail page (EDGEX-183). Modelled on lead-detail/lib/lead-nav.ts but with its own
  * sessionStorage key. The Applications list writes it for every page it shows; the board writes it when a card is opened
- * (its loaded cards, column by column). The detail page reads it for J/K, the arrows and "N of T in Applications".
+ * (its loaded cards, column by column). The detail page reads it for J/K, the arrows and "N of T in Uni applications".
  * Every storage access is wrapped: blocked storage or a bad value just means "no context" (arrows hidden).
  */
 export const APPLICATION_NAV_KEY = "edgex.applicationNav";
@@ -81,7 +81,7 @@ export function listNavContext(input: {
 }): ApplicationNavContext {
   const pageSize = Math.max(1, input.limit);
   const page = Math.floor(input.offset / pageSize) + 1;
-  return { kind: "list", viewLabel: "Applications", href: withPageParam(input.href, page), query: input.query, page, pageSize, ids: input.ids, total: input.total };
+  return { kind: "list", viewLabel: "Uni applications", href: withPageParam(input.href, page), query: input.query, page, pageSize, ids: input.ids, total: input.total };
 }
 
 /** The board context: loaded cards flattened column by column (stage order, then each column's own order). */
@@ -101,7 +101,7 @@ export function boardNavContext(input: {
     }
   }
   const capped = ids.slice(0, MAX_BOARD_NAV_IDS);
-  return { kind: "board", viewLabel: "Applications", href: input.href, query: input.query, page: 1, pageSize: Math.max(1, capped.length), ids: capped, total: capped.length };
+  return { kind: "board", viewLabel: "Uni applications", href: input.href, query: input.query, page: 1, pageSize: Math.max(1, capped.length), ids: capped, total: capped.length };
 }
 
 /** The board URL with ?page= set (dropped on page 1, like the list's own URL). */

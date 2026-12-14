@@ -32,7 +32,7 @@ const P = u(200), S1 = u(201), S2 = u(202);
 const app = (id: string, lead: string, extra: Record<string, unknown> = {}) => ({
   id, tenant_id: T, lead_id: lead, university_name: "Monash University", program_name: "MBA", intake_term: null, intake_start_date: null, position: null,
   stage_id: S1, deleted_at: null, created_at: "2026-01-01T00:00:00.000Z", updated_at: "2026-01-01T00:00:00.000Z", stage_changed_at: "2026-01-01T00:00:00.000Z",
-  countries: [], assigned_to: null, application_stages: { name: "Applied", color: "#123456", terminal_type: null },
+  countries: ["UK"], assigned_to: null, application_stages: { name: "Applied", color: "#123456", terminal_type: null },
   leads: { id: lead, deleted_at: null, assigned_to: ME }, ...extra,
 });
 const ownerOf: Record<string, string> = { [L.mine]: ME, [L.collab]: OUT, [L.branch]: B1A, [L.other]: OUT, [L.empty]: ME, [L.deleted]: ME };
@@ -108,8 +108,8 @@ describe("GET /api/v1/applications/by-leads — what comes back", () => {
     const r = await json(`?lead_ids=${L.mine},${L.empty}`);
     expect(Object.keys(r.data!)).toEqual([L.mine]);
     expect(r.data![L.mine]).toEqual([
-      { id: "a-mine-1", university_name: "Monash University", program_name: "MBA", intake_term: "Fall 2026", intake_start_date: null, stage: { name: "Applied", color: "#123456", terminal_type: null } },
-      { id: "a-mine-2", university_name: "Harvard", program_name: "MBA", intake_term: null, intake_start_date: "2027-02-01", stage: { name: "Applied", color: "#123456", terminal_type: null } },
+      { id: "a-mine-1", university_name: "Monash University", program_name: "MBA", intake_term: "Fall 2026", intake_start_date: null, countries: ["UK"], stage: { name: "Applied", color: "#123456", terminal_type: null } },
+      { id: "a-mine-2", university_name: "Harvard", program_name: "MBA", intake_term: null, intake_start_date: "2027-02-01", countries: ["UK"], stage: { name: "Applied", color: "#123456", terminal_type: null } },
     ]);
   });
   it("orders like the student page: position ascending (beats created_at), rows without a position last, then oldest, then id", async () => {

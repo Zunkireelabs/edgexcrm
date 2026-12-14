@@ -7,6 +7,7 @@ import { render, screen, cleanup, fireEvent, waitFor, within } from "@testing-li
 import "@testing-library/jest-dom/vitest";
 import type { Lead } from "@/types/database";
 import { PersonalDetailsDialog } from "./personal-details-dialog";
+import { toast } from "sonner";
 
 vi.setConfig({ testTimeout: 30_000 });
 const WAIT = { timeout: 15_000 };
@@ -124,13 +125,14 @@ describe("Edit profile (sections layout)", () => {
     expect(screen.getByText("1 field changed")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     const box = await screen.findByRole("alertdialog");
+    // EDGEX-224: the one shared question and wording; Keep editing has focus, so Discard carries no Enter hint.
     expect(within(box).getByText("Discard your changes?")).toBeInTheDocument();
-    expect(box).toHaveTextContent("You edited 1 field on Aarav Shrestha. They won't be saved.");
-    expect(within(box).getByText("Aarav Shrestha").tagName).toBe("B");
-    expect(within(box).getByRole("button", { name: /^Discard/ })).toHaveTextContent("↵");
+    expect(within(box).getByText("What you typed will be lost.")).toBeInTheDocument();
+    expect(within(box).getByRole("button", { name: "Keep editing" })).toBeInTheDocument();
+    expect(within(box).getByRole("button", { name: /^Discard/ })).not.toHaveTextContent("↵");
     expect(onOpenChange).not.toHaveBeenCalled();
     fireEvent.click(within(box).getByRole("button", { name: /^Discard/ }));
-    expect(onOpenChange).toHaveBeenCalledWith(false);
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
   });
 
   it("closing with nothing typed just closes", async () => {
@@ -152,7 +154,7 @@ describe("Edit profile (sections layout)", () => {
     const box = await screen.findByRole("alertdialog");
     expect(onNavKey).not.toHaveBeenCalled();
     fireEvent.click(within(box).getByRole("button", { name: /^Discard/ }));
-    expect(onNavKey).toHaveBeenCalledWith("next");
+    await waitFor(() => expect(onNavKey).toHaveBeenCalledWith("next"));
   });
 
   it("J with nothing typed does nothing (it never silently leaves the dialog)", async () => {
@@ -162,5 +164,78 @@ describe("Edit profile (sections layout)", () => {
     fireEvent.keyDown(screen.getByRole("navigation", { name: "Profile sections" }), { key: "j" });
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(onNavKey).not.toHaveBeenCalled();
+  });
+});
+
+describe("View profile (startInView)", () => {
+  const VLEAD = { ...LEAD, father_name: "Hari Shrestha" } as unknown as Lead;
+  function view(opts: { canEdit?: boolean; missing?: string[]; lead?: Lead; layout?: "sections" | "classic" } = {}) {
+    const missing = opts.missing ?? ["Father's Name", "Passport Number", "Date of Birth"];
+    global.fetch = vi.fn(async (url: RequestInfo | URL) => {
+      if (String(url).includes("/profile-completeness")) return { ok: true, status: 200, json: async () => ({ data: { complete: false, missing, total: 12, filled: 12 - missing.length } }) } as Response;
+      return { ok: true, status: 200, json: async () => ({ data: [] }) } as Response;
+    }) as unknown as typeof fetch;
+    render(<PersonalDetailsDialog lead={opts.lead ?? VLEAD} open onOpenChange={() => {}} layout={opts.layout ?? "sections"} startInView canEdit={opts.canEdit} />);
+  }
+
+  it("shows every section at once, read-only, titled View profile", async () => {
+    view();
+    expect(screen.getByRole("heading", { name: "View profile" })).toBeInTheDocument();
+    for (const name of ["Personal", "Address", "Basic details", "Guardian", "Passport", "Study interest", "Academic", "Tests", "Work experience", "References", "Funding"]) {
+      expect(within(body()).getByRole("heading", { name })).toBeInTheDocument();
+    }
+    expect(within(body()).queryAllByRole("textbox")).toHaveLength(0);
+    expect(body()).toHaveTextContent("Hari Shrestha");
+  });
+
+  it("an empty field says 'Not added' here, but the classic layout still shows a dash", async () => {
+    view();
+    expect(body()).toHaveTextContent("Not added");
+    cleanup();
+    view({ layout: "classic" });
+    await waitFor(() => expect(screen.getAllByText("—").length).toBeGreaterThan(0), WAIT);
+    expect(screen.queryByText("Not added")).toBeNull();
+  });
+
+  it("the nav counts read 'N missing'", async () => {
+    view();
+    const nav = screen.getByRole("navigation", { name: "Profile sections" });
+    await waitFor(() => expect(within(nav).getByRole("button", { name: /Basic details/ })).toHaveTextContent("2 missing"), WAIT);
+  });
+
+  it("Edit profile switches to the edit form at the section that was in view", async () => {
+    view();
+    const nav = screen.getByRole("navigation", { name: "Profile sections" });
+    fireEvent.click(within(nav).getByRole("button", { name: /Passport/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit profile" }));
+    expect(screen.getByRole("heading", { name: "Edit profile" })).toBeInTheDocument();
+    expect(within(body()).getByRole("heading", { name: "Passport" })).toBeInTheDocument();
+    expect(within(body()).getAllByRole("textbox").length).toBeGreaterThan(0);
+  });
+
+  it("has no Edit profile button when the person can't edit", async () => {
+    view({ canEdit: false });
+    expect(screen.getByRole("button", { name: "Copy" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Edit profile" })).toBeNull();
+  });
+
+  it("Copy writes the section names and the filled values only, and says so", async () => {
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    view();
+    fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalled());
+    const text = (writeText.mock.calls[0] as unknown as [string])[0];
+    expect(text).toContain("Basic details");
+    expect(text).toMatch(/Father's name: Hari Shrestha/);
+    expect(text).not.toContain("Not added");
+    expect(toast.success).toHaveBeenCalledWith("Profile copied");
+  });
+
+  it("Copy that can't write says so instead of failing silently", async () => {
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: async () => { throw new Error("no"); } }, configurable: true });
+    view();
+    fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Couldn't copy. Try again."));
   });
 });

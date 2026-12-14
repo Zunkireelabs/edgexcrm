@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   stripDecoration,
   normalizeDestinations,
+  canonicalizeDestinations,
   extractDestinationsFromCustomFields,
   normalizeFieldOfStudy,
   normalizeDegreeLevel,
@@ -151,5 +152,30 @@ describe("resolveDegreeLevel", () => {
 
   it("returns null when no source has a value", () => {
     expect(resolveDegreeLevel(null, {})).toBeNull();
+  });
+});
+
+describe("EDGEX-241: countries are always separate, never a flag", () => {
+  it('splits one stored list into single countries and strips flags anywhere', () => {
+    expect(normalizeDestinations(["UK, 🇮🇳 India, 🇩🇪 Germany"])).toEqual(["UK", "India", "Germany"]);
+    expect(normalizeDestinations(["🇺🇸 USA"])).toEqual(["USA"]);
+    expect(normalizeDestinations(["India 🇮🇳"])).toEqual(["India"]);
+  });
+  it("splits on , ; / | newline and the word and; removes duplicates ignoring case; keeps order", () => {
+    expect(normalizeDestinations(["uk / Canada and Australia", "UK; canada\nIreland | australia"])).toEqual(["uk", "Canada", "Australia", "Ireland"]);
+  });
+  it("an item that is only a flag or empty is dropped", () => {
+    expect(normalizeDestinations(["🇮🇳", "  ", "🇬🇧 🇺🇸", "Nepal"])).toEqual(["Nepal"]);
+  });
+  it("does not split names that legitimately contain 'and'", () => {
+    expect(normalizeDestinations(["Trinidad and Tobago, Bosnia and Herzegovina"])).toEqual(["Trinidad and Tobago", "Bosnia and Herzegovina"]);
+  });
+  it("catalog spelling is applied after splitting, and a catalog name is matched whole before splitting", () => {
+    expect(canonicalizeDestinations(["uk / canada and australia"], ["UK", "Canada", "Australia"])).toEqual(["UK", "Canada", "Australia"]);
+    expect(canonicalizeDestinations(["Korea / Japan"], ["Korea / Japan", "UK"])).toEqual(["Korea / Japan"]);
+  });
+  it("custom_fields strings split the same way", () => {
+    expect(extractDestinationsFromCustomFields({ countries: "UK, 🇮🇳 India" })).toEqual(["UK", "India"]);
+    expect(extractDestinationsFromCustomFields({ interested_country: ["🇩🇪 Germany and France"] })).toEqual(["Germany", "France"]);
   });
 });

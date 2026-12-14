@@ -17,6 +17,8 @@ import { PositionCard } from "./position-card";
 import { UnassignedMembersTray } from "./unassigned-members-tray";
 import type { OrgLayerWithPositions, OrgMember } from "./types";
 import { useConfirm } from "@/components/ui/confirm-dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SELECT_NONE, fromSelectValue, toSelectValue } from "@/components/ui/select-sentinel";
 
 interface OrgStructureEditorProps {
   layers: OrgLayerWithPositions[];
@@ -332,17 +334,15 @@ export function OrgStructureEditor({ layers, isAdmin, onRefetch, unassignedMembe
                       onAssignMember={handleAssignMember}
                     />
                     {isAdmin && layerOptions.length > 1 && (
-                      <select
-                        value={position.layer_id ?? ""}
-                        onChange={(e) => handleMovePosition(position.id, e.target.value || null)}
-                        className="text-[10px] border rounded px-1 py-0.5 text-gray-500 bg-white"
-                        title="Move to layer"
-                      >
-                        <option value="">Unassigned</option>
-                        {layerOptions.map((l) => (
-                          <option key={l.id} value={l.id}>{l.name}</option>
-                        ))}
-                      </select>
+                      <Select value={toSelectValue(position.layer_id)} onValueChange={(v) => handleMovePosition(position.id, fromSelectValue(v))}>
+                        <SelectTrigger aria-label="Move to layer" title="Move to layer" size="sm" className="h-6 w-auto gap-1 px-1.5 text-[11px] text-black/[.56]"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value={SELECT_NONE}>Unassigned</SelectItem>
+                          {layerOptions.map((l) => (
+                            <SelectItem key={l.id} value={l.id}>{l.name}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                     )}
                   </div>
                 ))}
@@ -426,17 +426,14 @@ export function OrgStructureEditor({ layers, isAdmin, onRefetch, unassignedMembe
                     onAssignMember={handleAssignMember}
                   />
                   {isAdmin && layerOptions.length > 0 && (
-                    <select
-                      value=""
-                      onChange={(e) => handleMovePosition(position.id, e.target.value || null)}
-                      className="text-[10px] border rounded px-1 py-0.5 text-gray-500 bg-white"
-                      title="Assign to layer"
-                    >
-                      <option value="">Move to layer…</option>
-                      {layerOptions.map((l) => (
-                        <option key={l.id} value={l.id}>{l.name}</option>
-                      ))}
-                    </select>
+                    <Select value="" onValueChange={(v) => handleMovePosition(position.id, v)}>
+                      <SelectTrigger aria-label="Assign to layer" title="Assign to layer" size="sm" className="h-6 w-auto gap-1 px-1.5 text-[11px] text-black/[.56]"><SelectValue placeholder="Move to layer…" /></SelectTrigger>
+                      <SelectContent>
+                        {layerOptions.map((l) => (
+                          <SelectItem key={l.id} value={l.id}>{l.name}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   )}
                 </div>
               ))}

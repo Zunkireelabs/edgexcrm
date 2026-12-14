@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { Dot } from "../record-preview/parts";
 import { rememberOrigin } from "./focus-origin";
 import { Picker, type PickerOption } from "./picker";
+import { NEUTRAL_TINT, statusTint } from "./lib/status-tint";
 import type { RequirementAction, StageCardModel } from "./lib/stage-card-model";
 import type { PipelineStage } from "@/types/database";
 
@@ -40,6 +41,19 @@ export interface StageCardProps {
   onRestore: () => void;
 }
 
+/** EDGEX-225: the card top when no status is set yet: a soft amber, with a dashed amber selector. */
+const NO_STATUS = { bg: "#fffbeb", border: "#fde9b4", text: "#92400e", dashed: "#f0b429" };
+
+/** "3 of 3 done": everything on the checklist is done (the text turns green). */
+export function progressAllDone(progress: string | null): boolean {
+  const m = progress?.match(/^(\d+) of (\d+) done$/);
+  return !!m && m[1] === m[2] && Number(m[2]) > 0;
+}
+
+const StatusDot = ({ color, size = 10 }: { color: string; size?: number }) => (
+  <span aria-hidden className="shrink-0 rounded-full shadow-[inset_0_0_0_1px_rgba(0,0,0,.08)]" style={{ width: size, height: size, background: color }} />
+);
+
 export function StageCard(p: StageCardProps) {
   const { model } = p;
   const [open, setOpen] = useState(false);
@@ -47,7 +61,7 @@ export function StageCard(p: StageCardProps) {
   const moveTriggerRef = useRef<HTMLButtonElement>(null);
   const status = p.statuses.find((s) => s.id === p.statusId) ?? null;
   const options: PickerOption[] = useMemo(
-    () => [...p.statuses].sort((a, b) => a.position - b.position).map((s) => ({ value: s.id, label: s.name, icon: <Dot color={s.color} /> })),
+    () => [...p.statuses].sort((a, b) => a.position - b.position).map((s) => ({ value: s.id, label: s.name, icon: <StatusDot color={statusTint(s.color).dot} /> })),
     [p.statuses],
   );
   if (model.hidden) return null;
@@ -55,64 +69,90 @@ export function StageCard(p: StageCardProps) {
   const n = model.segments.length;
   // Weighted by label length so a long label ("Applications") gets the room it needs at 320px, with or without a classic scrollbar.
   const grid = segmentGrid(model.segments.map((s) => s.name));
-  const chipLabel = p.archived
-    ? `Archived${p.archived.reason ? ` · ${p.archived.reason}` : ""}`
-    : [model.current?.name, status?.name].filter(Boolean).join(" · ") || "No stage";
 
-  const chipInner = (
+  // EDGEX-225: the status is a full-width selector at the top of the card, in the status's own (always soft) colours.
+  // No "Stage" label and no stage name here: the bar below shows the stage.
+  const tint = status ? statusTint(status.color) : null;
+  const top = p.archived ? NEUTRAL_TINT : tint ?? NO_STATUS;
+  const canPick = p.canChangeStatus && !p.archived;
+  const selectorCls = "flex h-10 w-full items-center gap-[9px] rounded-[10px] border bg-white px-3 text-left text-[15px] font-semibold leading-5";
+  const selectorInner = status ? (
     <>
-      <Dot color={p.archived ? "#9a9ea5" : model.current?.color ?? "#9a9ea5"} />
-      <span className="max-w-[170px] truncate">{chipLabel}</span>
-      {p.canChangeStatus && !p.archived && <CaretDownIcon className="size-3 text-[#9a9ea5]" />}
+      <StatusDot color={tint!.dot} />
+      <span className="min-w-0 flex-1 truncate" data-testid="status-name">{status.name}</span>
+      {canPick && <CaretDownIcon aria-hidden className="size-4 shrink-0 opacity-70" />}
+    </>
+  ) : (
+    <>
+      <span className="min-w-0 flex-1 truncate">+ Set a status</span>
+      <CaretDownIcon aria-hidden className="size-4 shrink-0 opacity-70" />
     </>
   );
-  const chipCls = "inline-flex h-6 items-center gap-1.5 whitespace-nowrap rounded-[8px] bg-white pl-2 pr-1.5 text-[13px] font-medium shadow-[inset_0_0_0_1px_#e8e9eb]";
+  const selectorStyle = status
+    ? { borderColor: tint!.border, color: tint!.text }
+    : { borderColor: NO_STATUS.dashed, borderStyle: "dashed" as const, color: NO_STATUS.text };
+
+  const selector = p.archived ? (
+    <span className="inline-flex h-6 items-center gap-1.5 whitespace-nowrap rounded-[8px] bg-white pl-2 pr-2 text-[13px] font-medium shadow-[inset_0_0_0_1px_#e8e9eb]">
+      <Dot color="#9a9ea5" />
+      <span className="max-w-[220px] truncate">{`Archived${p.archived.reason ? ` · ${p.archived.reason}` : ""}`}</span>
+    </span>
+  ) : canPick ? (
+    <Picker
+      open={open} onOpenChange={setOpen} options={options} selected={p.statusId ? [p.statusId] : []} placeholder="Search statuses…"
+      header={`Status in ${model.current?.name ?? "this stage"}`} selectedRowClassName="bg-[#f6f7f9]"
+      onPick={(id) => { const s = p.statuses.find((x) => x.id === id); if (s && s.id !== p.statusId) p.onStatus(s); }}
+    >
+      <button
+        type="button" aria-label="Change status" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen((o) => !o)}
+        data-testid="status-selector" style={selectorStyle}
+        className={cn(selectorCls, "outline-none hover:brightness-[.98] focus-visible:ring-2 focus-visible:ring-[#266df0]/50")}
+      >
+        {selectorInner}
+      </button>
+    </Picker>
+  ) : status ? (
+    // Read-only: the same look, no ⌄, not a button.
+    <div data-testid="status-selector" style={selectorStyle} className={selectorCls}>{selectorInner}</div>
+  ) : null;
+
+  const showBar = !p.archived && n > 0;
 
   return (
-    <section aria-label="Stage" className="mx-3 rounded-[12px] p-3 shadow-[inset_0_0_0_1px_#eeeff1] max-[430px]:order-2 max-[430px]:mx-4">
-      <div className="flex items-center gap-2">
-        <span className="text-[12px] font-medium leading-4 text-black/[.63]">Stage</span>
-        <span className="flex-1" />
-        {p.canChangeStatus && !p.archived ? (
-          <Picker
-            open={open} onOpenChange={setOpen} options={options} selected={p.statusId ? [p.statusId] : []} placeholder="Search statuses…"
-            onPick={(id) => { const s = p.statuses.find((x) => x.id === id); if (s && s.id !== p.statusId) p.onStatus(s); }}
-          >
-            <button type="button" aria-label="Change status" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen((o) => !o)} className={cn(chipCls, "outline-none hover:bg-[#f6f7f9] focus-visible:ring-2 focus-visible:ring-[#266df0]/50")}>{chipInner}</button>
-          </Picker>
-        ) : (
-          <span className={chipCls}>{chipInner}</span>
-        )}
-      </div>
-
-      {!p.archived && n > 0 && (
-        <>
-          <div aria-hidden className="mt-2.5 grid gap-0.5" style={{ gridTemplateColumns: grid }}>
-            {model.segments.map((s) => (
-              <i key={s.id} className="block h-1 rounded-[2px]" style={{ background: s.state === "done" ? "#101112" : s.state === "current" ? s.color : "#f0f1f2" }} />
-            ))}
-          </div>
-          <ol className="m-0 mt-1.5 grid list-none gap-0.5 p-0 text-[11px] font-medium leading-[14px] tracking-[-.01em]" style={{ gridTemplateColumns: grid }}>
-            {model.segments.map((s) => (
-              <li key={s.id} aria-current={s.state === "current" ? "step" : undefined} className={cn("overflow-hidden text-ellipsis whitespace-nowrap", s.state === "current" ? "text-[#101112]" : "text-black/50")}>{s.name}</li>
-            ))}
-          </ol>
-        </>
+    <section aria-label="Stage" className="mx-3 overflow-hidden rounded-[12px] border border-[#eeeff1] max-[430px]:order-2 max-[430px]:mx-4">
+      {(selector || showBar) && (
+        <div data-testid="stage-card-top" className="px-3 pb-2.5 pt-3" style={{ background: top.bg, borderBottom: `1px solid ${top.border}` }}>
+          {selector}
+          {showBar && (
+            <>
+              <div aria-hidden className={cn("grid gap-0.5", selector && "mt-3")} style={{ gridTemplateColumns: grid }}>
+                {model.segments.map((s) => (
+                  <i key={s.id} className="block h-1.5 rounded-[3px]" style={{ background: s.state === "done" ? "#101112" : s.state === "current" ? s.color : "#f0f1f2" }} />
+                ))}
+              </div>
+              <ol className="m-0 mt-1.5 grid list-none gap-0.5 p-0 text-[11px] font-medium leading-[14px] tracking-[-.01em]" style={{ gridTemplateColumns: grid }}>
+                {model.segments.map((s) => (
+                  <li key={s.id} aria-current={s.state === "current" ? "step" : undefined} className={cn("overflow-hidden text-ellipsis whitespace-nowrap", s.state === "current" ? "font-semibold text-[#101112]" : "text-black/50")}>{s.name}</li>
+                ))}
+              </ol>
+            </>
+          )}
+        </div>
       )}
 
       {p.archived ? (
-        <div className="mt-3 border-t border-[#f0f1f2] pt-2.5">
+        <div className="px-3 pb-3 pt-2.5">
           <p className="m-0 text-[13px] leading-[18px] text-black/[.63]">{p.archived.text}</p>
           <button type="button" onClick={p.onRestore} className="mt-2 inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-[8px] bg-white text-[14px] font-medium text-[#101112] shadow-[inset_0_0_0_1px_#e8e9eb] outline-none hover:bg-[#f6f7f9] focus-visible:ring-2 focus-visible:ring-[#266df0]/50">
             {p.archived.restoreLabel}
           </button>
         </div>
       ) : (
-        <div className="mt-3 border-t border-[#f0f1f2] pt-2.5">
+        <div className="px-3 pb-3 pt-2.5">
           {model.next ? (
             <div className="flex items-center gap-1.5 text-[12px] font-medium leading-4 text-black/[.63]">
-              <span>Next <b className="font-medium text-[#101112]">{model.nextTitle}</b></span>
-              {model.progress && <span className="ml-auto text-black/50">{model.progress}</span>}
+              <span>Next: <b className="font-semibold text-[#101112]">{model.nextTitle}</b></span>
+              {model.progress && <span data-testid="stage-progress" className={cn("ml-auto", progressAllDone(model.progress) ? "text-[#12805c]" : "text-black/50")}>{model.progress}</span>}
             </div>
           ) : null}
           {model.requirements.length > 0 && (

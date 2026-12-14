@@ -47,6 +47,46 @@ export async function buildUserAuthContext(
   tenantId?: string,
   email?: string,
 ): Promise<AuthContext | null> {
+  // EDGEX-248: every request used to pay a DB trip here. The lookup is kept per process for AUTH_CACHE_TTL_MS;
+  // in-app writes that change it call invalidateAuthCache(). Keyed on email too so a caller never gets another's email.
+  // EDGEX-254: the entry holds the PROMISE and is set when the lookup STARTS, so callers that arrive while it runs
+  // (a page fires ~19 API calls at once) wait for that one lookup instead of each paying their own DB trip.
+  const key = `${userId}|${tenantId ?? ""}|${email ?? ""}`;
+  const copy = (ctx: AuthContext | null) => (ctx ? { ...ctx } : null); // per-caller copy
+  const hit = authCache.get(key);
+  if (hit && hit.expires > Date.now()) return copy(await hit.promise);
+  authCache.delete(key);
+
+  const entry = { promise: loadUserAuthContext(userId, tenantId, email), expires: Date.now() + AUTH_CACHE_TTL_MS };
+  if (authCache.size >= AUTH_CACHE_MAX) authCache.delete(authCache.keys().next().value as string); // oldest first
+  authCache.set(key, entry);
+  // Never keep "no membership" / suspended (null) or a failure; only drop OUR entry, never a newer one for the same key.
+  const forget = () => { if (authCache.get(key) === entry) authCache.delete(key); };
+  entry.promise.then((ctx) => { if (!ctx) forget(); }, forget);
+  return copy(await entry.promise); // a rejection still reaches every waiting caller
+}
+
+const AUTH_CACHE_TTL_MS = 30_000;
+const AUTH_CACHE_MAX = 1000;
+const authCache = new Map<string, { promise: Promise<AuthContext | null>; expires: number }>();
+
+/**
+ * Drop cached auth contexts after an in-app write that changes what loadUserAuthContext reads (role, position,
+ * branch, suspension, position permissions, branch membership). No arg = clear all — use it when the change can
+ * affect other users too (position permissions, branch moves change other managers' branchMemberIds).
+ * Per process only: a change made outside the app is picked up within AUTH_CACHE_TTL_MS. In-flight lookups are
+ * dropped too, and since entries are only set when a lookup starts, one that resolves after this is NOT put back.
+ */
+export function invalidateAuthCache(userId?: string): void {
+  if (userId === undefined) return authCache.clear();
+  for (const key of authCache.keys()) if (key.startsWith(`${userId}|`)) authCache.delete(key);
+}
+
+async function loadUserAuthContext(
+  userId: string,
+  tenantId?: string,
+  email?: string,
+): Promise<AuthContext | null> {
   // Use service client to bypass RLS for tenant lookup
   const serviceClient = await createServiceClient();
   let membershipQuery = serviceClient
@@ -171,6 +211,19 @@ export function requireAdmin(auth: AuthContext): boolean {
   return isOwnerOrAdmin(auth.role);
 }
 
+/**
+ * Is the caller a CURRENT assignee of this lead (branch roster row or the lead's
+ * own assigned_to)? The one named rule for "assignee only" writes — reads use
+ * canViewLead (src/lib/ai/tools/universal/lib/lead-visibility.ts) instead.
+ */
+export function isLeadAssignee(
+  auth: Pick<AuthContext, "userId">,
+  lead: { assigned_to: string | null },
+  membership: LeadMembership,
+): boolean {
+  return membership.some((m) => m.assigned_to === auth.userId) || lead.assigned_to === auth.userId;
+}
+
 export function requireLeadBranchAccess(
   auth: Pick<AuthContext, "userId" | "branchId" | "branchMemberIds"> & {
     permissions: Pick<ResolvedPermissions, "leadScope">;
@@ -179,7 +232,7 @@ export function requireLeadBranchAccess(
   membership: LeadMembership,
 ): boolean {
   if (auth.permissions.leadScope !== "team") return true;
-  if (!auth.branchId) return membership.some((m) => m.assigned_to === auth.userId) || lead.assigned_to === auth.userId; // §4.1
+  if (!auth.branchId) return isLeadAssignee(auth, lead, membership); // §4.1
   // A team manager may read any lead in their branch — via the lead_branches
   // roster, a direct branch_id, or an assignee who is a branch member. Mirrors
   // requireLeadAccess + the getLeads list scope so detail/sub-resource reads
@@ -263,7 +316,7 @@ export function requireLeadAccess(
   const p = auth.permissions;
   if (p.baseTier === "owner" || p.baseTier === "admin") return true;
   if (!p.canEditLeads) return false;
-  const isAssignee = membership.some((m) => m.assigned_to === auth.userId) || lead.assigned_to === auth.userId;
+  const isAssignee = isLeadAssignee(auth, lead, membership);
   if (p.leadScope === "own") return isAssignee;
   if (p.leadScope === "team") {
     if (!auth.branchId) return isAssignee; // §4.1 NULL-branch fallback

@@ -37,7 +37,7 @@ const GOOD_SETTINGS = {
   template_accent: "#FDED22",
   template_logo_url: null,
 };
-const GOOD_TENANT = { name: "Admizz Education Pvt", logo_url: "https://cdn.example.com/logo.png", primary_color: "#2272B4" };
+const GOOD_TENANT = { name: "Admizz Education Pvt", logo_url: "https://cdn.example.com/logo.png", primary_color: "#2272B4", industry_id: "education_consultancy" };
 
 beforeEach(() => {
   cfg.current = { settings: { ...GOOD_SETTINGS }, tenant: { ...GOOD_TENANT } };
@@ -47,7 +47,7 @@ describe("resolveNoReplySender", () => {
   it("offers the no-reply address with the company's look when everything is in place", async () => {
     expect(await resolveNoReplySender("t1")).toEqual({
       sender: { from: "Admizz Education <no-reply@mail.admizz.com>", address: "no-reply@mail.admizz.com", name: "Admizz Education", replyTo: "hello@admizz.com" },
-      brand: { name: "Admizz Education", logoUrl: "https://cdn.example.com/logo.png", color: "#0D1282", accent: "#FDED22", helpEmail: "hello@admizz.com", links: null, iconBase: iconBaseUrl() },
+      brand: { name: "Admizz Education", logoUrl: "https://cdn.example.com/logo.png", color: "#0D1282", accent: "#FDED22", helpEmail: "hello@admizz.com", links: null, iconBase: iconBaseUrl(), footerStyle: "education" },
       mailingAddress: null,
     });
   });
@@ -135,5 +135,14 @@ describe("resolveNoReplySender", () => {
   it("no settings row at all: not offered", async () => {
     cfg.current.settings = null;
     expect(await resolveNoReplySender("t1")).toBeNull();
+  });
+});
+
+describe("resolveNoReplySender: footer style follows the tenant's industry (EDGEX-237)", () => {
+  it("a non-education tenant, or one with no industry, gets the classic footer", async () => {
+    for (const industry_id of ["it_agency", "real_estate", null, undefined]) {
+      cfg.current.tenant = { ...GOOD_TENANT, industry_id } as typeof GOOD_TENANT;
+      expect((await resolveNoReplySender("t1"))?.brand.footerStyle).toBe("classic");
+    }
   });
 });

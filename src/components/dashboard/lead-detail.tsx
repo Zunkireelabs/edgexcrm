@@ -1,5 +1,6 @@
 "use client";
 
+import { composeOrMailto } from "@/industries/_shared/features/email/lib/compose-bus";
 import { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { formatPhoneForTel } from "@/lib/phone-utils";
@@ -301,6 +302,7 @@ export function LeadDetail({
                 <EnvelopeSimpleIcon className="h-4 w-4 text-muted-foreground" />
                 <a
                   href={`mailto:${lead.email}`}
+                  onClick={(e) => { e.preventDefault(); void composeOrMailto({ to: lead.email!, leadId: lead.id, firstName: lead.first_name, lastName: lead.last_name }); }}
                   className="text-sm text-blue-600 hover:underline"
                 >
                   {lead.email}

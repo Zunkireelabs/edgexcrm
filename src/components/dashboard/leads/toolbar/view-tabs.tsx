@@ -13,12 +13,12 @@ import { cn } from "@/lib/utils";
 import type { ViewDef } from "./builtin-views";
 import { SaveViewForm } from "./save-view-form";
 import { ITEM, POP, POP_SEARCH, POP_SEP } from "@/components/filters/toolbar/tokens";
+import { LIST_PAGE_FRAME } from "@/components/dashboard/list-page-frame";
 
-const TAB =
-  "relative flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap px-2.5 text-sm font-medium text-ds-muted transition-colors hover:text-ds-ink focus-visible:outline-none focus-visible:text-ds-ink";
-const TAB_ACTIVE =
-  "text-ds-ink after:absolute after:inset-x-2 after:-bottom-px after:h-0.5 after:rounded-full after:bg-ds-ink";
-const COUNT = "rounded-full bg-ds-hover px-1.5 text-[11px] font-semibold leading-[18px] tabular-nums text-ds-muted";
+// EDGEX-227: the tab look is the shared list-page frame's (Applications uses the same).
+const TAB = LIST_PAGE_FRAME.tab;
+const TAB_ACTIVE = LIST_PAGE_FRAME.tabActive;
+const COUNT = LIST_PAGE_FRAME.tabCount;
 
 export interface MoreViewsConfig {
   saved: SavedLeadFilter[];

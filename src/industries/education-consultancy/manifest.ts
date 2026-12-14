@@ -56,7 +56,7 @@ export const manifest: IndustryManifest = {
     { featureId: FEATURES.PROCESSES, href: "/processes", label: "Processes", icon: "Network", minRoles: ["owner", "admin"] },
     { featureId: FEATURES.INSIGHTS, href: "/insights/dashboards", label: "Dashboards", icon: "LayoutDashboard" },
     // Operations section
-    { featureId: FEATURES.APPLICATION_TRACKING, href: "/applications", label: "Applications", icon: "GraduationCap" },
+    { featureId: FEATURES.APPLICATION_TRACKING, href: "/applications", label: "Uni applications", icon: "GraduationCap" },
     { featureId: FEATURES.CLASSES, href: "/classes", label: "Classes", icon: "BookOpen" },
     { featureId: FEATURES.CHECK_IN, href: "/check-in", label: "Check-In", icon: "UserCheck", allowedPositions: ["lead-executive", "branch-manager"] },
     // Marketing section

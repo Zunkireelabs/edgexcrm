@@ -19,13 +19,14 @@ import type { Application } from "@/types/database";
 import { normalizeDestinations } from "@/lib/leads/destination-normalize";
 import { ageTone, daysInStage, resolveCounsellor, type AgeTone } from "../lib/card-metrics";
 import { formatDate } from "@/lib/date";
+import { FormerCounsellor } from "./former-counsellor";
 
 interface ApplicationCardProps {
   application: Application;
   disabled: boolean;
   onOpenDetail?: (app: Application) => void;
   /** user_id -> display name, to resolve the counsellor. */
-  assigneeNames?: Record<string, string>;
+  assigneeNames: Record<string, string>;
   /** The stage is a finished one: the age pill is always neutral. */
   finished?: boolean;
   /** Show the time-in-stage pill (per-column "Track time in stage" pref). */
@@ -125,7 +126,9 @@ function CardBody({ application, assigneeNames, finished = false, showAge = true
       </div>
 
       <div className="flex min-w-0 items-center gap-2 px-3 py-[3px] text-[13px] leading-[1.4] text-[#2b2d2f]">
-        {counsellor && avatar ? (
+        {counsellor?.former ? (
+          <FormerCounsellor />
+        ) : counsellor && avatar ? (
           <>
             <span
               className="inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full text-[9px] font-semibold tracking-[.02em]"
@@ -160,18 +163,6 @@ function CardBody({ application, assigneeNames, finished = false, showAge = true
           </>
         )}
       </div>
-
-      {application.offer_type && (
-        <span
-          className={`mt-1 ml-3 inline-flex h-5 items-center rounded-[6px] px-[7px] text-[11.5px] font-medium ${
-            application.offer_type === "unconditional"
-              ? "bg-[#e9f6ef] text-[#127a4a]"
-              : "bg-[#fdf3e3] text-[#a15c07]"
-          }`}
-        >
-          {application.offer_type === "unconditional" ? "Unconditional offer" : "Conditional offer"}
-        </span>
-      )}
 
       <div className="mt-[6px] flex items-center gap-3 pt-2 pr-[10px] pb-[9px] pl-3 text-[12px] text-[#9a9ea5] tabular-nums">
         <span

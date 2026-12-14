@@ -1,6 +1,7 @@
 "use client";
 
 import { mergeNewestFirst } from "./merge-timeline";
+import { matchMentionUsers, mentionLabel, readMentionQuery } from "./mention-search";
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -23,10 +24,6 @@ interface MentionUser {
   email: string;
 }
 
-/** The label inserted/matched for a mention — real name when known, else email. */
-function mentionLabel(u: MentionUser): string {
-  return u.name || u.email;
-}
 
 interface NotesTabProps {
   leadId: string;
@@ -77,6 +74,8 @@ export const NotesTab = forwardRef<NotesTabRef, NotesTabProps>(
     const [mentionOpen, setMentionOpen] = useState(false);
     const [mentionQuery, setMentionQuery] = useState("");
     const [mentionStart, setMentionStart] = useState<number | null>(null);
+    // Never fail silently: a failed load shows a hint, an empty list says so on "@".
+    const [mentionLoad, setMentionLoad] = useState<"loading" | "ok" | "failed">("loading");
     const [activeIdx, setActiveIdx] = useState(0);
 
     useImperativeHandle(ref, () => ({
@@ -85,15 +84,20 @@ export const NotesTab = forwardRef<NotesTabRef, NotesTabProps>(
       },
     }));
 
-    // Load the branch-scoped mentionable users for this lead.
+    // Load the people who can be mentioned on this lead (branch + assignees + collaborators).
     useEffect(() => {
       let cancelled = false;
+      setMentionLoad("loading");
       fetch(`/api/v1/leads/${leadId}/mentionable-users`)
-        .then((r) => (r.ok ? r.json() : null))
+        .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
         .then((json) => {
-          if (!cancelled && json?.data) setMentionUsers(json.data as MentionUser[]);
+          if (cancelled) return;
+          setMentionUsers(Array.isArray(json?.data) ? (json.data as MentionUser[]) : []);
+          setMentionLoad("ok");
         })
-        .catch(() => {});
+        .catch(() => {
+          if (!cancelled) setMentionLoad("failed");
+        });
       return () => {
         cancelled = true;
       };
@@ -102,36 +106,24 @@ export const NotesTab = forwardRef<NotesTabRef, NotesTabProps>(
     // Labels of all mentionable users — used to highlight @mentions in saved notes.
     const mentionLabels = useMemo(() => mentionUsers.map(mentionLabel), [mentionUsers]);
 
-    const mentionMatches = useMemo(() => {
-      const q = mentionQuery.trim().toLowerCase();
-      const list = q
-        ? mentionUsers.filter(
-            (u) =>
-              (u.name || "").toLowerCase().includes(q) ||
-              u.email.toLowerCase().includes(q),
-          )
-        : mentionUsers;
-      return list.slice(0, 6);
-    }, [mentionUsers, mentionQuery]);
+    // Every word must match; no cap, the picker scrolls (EDGEX-252).
+    const mentionMatches = useMemo(() => matchMentionUsers(mentionUsers, mentionQuery), [mentionUsers, mentionQuery]);
 
-    // Detect an active "@query" right before the cursor (no spaces in the query,
-    // so an already-inserted "@Full Name " never re-triggers the picker).
+    // Keep the arrow-key row visible in the scrolling picker.
+    const pickerRef = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+      (pickerRef.current?.children[activeIdx] as HTMLElement | undefined)?.scrollIntoView?.({ block: "nearest" });
+    }, [activeIdx]);
+
+    // Detect an active "@query" right before the cursor; spaces allowed while someone still matches (EDGEX-252).
     const syncMentionState = (value: string, cursor: number) => {
-      const upto = value.slice(0, cursor);
-      const at = upto.lastIndexOf("@");
-      if (at < 0) {
+      const hit = readMentionQuery(value, cursor, mentionUsers);
+      if (!hit) {
         setMentionOpen(false);
         return;
       }
-      const charBefore = at > 0 ? upto[at - 1] : " ";
-      const validStart = at === 0 || /\s/.test(charBefore);
-      const query = upto.slice(at + 1);
-      if (!validStart || /\s/.test(query) || query.length > 40) {
-        setMentionOpen(false);
-        return;
-      }
-      setMentionStart(at);
-      setMentionQuery(query);
+      setMentionStart(hit.start);
+      setMentionQuery(hit.query);
       setActiveIdx(0);
       setMentionOpen(true);
     };
@@ -247,7 +239,7 @@ export const NotesTab = forwardRef<NotesTabRef, NotesTabProps>(
                   className="min-h-[100px] resize-none"
                 />
                 {mentionOpen && mentionMatches.length > 0 && (
-                  <div className="absolute left-2 right-2 top-11 z-50 max-h-[150px] overflow-auto rounded-md border bg-popover shadow-lg">
+                  <div ref={pickerRef} className="absolute left-2 right-2 top-11 z-50 max-h-[240px] overflow-y-auto rounded-md border bg-popover shadow-lg">
                     {mentionMatches.map((u, i) => (
                       <button
                         type="button"
@@ -275,10 +267,15 @@ export const NotesTab = forwardRef<NotesTabRef, NotesTabProps>(
                     ))}
                   </div>
                 )}
+                {mentionOpen && mentionLoad === "ok" && mentionUsers.length === 0 && (
+                  <div className="absolute left-2 right-2 top-11 z-50 rounded-md border bg-popover px-3 py-1.5 text-sm text-muted-foreground shadow-lg">
+                    No one to mention
+                  </div>
+                )}
               </div>
               <div className="flex items-center justify-between">
                 <p className="text-xs text-muted-foreground">
-                  Type @ to mention · ⌘+Enter to save
+                  {mentionLoad === "failed" ? "Couldn't load people to mention" : "Type @ to mention"} · ⌘+Enter to save
                 </p>
                 <Button
                   size="sm"
@@ -485,7 +482,7 @@ function renderWithMentions(content: string, labels: string[]): React.ReactNode 
     out.push(
       <span
         key={key++}
-        className="rounded bg-primary/10 px-1 font-medium text-primary"
+        className="rounded bg-ds-accent/10 px-1 font-medium text-ds-accent"
       >
         @{m[1]}
       </span>,

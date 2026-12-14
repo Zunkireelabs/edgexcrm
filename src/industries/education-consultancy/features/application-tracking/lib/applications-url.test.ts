@@ -51,6 +51,18 @@ describe("URL round trip", () => {
     expect(d.tree.conditions.map((c) => c.field)).toEqual(["intake"]);
     expect(d.filterError).toMatch(/no longer exist/);
   });
+  it("EDGEX-230: an old saved view / URL that filters on offer_type still loads: the field is ignored, the rest kept", () => {
+    const old: FilterTree = {
+      conjunction: "and",
+      conditions: [{ id: "o", field: "offer_type", op: "is", value: "conditional" }, tree.conditions[2]],
+      groups: [{ conjunction: "or", conditions: [{ id: "o2", field: "offer_type", op: "is_empty" }] }],
+    };
+    let d!: ReturnType<typeof decodeApplicationParams>;
+    expect(() => { d = decodeApplicationParams({ f: encodeFilterTree(old) }, ctx); }).not.toThrow();
+    expect(d.tree.conditions.map((c) => c.field)).toEqual(["intake"]);
+    expect(d.tree.groups ?? []).toEqual([]);
+    expect(d.filterError).toMatch(/no longer exist/);
+  });
   it("withParam sets and deletes", () => {
     expect(withParam("a=1", "tab", "mine")).toBe("a=1&tab=mine");
     expect(withParam("a=1&tab=mine", "tab", null)).toBe("a=1");

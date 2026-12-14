@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { CircleNotchIcon } from "@/components/icons";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { useChangeSnapshot, useDiscardGuard } from "@/components/ui/discard-guard";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogKeyHint, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -18,10 +19,19 @@ import {
 import { DestinationsMultiSelect } from "@/components/dashboard/destinations-multi-select";
 import { AutocompleteInput } from "./autocomplete-input";
 import { AddUniversityWithProgramsDialog } from "./add-university-with-programs-dialog";
-import { getCollegeSuggestions, type useApplicationReferenceData } from "../hooks/use-application-reference-data";
+import { getCollegeSuggestions, useApplicationReferenceData } from "../hooks/use-application-reference-data";
+import { findCollegeId, programSuggestionGroups } from "../lib/program-suggestions";
 import type { Application } from "@/types/database";
+import type { RequirementField } from "../lib/stage-requirements";
 
 type ReferenceData = ReturnType<typeof useApplicationReferenceData>;
+
+// EDGEX-270: where an "Add" link in the Stage card's checklist lands (element ids in the form below).
+const FOCUS_ID: Record<RequirementField, string> = {
+  intake_term: "edit-app-intake-month", degree_level: "edit-app-degree", field_of_study: "edit-app-field",
+  application_fee_paid: "edit-app-fee-paid", offer_letter_url: "edit-app-offer-url", tuition_fee: "edit-app-tuition",
+  deposit_paid: "edit-app-deposit",
+};
 
 // Settings-managed lookup values (intake month/year names) are admin-editable
 // free text, not developer-controlled constants — they must be escaped
@@ -35,6 +45,8 @@ interface EditApplicationDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   application: Application;
+  /** EDGEX-270: open scrolled to and focused on this field (an "Add" link in the checklist). */
+  focusField?: RequirementField | null;
   /** Shown under the title ("for Asha Karki"). */
   studentName?: string;
   /** Called with the saved application; the dialog closes itself and toasts. */
@@ -61,6 +73,7 @@ export function EditApplicationDialog({
   open,
   onOpenChange,
   application,
+  focusField = null,
   studentName,
   onSaved,
   agents,
@@ -100,20 +113,26 @@ export function EditApplicationDialog({
   const [countries, setCountries] = useState<string[]>([]);
   const [degreeLevel, setDegreeLevel] = useState("");
   const [fieldOfStudy, setFieldOfStudy] = useState("");
-  const [deadline, setDeadline] = useState("");
-  const [offerType, setOfferType] = useState<"" | "conditional" | "unconditional">("");
   const [offerLetterUrl, setOfferLetterUrl] = useState("");
+  // EDGEX-270: the money / progress facts the stage checklist reads. Yes/No as text so a Select can hold them.
+  const [feePaid, setFeePaid] = useState<"yes" | "no">("no");
+  const [tuition, setTuition] = useState("");
+  const [depositPaid, setDepositPaid] = useState<"yes" | "no">("no");
+
+  const [deadline, setDeadline] = useState("");
   const [notes, setNotes] = useState("");
   const [agentId, setAgentId] = useState("");
-  const [appliedDate, setAppliedDate] = useState("");
-  const [intakeStartDate, setIntakeStartDate] = useState("");
   const [addUniversityDialogOpen, setAddUniversityDialogOpen] = useState(false);
   const [pendingUniversityName, setPendingUniversityName] = useState("");
+
+  // EDGEX-224: bumped by the prefill below, so the application's saved values are the starting point for "changed".
+  const [fillCount, setFillCount] = useState(0);
 
   // Prefill each time the dialog opens (this is the old startEdit()). Deliberately keyed on `open` only, so a late
   // reference-data load never wipes what the admin has already typed.
   useEffect(() => {
     if (!open) return;
+    setFillCount((n) => n + 1);
     setUniversityName(application.university_name ?? "");
     setProgramName(application.program_name ?? "");
     // Best-effort: existing intake_term values are inconsistent free text
@@ -153,19 +172,53 @@ export function EditApplicationDialog({
     setDegreeLevel(application.degree_level ?? "");
     setFieldOfStudy(application.field_of_study ?? "");
     setDeadline(application.application_deadline ?? "");
-    setOfferType((application.offer_type as "" | "conditional" | "unconditional") ?? "");
     setOfferLetterUrl(application.offer_letter_url ?? "");
+    setFeePaid(application.application_fee_paid ? "yes" : "no");
+    setTuition(application.tuition_fee == null ? "" : String(application.tuition_fee));
+    setDepositPaid(application.deposit_paid ? "yes" : "no");
     setNotes(application.notes ?? "");
     setAgentId(application.agent_id ?? "");
-    setAppliedDate(application.applied_date ?? "");
-    setIntakeStartDate(application.intake_start_date ?? "");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+
+  // EDGEX-270: land on the field an "Add" link named, once the form is on screen.
+  useEffect(() => {
+    if (!open || !focusField) return;
+    const t = setTimeout(() => {
+      const el = document.getElementById(FOCUS_ID[focusField]);
+      el?.scrollIntoView?.({ block: "center" });
+      el?.focus();
+    }, 50);
+    return () => clearTimeout(t);
+  }, [open, focusField]);
 
   // Colleges tagged to any of the selected countries (+ untagged) rank first;
   // every college stays selectable so the autocomplete's dedupe check never
   // misses one — see getCollegeSuggestions().
   const collegeSuggestions = getCollegeSuggestions(partnerColleges, countries);
+
+  // EDGEX-228: Program suggests like Add application (lib/program-suggestions.ts): the chosen university's
+  // catalog programs first, then every other catalog program. The page passes no programs list, so the
+  // shared hook supplies it; its module cache means the page's reference lists are not fetched again.
+  const { programsByUniversity, fetchPrograms } = useApplicationReferenceData(open);
+  const universityId = findCollegeId(universityName, partnerColleges);
+  useEffect(() => {
+    if (open && universityId) fetchPrograms(universityId);
+    // fetchPrograms is a new closure each render and reads a module cache; universityId is the trigger.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, universityId]);
+  const [catalogPrograms, setCatalogPrograms] = useState<string[]>([]);
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    Promise.resolve(fetchDistinctProgramNames())
+      .then((names) => { if (!cancelled) setCatalogPrograms(names ?? []); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+    // The page hands a new fetchDistinctProgramNames each render; refetching on that would loop. Once per open.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+  const programGroups = programSuggestionGroups({ universityName, universityId, programsByUniversity, otherPrograms: catalogPrograms });
 
   // Settings' normal rolling window, plus the current application's own
   // out-of-window legacy year if it has one — so it's an actual selectable
@@ -186,6 +239,7 @@ export function EditApplicationDialog({
     if (saving) return;
     if (!universityName.trim()) { toast.error("University name is required"); return; }
     if (!programName.trim()) { toast.error("Program name is required"); return; }
+    if (tuition.trim() !== "" && (!Number.isFinite(Number(tuition)) || Number(tuition) < 0)) { toast.error("Tuition fee must be a number"); return; }
     // The original intake_term had content that couldn't be fully split into
     // Month + Year (e.g. "Sep 2026" — abbreviated month). Touching only one
     // of the two dropdowns is not enough information to safely replace it:
@@ -206,6 +260,8 @@ export function EditApplicationDialog({
         ? [intakeMonth, intakeYear].filter(Boolean).join(" ") || null
         : application.intake_term;
 
+      // EDGEX-230/233: the dialog no longer shows or sends offer_type / applied_date / intake_start_date
+      // (the keys are absent, NOT null), so saving never touches what is stored for them.
       const patch: Record<string, unknown> = {
         university_name: universityName.trim(),
         program_name: programName.trim(),
@@ -214,12 +270,12 @@ export function EditApplicationDialog({
         degree_level: degreeLevel && degreeLevel !== "__none__" ? degreeLevel : null,
         field_of_study: fieldOfStudy && fieldOfStudy !== "__none__" ? fieldOfStudy : null,
         application_deadline: deadline || null,
-        offer_type: offerType || null,
         offer_letter_url: offerLetterUrl.trim() || null,
+        application_fee_paid: feePaid === "yes",
+        tuition_fee: tuition.trim() === "" ? null : Number(tuition),
+        deposit_paid: depositPaid === "yes",
         notes: notes.trim() || null,
         agent_id: agentId && agentId !== "__none__" ? agentId : null,
-        applied_date: appliedDate || null,
-        intake_start_date: intakeStartDate || null,
       };
 
       const res = await fetch(`/api/v1/applications/${application.id}`, {
@@ -245,8 +301,15 @@ export function EditApplicationDialog({
 
   const canSubmit = !saving && !!universityName.trim() && !!programName.trim();
 
+  // EDGEX-224: closing with changed values asks "Discard your changes?"; after a save it closes with no question.
+  const { isDirty } = useChangeSnapshot(
+    { universityName, programName, intakeMonth, intakeYear, countries, degreeLevel, fieldOfStudy, deadline, offerLetterUrl, feePaid, tuition, depositPaid, notes, agentId },
+    `${open}:${application.id}:${fillCount}`,
+  );
+  const guard = useDiscardGuard({ isDirty, onClose: () => onOpenChange(false), onOpen: () => onOpenChange(true) });
+
   return (
-    <Dialog open={open} onOpenChange={(next) => { if (!saving) onOpenChange(next); }}>
+    <Dialog open={open} onOpenChange={(next) => { if (!saving) guard.onOpenChange(next); }}>
       <DialogContent size="md">
         <DialogHeader>
           <DialogTitle>Edit application</DialogTitle>
@@ -287,7 +350,14 @@ export function EditApplicationDialog({
               <Label htmlFor="edit-app-program">
                 Program <span className="text-destructive">*</span>
               </Label>
-              <Input id="edit-app-program" value={programName} onChange={(e) => setProgramName(e.target.value)} placeholder="e.g. Master of Computer Science" />
+              <AutocompleteInput
+                id="edit-app-program"
+                value={programName}
+                onChange={setProgramName}
+                groups={programGroups}
+                placeholder="e.g. Master of Computer Science"
+                keepTyped
+              />
             </div>
           </div>
 
@@ -295,7 +365,7 @@ export function EditApplicationDialog({
             <div className="space-y-1.5">
               <Label>Interested degree level</Label>
               <Select value={degreeLevel || "__none__"} onValueChange={setDegreeLevel}>
-                <SelectTrigger>
+                <SelectTrigger id="edit-app-degree">
                   <SelectValue placeholder="Select level" />
                 </SelectTrigger>
                 <SelectContent>
@@ -309,7 +379,7 @@ export function EditApplicationDialog({
             <div className="space-y-1.5">
               <Label>Field of study</Label>
               <Select value={fieldOfStudy || "__none__"} onValueChange={setFieldOfStudy}>
-                <SelectTrigger>
+                <SelectTrigger id="edit-app-field">
                   <SelectValue placeholder="Select field" />
                 </SelectTrigger>
                 <SelectContent>
@@ -330,7 +400,7 @@ export function EditApplicationDialog({
                   value={intakeMonth || "__none__"}
                   onValueChange={(v) => { setIntakeMonth(v === "__none__" ? "" : v); setIntakeTouched(true); }}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger id="edit-app-intake-month">
                     <SelectValue placeholder="Month" />
                   </SelectTrigger>
                   <SelectContent>
@@ -357,31 +427,39 @@ export function EditApplicationDialog({
               </div>
             </div>
             <div className="space-y-1.5">
-              <Label>Offer type</Label>
-              <Select value={offerType} onValueChange={(v) => setOfferType(v as "" | "conditional" | "unconditional")}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Select offer type" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="conditional">Conditional Offer</SelectItem>
-                  <SelectItem value="unconditional">Unconditional Offer</SelectItem>
-                </SelectContent>
+              <Label htmlFor="edit-app-deadline">Application deadline</Label>
+              <Input id="edit-app-deadline" type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} />
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="edit-app-offer-url">Offer letter URL</Label>
+            <Input id="edit-app-offer-url" type="url" value={offerLetterUrl} onChange={(e) => setOfferLetterUrl(e.target.value)} placeholder="https://..." />
+          </div>
+
+          {/* EDGEX-270: the facts the Stage card's "still needed" checklist reads. */}
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label>Fee paid</Label>
+              <Select value={feePaid} onValueChange={(v) => setFeePaid(v as "yes" | "no")}>
+                <SelectTrigger id="edit-app-fee-paid"><SelectValue /></SelectTrigger>
+                <SelectContent><SelectItem value="yes">Yes</SelectItem><SelectItem value="no">No</SelectItem></SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-app-tuition">Tuition fee</Label>
+              <Input id="edit-app-tuition" type="number" inputMode="decimal" min={0} value={tuition} onChange={(e) => setTuition(e.target.value)} placeholder="e.g. 12000" />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Deposit paid</Label>
+              <Select value={depositPaid} onValueChange={(v) => setDepositPaid(v as "yes" | "no")}>
+                <SelectTrigger id="edit-app-deposit"><SelectValue /></SelectTrigger>
+                <SelectContent><SelectItem value="yes">Yes</SelectItem><SelectItem value="no">No</SelectItem></SelectContent>
               </Select>
             </div>
           </div>
 
-          {offerType && (
-            <div className="space-y-1.5">
-              <Label htmlFor="edit-app-offer-url">Offer letter URL</Label>
-              <Input id="edit-app-offer-url" type="url" value={offerLetterUrl} onChange={(e) => setOfferLetterUrl(e.target.value)} placeholder="https://..." />
-            </div>
-          )}
-
           <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="edit-app-deadline">Application deadline</Label>
-              <Input id="edit-app-deadline" type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} />
-            </div>
             <div className="space-y-1.5">
               <Label>Agent</Label>
               <Select value={agentId || "__none__"} onValueChange={(v) => setAgentId(v === "__none__" ? "" : v)}>
@@ -403,17 +481,6 @@ export function EditApplicationDialog({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="edit-app-applied-date">Applied date</Label>
-              <Input id="edit-app-applied-date" type="date" value={appliedDate} onChange={(e) => setAppliedDate(e.target.value)} />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="edit-app-intake-start">Intake / start date</Label>
-              <Input id="edit-app-intake-start" type="date" value={intakeStartDate} onChange={(e) => setIntakeStartDate(e.target.value)} />
-            </div>
-          </div>
-
           <div className="space-y-1.5">
             <Label htmlFor="edit-app-notes">Notes</Label>
             <Textarea id="edit-app-notes" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Internal notes..." rows={3} />
@@ -421,7 +488,7 @@ export function EditApplicationDialog({
         </form>
 
         <DialogFooter>
-          <Button variant="outline" type="button" onClick={() => onOpenChange(false)} disabled={saving}>Cancel</Button>
+          <Button variant="outline" type="button" onClick={() => void guard.requestClose()} disabled={saving}>Cancel</Button>
           <Button type="submit" form="edit-application-form" disabled={!canSubmit}>
             {saving && <CircleNotchIcon className="h-4 w-4 animate-spin" />}
             Save changes <DialogKeyHint>⌘↵</DialogKeyHint>
@@ -442,6 +509,7 @@ export function EditApplicationDialog({
           if (programs.length === 1) setProgramName(programs[0].name);
         }}
       />
+      {guard.dialog}
     </Dialog>
   );
 }

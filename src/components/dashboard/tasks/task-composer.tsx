@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { toLocalDateString } from "@/lib/date";
 import { MemberPicker, type RosterMember } from "./member-picker";
 import type { TaskPriority } from "@/types/database";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 const PRIORITY_OPTIONS: { value: TaskPriority; label: string }[] = [
   { value: "normal", label: "Normal" },
@@ -155,15 +156,14 @@ export const TaskComposer = forwardRef<TaskComposerRef, TaskComposerProps>(funct
           onChange={(e) => setDueDate(e.target.value)}
           className="text-xs border border-gray-200 rounded-md px-2 py-1 focus:outline-none focus:ring-1 focus:ring-blue-400 bg-white"
         />
-        <select
-          value={priority}
-          onChange={(e) => setPriority(e.target.value as TaskPriority)}
-          className="text-xs border border-gray-200 rounded-md px-2 py-1 focus:outline-none focus:ring-1 focus:ring-blue-400 bg-white"
-        >
-          {PRIORITY_OPTIONS.map((o) => (
-            <option key={o.value} value={o.value}>{o.label}</option>
-          ))}
-        </select>
+        <Select value={priority} onValueChange={(v) => setPriority(v as TaskPriority)}>
+          <SelectTrigger aria-label="Priority" size="sm" className="w-auto min-w-[110px]"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            {PRIORITY_OPTIONS.map((o) => (
+              <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         <MemberPicker
           members={members}
           value={assigneeId}

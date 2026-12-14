@@ -12,6 +12,8 @@ import {
 import { validate, required, maxLength } from "@/lib/api/validation";
 import { createRequestLogger } from "@/lib/logger";
 import { scopedClient } from "@/lib/supabase/scoped";
+import { offerTypeForNewApplication } from "@/lib/applications/offer-default";
+import { appliedDateForNewApplication } from "@/lib/applications/applied-date";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { EMPTY_TREE } from "@/lib/filters/types";
 import { resolveApplicationsScope } from "@/industries/education-consultancy/features/application-tracking/lib/applications-scope";
@@ -28,8 +30,11 @@ import {
   OWNER_BYPASS_LABELS,
   recordOwnerGateBypass,
 } from "@/lib/leads/applications-readiness";
+import { missingMessage } from "@/industries/education-consultancy/features/application-tracking/lib/stage-requirements";
+import { missingForStageMove } from "@/lib/applications/stage-gate";
 import { alignStageToCountryPipeline } from "@/lib/applications/pipeline-resolution";
-import { normalizeDestinations, normalizeFieldOfStudy, normalizeDegreeLevel } from "@/lib/leads/destination-normalize";
+import { canonicalizeDestinationsForTenant } from "@/lib/leads/destination-catalog";
+import { normalizeFieldOfStudy, normalizeDegreeLevel } from "@/lib/leads/destination-normalize";
 
 // GET keeps its response shape and params (stage_id, status, country, lead_id, assigned_to, page,
 // pageSize) but scopes through the ONE rule the board uses (EDGEX-141 Phase 3, B1):
@@ -204,6 +209,7 @@ export async function POST(request: NextRequest) {
   // Resolve stage: use supplied stage_id or default to the 'shortlisted' (is_default) stage
   let stageId = body.stage_id as string | undefined;
   let stageSlug = "shortlisted";
+  let explicitStageName: string | null = null;
   if (!stageId) {
     const { data: defaultStage } = await db
       .from("application_stages")
@@ -225,12 +231,13 @@ export async function POST(request: NextRequest) {
   } else {
     const { data: stageCheck } = await db
       .from("application_stages")
-      .select("id, slug")
+      .select("id, slug, name")
       .eq("id", stageId)
       .maybeSingle();
-    const sc = stageCheck as { id: string; slug: string } | null;
+    const sc = stageCheck as { id: string; slug: string; name?: string } | null;
     if (!sc) return apiError("NOT_FOUND", "Application stage not found", 404);
     stageSlug = sc.slug;
+    explicitStageName = sc.name ?? null;
   }
 
   if (!stageId) return apiError("NO_STAGES", "No application stages found for this tenant", 500);
@@ -239,10 +246,15 @@ export async function POST(request: NextRequest) {
   // per-lead route, so a stage from another pipeline can never be stored (the UI only offers matching
   // ones, but the API must not rely on that).
   let pipelineId: string | null = null;
-  if (Array.isArray(body.countries) && body.countries.every((c) => typeof c === "string")) {
+  // EDGEX-241: clean the countries ONCE (split, no flags, catalog spelling) and use the cleaned list for BOTH the pipeline
+  // alignment and the stored value, so "🇬🇧 UK, India" / "uk" pick the same pipeline as "UK".
+  const cleanedCountries = Array.isArray(body.countries) && body.countries.every((c) => typeof c === "string")
+    ? await canonicalizeDestinationsForTenant(supabase, auth.tenantId, body.countries as string[])
+    : undefined;
+  if (cleanedCountries) {
     const aligned = await alignStageToCountryPipeline(supabase, db, {
       tenantId: auth.tenantId,
-      countries: body.countries as string[],
+      countries: cleanedCountries,
       stageId,
       stageSlug,
     });
@@ -280,7 +292,7 @@ export async function POST(request: NextRequest) {
     }
     // Same normalization as leads.destinations — strip decoration, dedupe, never
     // rewrite to a different spelling than the tenant's own catalog.
-    insert.countries = normalizeDestinations(body.countries);
+    insert.countries = cleanedCountries ?? [];
   }
   if (body.application_deadline) insert.application_deadline = String(body.application_deadline);
   if (body.application_fee_paid !== undefined) insert.application_fee_paid = Boolean(body.application_fee_paid);
@@ -290,12 +302,33 @@ export async function POST(request: NextRequest) {
   if (body.notes) insert.notes = String(body.notes);
   if (body.offer_type && ["conditional", "unconditional"].includes(String(body.offer_type))) {
     insert.offer_type = body.offer_type;
+  } else if (body.offer_type === undefined) {
+    // EDGEX-230: created straight into an offer stage -> the offer type of that stage (never overrides an explicit value).
+    const stageOffer = await offerTypeForNewApplication(db, stageId);
+    if (stageOffer) insert.offer_type = stageOffer;
   }
   if (body.agent_id) insert.agent_id = String(body.agent_id);
   if (body.applied_date) insert.applied_date = String(body.applied_date);
+  // EDGEX-233: created at/after the submit stage with no date sent -> Applied date is today (tenant timezone).
+  if (body.applied_date === undefined) {
+    const applied = await appliedDateForNewApplication(db, stageId, auth.tenantId);
+    if (applied) insert.applied_date = applied;
+  }
   if (body.intake_start_date) insert.intake_start_date = String(body.intake_start_date);
   if (body.degree_level) insert.degree_level = normalizeDegreeLevel(String(body.degree_level));
   if (body.field_of_study) insert.field_of_study = normalizeFieldOfStudy(String(body.field_of_study));
+
+  // EDGEX-270: created straight into a later stage (the client named one): the same "still needed" checks as a move from the
+  // first active stage. Owners skip them, noted with the other bypasses (EDGEX-183).
+  if (body.stage_id) {
+    const missing = await missingForStageMove(db, insert, null, { id: stageId });
+    if (missing.length > 0) {
+      if (!isOwner) {
+        return apiError("STAGE_REQUIREMENTS", missingMessage(explicitStageName ?? "this stage", missing), 422, { missing: missing.map((m) => ({ field: m.field, label: m.label })) });
+      }
+      bypassed.push(...missing.map((m) => m.label));
+    }
+  }
 
   const { data: created, error } = await db
     .from("applications")

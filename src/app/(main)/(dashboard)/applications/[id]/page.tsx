@@ -115,6 +115,12 @@ export default async function ApplicationDetailRoute({ params }: Props) {
     .maybeSingle();
   const fullLead = fullLeadData as Lead | null;
 
+  // EDGEX-271: the lead's own status (name + colour) for the left column, so nobody has to open the lead to see it.
+  const { data: leadStatusRow } = fullLead?.stage_id
+    ? await supabase.from("pipeline_stages").select("name, color").eq("id", fullLead.stage_id).eq("tenant_id", tenantData.tenant.id).maybeSingle()
+    : { data: null };
+  const leadStatus = (leadStatusRow as { name: string; color: string | null } | null) ?? null;
+
   // Fetch activity timeline server-side
   const activityTimeline = await getApplicationActivity(id, tenantData.tenant.id).catch(() => []);
 
@@ -124,11 +130,13 @@ export default async function ApplicationDetailRoute({ params }: Props) {
       stages={stages}
       defaultPipelineId={(defaultPipelineRow as { id: string } | null)?.id ?? null}
       fullLead={fullLead}
+      leadStatus={leadStatus}
       activityTimeline={activityTimeline}
       canEdit={canManageApplicationForLead(tenantData, parentLead)}
       canDelete={canManageApplicationForLead(tenantData, parentLead)}
       canManageFee={isOwnerOrAdmin(tenantData.role)}
       canOverrideProfileCheck={isOwnerOrAdmin(tenantData.role)}
+      isOwner={tenantData.role === "owner"}
       currentUserId={tenantData.userId}
     />
   );

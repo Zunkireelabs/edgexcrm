@@ -10,7 +10,42 @@ import { decryptToken } from "./crypto";
 import { INBOX_MEDIA_BUCKET } from "./media";
 import { counselorFirstNameFor } from "./claim";
 import { getStorageProvider } from "@/lib/storage/provider";
-import type { InboxProvider, TemplateContent, OutboundMediaRef } from "./adapters/types";
+import type { InboxProvider, InboxChannel, InboxConversation, TemplateContent, OutboundMediaRef } from "./adapters/types";
+import { MetaSendError, formatStoredError, isRetryableStoredError } from "./meta-errors";
+
+/** A retry was asked for a message that isn't a failed, retryable, text-only outbound row of this chat (or was already retried). */
+export class RetryNotAllowedError extends Error {
+  constructor(message = "This message can't be retried.") {
+    super(message);
+    this.name = "RetryNotAllowedError";
+  }
+}
+
+// A note of a file that was never sent (no bytes stored): the bubble names it, and Retry is never offered for it.
+function unsentNote(a: OutboundAttachmentInput) {
+  return [{ type: a.type, filename: a.filename, mime_type: a.mimeType, error: "not sent" }];
+}
+
+// Saves a message as failed and READS the answer: supabase-js returns {error} instead of throwing, and a row left "queued" by
+// an unnoticed write error is exactly the EDGEX-267 bug. Ids only in the log.
+async function markFailed(
+  supabase: Awaited<ReturnType<typeof createServiceClient>>,
+  tenantId: string,
+  messageId: string,
+  patch: { error: string; attachments?: unknown }
+): Promise<void> {
+  const { error } = await supabase.from("messages").update({ status: "failed", ...patch }).eq("id", messageId).eq("tenant_id", tenantId);
+  if (error) logger.error({ messageId, tenantId, err: error.message }, "sendMessage: could not save the failed status (row may stay queued until the sweeper)");
+}
+
+// What a thrown send/upload error stores (with its Meta code) and shows (plain words), and whether Retry is offered.
+function describeSendError(err: unknown): { stored: string; message: string; retryable: boolean } {
+  if (err instanceof MetaSendError) {
+    return { stored: formatStoredError(err.code, err.message), message: err.message, retryable: err.retryable };
+  }
+  const message = err instanceof Error ? err.message : String(err);
+  return { stored: message, message, retryable: false };
+}
 
 // Outbound attachment the caller (the composer route) already has in hand — raw bytes,
 // not yet uploaded anywhere. send-message.ts uploads to the provider FIRST (D4: Meta
@@ -64,6 +99,8 @@ export interface SendMessageInput {
   richText?: string;
   /** Ask the visitor for this detail under the message (website chat only; ignored by every other channel). */
   ask?: "whatsapp";
+  /** Re-send a failed outbound text row of this conversation (its own content_text is sent; `content` is ignored). */
+  retryMessageId?: string;
 }
 
 export interface SendMessageResult {
@@ -71,6 +108,10 @@ export interface SendMessageResult {
   providerMessageId: string | null;
   status: string;
   error?: string;
+  /** On a failed send: whether the Retry button may be offered. */
+  retryable?: boolean;
+  /** On OUTSIDE_SESSION_WINDOW: when the reply window closed (null when the contact never messaged). */
+  windowClosedAt?: string | null;
 }
 
 interface ConversationRow {
@@ -130,6 +171,26 @@ export async function sendMessage(input: SendMessageInput): Promise<SendMessageR
   }
   const channel = ch as ChannelRow;
 
+  // Retry: read the failed row first; refuse files and non-retryable codes. The atomic flip below is the double-click guard.
+  if (input.retryMessageId) {
+    const { data: failedRow } = await supabase
+      .from("messages")
+      .select("id, content_text, attachments, error")
+      .eq("id", input.retryMessageId)
+      .eq("tenant_id", input.tenantId)
+      .eq("conversation_id", input.conversationId)
+      .eq("direction", "outbound")
+      .eq("status", "failed")
+      .maybeSingle();
+    const row = failedRow as { content_text: string | null; attachments: unknown[] | null; error: string | null } | null;
+    if (!row || (row.attachments?.length ?? 0) > 0 || !isRetryableStoredError(row.error)) {
+      throw new RetryNotAllowedError();
+    }
+    // shortcut: a failed template is retried as its stored text (fine inside the 24 h window; outside, the guard below
+    // refuses it clearly). Upgrade when templates are stored with their name + params (Phase 2b).
+    input = { ...input, content: row.content_text ?? "", attachment: undefined, template: undefined };
+  }
+
   mark("loaded");
   const adapter = getAdapter(conversation.provider as InboxProvider);
 
@@ -161,12 +222,21 @@ export async function sendMessage(input: SendMessageInput): Promise<SendMessageR
       Date.now() - new Date(lastInboundTs).getTime() > windowHours * 3600 * 1000;
 
     if (outsideWindow) {
-      const errMsg = `OUTSIDE_SESSION_WINDOW: no inbound message in the last ${windowHours}h — a pre-approved template is required to initiate this conversation`;
       logger.warn(
         { conversationId: input.conversationId, provider: conversation.provider, lastInboundTs },
-        errMsg
+        `OUTSIDE_SESSION_WINDOW: no inbound message in the last ${windowHours}h — a pre-approved template is required`
       );
-      return { messageId: "", providerMessageId: null, status: "failed", error: errMsg };
+      // No row and no provider call: the route turns this into a 422 the composer shows.
+      return {
+        messageId: "",
+        providerMessageId: null,
+        status: "failed",
+        error: "OUTSIDE_SESSION_WINDOW",
+        retryable: false,
+        windowClosedAt: lastInboundTs
+          ? new Date(new Date(lastInboundTs).getTime() + windowHours * 3600 * 1000).toISOString()
+          : null,
+      };
     }
   }
 
@@ -175,11 +245,25 @@ export async function sendMessage(input: SendMessageInput): Promise<SendMessageR
 
   let messageId: string;
 
-  if (input.fromDraftMessageId) {
+  if (input.retryMessageId) {
+    // failed → queued, only if still failed (a second click finds nothing and is refused).
+    const { data: flipped } = await supabase
+      .from("messages")
+      .update({ status: "queued", error: null, queued_at: new Date().toISOString() })
+      .eq("id", input.retryMessageId)
+      .eq("tenant_id", input.tenantId)
+      .eq("conversation_id", input.conversationId)
+      .eq("direction", "outbound")
+      .eq("status", "failed")
+      .select("id")
+      .maybeSingle();
+    if (!flipped) throw new RetryNotAllowedError();
+    messageId = (flipped as { id: string }).id;
+  } else if (input.fromDraftMessageId) {
     // Flip existing draft row: draft → queued
     const { data: updated, error: updateErr } = await supabase
       .from("messages")
-      .update({ status: "queued", author_user_id: authorUserId })
+      .update({ status: "queued", author_user_id: authorUserId, queued_at: new Date().toISOString() })
       .eq("id", input.fromDraftMessageId)
       .eq("tenant_id", input.tenantId)
       .eq("status", "draft")
@@ -203,6 +287,7 @@ export async function sendMessage(input: SendMessageInput): Promise<SendMessageR
         author_user_id: authorUserId,
         content_text: input.content,
         status: "queued",
+        queued_at: new Date().toISOString(),
         ai_metadata: aiMetadata ?? null,
       })
       .select("id")
@@ -214,105 +299,117 @@ export async function sendMessage(input: SendMessageInput): Promise<SendMessageR
     messageId = (inserted as { id: string }).id;
   }
 
-  // Decrypt the channel access token (encrypted at rest since Phase 3a).
-  // Fail closed: if the key is missing or the blob is invalid, fail the send rather
-  // than sending a garbled token to the provider. Sandbox has no access_token → skipped.
-  let plaintextToken: string | null = channel.access_token;
-  if (channel.access_token) {
-    try {
-      plaintextToken = decryptToken(channel.access_token);
-    } catch (decryptErr) {
-      const errMsg = `Failed to decrypt channel access token: ${decryptErr instanceof Error ? decryptErr.message : String(decryptErr)}`;
-      logger.error({ err: decryptErr, channelId: channel.id }, errMsg);
-      await supabase
-        .from("messages")
-        .update({ status: "failed", error: errMsg })
-        .eq("id", messageId)
-        .eq("tenant_id", input.tenantId);
-      return { messageId, providerMessageId: null, status: "failed", error: errMsg };
-    }
-  }
-
-  let channelForAdapter = {
-    id: channel.id,
-    tenant_id: channel.tenant_id,
-    provider: channel.provider as InboxProvider,
-    external_account_id: channel.external_account_id,
-    display_name: channel.display_name,
-    status: channel.status,
-    access_token: plaintextToken,
-    webhook_verify_token_hash: channel.webhook_verify_token_hash,
-    meta: channel.meta,
-  };
-  const conversationForAdapter = {
-    id: conversation.id,
-    tenant_id: conversation.tenant_id,
-    channel_id: conversation.channel_id,
-    provider: conversation.provider as InboxProvider,
-    external_contact_id: conversation.external_contact_id,
-    contact_phone: conversation.contact_phone,
-    contact_display_name: conversation.contact_display_name,
-    lead_id: conversation.lead_id,
-  };
-
-  // Reply AS the person who is replying when the provider supports it (website chat: so the
-  // visitor sees that counselor's name). Never blocks the send: any problem falls back to the
-  // channel's own credential.
-  if (adapter.resolveSenderToken && input.author.type === "human_agent") {
-    try {
-      const senderToken = await adapter.resolveSenderToken({
-        channel: channelForAdapter,
-        userId: input.author.userId,
-        db: supabase,
-      });
-      // A new object, so the one handed to the adapter above is never changed behind its back.
-      if (senderToken) channelForAdapter = { ...channelForAdapter, access_token: senderToken };
-    } catch (err) {
-      logger.warn(
-        { err, channelId: channel.id, userId: input.author.userId },
-        "sendMessage: could not resolve the replying person's identity, using the channel identity"
-      );
-    }
-  }
-
-  // The counselor's first name for the website chat (content_attributes.zk_sender), from their profile. Never blocks the send.
-  const senderName =
-    input.author.type === "human_agent" && conversation.provider === "chatwoot"
-      ? (await counselorFirstNameFor(supabase, input.author.userId)) ?? undefined
-      : undefined;
-
-  // D4: an attachment must be uploaded to the provider FIRST — Meta hands back a media
-  // id only AFTER it has the bytes, and a message can only ever reference an id, never
-  // bytes inline. A failure here fails the whole send (there is nothing to send without
-  // it) exactly like any other provider delivery failure below.
+  // EDGEX-267: everything between "the row is queued" and the provider call sits in one try/catch, so a throw here
+  // (e.g. the counselor-name lookup) leaves a clear "failed" row instead of one stuck on "queued". Safe: nothing was sent yet.
+  let channelForAdapter!: InboxChannel;
+  let conversationForAdapter!: InboxConversation;
+  let senderName: string | undefined;
   let media: OutboundMediaRef | undefined;
-  if (input.attachment) {
-    if (!adapter.uploadMedia) {
-      const errMsg = `${conversation.provider} does not support attachments`;
-      await supabase.from("messages").update({ status: "failed", error: errMsg }).eq("id", messageId).eq("tenant_id", input.tenantId);
-      return { messageId, providerMessageId: null, status: "failed", error: errMsg };
+  try {
+    // Decrypt the channel access token (encrypted at rest since Phase 3a).
+    // Fail closed: if the key is missing or the blob is invalid, fail the send rather
+    // than sending a garbled token to the provider. Sandbox has no access_token → skipped.
+    let plaintextToken: string | null = channel.access_token;
+    if (channel.access_token) {
+      try {
+        plaintextToken = decryptToken(channel.access_token);
+      } catch (decryptErr) {
+        const errMsg = `Failed to decrypt channel access token: ${decryptErr instanceof Error ? decryptErr.message : String(decryptErr)}`;
+        logger.error({ err: decryptErr, channelId: channel.id }, errMsg);
+        await supabase
+          .from("messages")
+          .update({ status: "failed", error: errMsg })
+          .eq("id", messageId)
+          .eq("tenant_id", input.tenantId);
+        return { messageId, providerMessageId: null, status: "failed", error: errMsg };
+      }
     }
-    try {
-      const uploaded = await adapter.uploadMedia(
-        channelForAdapter,
-        input.attachment.bytes,
-        input.attachment.mimeType,
-        input.attachment.filename
-      );
-      media = { type: input.attachment.type, providerMediaId: uploaded.providerMediaId, filename: input.attachment.filename ?? undefined };
-    } catch (err) {
-      const errMsg = err instanceof Error ? err.message : String(err);
-      logger.error({ err, conversationId: input.conversationId }, "sendMessage: attachment upload failed");
-      await supabase.from("messages").update({ status: "failed", error: errMsg }).eq("id", messageId).eq("tenant_id", input.tenantId);
-      return { messageId, providerMessageId: null, status: "failed", error: errMsg };
-    }
-  }
 
-  mark("prepared");
+    channelForAdapter = {
+      id: channel.id,
+      tenant_id: channel.tenant_id,
+      provider: channel.provider as InboxProvider,
+      external_account_id: channel.external_account_id,
+      display_name: channel.display_name,
+      status: channel.status,
+      access_token: plaintextToken,
+      webhook_verify_token_hash: channel.webhook_verify_token_hash,
+      meta: channel.meta,
+    };
+    conversationForAdapter = {
+      id: conversation.id,
+      tenant_id: conversation.tenant_id,
+      channel_id: conversation.channel_id,
+      provider: conversation.provider as InboxProvider,
+      external_contact_id: conversation.external_contact_id,
+      contact_phone: conversation.contact_phone,
+      contact_display_name: conversation.contact_display_name,
+      lead_id: conversation.lead_id,
+    };
+
+    // Reply AS the person who is replying when the provider supports it (website chat: so the
+    // visitor sees that counselor's name). Never blocks the send: any problem falls back to the
+    // channel's own credential.
+    if (adapter.resolveSenderToken && input.author.type === "human_agent") {
+      try {
+        const senderToken = await adapter.resolveSenderToken({
+          channel: channelForAdapter,
+          userId: input.author.userId,
+          db: supabase,
+        });
+        // A new object, so the one handed to the adapter above is never changed behind its back.
+        if (senderToken) channelForAdapter = { ...channelForAdapter, access_token: senderToken };
+      } catch (err) {
+        logger.warn(
+          { err, channelId: channel.id, userId: input.author.userId },
+          "sendMessage: could not resolve the replying person's identity, using the channel identity"
+        );
+      }
+    }
+
+    // The counselor's first name for the website chat (content_attributes.zk_sender), from their profile. Never blocks the send.
+    senderName =
+      input.author.type === "human_agent" && conversation.provider === "chatwoot"
+        ? (await counselorFirstNameFor(supabase, input.author.userId)) ?? undefined
+        : undefined;
+
+    // D4: an attachment must be uploaded to the provider FIRST — Meta hands back a media
+    // id only AFTER it has the bytes, and a message can only ever reference an id, never
+    // bytes inline. A failure here fails the whole send (there is nothing to send without
+    // it) exactly like any other provider delivery failure below.
+    if (input.attachment) {
+      if (!adapter.uploadMedia) {
+        const errMsg = `${conversation.provider} does not support attachments`;
+        await markFailed(supabase, input.tenantId, messageId, { error: errMsg });
+        return { messageId, providerMessageId: null, status: "failed", error: errMsg };
+      }
+      try {
+        const uploaded = await adapter.uploadMedia(
+          channelForAdapter,
+          input.attachment.bytes,
+          input.attachment.mimeType,
+          input.attachment.filename
+        );
+        media = { type: input.attachment.type, providerMediaId: uploaded.providerMediaId, filename: input.attachment.filename ?? undefined };
+      } catch (err) {
+        const e = describeSendError(err);
+        logger.error({ err, conversationId: input.conversationId }, "sendMessage: attachment upload failed");
+        await markFailed(supabase, input.tenantId, messageId, { error: e.stored, attachments: unsentNote(input.attachment) });
+        return { messageId, providerMessageId: null, status: "failed", error: e.message, retryable: false };
+      }
+    }
+
+    mark("prepared");
+  } catch (prepErr) {
+    const errMsg = "We couldn't send this message because something went wrong before it reached the provider. Nothing was sent. Please try again.";
+    logger.error({ err: prepErr, messageId, conversationId: input.conversationId }, "sendMessage: failed before the provider call");
+    await markFailed(supabase, input.tenantId, messageId, { error: errMsg });
+    return { messageId, providerMessageId: null, status: "failed", error: errMsg, retryable: false };
+  }
 
   // Attempt delivery
   let providerMessageId: string | null = null;
-  let finalStatus = "sent";
+  const finalStatus = "sent";
 
   try {
     const result = await adapter.sendMessage(
@@ -323,15 +420,11 @@ export async function sendMessage(input: SendMessageInput): Promise<SendMessageR
     providerMessageId = result.providerMessageId;
     mark("posted");
   } catch (err) {
-    finalStatus = "failed";
-    const errMsg = err instanceof Error ? err.message : String(err);
+    const e = describeSendError(err);
     logger.error({ err, conversationId: input.conversationId }, "sendMessage: provider delivery failed");
-    await supabase
-      .from("messages")
-      .update({ status: "failed", error: errMsg })
-      .eq("id", messageId)
-      .eq("tenant_id", input.tenantId);
-    return { messageId, providerMessageId: null, status: "failed" };
+    const unsent = input.attachment ? unsentNote(input.attachment) : undefined;
+    await markFailed(supabase, input.tenantId, messageId, { error: e.stored, ...(unsent && { attachments: unsent }) });
+    return { messageId, providerMessageId: null, status: "failed", error: e.message, retryable: unsent ? false : e.retryable };
   }
 
   // Store our own copy of the attachment too (best-effort — a failure here doesn't
@@ -366,16 +459,13 @@ export async function sendMessage(input: SendMessageInput): Promise<SendMessageR
 
   // Update message to sent + store provider_message_id (+ our own attachment copy, if any), and bump conversation last_message_*.
   // The two writes touch different tables, so they run together.
-  await Promise.all([
-    supabase
-      .from("messages")
-      .update({
-        status: finalStatus,
-        provider_message_id: providerMessageId,
-        ...(storedAttachment && { attachments: [storedAttachment] }),
-      })
-      .eq("id", messageId)
-      .eq("tenant_id", input.tenantId),
+  const sentPatch = {
+    status: finalStatus,
+    provider_message_id: providerMessageId,
+    ...(storedAttachment && { attachments: [storedAttachment] }),
+  };
+  const [sentRes] = await Promise.all([
+    supabase.from("messages").update(sentPatch).eq("id", messageId).eq("tenant_id", input.tenantId),
     supabase
       .from("conversations")
       .update({
@@ -386,6 +476,15 @@ export async function sendMessage(input: SendMessageInput): Promise<SendMessageR
       .eq("id", input.conversationId)
       .eq("tenant_id", input.tenantId),
   ]);
+  if (sentRes.error) {
+    // EDGEX-267: the provider HAS the message. Keep its id: save once more (never send again); if that fails too the sweeper
+    // marks the row uncertain, and a late "sent" write or webhook can still correct it.
+    logger.error({ messageId, providerMessageId, tenantId: input.tenantId, err: sentRes.error.message }, "sendMessage: could not save 'sent', retrying once");
+    const again = await supabase.from("messages").update(sentPatch).eq("id", messageId).eq("tenant_id", input.tenantId);
+    if (again.error) {
+      logger.error({ messageId, providerMessageId, tenantId: input.tenantId, err: again.error.message }, "sendMessage: could not save 'sent' after a retry");
+    }
+  }
   mark("finalized");
   logger.info({ conversationId: input.conversationId, provider: conversation.provider, stepsMs: marks }, "sendMessage timing");
 

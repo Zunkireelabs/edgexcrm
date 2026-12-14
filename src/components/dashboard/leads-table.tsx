@@ -33,6 +33,7 @@ import { AdvancedFilterBar, DEFAULT_MAX_CONDITIONS } from "@/components/filters/
 // Leads toolbar v2 (EDGEX-116): new layout lives in its own folder; this file only feeds it state.
 import { LeadsToolbar } from "@/components/dashboard/leads/toolbar/leads-toolbar";
 import type { CountLoader, OptionContext } from "@/components/filters/toolbar/condition-body";
+import { leadSuggestionLoader } from "@/components/dashboard/lead-value-suggestions";
 import { fetchLeadCount, treeWithoutField } from "@/components/dashboard/leads/toolbar/lead-count";
 import { CTRL, CTRL_BORDERED } from "@/components/filters/toolbar/tokens";
 import { LEADS_V2_DEFAULT_SORT } from "@/lib/leads/default-sort";
@@ -40,7 +41,8 @@ import { SortControl } from "@/components/dashboard/leads/toolbar/sort-control";
 import { AddFilterButton } from "@/components/filters/add-filter-button";
 import { SavedFiltersMenu } from "@/industries/education-consultancy/features/saved-lead-filters/components/saved-filters-menu";
 import { useFilterOptions } from "@/components/filters/use-filter-options";
-import { newConditionId, addOrMergeCondition } from "@/components/filters/condition-defaults";
+import { addOrMergeCondition } from "@/components/filters/condition-defaults";
+import { SYNTHETIC_STAGE_ID, stageTabEdit } from "@/components/dashboard/leads/stage-tab-edit";
 import type { FilterCondition, FilterTree } from "@/lib/filters/types";
 import type { FilterOption } from "@/components/filters/types";
 import { useAdvancedFilters } from "@/lib/filters/use-advanced-filters";
@@ -152,6 +154,7 @@ import { POSITION_ROUTE_MAP_WITH_ADMIN } from "@/industries/education-consultanc
 import { DESTINATION_SYNONYM_KEYS } from "@/lib/leads/destination-normalize";
 import { useEduTaxonomy } from "@/hooks/use-edu-taxonomy";
 import { DEFAULT_FOLLOW_UP_STALE_DAYS } from "@/industries/education-consultancy/features/team-performance/lib/thresholds";
+import { LIST_PAGE_FRAME } from "@/components/dashboard/list-page-frame";
 
 type SortDirection = "asc" | "desc";
 
@@ -565,40 +568,33 @@ export function LeadsTable({
   // reaches `?f=` unless the user actually edits it into something that isn't
   // exactly "this one tab" (see handleAdvancedFilterChange below), at which point a
   // single-list route can no longer represent it and the tab lock is dropped.
-  const SYNTHETIC_STAGE_CONDITION_ID = "synthetic-stage";
   const activeStageList = useMemo(
     // Trash/Archive are special cross-cutting views, not part of the Stage
     // tab-switching model (Pre-qualified/Qualified/…) — no synthetic chip there.
     () => (viewMode === "normal" && activeListSlug ? (leadLists.find((l) => l.slug === activeListSlug) ?? null) : null),
     [viewMode, activeListSlug, leadLists]
   );
+  // EDGEX-239: the UI shows `displayTree` (ticks appear at once); data code keeps the URL `tree`.
   const realStageCondition = useMemo(
-    () => advancedFilters.tree.conditions.find((c) => c.field === "stage") ?? null,
-    [advancedFilters.tree]
+    () => advancedFilters.displayTree.conditions.find((c) => c.field === "stage") ?? null,
+    [advancedFilters.displayTree]
   );
   const displayFilterTree: FilterTree = useMemo(() => {
-    if (!activeStageList || realStageCondition) return advancedFilters.tree;
+    if (!activeStageList || realStageCondition) return advancedFilters.displayTree;
     return {
-      ...advancedFilters.tree,
+      ...advancedFilters.displayTree,
       conditions: [
-        ...advancedFilters.tree.conditions,
-        { id: SYNTHETIC_STAGE_CONDITION_ID, field: "stage", op: "is", value: activeStageList.id },
+        ...advancedFilters.displayTree.conditions,
+        { id: SYNTHETIC_STAGE_ID, field: "stage", op: "is", value: activeStageList.id },
       ],
     };
-  }, [activeStageList, realStageCondition, advancedFilters.tree]);
+  }, [activeStageList, realStageCondition, advancedFilters.displayTree]);
   // Row 2 (the chip strip) should show up whenever there's something to show —
   // a real `?f=` filter OR the synthetic current-tab chip — unlike
   // `advancedFilterActive` above, which stays narrowly "a real filter is set"
   // because it also gates the mount-time SSR-resync skip (see the effect below);
   // broadening that one would wrongly skip the resync on every plain tab visit.
-  const showAdvancedFilterChips = advancedFiltersEnabled && (!isEmptyTree(advancedFilters.tree) || !!activeStageList);
-
-  function stageConditionMatchesActiveList(cond: FilterCondition | undefined, list: LeadList): boolean {
-    if (!cond) return false;
-    if (cond.op === "is") return cond.value === list.id;
-    if (cond.op === "is_any_of" && Array.isArray(cond.value)) return cond.value.length === 1 && cond.value[0] === list.id;
-    return false;
-  }
+  const showAdvancedFilterChips = advancedFiltersEnabled && (!isEmptyTree(advancedFilters.displayTree) || !!activeStageList);
 
   // The one handler every filter-tree edit routes through while a tab is locked
   // (chip edits AND "+ Add filter" both call this — see handleAddAdvancedFilter
@@ -612,20 +608,9 @@ export function LeadsTable({
       advancedFilters.setTree(next);
       return;
     }
-    const stageConditions = next.conditions.filter((c) => c.field === "stage");
-    const stillMatchesTab = stageConditions.length === 1 && stageConditionMatchesActiveList(stageConditions[0], activeStageList);
-
-    if (stillMatchesTab) {
-      // Still exactly the current tab — never let the synthetic mirror leak into `?f=`.
-      advancedFilters.setTree({ ...next, conditions: next.conditions.filter((c) => c.id !== SYNTHETIC_STAGE_CONDITION_ID) });
-      return;
-    }
-
-    const persisted: FilterTree = {
-      ...next,
-      conditions: next.conditions.map((c) => (c.id === SYNTHETIC_STAGE_CONDITION_ID ? { ...c, id: newConditionId() } : c)),
-    };
-    advancedFilters.setTree(persisted, { deleteParams: ["list"] });
+    const { tree, leaveTab } = stageTabEdit(next, activeStageList.id);
+    // `list` is read by the server page (activeListSlug), so leaving the tab must be a real navigation (EDGEX-259).
+    advancedFilters.setTree(tree, leaveTab ? { deleteParams: ["list"], navigate: true } : undefined);
   }
 
   // EDGEX-146: the SSR `leads` prop -> localLeads sync lives below the fetch effect (it needs the
@@ -3136,9 +3121,9 @@ export function LeadsTable({
   const toolbarScopeTree: FilterTree = useMemo(
     () => ({
       conjunction: "and",
-      conditions: displayFilterTree.conditions.filter((c) => c.id === SYNTHETIC_STAGE_CONDITION_ID),
+      conditions: displayFilterTree.conditions.filter((c) => c.id === SYNTHETIC_STAGE_ID),
     }),
-    [displayFilterTree, SYNTHETIC_STAGE_CONDITION_ID]
+    [displayFilterTree]
   );
 
   // Per-option numbers for the Pick-values panel. Assignee/source/collaborator/destination counts
@@ -3172,6 +3157,8 @@ export function LeadsTable({
         destinations: destinationCounts,
       },
       countLoader: toolbarStageCountLoader,
+      // EDGEX-229: City / Country / Location suggest values already in the visible leads (no counts).
+      suggestionLoader: leadSuggestionLoader,
       optionColors: {
         stage: new Map(leadLists.map((l) => [l.id, stageDotColor(l)])),
       },
@@ -3620,7 +3607,7 @@ export function LeadsTable({
       )}
 
       {useToolbarV2 && boardConfig && view === "board" && (
-        <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-ds-surface pt-3" data-testid="leads-board-body">
+        <div className={`${LIST_PAGE_FRAME.body} ${LIST_PAGE_FRAME.boardTop}`} data-testid="leads-board-body">
           {boardConfig.kind === "list" ? (
             <EmbeddedKanbanBoard
               mode="list"
@@ -3671,7 +3658,7 @@ export function LeadsTable({
       )}
 
       {useToolbarV2 && v2NameColumn && view !== "board" && (
-        <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-ds-surface">
+        <div className={LIST_PAGE_FRAME.body} data-testid="leads-list-body">
           <LeadsGrid
             leads={displayLeads}
             nameColumn={v2NameColumn}
@@ -3712,13 +3699,13 @@ export function LeadsTable({
             emptyState={
               <GridEmptyState
                 variant={emptyVariant({
-                  hasUserFilters: displayFilterTree.conditions.some((c) => c.id !== SYNTHETIC_STAGE_CONDITION_ID),
+                  hasUserFilters: displayFilterTree.conditions.some((c) => c.id !== SYNTHETIC_STAGE_ID),
                   hasSearch: search.trim() !== "",
                   viewMode,
                 })}
                 onClearFilters={() => {
                   setSearch("");
-                  handleAdvancedFilterChange({ ...displayFilterTree, conditions: displayFilterTree.conditions.filter((c) => c.id === SYNTHETIC_STAGE_CONDITION_ID) });
+                  handleAdvancedFilterChange({ ...displayFilterTree, conditions: displayFilterTree.conditions.filter((c) => c.id === SYNTHETIC_STAGE_ID) });
                 }}
                 onClearSearch={() => setSearch("")}
                 onAddLead={canCreateLead && tenantId ? () => setAddLeadOpen(true) : undefined}

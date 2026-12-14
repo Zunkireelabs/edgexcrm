@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { NextRequest } from "next/server";
+import { fakeSupabase } from "@/test/fake-supabase";
 
 // S2-B (docs/WHATSAPP-GOLIVE-SONNET-BRIEF.md): the webhook used to only enqueue an
 // inbox.inbound_received event and fast-ack — nothing drained the queue until the */15
@@ -17,7 +18,7 @@ const loggerInfoMock = vi.fn();
 vi.mock("@/lib/inbox/adapters", () => ({ getAdapter: getAdapterMock }));
 vi.mock("@/lib/inbox/process-inbound", () => ({ processInboundEventsByIds: processInboundEventsByIdsMock }));
 vi.mock("@/lib/supabase/server", () => ({ createServiceClient: createServiceClientMock }));
-vi.mock("@/lib/logger", () => ({ logger: { info: loggerInfoMock, warn: vi.fn(), error: vi.fn() } }));
+vi.mock("@/lib/logger", () => ({ logger: { info: loggerInfoMock, warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
 vi.mock("next/server", async (importOriginal) => {
   const actual = await importOriginal<typeof import("next/server")>();
   return { ...actual, after: afterMock };
@@ -190,5 +191,89 @@ describe("POST /api/webhooks/meta/[provider] — S2-B near-instant inbound", () 
     expect(res.status).toBe(200);
     expect(body.enqueued).toBe(0);
     expect(afterMock).not.toHaveBeenCalled();
+  });
+});
+
+// EDGEX-264: statuses are matched inside their own channel; failed is applied; early statuses are parked.
+describe("POST /api/webhooks/meta/[provider] — status callbacks (EDGEX-264)", () => {
+  const CHANNELS = [
+    { id: "ch1", tenant_id: "t1", provider: "whatsapp", external_account_id: "phone-1", status: "active" },
+    { id: "ch2", tenant_id: "t2", provider: "whatsapp", external_account_id: "phone-2", status: "active" },
+  ];
+
+  async function post(statuses: Record<string, unknown>[], messages: Record<string, unknown>[]) {
+    getAdapterMock.mockReturnValue(fakeAdapter({ parseStatusEvent: () => statuses as never, parseInboundEvent: () => [] }));
+    const fake = fakeSupabase({ inbox_channels: CHANNELS, messages, events: [] });
+    createServiceClientMock.mockResolvedValue(fake.db);
+    const { POST } = await import("./route");
+    const res = await POST(fakeReq(), { params });
+    return { res, fake };
+  }
+
+  beforeEach(() => {
+    getAdapterMock.mockReset();
+    createServiceClientMock.mockReset();
+    afterMock.mockReset();
+  });
+
+  const failed = (id: string, channelRef = "phone-1") => ({
+    providerMessageId: id,
+    status: "failed",
+    timestamp: null,
+    channelRef,
+    errorCode: 131026,
+    errorMessage: "Message undeliverable",
+  });
+
+  it("failed sets status and a plain-English [code] error", async () => {
+    const { res, fake } = await post([failed("wamid.1")], [{ id: "m1", channel_id: "ch1", provider_message_id: "wamid.1", status: "sent" }]);
+    expect(res.status).toBe(200);
+    expect(fake.tables.messages[0]).toMatchObject({ status: "failed", error: expect.stringMatching(/^\[131026\] WhatsApp couldn't deliver/) });
+  });
+
+  it("failed after read is ignored", async () => {
+    const { fake } = await post([failed("wamid.1")], [{ id: "m1", channel_id: "ch1", provider_message_id: "wamid.1", status: "read" }]);
+    expect(fake.tables.messages[0].status).toBe("read");
+    expect(fake.tables.events).toHaveLength(0);
+  });
+
+  it("the same delivered status twice is applied once (idempotent)", async () => {
+    const delivered = { providerMessageId: "wamid.1", status: "delivered", timestamp: "2026-12-13T10:00:00.000Z", channelRef: "phone-1" };
+    const { fake } = await post([delivered, delivered], [{ id: "m1", channel_id: "ch1", provider_message_id: "wamid.1", status: "sent" }]);
+    expect(fake.tables.messages[0].status).toBe("delivered");
+    expect(fake.calls.filter((c) => c.table === "messages" && c.op === "update")).toHaveLength(1);
+  });
+
+  it("a wamid that exists only under another channel is untouched and parked for its own channel", async () => {
+    const { fake } = await post([failed("wamid.1", "phone-1")], [{ id: "m2", channel_id: "ch2", provider_message_id: "wamid.1", status: "sent" }]);
+    expect(fake.tables.messages[0].status).toBe("sent");
+    expect(fake.tables.events).toEqual([
+      expect.objectContaining({ type: "inbox.status_pending", entity_type: "inbox_channel", entity_id: "ch1", tenant_id: "t1", status: "pending" }),
+    ]);
+  });
+
+  it("an unknown channelRef → nothing applied, nothing parked", async () => {
+    const { fake } = await post([failed("wamid.1", "phone-unknown")], [{ id: "m1", channel_id: "ch1", provider_message_id: "wamid.1", status: "sent" }]);
+    expect(fake.tables.messages[0].status).toBe("sent");
+    expect(fake.tables.events).toHaveLength(0);
+  });
+
+  it("a status for an inactive channel is not applied and nothing is parked", async () => {
+    CHANNELS[0].status = "disconnected";
+    try {
+      const { fake } = await post([failed("wamid.1")], [{ id: "m1", channel_id: "ch1", provider_message_id: "wamid.1", status: "sent" }]);
+      expect(fake.tables.messages[0].status).toBe("sent");
+      expect(fake.tables.events).toHaveLength(0);
+    } finally {
+      CHANNELS[0].status = "active";
+    }
+  });
+
+  it("an unknown wamid → exactly one inbox.status_pending event carrying the status", async () => {
+    const s = failed("wamid.early");
+    const { res, fake } = await post([s], []);
+    expect(res.status).toBe(200);
+    expect(fake.tables.events).toHaveLength(1);
+    expect(fake.tables.events[0]).toMatchObject({ type: "inbox.status_pending", entity_id: "ch1", payload: s });
   });
 });

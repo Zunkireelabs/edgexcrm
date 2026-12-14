@@ -13,6 +13,26 @@ export function nextStage<T extends StageLike>(stages: T[], currentStageId: stri
   return byPosition(stages).find((s) => !s.terminal_type && s.position > current.position) ?? null;
 }
 
+/** The stage "Revert to" goes to: the previous NOT-ended stage by position. From an ended stage it is the last NOT-ended one
+ *  (where the application most likely came from). None on the first stage. */
+export function prevActiveStage<T extends StageLike>(stages: T[], currentStageId: string): T | null {
+  const current = stages.find((s) => s.id === currentStageId);
+  if (!current) return null;
+  const open = byPosition(stages).filter((s) => !s.terminal_type);
+  if (current.terminal_type) return open.at(-1) ?? null;
+  return [...open].reverse().find((s) => s.position < current.position) ?? null;
+}
+
+/** Which look the Move block takes (EDGEX-234): "normal" (blue next button), "last" (greyed out, no next step),
+ *  "won" (a success: "<stage> · final stage") or "lost" (ended: "Ended · <stage>", can be reopened). */
+export type MoveBlockKind = "normal" | "last" | "won" | "lost";
+export function moveBlockKind(stages: StageLike[], currentStageId: string): MoveBlockKind {
+  const current = stages.find((s) => s.id === currentStageId);
+  if (current?.terminal_type === "won") return "won";
+  if (current?.terminal_type === "lost") return "lost";
+  return nextStage(stages, currentStageId) ? "normal" : "last";
+}
+
 /** ⌄ menu order: every stage by position, with the "lost" ended stages (Rejected, Withdrawn) moved to the bottom. Won stays in place. */
 export function menuStages<T extends StageLike>(stages: T[]): { main: T[]; ended: T[] } {
   const sorted = byPosition(stages);

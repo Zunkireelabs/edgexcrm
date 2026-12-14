@@ -63,6 +63,11 @@ describe("column layout prefs (Leads grid-prefs mechanism, own key)", () => {
     localStorage.setItem(gridPrefsKey("t", "u", LIST_PREFS_SCOPE), JSON.stringify({ v: 1, keys: ["bogus", "docs"], pins: ["docs"], labels: {}, widths: {} }));
     expect(loadListLayout("t", "u")).toEqual({ keys: ["docs"], pins: [] });
   });
+  it("EDGEX-230: a saved column layout that still lists offer_type loads: that column is dropped, the rest kept", () => {
+    localStorage.setItem(gridPrefsKey("t", "u", LIST_PREFS_SCOPE), JSON.stringify({ v: 1, keys: ["stage", "offer_type", "docs"], pins: [], labels: {}, widths: {} }));
+    expect(() => loadListLayout("t", "u")).not.toThrow();
+    expect(loadListLayout("t", "u").keys).toEqual(["stage", "docs"]);
+  });
 });
 
 describe("selection: the header checkbox works on the current page only", () => {
@@ -104,6 +109,17 @@ describe("runBulkPatch", () => {
     expect(calls[0].init).toMatchObject({ method: "PATCH", body: JSON.stringify({ stage_id: "s2" }) });
     expect(calls[0].url).toBe("/api/v1/applications/a0");
     expect(bulkToast(res, "moved")).toEqual({ tone: "error", text: "10 of 12 updated" });
+  });
+  it("EDGEX-270: a refused move's reason (422) comes back and ends up in the toast; a 5xx keeps the plain text", async () => {
+    const refuse = (async () => ({ ok: false, status: 422, json: async () => ({ error: { message: "Still needed before Applied: Application fee paid" } }) }) as unknown as Response) as unknown as typeof fetch;
+    const res = await runBulkPatch(["a1", "a2"], { stage_id: "s2" }, refuse);
+    expect(res.failed).toEqual(["a1", "a2"]);
+    expect(res.message).toBe("Still needed before Applied: Application fee paid");
+    expect(bulkToast(res, "moved")).toEqual({ tone: "error", text: "0 of 2 updated. Still needed before Applied: Application fee paid" });
+    const broken = (async () => ({ ok: false, status: 500, json: async () => ({ error: { message: "boom" } }) }) as unknown as Response) as unknown as typeof fetch;
+    const res2 = await runBulkPatch(["a1"], { stage_id: "s2" }, broken);
+    expect(res2.failed).toEqual(["a1"]);
+    expect(res2.message).toBeUndefined();
   });
   it("all ok -> success toast; one id; empty list", async () => {
     const ok = (async () => ({ ok: true }) as Response) as unknown as typeof fetch;

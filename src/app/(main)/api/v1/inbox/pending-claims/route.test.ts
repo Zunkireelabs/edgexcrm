@@ -56,7 +56,7 @@ describe("GET /inbox/pending-claims", () => {
     const res = await GET();
     expect(res.status).toBe(200);
     expect((await res.json()).data).toEqual([
-      { id: "c1", contact_display_name: "Ram Sharma", contact_phone: null, last_message_preview: "Hi", last_message_at: "2026-11-24T10:00:00Z", ai_replying: false, needs_human: false },
+      { id: "c1", contact_display_name: "Ram Sharma", contact_phone: null, last_message_preview: "Hi", last_message_at: "2026-11-24T10:00:00Z", last_message_direction: "inbound", ai_replying: false, needs_human: false },
     ]);
   });
 

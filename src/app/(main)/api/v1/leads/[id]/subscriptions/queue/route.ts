@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
-import { authenticateRequest } from "@/lib/api/auth";
+import { authenticateRequest, isLeadAssignee, type AuthContext } from "@/lib/api/auth";
+import { getLeadMembership } from "@/lib/ai/tools/universal/lib/lead-visibility";
 import { shouldRestrictToSelf } from "@/lib/api/permissions";
 import {
   apiSuccess,
@@ -37,11 +38,13 @@ const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 type LeadRow = { id: string; assigned_to: string | null; phone: string | null };
 
 /** The lead, if this user may change its outreach; otherwise the response to send. */
-async function loadLead(db: ScopedClient, auth: { userId: string; permissions: Parameters<typeof shouldRestrictToSelf>[0] }, id: string) {
+async function loadLead(db: ScopedClient, auth: AuthContext, id: string) {
   const { data } = await db.from("leads").select("id, assigned_to, phone").eq("id", id).is("deleted_at", null).maybeSingle();
   const lead = data as unknown as LeadRow | null;
+  if (!lead) return null;
   // Same as enrolling: a counselor limited to their own leads gets a plain "not found" for anyone else's (nothing revealed).
-  if (!lead || (shouldRestrictToSelf(auth.permissions) && lead.assigned_to !== auth.userId)) return null;
+  // Branch-roster assignees count too (isLeadAssignee), not only leads.assigned_to.
+  if (shouldRestrictToSelf(auth.permissions) && !isLeadAssignee(auth, lead, await getLeadMembership(db, id))) return null;
   return lead;
 }
 

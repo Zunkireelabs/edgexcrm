@@ -6,13 +6,12 @@ import type { AuthContext } from "@/lib/api/auth";
 const authenticateRequestMock = vi.fn();
 const getFeatureAccessMock = vi.fn();
 const completenessMock = vi.fn();
-const shouldRestrictToSelfMock = vi.fn();
-const requireLeadBranchAccessMock = vi.fn();
+const canViewLeadMock = vi.fn();
 let leadRow: Record<string, unknown> | null = { id: "lead-1", assigned_to: "user-1", branch_id: null };
 
 vi.mock("@/lib/api/auth", async () => {
   const actual = await vi.importActual<typeof import("@/lib/api/auth")>("@/lib/api/auth");
-  return { ...actual, authenticateRequest: authenticateRequestMock, requireLeadBranchAccess: requireLeadBranchAccessMock };
+  return { ...actual, authenticateRequest: authenticateRequestMock };
 });
 vi.mock("@/lib/supabase/server", () => ({
   createServiceClient: async () => {
@@ -25,8 +24,8 @@ vi.mock("@/lib/supabase/server", () => ({
   },
 }));
 vi.mock("@/industries/_loader", () => ({ getFeatureAccess: getFeatureAccessMock }));
-vi.mock("@/lib/leads/branch-membership", () => ({ getLeadMembership: async () => [] }));
-vi.mock("@/lib/api/permissions", () => ({ shouldRestrictToSelf: shouldRestrictToSelfMock }));
+vi.mock("@/lib/supabase/scoped", () => ({ scopedClient: async () => ({}) }));
+vi.mock("@/lib/ai/tools/universal/lib/lead-visibility", () => ({ canViewLead: canViewLeadMock }));
 vi.mock("@/lib/leads/profile-completeness", () => ({ checkLeadProfileCompleteness: completenessMock }));
 
 function authAs(): AuthContext {
@@ -38,8 +37,7 @@ beforeEach(() => {
   authenticateRequestMock.mockReset().mockResolvedValue(authAs());
   getFeatureAccessMock.mockReset().mockReturnValue(true);
   completenessMock.mockReset().mockResolvedValue({ complete: true, missing: [], total: 8, filled: 8 });
-  shouldRestrictToSelfMock.mockReset().mockReturnValue(false);
-  requireLeadBranchAccessMock.mockReset().mockReturnValue(true);
+  canViewLeadMock.mockReset().mockResolvedValue(true);
   leadRow = { id: "lead-1", assigned_to: "user-1", branch_id: null };
 });
 
@@ -82,18 +80,18 @@ describe("GET /api/v1/leads/[id]/profile-completeness", () => {
     expect(completenessMock).not.toHaveBeenCalled();
   });
 
-  it("404 (not 403) when a counselor asks about a lead that isn't theirs — same as the consent route", async () => {
-    shouldRestrictToSelfMock.mockReturnValue(true);
+  it("404 (not 403) when the caller can't see the lead (canViewLead says no) — never runs the check", async () => {
+    canViewLeadMock.mockResolvedValue(false);
     leadRow = { id: "lead-1", assigned_to: "someone-else", branch_id: null };
     const { GET } = await import("./route");
     expect((await GET({} as NextRequest, params())).status).toBe(404);
     expect(completenessMock).not.toHaveBeenCalled();
   });
 
-  it("404 when branch access is denied", async () => {
-    requireLeadBranchAccessMock.mockReturnValue(false);
+  it("200 for a collaborator who is not the assignee — same rule as the lead page (canViewLead)", async () => {
+    leadRow = { id: "lead-1", assigned_to: "someone-else", branch_id: null, pipeline_id: "p1", list_id: null };
     const { GET } = await import("./route");
-    expect((await GET({} as NextRequest, params())).status).toBe(404);
-    expect(completenessMock).not.toHaveBeenCalled();
+    expect((await GET({} as NextRequest, params())).status).toBe(200);
+    expect(canViewLeadMock).toHaveBeenCalledWith(expect.anything(), expect.anything(), leadRow);
   });
 });

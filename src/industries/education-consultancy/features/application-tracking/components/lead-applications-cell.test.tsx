@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, screen, fireEvent, cleanup, act } from "@testing-library/react";
-import { LeadApplicationsCell, intakeLabel } from "./lead-applications-cell";
+import { render, screen, fireEvent, cleanup, act, within } from "@testing-library/react";
+import { LeadApplicationsCell, intakeLabel, applicationsMinWidth, APPLICATION_CHIP_MIN_PX } from "./lead-applications-cell";
 import type { LeadApplicationSummary } from "../lib/lead-application-summaries";
 
 // TruncatedText watches its size; jsdom has no ResizeObserver.
@@ -13,7 +13,7 @@ afterEach(() => {
 });
 
 const app = (id: string, o: Partial<LeadApplicationSummary> = {}): LeadApplicationSummary => ({
-  id, university_name: `Uni ${id}`, program_name: "MBA", intake_term: null, intake_start_date: null, stage: { name: "Applied", color: "#123456", terminal_type: null }, ...o,
+  id, university_name: `Uni ${id}`, program_name: "MBA", intake_term: null, intake_start_date: null, countries: [], stage: { name: "Applied", color: "#123456", terminal_type: null }, ...o,
 });
 const show = (applications: LeadApplicationSummary[] | null | undefined, error = false) =>
   render(<LeadApplicationsCell applications={applications} error={error} studentName="Ram Hari" />);
@@ -46,13 +46,52 @@ describe("LeadApplicationsCell with applications", () => {
     expect(btn.textContent).toContain("Uni a");
     expect(btn.textContent).not.toContain("+");
   });
-  it("shows the count, the first 2 universities and +N for the rest", () => {
+  it("EDGEX-235: 1 / 3 / 6 applications render the count and one chip each, never a +N", () => {
+    for (const n of [1, 3, 6]) {
+      const list = Array.from({ length: n }, (_, i) => app(String.fromCharCode(97 + i)));
+      show(list);
+      const btn = screen.getByRole("button", { name: `${n} ${n === 1 ? "application" : "applications"} for Ram Hari` });
+      expect(within(btn).getAllByTestId("application-chip")).toHaveLength(n);
+      for (const a of list) expect(btn.textContent).toContain(a.university_name);
+      expect(btn.textContent).not.toMatch(/\+\d/);
+      expect(btn.textContent?.startsWith(String(n))).toBe(true); // the count badge comes first
+      cleanup();
+    }
+  });
+  it("EDGEX-235 always one line: the row never wraps (nowrap, clipped, no row gap); chips shrink from their text size down to 64px (EDGEX-240)", () => {
     show([app("a"), app("b"), app("c"), app("d"), app("e")]);
-    const btn = screen.getByRole("button", { name: "5 applications for Ram Hari" });
-    expect(btn.textContent).toContain("Uni a");
-    expect(btn.textContent).toContain("Uni b");
-    expect(btn.textContent).not.toContain("Uni c");
-    expect(btn.textContent).toContain("+3");
+    const btn = screen.getByRole("button", { name: /applications for Ram Hari/ });
+    expect(btn.className).toContain("flex-nowrap");
+    expect(btn.className).not.toMatch(/(^|\s)flex-wrap(\s|$)/);
+    expect(btn.className).not.toContain("gap-y");
+    expect(btn.className).toContain("overflow-hidden");
+    expect(btn.className).toContain("min-w-0");
+    for (const chip of within(btn).getAllByTestId("application-chip")) {
+      expect(chip.className).toContain("flex-[0_1_auto]");
+      expect(chip.className).toContain("min-w-[64px]");
+      expect(chip.className).not.toContain("72px");
+      expect(chip.className).not.toContain("max-w-fit");
+    }
+    // the count badge never shrinks
+    expect(within(btn).getByText("5").className).toContain("shrink-0");
+  });
+  it("EDGEX-235: the pop-up second line ends with the country in ink: one country, two countries, none (no dangling dot)", () => {
+    show([
+      app("a", { countries: ["UK"] }),
+      app("b", { countries: ["UK", "Ireland"], intake_term: "Fall 2026" }),
+      app("c", { countries: [] }),
+      app("d", { countries: ["UK", "uk"] }),
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: /applications for Ram Hari/ }));
+    const links = screen.getAllByRole("link");
+    expect(links[0].textContent).toContain("MBA · Intake not set · UK");
+    expect(within(links[0]).getByTestId("application-country").className).toContain("text-ds-ink");
+    expect(links[1].textContent).toContain("MBA · Fall 2026 · UK, Ireland");
+    expect(links[2].textContent).toContain("MBA · Intake not set");
+    expect(links[2].textContent).not.toMatch(/·\s*$/);
+    expect(within(links[2]).queryByTestId("application-country")).toBeNull();
+    expect(within(links[3]).getByTestId("application-country").textContent).toBe("UK"); // cleaned/deduped like the board card
+    expect(screen.getByRole("dialog").className).toContain("w-[380px]");
   });
   it("click opens the pop-up: header, one linked row per application with university, stage, course · intake", () => {
     show([
@@ -137,5 +176,18 @@ describe("intakeLabel", () => {
     expect(intakeLabel({ intake_term: null, intake_start_date: "2027-02-01" })).toBe("Feb 2027");
     expect(intakeLabel({ intake_term: null, intake_start_date: null })).toBe("Intake not set");
     expect(intakeLabel({ intake_term: null, intake_start_date: "garbage" })).toBe("Intake not set");
+  });
+});
+
+describe("EDGEX-240: the column minimum keeps every chip in view", () => {
+  it("each chip keeps at least ~4 letters and the dots (64px); the minimum grows with the widest row, 0 with no chips", () => {
+    expect(APPLICATION_CHIP_MIN_PX).toBe(64);
+    expect(applicationsMinWidth(0)).toBe(0);
+    const one = applicationsMinWidth(1), three = applicationsMinWidth(3), five = applicationsMinWidth(5);
+    expect(one).toBeGreaterThan(APPLICATION_CHIP_MIN_PX);
+    // at the minimum width, count + n chips at 64px + gaps + padding all fit: each extra chip costs exactly chip + gap
+    expect(three - one).toBe(2 * (APPLICATION_CHIP_MIN_PX + 6));
+    expect(five - three).toBe(2 * (APPLICATION_CHIP_MIN_PX + 6));
+    expect(applicationsMinWidth(Number.NaN)).toBe(0);
   });
 });

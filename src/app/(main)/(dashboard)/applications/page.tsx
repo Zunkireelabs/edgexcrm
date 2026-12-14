@@ -63,8 +63,9 @@ export default async function ApplicationsRoute({ searchParams }: { searchParams
     application_count: totals.pipelineTotals[p.id] ?? 0,
   }));
 
+  // EDGEX-227: same full-height frame as /leads (the shell runs this page edge to edge on desktop).
   return (
-    <div className="flex flex-col h-[calc(100vh-90px)] max-md:h-auto">
+    <div className="flex flex-col h-full min-h-0 max-md:h-auto">
       <ApplicationsWorkspace
         stages={meta.stages}
         board={board}

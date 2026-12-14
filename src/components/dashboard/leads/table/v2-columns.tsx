@@ -4,6 +4,7 @@
 // filter key) layered onto the existing registry. The grid renders its own th/td shells, so a
 // column without a `cell` here reuses the children of the legacy renderTd element.
 
+import { composeOrMailto } from "@/industries/_shared/features/email/lib/compose-bus";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import {
@@ -46,6 +47,7 @@ import {
   type LeadColumnV2,
 } from "../columns-registry";
 import { formatAgo } from "./format-ago";
+import { applicationsMinWidth } from "@/industries/education-consultancy/features/application-tracking/components/lead-applications-cell";
 import { formatDateTime } from "@/lib/date";
 
 /** Default visible columns, in order (Name is always first and is not listed). */
@@ -122,7 +124,9 @@ function NameCell({ lead, ctx }: { lead: Lead; ctx: LeadColumnCtx }) {
     ctx.onPreviewToggle(lead.id);
   };
   return (
-    <div className="flex min-w-0 items-center gap-2">
+    // EDGEX-226: py-1 gives the unread dot (2px above the avatar + its 2px ring) room inside the cell's overflow-hidden
+    // clip box. 20px avatar (24px touch button) + 8px = at most 32px, inside the 36px row.
+    <div className="flex min-w-0 items-center gap-2 py-1" data-name-cell>
       <span className="relative shrink-0">
         <span className="flex size-5 items-center justify-center rounded-full bg-ds-selected text-[9px] font-semibold leading-none text-ds-text">
           {getLeadInitials(lead)}
@@ -262,7 +266,7 @@ function EmailCell({ lead }: { lead: Lead }) {
   return (
     <a
       href={`mailto:${lead.email}`}
-      onClick={(e) => e.stopPropagation()}
+      onClick={(e) => { e.stopPropagation(); e.preventDefault(); void composeOrMailto({ to: lead.email!, leadId: lead.id, firstName: lead.first_name, lastName: lead.last_name }); }}
       title={lead.email}
       className="block truncate text-ds-accent hover:underline"
     >
@@ -280,7 +284,13 @@ const V2: Record<string, LeadColumnV2> = {
   name: { width: 210, icon: UserIcon, cell: (lead, ctx) => <NameCell lead={lead} ctx={ctx} />, sort: "name", filterFieldKey: "first_name" },
   lead_type: { width: 150, icon: CircleDashedIcon, cell: (lead, ctx) => <StageCell lead={lead} ctx={ctx} />, filterFieldKey: "stage" },
   // EDGEX-216 (education): count + universities + pop-up. Not sortable or filterable (out of scope for now).
-  applications: { width: 260, icon: GraduationCapIcon, cell: (lead, ctx) => leadApplicationsCell(lead, ctx) },
+  applications: {
+    width: 260,
+    icon: GraduationCapIcon,
+    cell: (lead, ctx) => leadApplicationsCell(lead, ctx),
+    // EDGEX-240: never narrower than count + the widest visible row's chips at 64px each.
+    minWidth: (leads, ctx) => applicationsMinWidth(leads.reduce((m, l) => Math.max(m, ctx.applicationsByLead?.get(l.id)?.length ?? 0), 0)),
+  },
   assigned: { width: 160, icon: UserCircleIcon, label: "Assigned to", cell: (lead, ctx) => <AssignedCell lead={lead} ctx={ctx} />, filterFieldKey: "assignees" },
   email: { width: 240, icon: EnvelopeSimpleIcon, cell: (lead) => <EmailCell lead={lead} />, sort: "email", filterFieldKey: "email" },
   location: {

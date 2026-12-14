@@ -148,7 +148,6 @@ describe("B6: board numbers over 2,500 apps equal brute force (fake server caps 
     expect(r.totals.facets.counsellor).toEqual(countBy(onP1, counsellorOf));
     expect(r.totals.facets.stage).toEqual(countBy(onP1, (a) => a.stage_id));
     expect(r.totals.facets.intake).toEqual(countBy(onP1, (a) => a.intake_term));
-    expect(r.totals.facets.offer_type).toEqual(countBy(onP1, (a) => a.offer_type));
     const country: Record<string, number> = {};
     for (const a of onP1) for (const c of normalizeDestinations(a.countries)) country[c] = (country[c] ?? 0) + 1;
     expect(r.totals.facets.country).toEqual(country);

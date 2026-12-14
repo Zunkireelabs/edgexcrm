@@ -17,7 +17,12 @@ export interface TemplateBrandSettings {
   /** Migration 302. Absent / null on old rows and on a database that has not run it yet: no links. */
   footer_links?: unknown;
 }
-export interface TemplateBrandTenant { logo_url: string | null; primary_color: string | null }
+export interface TemplateBrandTenant { logo_url: string | null; primary_color: string | null; /** tenants.industry_id (already on the row; no new read). */ industry_id?: string | null }
+
+/** ONE place that decides who gets the new footer wording (EDGEX-237): education_consultancy only; anything else = classic. */
+export function footerStyleFor(industryId: string | null | undefined): "education" | "classic" {
+  return industryId === "education_consultancy" ? "education" : "classic";
+}
 
 /** Where the footer's social icons are hosted: our own app, https only. null (e.g. a localhost build) = text links instead of icons. */
 export function iconBaseUrl(appUrl: string | undefined = process.env.NEXT_PUBLIC_APP_URL || "https://edgex.zunkireelabs.com"): string | null {
@@ -55,6 +60,7 @@ export function buildTemplateBrand(
       helpEmail: replyTo,
       links: cleanFooterLinks(s?.footer_links),
       iconBase: iconBaseUrl(),
+      footerStyle: footerStyleFor(t?.industry_id),
     },
     mailingAddress: typeof s?.mailing_address === "string" && s.mailing_address.trim() ? s.mailing_address.trim() : null,
   };
@@ -66,7 +72,7 @@ export async function resolveCompanyTemplateBrand(tenantId: string, name: string
     const supabase = await createServiceClient();
     const [settingsRes, tenantRes] = await Promise.all([
       supabase.from("tenant_email_settings").select("reply_to, template_color, template_accent, template_logo_url, mailing_address").eq("tenant_id", tenantId).maybeSingle(),
-      supabase.from("tenants").select("logo_url, primary_color").eq("id", tenantId).maybeSingle(),
+      supabase.from("tenants").select("logo_url, primary_color, industry_id").eq("id", tenantId).maybeSingle(),
     ]);
     const settings = settingsRes.data ? { ...(settingsRes.data as unknown as TemplateBrandSettings), footer_links: await loadFooterLinks(tenantId) } : null;
     return buildTemplateBrand(name, settings, tenantRes.data as unknown as TemplateBrandTenant | null);
@@ -87,7 +93,7 @@ export async function resolveTenantTemplateBrand(tenantId: string): Promise<{ br
     const supabase = await createServiceClient();
     const [settingsRes, tenantRes] = await Promise.all([
       supabase.from("tenant_email_settings").select("from_name, reply_to, template_color, template_accent, template_logo_url, mailing_address").eq("tenant_id", tenantId).maybeSingle(),
-      supabase.from("tenants").select("name, logo_url, primary_color").eq("id", tenantId).maybeSingle(),
+      supabase.from("tenants").select("name, logo_url, primary_color, industry_id").eq("id", tenantId).maybeSingle(),
     ]);
     const s = settingsRes.data as unknown as (TemplateBrandSettings & { from_name: string | null }) | null;
     const t = tenantRes.data as unknown as (TemplateBrandTenant & { name: string | null }) | null;

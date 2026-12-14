@@ -1,8 +1,8 @@
 import { NextRequest } from "next/server";
 import { createServiceClient } from "@/lib/supabase/server";
-import { authenticateRequest, requireLeadBranchAccess } from "@/lib/api/auth";
+import { authenticateRequest, requireLeadBranchAccess, isLeadAssignee } from "@/lib/api/auth";
+import { canViewLead, type ViewableLead } from "@/lib/ai/tools/universal/lib/lead-visibility";
 import { getLeadMembership } from "@/lib/leads/branch-membership";
-import { isLeadCollaborator } from "@/lib/leads/collaborators";
 import { shouldRestrictToSelf } from "@/lib/api/permissions";
 import { canCreateOrReorderApplications } from "@/lib/api/applications";
 import { checkLeadProfileCompleteness } from "@/lib/leads/profile-completeness";
@@ -24,10 +24,15 @@ import {
 import { validate, required, maxLength } from "@/lib/api/validation";
 import { createRequestLogger } from "@/lib/logger";
 import { scopedClient } from "@/lib/supabase/scoped";
+import { missingMessage } from "@/industries/education-consultancy/features/application-tracking/lib/stage-requirements";
+import { missingForStageMove } from "@/lib/applications/stage-gate";
+import { offerTypeForNewApplication } from "@/lib/applications/offer-default";
+import { appliedDateForNewApplication } from "@/lib/applications/applied-date";
 import { getFeatureAccess } from "@/industries/_loader";
 import { FEATURES } from "@/industries/_registry";
 import { createAuditLog, emitEvent } from "@/lib/api/audit";
-import { normalizeDestinations, normalizeFieldOfStudy, normalizeDegreeLevel } from "@/lib/leads/destination-normalize";
+import { canonicalizeDestinationsForTenant } from "@/lib/leads/destination-catalog";
+import { normalizeFieldOfStudy, normalizeDegreeLevel } from "@/lib/leads/destination-normalize";
 import { touchLeadUpdatedAt } from "@/lib/leads/touch-updated-at";
 
 interface RouteContext {
@@ -47,7 +52,7 @@ export async function GET(_request: NextRequest, context: RouteContext) {
   // Verify lead exists and belongs to tenant
   const { data: lead } = await supabase
     .from("leads")
-    .select("id, assigned_to, branch_id")
+    .select("id, assigned_to, branch_id, pipeline_id, list_id")
     .eq("id", id)
     .eq("tenant_id", auth.tenantId)
     .is("deleted_at", null)
@@ -55,25 +60,11 @@ export async function GET(_request: NextRequest, context: RouteContext) {
 
   if (!lead) return apiNotFound("Lead");
 
-  const leadRow = lead as { id: string; assigned_to: string | null; branch_id: string | null };
-
-  // Counselor: own leads only; branch-manager: membership-based. Lead collaborators
-  // (ever-assigned, incl. reassigned away) keep VIEW access — mirrors the lead-detail
-  // view scope which already admits collaborators.
-  const membership = await getLeadMembership(supabase, auth.tenantId, id);
-  const isRestrictedAndUnassigned =
-    shouldRestrictToSelf(auth.permissions) &&
-    !(
-      membership.some((m: { assigned_to: string | null }) => m.assigned_to === auth.userId) ||
-      leadRow.assigned_to === auth.userId
-    );
-  if (isRestrictedAndUnassigned) {
-    if (!(await isLeadCollaborator(supabase, auth.tenantId, id, auth.userId))) return apiNotFound("Lead");
-  } else if (!requireLeadBranchAccess(auth, leadRow, membership)) {
-    if (!(await isLeadCollaborator(supabase, auth.tenantId, id, auth.userId))) return apiNotFound("Lead");
-  }
+  const leadRow = lead as ViewableLead;
 
   const db = await scopedClient(auth);
+  // Same rule as the lead page itself (GET /api/v1/leads/[id]).
+  if (!(await canViewLead(db, auth, leadRow))) return apiNotFound("Lead");
   const { data, error } = await db
     .from("applications")
     .select("*, application_stages!applications_stage_id_fkey(id,name,slug,color,position,terminal_type)")
@@ -174,10 +165,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
   const membership = await getLeadMembership(supabase, auth.tenantId, id);
   if (
     shouldRestrictToSelf(auth.permissions) &&
-    !(
-      leadRow.assigned_to === auth.userId ||
-      membership.some((m: { assigned_to: string | null }) => m.assigned_to === auth.userId)
-    )
+    !isLeadAssignee(auth, leadRow, membership)
   ) {
     return apiNotFound("Lead");
   }
@@ -244,6 +232,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
   // Resolve stage
   let stageId = body.stage_id as string | undefined;
   let stageSlug = "shortlisted";
+  let explicitStageName: string | null = null;
   if (!stageId) {
     const { data: defaultStage } = await db
       .from("application_stages")
@@ -265,22 +254,26 @@ export async function POST(request: NextRequest, context: RouteContext) {
   } else {
     const { data: stageCheck } = await db
       .from("application_stages")
-      .select("id, slug")
+      .select("id, slug, name")
       .eq("id", stageId)
       .maybeSingle();
-    const sc = stageCheck as { id: string; slug: string } | null;
+    const sc = stageCheck as { id: string; slug: string; name?: string } | null;
     if (!sc) return apiError("NOT_FOUND", "Application stage not found", 404);
     stageSlug = sc.slug;
+    explicitStageName = sc.name ?? null;
   }
 
   if (!stageId) return apiError("NO_STAGES", "No application stages found for this tenant", 500);
 
   // Resolve the pipeline from the first declared country (server-side only — never trust a
   // client-supplied pipeline_id) and make sure the stage belongs to it. Shared with the global create route.
-  const countries = body.countries as string[] | undefined;
+  // EDGEX-241: clean ONCE (split, no flags, catalog spelling); the same cleaned list picks the pipeline and is stored.
+  const countries = Array.isArray(body.countries) && body.countries.every((c) => typeof c === "string")
+    ? await canonicalizeDestinationsForTenant(supabase, auth.tenantId, body.countries as string[])
+    : undefined;
   const aligned = await alignStageToCountryPipeline(supabase, db, {
     tenantId: auth.tenantId,
-    countries: Array.isArray(countries) && countries.every((c) => typeof c === "string") ? countries : undefined,
+    countries,
     stageId,
     stageSlug,
   });
@@ -316,7 +309,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     }
     // Same normalization as leads.destinations — strip decoration, dedupe, never
     // rewrite to a different spelling than the tenant's own catalog.
-    insert.countries = normalizeDestinations(body.countries);
+    insert.countries = countries ?? [];
   }
   if (body.application_deadline) insert.application_deadline = String(body.application_deadline);
   if (body.application_fee_paid !== undefined) insert.application_fee_paid = Boolean(body.application_fee_paid);
@@ -332,12 +325,33 @@ export async function POST(request: NextRequest, context: RouteContext) {
   }
   if (body.offer_type && ["conditional", "unconditional"].includes(String(body.offer_type))) {
     insert.offer_type = body.offer_type;
+  } else if (body.offer_type === undefined) {
+    // EDGEX-230: created straight into an offer stage -> the offer type of that stage (never overrides an explicit value).
+    const stageOffer = await offerTypeForNewApplication(db, stageId);
+    if (stageOffer) insert.offer_type = stageOffer;
   }
   if (body.agent_id) insert.agent_id = String(body.agent_id);
   if (body.applied_date) insert.applied_date = String(body.applied_date);
+  // EDGEX-233: created at/after the submit stage with no date sent -> Applied date is today (tenant timezone).
+  if (body.applied_date === undefined) {
+    const applied = await appliedDateForNewApplication(db, stageId, auth.tenantId);
+    if (applied) insert.applied_date = applied;
+  }
   if (body.intake_start_date) insert.intake_start_date = String(body.intake_start_date);
   if (body.degree_level) insert.degree_level = normalizeDegreeLevel(String(body.degree_level));
   if (body.field_of_study) insert.field_of_study = normalizeFieldOfStudy(String(body.field_of_study));
+
+  // EDGEX-270: created straight into a later stage (the client named one): the same "still needed" checks as a move from the
+  // first active stage. Owners skip them, noted with the other bypasses (EDGEX-183).
+  if (body.stage_id) {
+    const missing = await missingForStageMove(db, insert, null, { id: stageId });
+    if (missing.length > 0) {
+      if (!isOwner) {
+        return apiError("STAGE_REQUIREMENTS", missingMessage(explicitStageName ?? "this stage", missing), 422, { missing: missing.map((m) => ({ field: m.field, label: m.label })) });
+      }
+      bypassed.push(...missing.map((m) => m.label));
+    }
+  }
 
   const { data: created, error } = await db
     .from("applications")

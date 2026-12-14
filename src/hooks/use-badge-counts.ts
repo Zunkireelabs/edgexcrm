@@ -16,7 +16,15 @@ const DEFAULT_COUNTS: BadgeCounts = {
   outreach_due: 0,
 };
 
-async function fetchCounts(): Promise<BadgeCounts | null> {
+// EDGEX-256: the shell and the Leads table both use this hook, so mounts and polls that land together share ONE request.
+let inflight: Promise<BadgeCounts | null> | null = null;
+
+function fetchCounts(): Promise<BadgeCounts | null> {
+  if (!inflight) inflight = requestCounts().finally(() => { inflight = null; });
+  return inflight;
+}
+
+async function requestCounts(): Promise<BadgeCounts | null> {
   try {
     const res = await fetch("/api/v1/badge-counts");
     if (!res.ok) return null;
@@ -39,12 +47,12 @@ export function useBadgeCounts() {
 
   useEffect(() => {
     let cancelled = false;
-    let inflight = false;
+    let loading = false;
     const load = async () => {
-      if (inflight) return;
-      inflight = true;
+      if (loading) return;
+      loading = true;
       const data = await fetchCounts();
-      inflight = false;
+      loading = false;
       if (!cancelled && data) setCounts(data);
     };
     load();

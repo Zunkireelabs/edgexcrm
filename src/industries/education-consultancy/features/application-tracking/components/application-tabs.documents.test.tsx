@@ -53,14 +53,9 @@ const renderTabs = (over: { canAttach?: boolean } = {}) =>
   );
 
 
-// EDGEX-216 item 4: the Application page shows Overview · Activity · Tasks · Notes, the rest sits under "+4 more".
-const openMore = async () => {
-  fireEvent.pointerDown(await screen.findByRole("button", { name: /more tabs$/ }), { button: 0, ctrlKey: false });
-  return screen.findAllByRole("menuitem");
-};
+// EDGEX-216 item 5: every tab is visible again (no forced "+N more" on the Application page).
 const openTab = async (name: string) => {
-  const items = await openMore();
-  fireEvent.click(items.find((i) => (i.textContent ?? "").startsWith(name))!);
+  fireEvent.click(await screen.findByRole("tab", { name: new RegExp(`^${name}`) }));
 };
 
 describe("Documents tab", () => {
@@ -74,13 +69,10 @@ describe("Documents tab", () => {
     expect(within(list).queryByText("My passport")).toBeNull();
   });
 
-  it("shows a count on the tab (in the +4 more menu)", async () => {
+  it("shows a count on the tab", async () => {
     renderTabs();
-    await screen.findByRole("tab", { name: /^Notes/ });
-    await waitFor(async () => {
-      const items = await openMore();
-      expect(items.find((i) => (i.textContent ?? "").startsWith("Documents"))?.textContent).toBe("Documents2");
-    });
+    const tab = await screen.findByRole("tab", { name: /^Documents/ });
+    await waitFor(() => expect(within(tab).getByText("2")).toBeInTheDocument());
   });
 
   it("explains how to add documents when there are none", async () => {

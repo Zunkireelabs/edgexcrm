@@ -16,11 +16,9 @@ const state = vi.hoisted(() => ({
 vi.mock("@/lib/api/auth", () => ({
   authenticateRequest: vi.fn(async () =>
     state.authed ? { userId: "user-1", tenantId: "tenant-1", role: "member", industryId: state.industry, branchId: null, permissions: {} } : null),
-  requireLeadBranchAccess: () => true,
 }));
-vi.mock("@/lib/api/permissions", () => ({ shouldRestrictToSelf: () => state.restricted }));
-vi.mock("@/lib/leads/branch-membership", () => ({ getLeadMembership: async () => [] }));
-vi.mock("@/lib/leads/collaborators", () => ({ isLeadCollaborator: async () => state.collaborator }));
+// Access is canViewLead (same rule as the lead page): restricted → only a collaborator gets through.
+vi.mock("@/lib/ai/tools/universal/lib/lead-visibility", () => ({ canViewLead: async () => !state.restricted || state.collaborator }));
 vi.mock("@/lib/leads/applications-readiness", async (orig) => {
   const actual = await orig<typeof import("@/lib/leads/applications-readiness")>();
   return { ...actual, checkApplicationsReadiness: vi.fn(async () => ({ ready: false, missing: ["Processing fee", "Basic info (Passport Number)", "Consent signed"] })) };

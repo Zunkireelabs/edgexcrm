@@ -1,6 +1,6 @@
 // EDGEX-216 item 4: the stage-move rules (next stage, menu order, when to check first).
 import { describe, it, expect } from "vitest";
-import { confirmBody, confirmKind, menuStages, nextStage } from "./stage-move";
+import { confirmBody, confirmKind, menuStages, moveBlockKind, nextStage, prevActiveStage } from "./stage-move";
 
 type S = { id: string; name: string; position: number; terminal_type: "won" | "lost" | null };
 const st = (id: string, position: number, terminal_type: S["terminal_type"] = null): S => ({ id, name: id, position, terminal_type });
@@ -54,5 +54,31 @@ describe("confirmBody", () => {
     expect(confirmBody("skip", "Start", "Docs")).toBe("This skips from Start to Docs.");
     expect(confirmBody("back", "Docs", "Start")).toBe("This goes back from Docs to Start.");
     expect(confirmBody("won", "Applied", "Enrolled")).toBe("This marks the application as Enrolled. You can move it back later.");
+  });
+});
+
+// EDGEX-234: the Move block's Revert target and which look it takes.
+describe("prevActiveStage", () => {
+  it("is the previous not-ended stage by position (skips an ended one in between)", () => {
+    expect(prevActiveStage(STAGES, "short")?.id).toBe("start");
+    expect(prevActiveStage(STAGES, "applied")?.id).toBe("docs");
+  });
+  it("none on the first stage and for an unknown id", () => {
+    expect(prevActiveStage(STAGES, "start")).toBeNull();
+    expect(prevActiveStage(STAGES, "nope")).toBeNull();
+  });
+  it("from an ended stage it is the last not-ended stage", () => {
+    expect(prevActiveStage(STAGES, "rejected")?.id).toBe("applied");
+    expect(prevActiveStage(STAGES, "enrolled")?.id).toBe("applied");
+  });
+});
+
+describe("moveBlockKind", () => {
+  it("normal while a next step exists, last on the final open stage, won / lost on the ended ones", () => {
+    expect(moveBlockKind(STAGES, "docs")).toBe("normal");
+    expect(moveBlockKind(STAGES, "applied")).toBe("last");
+    expect(moveBlockKind(STAGES, "rejected")).toBe("lost");
+    expect(moveBlockKind(STAGES, "withdrawn")).toBe("lost");
+    expect(moveBlockKind(STAGES, "enrolled")).toBe("won");
   });
 });

@@ -27,8 +27,12 @@ import type { TabCounts } from "../lib/applications-url";
 import { COLUMN_WIDTHS, type ColumnWidth } from "../lib/board-view-prefs";
 import { useBelowMd } from "../hooks/use-below-md";
 import { ViewToggle } from "@/components/dashboard/view-toggle";
+import { LIST_PAGE_FRAME } from "@/components/dashboard/list-page-frame";
 
 const TAB_LABEL: Record<ApplicationTab, string> = { all: "All applications", mine: "My applications", stuck: "Stuck 30d+" };
+/** Below md the tabs keep their earlier phone look: a 2px border underline, 36px tall, icon-size labels. */
+const PHONE_TAB =
+  "max-md:-mb-px max-md:h-auto max-md:gap-0 max-md:border-b-2 max-md:px-2 max-md:pt-[7px] max-md:pb-[9px] max-md:text-[0px] max-md:after:hidden";
 /** Phone tab labels (mockup state 1: one line, scrolls sideways if needed). */
 const TAB_LABEL_PHONE: Record<ApplicationTab, string> = { all: "All", mine: "Mine", stuck: "Stuck 30d+" };
 
@@ -49,8 +53,10 @@ export function ApplicationsTabs({
   phoneEnd?: React.ReactNode;
 }) {
   return (
-    <div className="flex items-center border-b border-ds-border">
-    <div role="tablist" aria-label="Applications view" className="flex flex-1 items-end gap-0.5 pt-2 max-md:[scrollbar-width:none]! max-md:[&::-webkit-scrollbar]:hidden! max-md:min-w-0 max-md:overflow-x-auto max-md:pt-[9.8px]">
+    // EDGEX-227: the shared list-page frame's tabs row and tab look (same as /leads); below md the phone tabs keep their
+    // own look (PHONE_TAB), unchanged.
+    <div className={cn(LIST_PAGE_FRAME.tabsRow, "max-md:h-auto max-md:gap-0 max-md:px-0")} data-testid="applications-tabs-row">
+    <div role="tablist" aria-label="Applications view" className="flex h-full flex-1 items-center gap-0.5 max-md:h-auto max-md:items-end max-md:[scrollbar-width:none]! max-md:[&::-webkit-scrollbar]:hidden! max-md:min-w-0 max-md:overflow-x-auto max-md:pt-[9.8px]">
       {APPLICATION_TABS.map((t) => {
         const on = t === active;
         return (
@@ -61,10 +67,7 @@ export function ApplicationsTabs({
             aria-selected={on}
             data-testid={`applications-tab-${t}`}
             onClick={() => onSelect(t)}
-            className={cn(
-              "-mb-px flex items-center gap-1.5 border-b-2 px-2.5 pt-[7px] pb-[9px] text-sm font-medium transition-colors max-md:shrink-0 max-md:gap-0 max-md:whitespace-nowrap max-md:px-2 max-md:text-[0px]",
-              on ? "border-ds-ink text-ds-ink" : "border-transparent text-ds-muted hover:text-ds-ink",
-            )}
+            className={cn(LIST_PAGE_FRAME.tab, on && LIST_PAGE_FRAME.tabActive, PHONE_TAB, on ? "max-md:border-ds-ink" : "max-md:border-transparent")}
           >
             {TAB_LABEL[t]}
             <span className="mr-1.5 text-[13px] leading-[1.4] md:hidden">{TAB_LABEL_PHONE[t]}</span>
@@ -83,7 +86,7 @@ export function ApplicationsTabs({
         );
       })}
     </div>
-    {right && <div className="flex shrink-0 items-center pt-2 max-md:hidden">{right}</div>}
+    {right && <div className="flex shrink-0 items-center max-md:hidden">{right}</div>}
     {phoneEnd && <div className="ml-2 flex shrink-0 items-end self-end pb-[5px] md:hidden">{phoneEnd}</div>}
     </div>
   );
@@ -258,7 +261,8 @@ export function ApplicationsToolbar(p: ApplicationsToolbarProps) {
         right={p.view === "list" ? p.listActions : undefined}
         phoneEnd={<ViewToggle value={p.view} onChange={p.onView} compact />}
       />
-      <div className="flex min-h-[50px] flex-wrap items-center gap-2 border-b border-ds-border py-2 max-md:min-h-0 max-md:flex-nowrap">
+      {/* No divider of its own on desktop (the table's top border is the line, as on /leads); phone keeps its line. */}
+      <div className={cn(LIST_PAGE_FRAME.toolbarRow, "max-md:min-h-0 max-md:flex-nowrap max-md:border-b max-md:border-ds-border max-md:px-0 max-md:py-2")} data-testid="applications-toolbar-row">
         {phone && phoneSearch ? (
           <div className="flex min-w-0 flex-1 items-center gap-2 md:hidden" data-testid="applications-search-phone-row">
             <label className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-[8px] border border-ds-border px-2.5 text-ds-faint focus-within:border-ds-ghost">

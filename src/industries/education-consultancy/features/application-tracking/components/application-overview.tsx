@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { ArrowRightIcon, CircleDashedIcon, ClockIcon, FileTextIcon, HandshakeIcon, UserIcon } from "@/components/icons";
 import type { Application, ApplicationStage } from "@/types/database";
 import { formatDate } from "@/lib/date";
+import { cn } from "@/lib/utils";
 import { Avatar, Dot, HighlightCard, Section, SkeletonRows, ValueText, ViewAll, initialsOf } from "../../record-preview/parts";
 import { EmptyRow } from "../../lead-detail/right-rail";
 import { Timeline, TimelineSkeleton } from "../../record-preview/timeline";
@@ -67,17 +68,21 @@ export function ApplicationOverview(p: ApplicationOverviewProps) {
   return (
     <div className="px-4 pb-4 pt-1">
       <Section title="Highlights" />
-      <div className="grid grid-cols-3 gap-2 max-[560px]:grid-cols-2">
+      {/* EDGEX-234: 6 tiles always fill their rows: 2 x 3, 3 x 2 or 6 x 1, by the column's own width (never 4 or 5 across). */}
+      <div className="@container">
+      <div className="grid grid-cols-2 gap-2 @[520px]:grid-cols-3 @[1000px]:grid-cols-6">
         <HighlightCard
-          className="max-[430px]:order-3 max-[430px]:col-span-2" label="Stage · status" icon={<CircleDashedIcon />} valueTitle={stage?.name ?? "No stage"}
+          // EDGEX-216 item 5: "Move to <next> →" gets its own line under "<n> days in stage" (it was cut off as "Mo…"),
+          // so this tile grows a little instead of truncating; the shared card keeps its fixed height everywhere else.
+          className={cn("max-[430px]:order-3 max-[430px]:col-span-2", p.nextStageName && "h-auto min-h-[86px] max-[430px]:h-auto max-[430px]:min-h-[74px]")}
+          label="Stage · status" icon={<CircleDashedIcon />} valueTitle={stage?.name ?? "No stage"}
           value={<>{stage && <Dot color={stage.color} />}<ValueText>{stage?.name ?? "No stage"}</ValueText></>}
           sub={p.nextStageName ? (
-            <span className="flex min-w-0 items-center gap-1">
-              <span className="shrink-0">{inStage}</span>
-              <span aria-hidden>·</span>
+            <span className="flex flex-col items-start">
+              <span>{inStage}</span>
               <button
                 type="button" onClick={p.onMoveNext} data-testid="stage-tile-move-next" title={`Move to ${p.nextStageName}`}
-                className="min-w-0 truncate rounded-[4px] text-[#266df0] outline-none hover:underline focus-visible:ring-2 focus-visible:ring-[#266df0]/50"
+                className="max-w-full whitespace-normal break-words rounded-[4px] text-left text-[#266df0] outline-none hover:underline focus-visible:ring-2 focus-visible:ring-[#266df0]/50"
               >
                 Move to {p.nextStageName} →
               </button>
@@ -136,8 +141,9 @@ export function ApplicationOverview(p: ApplicationOverviewProps) {
           className="max-[430px]:order-6 max-[430px]:col-span-2" label="Documents" icon={<FileTextIcon />} editable onClick={() => p.goTab("documents")}
           tone={p.documentCount ? "ink" : "empty"} loadingValue={p.documentCount === null ? 70 : undefined}
           value={p.documentCount === null ? undefined : <ValueText>{p.documentCount === 0 ? "None yet" : `${p.documentCount} ${p.documentCount === 1 ? "file" : "files"}`}</ValueText>}
-          sub={app.offer_type ? `${app.offer_type === "unconditional" ? "Unconditional" : "Conditional"} offer` : "on this application"}
+          sub="on this application"
         />
+      </div>
       </div>
 
       {/* Notes (EDGEX-216 B4): the Earlier note + the latest 2 notes; everything else is in the Notes tab. */}

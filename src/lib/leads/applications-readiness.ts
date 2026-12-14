@@ -142,13 +142,15 @@ export async function recordOwnerGateBypass(
   leadId: string,
   skipped: string[],
   requestId: string,
+  /** What the owner did past the check; "created" for the two create routes, EDGEX-270 adds "moved forward". */
+  action: "created" | "moved forward" = "created",
 ): Promise<void> {
   if (skipped.length === 0) return;
   try {
     const outcome = await createLeadNote(
       auth,
       leadId,
-      { content: `Application created by ${auth.email} without ${skipped.join(" / ")}` },
+      { content: `Application ${action} by ${auth.email} without ${skipped.join(" / ")}` },
       { requestId },
     );
     if (outcome.kind !== "ok") {

@@ -1,9 +1,9 @@
 "use client";
 
-import { CaretDownIcon } from "@/components/icons";
 import { METRIC_REGISTRY, targetOptionsFor, type MetricUnit } from "../lib/metrics";
 import type { ChangeField } from "../lib/changes";
 import type { ProcessKey } from "../lib/keys";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 /**
  * The inputs for one change, shared by the "Suggest a change" sheet (step 3) and the review page's inline Edit. They hold their value as
@@ -77,16 +77,18 @@ export function ChangeInputs({ field, part, processKey, stepKey, unit, positions
           {options.length > 1 ? (
             <>
               <label htmlFor={`${idPrefix}-metric`}>Counted</label>
-              <span className="relative inline-flex">
-                <select id={`${idPrefix}-metric`} value={metric ?? ""} onChange={(e) => onChange({ ...state, metric: e.target.value })} className={`${INPUT} appearance-none pr-7`}>
+              <Select value={metric ?? ""} onValueChange={(v) => onChange({ ...state, metric: v })}>
+                <SelectTrigger id={`${idPrefix}-metric`}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
                   {options.map((o) => (
-                    <option key={o.metric} value={o.metric}>
+                    <SelectItem key={o.metric} value={o.metric}>
                       {o.phrase}
-                    </option>
+                    </SelectItem>
                   ))}
-                </select>
-                <CaretDownIcon size={14} aria-hidden className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-ds-muted" />
-              </span>
+                </SelectContent>
+              </Select>
               <span aria-hidden>·</span>
             </>
           ) : null}

@@ -50,6 +50,7 @@ function renderBoard(over: { isAdmin: boolean; canManage: boolean; apps?: Applic
   const { board, fetchPage } = serverFor(over.apps ?? apps);
   return render(
     <ApplicationsBoard
+      assigneeNames={{}}
       stages={stages}
       board={board}
       fetchPage={fetchPage}
@@ -127,7 +128,7 @@ describe("ApplicationsBoard", () => {
     vi.stubGlobal("fetch", fetchMock);
     const { board, fetchPage } = serverFor(apps);
     render(
-      <ApplicationsBoard stages={stages} board={board} fetchPage={fetchPage} stageTotals={{ s1: 2 }} pipelineId="p1" userId="u1"
+      <ApplicationsBoard assigneeNames={{}} stages={stages} board={board} fetchPage={fetchPage} stageTotals={{ s1: 2 }} pipelineId="p1" userId="u1"
         canManageApplications isAdmin onRefresh={vi.fn()} onAddToStage={vi.fn()} onEditStages={vi.fn()} />,
     );
     await waitFor(() => screen.getAllByTestId("board-column"));
@@ -156,7 +157,7 @@ describe("ApplicationsBoard", () => {
   it("a collapsed finished column shows its count without cards, and loads its first page when expanded", async () => {
     const { board, fetchPage } = serverFor(apps);
     render(
-      <ApplicationsBoard stages={stages} board={board} fetchPage={fetchPage} stageTotals={{}} pipelineId="p1" userId="u1"
+      <ApplicationsBoard assigneeNames={{}} stages={stages} board={board} fetchPage={fetchPage} stageTotals={{}} pipelineId="p1" userId="u1"
         canManageApplications={false} isAdmin={false} onRefresh={vi.fn()} onAddToStage={vi.fn()} onEditStages={vi.fn()} />,
     );
     await waitFor(() => screen.getByTestId("slim-column"));

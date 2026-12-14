@@ -85,7 +85,7 @@ const TAB_ICONS: Record<Tab, React.ReactNode> = {
   overview: <SquaresFourIcon />, activity: <PulseIcon />, tasks: <CheckSquareIcon />, notes: <NoteIcon />, emails: <EnvelopeSimpleIcon />,
   documents: <FileTextIcon />, calls: <PhoneIcon />, meetings: <CalendarIcon />,
 };
-const TAB_ORDER: Tab[] = ["overview", "activity", "tasks", "notes", "emails", "documents", "calls", "meetings"];
+const TAB_ORDER: Tab[] = ["overview", "activity", "tasks", "notes", "documents", "emails", "calls", "meetings"];
 const noop = () => {};
 
 export function ApplicationTabs({
@@ -304,7 +304,7 @@ export function ApplicationTabs({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <TabBar<Tab> tabs={defs} active={activeTab} onSelect={setActiveTab} scroll={phone} ariaLabel="Application sections" maxVisible={4} />
+      <TabBar<Tab> tabs={defs} active={activeTab} onSelect={setActiveTab} scroll={phone} ariaLabel="Application sections" />
       <div id={PANEL_ID} role="tabpanel" aria-labelledby={tabId(activeTab)} tabIndex={0} className="min-h-0 flex-1 outline-none">
         {activeTab === "overview" && application && (
           <ApplicationOverview

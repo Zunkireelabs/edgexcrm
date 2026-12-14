@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
-import { authenticateRequest, getClientIp, requireLeadAccess, requireLeadBranchAccess } from "@/lib/api/auth";
+import { authenticateRequest, getClientIp, requireLeadAccess, isLeadAssignee } from "@/lib/api/auth";
+import { canViewLead, type ViewableLead } from "@/lib/ai/tools/universal/lib/lead-visibility";
 import {
   apiSuccess,
   apiUnauthorized,
@@ -15,7 +16,6 @@ import { createAuditLog } from "@/lib/api/audit";
 import { createRequestLogger } from "@/lib/logger";
 import { shouldRestrictToSelf } from "@/lib/api/permissions";
 import { getLeadMembership } from "@/lib/leads/branch-membership";
-import { isLeadCollaborator } from "@/lib/leads/collaborators";
 import { PERMISSION_DENIED_MESSAGE } from "@/lib/permission-denied";
 import {
   LIST_COLUMNS,
@@ -111,20 +111,12 @@ export async function GET(_request: NextRequest, { params }: Props) {
   if (!UUID_REGEX.test(id)) return apiValidationError({ id: ["Invalid lead id"] });
 
   const db = await scopedClient(auth);
-  const { data: lead } = await db.from("leads").select("id, assigned_to, branch_id").eq("id", id).is("deleted_at", null).maybeSingle();
+  const { data: lead } = await db.from("leads").select("id, assigned_to, branch_id, pipeline_id, list_id").eq("id", id).is("deleted_at", null).maybeSingle();
   if (!lead) return apiNotFound("Lead");
-  const leadRow = lead as unknown as { id: string; assigned_to: string | null; branch_id: string | null };
+  const leadRow = lead as unknown as ViewableLead;
 
-  // Same visibility as the lead page: an own-scope counselor sees only their leads (or ones they collaborate on), a branch manager their branch.
-  const membership = await getLeadMembership(db.raw(), auth.tenantId, id);
-  const restrictedAndUnassigned =
-    shouldRestrictToSelf(auth.permissions) &&
-    !(membership.some((m) => m.assigned_to === auth.userId) || leadRow.assigned_to === auth.userId);
-  if (restrictedAndUnassigned) {
-    if (!(await isLeadCollaborator(db.raw(), auth.tenantId, id, auth.userId))) return apiNotFound("Lead");
-  } else if (!requireLeadBranchAccess(auth, leadRow, membership)) {
-    if (!(await isLeadCollaborator(db.raw(), auth.tenantId, id, auth.userId))) return apiNotFound("Lead");
-  }
+  // Same rule as the lead page itself (GET /api/v1/leads/[id]).
+  if (!(await canViewLead(db, auth, leadRow))) return apiNotFound("Lead");
 
   const { lists, error } = await readLists(db, id);
   if (error) {
@@ -152,9 +144,7 @@ export async function PUT(request: NextRequest, { params }: Props) {
   // Writing needs the same right as editing the lead (PATCH): an own-scope counselor only their own lead, a viewer never.
   const membership = await getLeadMembership(db.raw(), auth.tenantId, id);
   if (!requireLeadAccess(auth, leadRow, membership)) {
-    const restrictedAndUnassigned =
-      shouldRestrictToSelf(auth.permissions) &&
-      !(membership.some((m) => m.assigned_to === auth.userId) || leadRow.assigned_to === auth.userId);
+    const restrictedAndUnassigned = shouldRestrictToSelf(auth.permissions) && !isLeadAssignee(auth, leadRow, membership);
     return restrictedAndUnassigned ? apiNotFound("Lead") : apiForbidden(PERMISSION_DENIED_MESSAGE);
   }
 

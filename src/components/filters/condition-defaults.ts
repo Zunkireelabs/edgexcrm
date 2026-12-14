@@ -14,7 +14,13 @@ export function newConditionId(): string {
 
 const RELATIVE_DATE_OPERATORS: readonly FilterOperator[] = ["within_last", "within_next"];
 
-export function defaultOperatorForField(field: FieldDef): FilterOperator {
+/** What the host knows about a field beyond its FieldDef. */
+export interface FieldDefaultsOptions {
+  /** The value box suggests names as you type (EDGEX-228): a text field then starts on "contains". */
+  suggests?: boolean;
+}
+
+export function defaultOperatorForField(field: FieldDef, opts?: FieldDefaultsOptions): FilterOperator {
   const operators = operatorsForField(field);
   // OPERATORS_BY_TYPE.date lists "is_empty"/"is_not_empty" first (unlike every
   // other field type, where index 0 is a value-bearing, commonly-intended
@@ -26,6 +32,9 @@ export function defaultOperatorForField(field: FieldDef): FilterOperator {
   // nobody types the literal stored string. Default to substring (F-14:
   // SMS-PHASE4-FIX-F14-BRIEF.md), same reasoning as the date case above.
   if (field.key === "search" && operators.includes("contains")) return "contains";
+  // EDGEX-228: a text field with suggestions — a partial name ("lon", "btech") must match, so the box
+  // starts on "contains". Only the default for a NEW condition; a saved "is" condition is untouched.
+  if (field.type === "text" && opts?.suggests && operators.includes("contains")) return "contains";
   return operators[0];
 }
 const TUPLE_OPERATORS: readonly FilterOperator[] = ["between", "date_between"];
@@ -43,8 +52,8 @@ export function defaultValueForOperator(field: FieldDef, op: FilterOperator): Fi
   return "";
 }
 
-export function newConditionForField(field: FieldDef): FilterCondition {
-  const op = defaultOperatorForField(field);
+export function newConditionForField(field: FieldDef, opts?: FieldDefaultsOptions): FilterCondition {
+  const op = defaultOperatorForField(field, opts);
   return { id: newConditionId(), field: field.key, op, value: defaultValueForOperator(field, op) };
 }
 

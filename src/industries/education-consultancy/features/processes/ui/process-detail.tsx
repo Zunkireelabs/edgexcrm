@@ -19,6 +19,7 @@ import { SuggestSheet } from "./suggest-sheet";
 import { UnderlineTabs } from "./underline-tabs";
 import { useProcessesFetch } from "./use-processes";
 import { PageTitle } from "@/components/ui/page-title";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 type VersionListRow = Omit<VersionRow, "spec" | "process_id">;
 interface DetailResponse {
@@ -217,21 +218,25 @@ export function ProcessDetail({ processKey, tenantName }: { processKey: string; 
 
 const CIRCLE: Record<StepStatus, string> = { met: "bg-ds-good border-ds-good", amber: "bg-ds-warn border-ds-warn", red: "bg-ds-bad border-ds-bad", unknown: "bg-ds-ghost border-ds-ghost" };
 
-/** "30" as a small inline menu (7 / 30 / 90) inside the sentence. A native select keeps it keyboard- and screen-reader-friendly. */
+/** "30" as a small inline menu (7 / 30 / 90) inside the sentence. The shared Select keeps it keyboard- and screen-reader-friendly. */
 function DaysMenu({ days, onChange }: { days: number; onChange: (d: number) => void }) {
   return (
-    <select
-      aria-label="Time window in days"
-      value={days}
-      onChange={(e) => onChange(Number(e.target.value))}
-      className="cursor-pointer rounded-ds-sm border-0 bg-transparent px-0.5 font-semibold text-ds-ink underline decoration-dotted underline-offset-4 outline-none focus-visible:outline-2 focus-visible:outline-ds-accent"
-    >
-      {WINDOW_DAYS.map((d) => (
-        <option key={d} value={d}>
-          {d}
-        </option>
-      ))}
-    </select>
+    <Select value={String(days)} onValueChange={(v) => onChange(Number(v))}>
+      <SelectTrigger
+        aria-label="Time window in days"
+        size="sm"
+        className="inline-flex h-6 w-auto gap-1 bg-transparent px-1 !font-semibold underline decoration-dotted underline-offset-4 shadow-none"
+      >
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {WINDOW_DAYS.map((d) => (
+          <SelectItem key={d} value={String(d)}>
+            {d}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }
 

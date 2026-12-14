@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { authenticateRequest, requireLeadBranchAccess } from "@/lib/api/auth";
+import { authenticateRequest, requireLeadBranchAccess, isLeadAssignee } from "@/lib/api/auth";
 import { getLeadMembership } from "@/lib/leads/branch-membership";
 import { shouldRestrictToSelf } from "@/lib/api/permissions";
 import {
@@ -88,7 +88,7 @@ export async function POST(request: NextRequest, { params }: Props) {
 
   // Counselor: own-only; branch-manager: membership-based
   const membership = await getLeadMembership(db.raw(), auth.tenantId, id);
-  if (shouldRestrictToSelf(auth.permissions) && !(membership.some((m) => m.assigned_to === auth.userId) || leadRow.assigned_to === auth.userId)) return apiForbidden();
+  if (shouldRestrictToSelf(auth.permissions) && !isLeadAssignee(auth, leadRow, membership)) return apiForbidden();
   if (!requireLeadBranchAccess(auth, leadRow, membership)) return apiNotFound("Lead");
 
   // Resolve account

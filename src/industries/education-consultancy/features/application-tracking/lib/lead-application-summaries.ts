@@ -18,6 +18,8 @@ export interface LeadApplicationSummary {
   intake_term: string | null;
   /** YYYY-MM-DD; shown as "Feb 2027" when there is no intake_term. */
   intake_start_date: string | null;
+  /** applications.countries (text[]); shown in the pop-up after normalizeDestinations. */
+  countries: string[];
   stage: { name: string; color: string | null; terminal_type: "won" | "lost" | null } | null;
 }
 
@@ -26,7 +28,7 @@ export interface LeadApplicationSummary {
  * so the select must keep the !inner lead embed, exactly like GET /api/v1/applications' ORDER_SELECT.
  */
 export const SUMMARY_SELECT =
-  "id, lead_id, university_name, program_name, intake_term, intake_start_date, position, created_at, application_stages!applications_stage_id_fkey(name,color,terminal_type), leads!applications_lead_id_fkey!inner(id)";
+  "id, lead_id, university_name, program_name, intake_term, intake_start_date, countries, position, created_at, application_stages!applications_stage_id_fkey(name,color,terminal_type), leads!applications_lead_id_fkey!inner(id)";
 
 const UUID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -50,6 +52,7 @@ type Row = {
   program_name: string | null;
   intake_term: string | null;
   intake_start_date: string | null;
+  countries?: string[] | null;
   position: number | null;
   created_at: string;
   application_stages?: LeadApplicationSummary["stage"] | NonNullable<LeadApplicationSummary["stage"]>[] | null;
@@ -76,6 +79,7 @@ export function groupSummaries(rows: Row[]): Record<string, LeadApplicationSumma
       program_name: r.program_name ?? null,
       intake_term: r.intake_term ?? null,
       intake_start_date: r.intake_start_date ?? null,
+      countries: Array.isArray(r.countries) ? r.countries : [],
       stage: st ? { name: st.name, color: st.color ?? null, terminal_type: st.terminal_type ?? null } : null,
     });
   }

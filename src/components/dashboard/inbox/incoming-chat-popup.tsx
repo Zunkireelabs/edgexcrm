@@ -3,15 +3,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ChatTextIcon } from "@/components/icons";
+import { ChatTextIcon, XIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { createClient } from "@/lib/supabase/client";
 import { mergeById, useQuietPoll } from "@/lib/inbox/quiet-refresh";
 import { cn } from "@/lib/utils";
+import { playDing } from "@/lib/ui/ding";
 
 // "New website chat": a card in the bottom-right corner of ANY EdgeX page when a visitor writes in the website chat and
 // nobody has accepted it yet. Accept makes it yours (the first person wins); View just opens it. Everyone who can open
-// the Inbox sees it. Mounted once, in the app shell, only for people whose position allows the Inbox.
+// the Inbox sees it. The ✕ (and View) hide a card for this person only, in this browser, until the visitor writes
+// again. Mounted once, in the app shell, only for people whose position allows the Inbox.
 //
 // How it stays correct:
 //   - the server list (/api/v1/inbox/pending-claims) is the source of truth: loaded on mount, every 15 s, when the tab
@@ -24,6 +26,7 @@ const POLL_MS = 15_000;
 const LEAVE_MS = 2_000;
 const MAX_VISIBLE = 3;
 const MUTE_KEY = "edgex:chat-sound-muted";
+const DISMISS_PREFIX = "edgex:chat-dismissed:";
 const OURS = /^\(\d+\) New chat · EdgeX$/;
 
 interface PendingChat {
@@ -32,37 +35,12 @@ interface PendingChat {
   contact_phone: string | null;
   last_message_preview: string | null;
   last_message_at: string | null;
+  /** "inbound" = the visitor spoke last; "outbound" = us or the AI. */
+  last_message_direction?: string | null;
   /** The Admizz AI is answering this chat (nobody has accepted it yet). */
   ai_replying?: boolean;
   /** The AI handed this chat over: a person is needed. */
   needs_human?: boolean;
-}
-
-/** A short, soft two-note chime. Never throws: browsers only allow sound after the person has clicked on the page once. */
-function playDing() {
-  try {
-    const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!AC) return;
-    const ctx = new AC();
-    void ctx.resume?.();
-    [880, 1175].forEach((freq, i) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = "sine";
-      osc.frequency.value = freq;
-      const t0 = ctx.currentTime + i * 0.14;
-      gain.gain.setValueAtTime(0.0001, t0);
-      gain.gain.exponentialRampToValueAtTime(0.12, t0 + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.3);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(t0);
-      osc.stop(t0 + 0.32);
-    });
-    setTimeout(() => void ctx.close?.(), 900);
-  } catch {
-    // no audio available: stay silent
-  }
 }
 
 function ago(iso: string | null): string {
@@ -73,12 +51,26 @@ function ago(iso: string | null): string {
   return `${Math.floor(mins / 60)}h ago`;
 }
 
+// conversation id -> the chat's last_message_at when this person hid it (null if it had none).
+type Hidden = Record<string, string | null>;
+
+// Hidden until the VISITOR writes again: a newer last_message_at only counts when the last message is theirs (the AI's own
+// replies also move last_message_at and must not bring a closed card back).
+// shortcut: if the visitor wrote while the tab was closed and the AI replied after, it stays hidden until their next message;
+// upgrade by returning the last inbound time from pending-claims.
+function isHidden(map: Hidden, c: PendingChat): boolean {
+  if (!(c.id in map)) return false;
+  const was = Date.parse(map[c.id] ?? "");
+  const now = Date.parse(c.last_message_at ?? "");
+  return !(now > was && c.last_message_direction === "inbound"); // NaN (no date) compares false, so it stays hidden
+}
+
 export function IncomingChatPopup({ tenantId }: { tenantId: string }) {
   const router = useRouter();
   const pathname = usePathname();
   const [pending, setPending] = useState<PendingChat[]>([]);
-  // Chats this person opened with View but didn't accept: hidden until the visitor writes again.
-  const [dismissed, setDismissed] = useState<Set<string>>(new Set());
+  // Chats this person closed (✕) or opened with View but didn't accept: hidden until the visitor writes again.
+  const [dismissed, setDismissed] = useState<Hidden>({});
   const [busyId, setBusyId] = useState<string | null>(null);
   const [muted, setMuted] = useState(false);
   const mutedRef = useRef(false);
@@ -87,13 +79,37 @@ export function IncomingChatPopup({ tenantId }: { tenantId: string }) {
   const origTitle = useRef<string | null>(null);
 
   const pendingRef = useRef<PendingChat[]>([]);
-  const dismissedRef = useRef<Set<string>>(new Set());
+  const dismissedRef = useRef<Hidden>({});
   const acceptingRef = useRef<string | null>(null);
   const [leaving, setLeaving] = useState<PendingChat[]>([]);
   const leaveTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const storageKey = `${DISMISS_PREFIX}${tenantId}`;
+  // The ref is the truth (so the poller never reads a stale map); state only re-renders; storage keeps it over a refresh.
+  const updateHidden = useCallback(
+    (fn: (m: Hidden) => Hidden) => {
+      const next = fn(dismissedRef.current);
+      if (next === dismissedRef.current) return;
+      dismissedRef.current = next;
+      setDismissed(next);
+      try {
+        window.localStorage.setItem(storageKey, JSON.stringify(next));
+      } catch {
+        // storage blocked: hidden for this visit only
+      }
+    },
+    [storageKey],
+  );
   useEffect(() => {
-    dismissedRef.current = dismissed;
-  }, [dismissed]);
+    try {
+      const saved = JSON.parse(window.localStorage.getItem(storageKey) ?? "null") as unknown;
+      if (saved && typeof saved === "object" && !Array.isArray(saved)) {
+        dismissedRef.current = { ...(saved as Hidden), ...dismissedRef.current };
+        setDismissed(dismissedRef.current);
+      }
+    } catch {
+      // storage blocked or garbled: start empty
+    }
+  }, [storageKey]);
   useEffect(() => {
     const timers = leaveTimers.current;
     return () => timers.forEach(clearTimeout);
@@ -107,7 +123,7 @@ export function IncomingChatPopup({ tenantId }: { tenantId: string }) {
     const rows = json.data ?? [];
     // Cards that were showing and are now gone (somebody accepted, or it closed): keep them a moment, marked as handled.
     const gone = pendingRef.current.filter(
-      (p) => !rows.some((r) => r.id === p.id) && !dismissedRef.current.has(p.id) && p.id !== acceptingRef.current,
+      (p) => !rows.some((r) => r.id === p.id) && !isHidden(dismissedRef.current, p) && p.id !== acceptingRef.current,
     );
     if (gone.length > 0) {
       setLeaving((l) => [...l, ...gone.filter((g) => !l.some((x) => x.id === g.id))]);
@@ -116,6 +132,11 @@ export function IncomingChatPopup({ tenantId }: { tenantId: string }) {
       });
     }
     pendingRef.current = rows;
+    // Forget hidden chats that are no longer waiting, so storage stays tiny.
+    updateHidden((m) => {
+      const keep = Object.keys(m).filter((id) => rows.some((r) => r.id === id));
+      return keep.length === Object.keys(m).length ? m : Object.fromEntries(keep.map((id) => [id, m[id]]));
+    });
     setPending((prev) => mergeById(prev, rows));
     if (seen.current === null) {
       seen.current = new Set(rows.map((r) => r.id));
@@ -124,7 +145,7 @@ export function IncomingChatPopup({ tenantId }: { tenantId: string }) {
       fresh.forEach((r) => seen.current!.add(r.id));
       if (fresh.length > 0 && !mutedRef.current) playDing();
     }
-  }, []);
+  }, [updateHidden]);
   const trigger = useQuietPoll(refresh, POLL_MS);
 
   // The person's choice to mute the chime (per browser).
@@ -168,11 +189,9 @@ export function IncomingChatPopup({ tenantId }: { tenantId: string }) {
           if (m.author_type === "customer" && m.conversation_id) {
             const convId = m.conversation_id;
             // The visitor wrote again: a chat someone only viewed should offer itself again.
-            setDismissed((prev) => {
-              if (!prev.has(convId)) return prev;
-              const next = new Set(prev);
-              next.delete(convId);
-              return next;
+            updateHidden((prev) => {
+              if (!(convId in prev)) return prev;
+              return Object.fromEntries(Object.entries(prev).filter(([id]) => id !== convId));
             });
           }
           if (timer) clearTimeout(timer);
@@ -188,9 +207,9 @@ export function IncomingChatPopup({ tenantId }: { tenantId: string }) {
       if (later) clearTimeout(later);
       supabase.removeChannel(channel);
     };
-  }, [tenantId, trigger]);
+  }, [tenantId, trigger, updateHidden]);
 
-  const cards = pending.filter((c) => !dismissed.has(c.id));
+  const cards = pending.filter((c) => !isHidden(dismissed, c));
 
   // A waiting chat shows in the browser tab too, so it isn't missed when EdgeX isn't the tab in front.
   useEffect(() => {
@@ -224,8 +243,10 @@ export function IncomingChatPopup({ tenantId }: { tenantId: string }) {
     }
   };
 
+  const hide = (chat: PendingChat) => updateHidden((m) => ({ ...m, [chat.id]: chat.last_message_at }));
+
   const view = (chat: PendingChat) => {
-    setDismissed((prev) => new Set(prev).add(chat.id));
+    hide(chat);
     router.push(`/inbox?conversation=${chat.id}`);
   };
 
@@ -252,7 +273,18 @@ export function IncomingChatPopup({ tenantId }: { tenantId: string }) {
                   <span className="rounded-full bg-blue-100 px-1.5 py-px text-[10px] font-medium normal-case tracking-normal text-blue-800">AI is replying</span>
                 )}
               </span>
-              <span className="font-normal normal-case">{ago(chat.last_message_at)}</span>
+              <span className="flex items-center gap-1 font-normal normal-case">
+                {ago(chat.last_message_at)}
+                <button
+                  type="button"
+                  aria-label="Dismiss chat"
+                  data-chat-dismiss
+                  onClick={() => hide(chat)}
+                  className="-mr-1 inline-flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <XIcon className="h-3.5 w-3.5" />
+                </button>
+              </span>
             </div>
             <p className="text-sm font-semibold truncate">{name}</p>
             {chat.last_message_preview && (

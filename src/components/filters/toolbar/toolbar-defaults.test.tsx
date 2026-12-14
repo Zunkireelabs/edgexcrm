@@ -36,7 +36,7 @@ const CTX = { getOptions: (f: FieldDef) => (f.options ?? []).map((o) => ({ value
 describe("FilterChips variants", () => {
   it("default (Leads) is the segmented chip with dividers", () => {
     const html = renderToStaticMarkup(<FilterChips fields={[FIELD]} tree={TREE} onChange={() => {}} ctx={CTX} maxConditions={12} />);
-    expect(html).toContain("border-l border-ds-divider");
+    expect(html).toContain("border-l border-black/[.06]");
     expect(html).not.toContain('data-variant="pill"');
   });
   it("pill (Applications) is one bordered pill: no dividers, each part still a button", () => {
@@ -87,7 +87,7 @@ describe("container prop: Leads guard", () => {
   });
   it("FilterChips with no container is identical to container='popover'", () => {
     expect(chipsHtml()).toBe(chipsHtml("popover"));
-    expect(chipsHtml()).toContain("border-l border-ds-divider");
+    expect(chipsHtml()).toContain("border-l border-black/[.06]");
   });
   it("only container='sheet' drops the popover trigger attributes (Applications phone)", () => {
     expect(menuHtml("sheet")).not.toContain("aria-haspopup");

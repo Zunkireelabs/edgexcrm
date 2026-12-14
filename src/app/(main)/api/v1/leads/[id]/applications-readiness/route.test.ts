@@ -17,11 +17,10 @@ vi.mock("@/lib/api/auth", () => ({
     userId: "user-1", tenantId: "tenant-1", role: "member", industryId: state.industry, branchId: null,
     permissions: { baseTier: "member", leadScope: "own" },
   })),
-  requireLeadBranchAccess: () => true,
 }));
-vi.mock("@/lib/api/permissions", () => ({ shouldRestrictToSelf: () => state.restricted }));
-vi.mock("@/lib/leads/branch-membership", () => ({ getLeadMembership: async () => [] }));
-vi.mock("@/lib/leads/collaborators", () => ({ isLeadCollaborator: async () => false }));
+// Access is canViewLead (same rule as the lead page).
+vi.mock("@/lib/supabase/scoped", () => ({ scopedClient: async () => ({}) }));
+vi.mock("@/lib/ai/tools/universal/lib/lead-visibility", () => ({ canViewLead: async () => !state.restricted }));
 vi.mock("@/lib/leads/applications-readiness", async (orig) => {
   const actual = await orig<typeof import("@/lib/leads/applications-readiness")>();
   return {

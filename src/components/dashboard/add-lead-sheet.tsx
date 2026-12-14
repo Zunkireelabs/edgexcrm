@@ -1,6 +1,6 @@
 "use client";
 
-import { useConfirm } from "@/components/ui/confirm-dialog";
+import { useChangeSnapshot, useDiscardGuard } from "@/components/ui/discard-guard";
 import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { LeadValueInput } from "@/components/dashboard/lead-value-suggestions";
 import { PhoneInput } from "@/components/ui/phone-input";
 import { Label } from "@/components/ui/label";
 import {
@@ -201,8 +202,8 @@ export function AddLeadSheet({
   const [formData, setFormData] = useState<FormData>(initialFormData);
   const [errors, setErrors] = useState<FormErrors>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isDirty, setIsDirty] = useState(false);
-  const { confirm, confirmDialog } = useConfirm();
+  // EDGEX-224: "changed" = the values differ from the fresh form (bumped on every reset, so open and "Add another" re-baseline).
+  const [resetCount, setResetCount] = useState(0);
   const [sourceOpen, setSourceOpen] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
   const [academicsOpen, setAcademicsOpen] = useState(false);
@@ -241,7 +242,7 @@ export function AddLeadSheet({
       branchId: userBranchId || selectedBranchId || "",
     });
     setErrors({});
-    setIsDirty(false);
+    setResetCount((n) => n + 1);
     setSourceOpen(false);
     setNotesOpen(false);
     setAcademicsOpen(false);
@@ -260,7 +261,6 @@ export function AddLeadSheet({
 
   const updateField = (field: keyof FormData, value: string) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
-    setIsDirty(true);
     if (errors[field as keyof FormErrors]) {
       setErrors((prev) => ({ ...prev, [field]: undefined }));
     }
@@ -268,7 +268,6 @@ export function AddLeadSheet({
 
   const setDestinations = (next: string[]) => {
     setFormData((prev) => ({ ...prev, destinations: next }));
-    setIsDirty(true);
   };
 
   const validate = (): boolean => {
@@ -404,16 +403,10 @@ export function AddLeadSheet({
     }
   };
 
-  // The sheet stays open (it is controlled by `open`) until the pop-up is answered; only "Discard" closes it.
-  const handleClose = async () => {
-    if (isDirty && !isSubmitting) {
-      if (await confirm({ title: "Discard your changes?", description: "You have unsaved changes.", confirmLabel: "Discard" })) {
-        onOpenChange(false);
-      }
-    } else {
-      onOpenChange(false);
-    }
-  };
+  // EDGEX-224: the shared discard guard. The sheet stays open until the question is answered; only "Discard" closes it.
+  const { isDirty } = useChangeSnapshot({ formData, academics, testScores }, `${open}:${resetCount}`);
+  const guard = useDiscardGuard({ isDirty: isDirty && !isSubmitting, onClose: () => onOpenChange(false) });
+  const handleClose = guard.requestClose;
 
   // Caller passes a pre-chain-filtered set; keep canEditLeads guard as a safety net.
   const assignableMembers = teamMembers.filter((m) => m.canEditLeads !== false);
@@ -476,16 +469,14 @@ export function AddLeadSheet({
   const updateListId = (value: string) => {
     if (isEducation) {
       setFormData((prev) => ({ ...prev, listId: value, assignedTo: "" }));
-      setIsDirty(true);
-    } else {
+      } else {
       updateField("listId", value);
     }
   };
   const updateBranchId = (value: string) => {
     if (isEducation) {
       setFormData((prev) => ({ ...prev, branchId: value, assignedTo: "" }));
-      setIsDirty(true);
-    } else {
+      } else {
       updateField("branchId", value);
     }
   };
@@ -537,10 +528,11 @@ export function AddLeadSheet({
       <Label htmlFor="city" className="text-xs text-gray-600">
         City
       </Label>
-      <Input
+      <LeadValueInput
+        field="city"
         id="city"
         value={formData.city}
-        onChange={(e) => updateField("city", e.target.value)}
+        onChange={(v) => updateField("city", v)}
         placeholder="Set city"
         disabled={isSubmitting}
       />
@@ -799,12 +791,15 @@ export function AddLeadSheet({
                         academicsError && level.gateEligible ? "border-red-500 ring-2 ring-red-200" : ""
                       }`}
                     />
-                    <Input
+                    <LeadValueInput
+                      field={`${level.key}_institution`}
+                      aria-label={`${level.label} school / college`}
                       placeholder="School / College"
                       value={academics[`${level.key}_institution`] || ""}
-                      onChange={(e) => updateAcademic(`${level.key}_institution`, e.target.value)}
+                      onChange={(v) => updateAcademic(`${level.key}_institution`, v)}
                       disabled={isSubmitting}
-                      className="h-9 text-sm"
+                      inputClassName="h-9 text-sm"
+                      icon="none"
                     />
                     <Input
                       placeholder="Passed year"
@@ -1014,10 +1009,11 @@ export function AddLeadSheet({
             <Label htmlFor="city" className="text-xs text-gray-600">
               City
             </Label>
-            <Input
+            <LeadValueInput
+              field="city"
               id="city"
               value={formData.city}
-              onChange={(e) => updateField("city", e.target.value)}
+              onChange={(v) => updateField("city", v)}
               placeholder="New York"
               disabled={isSubmitting}
             />
@@ -1140,7 +1136,7 @@ export function AddLeadSheet({
 
   return (
     <>
-    <Dialog open={open} onOpenChange={(o) => { if (!o) void handleClose(); }}>
+    <Dialog open={open} onOpenChange={guard.onOpenChange}>
       <DialogContent
         size="form"
         showCloseButton={!isSubmitting}
@@ -1205,7 +1201,7 @@ export function AddLeadSheet({
         </DialogFooter>
       </DialogContent>
     </Dialog>
-    {confirmDialog}
+    {guard.dialog}
     </>
   );
 }

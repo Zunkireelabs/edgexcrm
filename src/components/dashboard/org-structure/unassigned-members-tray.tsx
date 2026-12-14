@@ -2,6 +2,7 @@
 
 import { MemberAvatar } from "@/components/ui/member-avatar";
 import type { OrgMember } from "./types";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 interface UnassignedMembersTrayProps {
   members: OrgMember[];
@@ -37,21 +38,14 @@ export function UnassignedMembersTray({
               </span>
               <span className="text-xs text-gray-700">{m.name || m.email}</span>
               {isAdmin && assignablePositions.length > 0 && (
-                <select
-                  defaultValue=""
-                  onChange={(e) => {
-                    if (e.target.value) {
-                      onAssignMember(m.user_id, e.target.value);
-                      (e.target as HTMLSelectElement).value = "";
-                    }
-                  }}
-                  className="text-[9px] border rounded px-1 py-0.5 text-gray-500 bg-white"
-                >
-                  <option value="">Assign to role…</option>
-                  {assignablePositions.map((p) => (
-                    <option key={p.id} value={p.id}>{p.name}</option>
-                  ))}
-                </select>
+                <Select value="" onValueChange={(v) => onAssignMember(m.user_id, v)}>
+                  <SelectTrigger aria-label="Assign to role" size="sm" className="h-6 w-auto gap-1 px-1.5 text-[11px] text-black/[.56]"><SelectValue placeholder="Assign to role…" /></SelectTrigger>
+                  <SelectContent>
+                    {assignablePositions.map((p) => (
+                      <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               )}
             </div>
           ))}

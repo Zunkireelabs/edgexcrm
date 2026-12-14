@@ -35,7 +35,9 @@ describe("SearchableSelect", () => {
     expect(screen.getByRole("option")).toHaveTextContent("Option 3");
     fireEvent.change(input, { target: { value: "zzz" } });
     expect(screen.queryAllByRole("option")).toHaveLength(0);
-    expect(screen.getByText("No results for “zzz”")).toBeInTheDocument();
+    expect(screen.getByTestId("filter-no-results")).toHaveTextContent("No options match “zzz”");
+    fireEvent.click(screen.getByText("Clear search"));
+    expect(screen.getAllByRole("option").length).toBeGreaterThan(0);
   });
 
   it("always shows the search row, even for a 3-option list, unless searchable={false}", () => {
@@ -106,5 +108,23 @@ describe("SearchableSelect", () => {
     fireEvent.click(screen.getByRole("combobox"));
     fireEvent.click(screen.getByRole("button", { name: /Create/ }));
     expect(onSelect).toHaveBeenCalled();
+  });
+});
+
+describe("SearchableSelect look (EDGEX-236)", () => {
+  it("trigger uses the shared SELECT_TRIGGER (same classes as Select) and the multi rows use the 14px filter box", async () => {
+    const { SELECT_TRIGGER } = await import("@/components/ui/menu-tokens");
+    const { SelectTrigger } = await import("@/components/ui/select");
+    const { render: r } = await import("@testing-library/react");
+    r(
+      <SearchableSelect multiple value={["a"]} onValueChange={() => {}} options={[{ value: "a", label: "A" }, { value: "b", label: "B" }]} />,
+    );
+    const trig = screen.getByRole("combobox");
+    for (const token of SELECT_TRIGGER.split(" ").filter((t) => t.startsWith("h-9") || t.startsWith("rounded"))) expect(trig.className).toContain(token);
+    fireEvent.click(trig);
+    const boxes = document.querySelectorAll("[data-filter-box]");
+    expect(boxes).toHaveLength(2);
+    expect(boxes[0].className).toContain("bg-[#266df0]");
+    expect(SelectTrigger).toBeTruthy();
   });
 });

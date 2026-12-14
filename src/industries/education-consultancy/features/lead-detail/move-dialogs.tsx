@@ -8,6 +8,10 @@ import {
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogKeyHint, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+// EDGEX-229: School / college suggests schools already on leads at the chosen level (level is one of ACADEMIC_LEVELS'
+// keys; an unknown one is a 400 from the allowlist, i.e. no suggestions).
+import { LeadValueInput } from "@/components/dashboard/lead-value-suggestions";
+import type { LeadSuggestField } from "@/lib/leads/value-suggestions";
 import { Label } from "@/components/ui/label";
 import { SearchableSelect, type SearchableOption } from "@/components/ui/searchable-select";
 import { SegmentedControl } from "@/components/ui/segmented-control";
@@ -204,7 +208,7 @@ export function GpaGateDialog({ open, lead, canSkip, onSave, onSkip, onCancel }:
           />
           <div className="grid grid-cols-3 gap-3 max-[430px]:grid-cols-1">
             <Field label="%/GPA" htmlFor="gpa-gpa"><Input id="gpa-gpa" value={fields[`${level}_gpa`] ?? ""} onChange={(e) => set(`${level}_gpa`, e.target.value)} placeholder="e.g. 3.21" disabled={saving} autoFocus /></Field>
-            <Field label="School / college" htmlFor="gpa-school"><Input id="gpa-school" value={fields[`${level}_institution`] ?? ""} onChange={(e) => set(`${level}_institution`, e.target.value)} placeholder="Set school" disabled={saving} /></Field>
+            <Field label="School / college" htmlFor="gpa-school"><LeadValueInput field={`${level}_institution` as LeadSuggestField} id="gpa-school" value={fields[`${level}_institution`] ?? ""} onChange={(v) => set(`${level}_institution`, v)} placeholder="Set school" disabled={saving} /></Field>
             <Field label="Passed year" htmlFor="gpa-year"><Input id="gpa-year" inputMode="numeric" value={fields[`${level}_passed_year`] ?? ""} onChange={(e) => set(`${level}_passed_year`, e.target.value)} placeholder="2025" disabled={saving} /></Field>
           </div>
           <Field label="Test score" optional htmlFor="gpa-test">

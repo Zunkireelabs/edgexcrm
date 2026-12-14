@@ -16,6 +16,9 @@ export interface OptionRow {
   color?: string;
   /** undefined = no trustworthy count for this option: render nothing. */
   count?: number;
+  /** Row can't be picked (greyed, no hover). `hint` is the reason, shown as a second line. */
+  disabled?: boolean;
+  hint?: string;
 }
 
 /** Counts keyed by field key, then option value. Maps are the same ones the labels were built from. */

@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { createClient, createServiceClient, getCachedUser } from "./server";
 import { scopedClientForTenant } from "./scoped";
 import type { Lead, LeadList, LeadNote, LeadChecklist, Tenant, FormConfig, PipelineStage, Pipeline, PipelineWithCounts, TaskStatus, TaskPriority, Branch, ImportSourceReconciliationRow } from "@/types/database";
@@ -11,7 +12,8 @@ import { resolveLeadsSort, LEADS_V2_DEFAULT_SORT } from "@/lib/leads/default-sor
 import { leadFields } from "@/lib/filters/registry/leads";
 import type { CompileCtx } from "@/lib/filters/types";
 
-export async function getCurrentUserTenant(): Promise<{
+// EDGEX-250: cache() dedupes this to one lookup per server render, so the dashboard layout + the page share it (same as getCachedUser).
+export const getCurrentUserTenant = cache(async (): Promise<{
   tenant: Tenant;
   role: string;
   userId: string;
@@ -21,7 +23,7 @@ export async function getCurrentUserTenant(): Promise<{
   permissions: ResolvedPermissions;
   entitlements: Entitlements;
   branchId: string | null;
-} | null> {
+} | null> => {
   // Service client: runs pre-tenant (this IS how we resolve the tenant), so
   // there is no tenant_id to auto-scope by — the explicit .eq("user_id", ...)
   // below is the only filter and is already correct (Phase A §2a canonical example).
@@ -70,7 +72,7 @@ export async function getCurrentUserTenant(): Promise<{
     entitlements: resolveEntitlements(tenant as Tenant),
     branchId: (membership.branch_id as string | null) ?? null,
   };
-}
+});
 
 export async function getLeadListsByTenant(tenantId: string): Promise<LeadList[]> {
   const supabase = await createServiceClient();

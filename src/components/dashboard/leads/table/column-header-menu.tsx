@@ -16,7 +16,7 @@ import {
   PencilSimpleIcon,
   PushPinIcon,
 } from "@/components/icons";
-import { ITEM, POP, POP_SEP } from "@/components/filters/toolbar/tokens";
+import { ITEM, ITEM_ON, POP, POP_SEP } from "@/components/filters/toolbar/tokens";
 import { directionOptions, sortOption } from "../toolbar/sort-options";
 import type { SortDirection } from "../toolbar/view-state";
 import { MAX_LABEL_LENGTH } from "./grid-prefs";
@@ -147,7 +147,7 @@ export function ColumnHeaderMenu({ anchor, model, onClose, onSort, onFilter, onT
                 <>
                   <button
                     type="button"
-                    className={ITEM}
+                    className={`${ITEM}${model.activeSortDirection === "asc" ? ` ${ITEM_ON}` : ""}`}
                     onClick={() => {
                       onSort(model.sortKey!, "asc");
                       onClose();
@@ -159,7 +159,7 @@ export function ColumnHeaderMenu({ anchor, model, onClose, onSort, onFilter, onT
                   </button>
                   <button
                     type="button"
-                    className={ITEM}
+                    className={`${ITEM}${model.activeSortDirection === "desc" ? ` ${ITEM_ON}` : ""}`}
                     onClick={() => {
                       onSort(model.sortKey!, "desc");
                       onClose();

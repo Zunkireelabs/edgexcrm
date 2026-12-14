@@ -61,24 +61,18 @@ const renderTabs = () =>
   );
 
 
-// EDGEX-216 item 4: the Application page shows Overview · Activity · Tasks · Notes, the rest sits under "+4 more".
-const openMore = async () => {
-  fireEvent.pointerDown(await screen.findByRole("button", { name: /more tabs$/ }), { button: 0, ctrlKey: false });
-  return screen.findAllByRole("menuitem");
-};
+// EDGEX-216 item 5: every tab is visible again (no forced "+N more" on the Application page).
 const openTab = async (name: string) => {
-  const items = await openMore();
-  fireEvent.click(items.find((i) => (i.textContent ?? "").startsWith(name))!);
+  fireEvent.click(await screen.findByRole("tab", { name: new RegExp(`^${name}`) }));
 };
 
 describe("Application page tabs reuse the lead page", () => {
-  it("uses the lead page's tab bar: Overview · Activity · Tasks · Notes, then '+4 more' with every other old tab", async () => {
+  it("uses the lead page's tab bar: every tab shown, Documents after Notes, no forced '+N more'", () => {
     renderTabs();
     const tabs = screen.getAllByRole("tab").map((t) => t.textContent ?? "");
-    expect(tabs.map((t) => t.replace(/\d+$/, ""))).toEqual(["Overview", "Activity", "Tasks", "Notes"]);
+    expect(tabs.map((t) => t.replace(/\d+$/, ""))).toEqual(["Overview", "Activity", "Tasks", "Notes", "Documents", "Emails", "Calls", "Meetings"]);
     expect(screen.getByRole("tab", { name: /^Overview/ })).toHaveAttribute("aria-selected", "true");
-    const more = (await openMore()).map((i) => (i.textContent ?? "").replace(/\d+$/, ""));
-    expect(more).toEqual(["Emails", "Documents", "Calls", "Meetings"]);
+    expect(screen.queryByRole("button", { name: /more tabs$/ })).toBeNull();
   });
 
   it("A4 (EDGEX-211): counts follow the lead page's rule: a loaded zero shows as 0, like Tasks 0 / Notes 0", async () => {
@@ -87,11 +81,8 @@ describe("Application page tabs reuse the lead page", () => {
     expect(label("Activity")).toBe("Activity2"); // the two audit rows
     await waitFor(() => expect(label("Tasks")).toBe("Tasks0"));
     await waitFor(() => expect(label("Notes")).toBe("Notes0"));
-    await waitFor(async () => {
-      const items = (await openMore()).map((i) => i.textContent ?? "");
-      expect(items).toContain("Documents1");
-      expect(items).toContain("Emails"); // like the lead page: unread count only
-    });
+    await waitFor(() => expect(label("Documents")).toBe("Documents1"));
+    expect(label("Emails")).toBe("Emails"); // like the lead page: unread count only
   });
 
   it("the Earlier note (saved on the application) is pinned first in Notes and counted", async () => {

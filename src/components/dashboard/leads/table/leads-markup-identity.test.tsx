@@ -3,7 +3,9 @@
 // EDGEX-141 Phase 4 guard: the Applications List reuses parts of the Leads v2 grid (shared style
 // tokens, the column menu, View settings, pagination). Leads must render byte-identical markup.
 // The hashes below were recorded on the commit BEFORE those parts were shared (29fde16c); any change
-// to what Leads renders fails this test.
+// to what Leads renders fails this test. (EDGEX-236 deliberately restyled the shared popover tokens: the
+// column-menu and View-settings hashes were re-recorded there; the grid, header and row hashes did not move.
+// EDGEX-236 Phase 2 re-recorded ONLY the pagination hash: its page-size native <select> became the shared Select.)
 
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { createHash } from "node:crypto";
@@ -105,7 +107,7 @@ describe("Leads v2 grid markup is unchanged by the Applications List (EDGEX-141 
     const { container } = render(
       <GridPagination total={201} start={25} end={50} page={2} totalPages={9} pageSize={25} onPage={() => {}} onPageSize={() => {}} />,
     );
-    expect(sha(container.innerHTML)).toMatchInlineSnapshot(`"7bf36b8f246ce836"`);
+    expect(sha(container.innerHTML)).toMatchInlineSnapshot(`"9116a0650b33892d"`);
   });
 
   it("column header menu (sortable + filterable + pin/move/rename/hide)", () => {
@@ -122,7 +124,7 @@ describe("Leads v2 grid markup is unchanged by the Applications List (EDGEX-141 
       />,
     );
     const menu = document.querySelector('[data-testid="column-header-menu"]')!;
-    expect(sha(menu.outerHTML)).toMatchInlineSnapshot(`"cc825a8d8b85d7a7"`);
+    expect(sha(menu.outerHTML)).toMatchInlineSnapshot(`"73594dd63ca8416c"`);
     anchor.remove();
   });
 
@@ -141,7 +143,7 @@ describe("Leads v2 grid markup is unchanged by the Applications List (EDGEX-141 
       fireEvent.click(getByText("View settings"));
     });
     const pop = document.querySelector('[data-testid="columns-popover"]')!;
-    expect(sha(pop.outerHTML)).toMatchInlineSnapshot(`"bdac6762a571f149"`);
+    expect(sha(pop.outerHTML)).toMatchInlineSnapshot(`"35c3497bd866d5c6"`);
   });
 
   it("bulk bar", () => {

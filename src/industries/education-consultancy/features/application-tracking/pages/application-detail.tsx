@@ -15,6 +15,7 @@ import {
   UserPlusIcon,
   FileTextIcon,
   ShieldCheckIcon,
+  CircleIcon,
 } from "@/components/icons";
 import { toast } from "sonner";
 import { Card, CardContent } from "@/components/ui/card";
@@ -25,9 +26,12 @@ import { StudentContactHeader } from "../../lead-detail/student-contact-header";
 import { ApplicationDeleteMenu, ApplicationMoreMenu } from "../components/application-more-menu";
 import { consentProfileKey } from "@/lib/consent/readiness";
 import { ConsentCard } from "../components/consent-card";
+import { OtherApplicationsSection } from "../components/other-applications";
 import { StageStepperHorizontal } from "../components/stage-stepper-horizontal";
-import { StageMoveButton, StageMoveConfirm } from "../components/stage-move-controls";
+import { StageMoveBlock, StageMoveConfirm } from "../components/stage-move-controls";
 import { useStageMove } from "../hooks/use-stage-move";
+import type { RequirementField } from "../lib/stage-requirements";
+import { composeOrMailto } from "@/industries/_shared/features/email/lib/compose-bus";
 import { nextStage } from "../lib/stage-move";
 import { resolvePipelineStages } from "../lib/pipeline-stages";
 import { ApplicationTabs } from "../components/application-tabs";
@@ -45,6 +49,7 @@ import { shouldHandleNavKey } from "../../record-preview/lib/nav";
 import { CARD_FRAME } from "../../lead-detail/ui";
 import { addedLabel } from "../../lead-detail/left-column";
 import { DetailRow } from "../../lead-detail/details";
+import { statusTint } from "../../lead-detail/lib/status-tint";
 import { RailSection } from "../../lead-detail/right-rail";
 import type { Application, ApplicationStage, Lead } from "@/types/database";
 import type { LeadActivity } from "@/lib/supabase/queries";
@@ -69,6 +74,8 @@ interface ApplicationDetailPageProps {
   application: Application;
   stages: ApplicationStage[];
   fullLead: Lead | null;
+  /** EDGEX-271: the student's lead status (read-only), shown in the left column. */
+  leadStatus?: { name: string; color: string | null } | null;
   activityTimeline: LeadActivity[];
   canEdit: boolean;
   canDelete: boolean;
@@ -76,6 +83,8 @@ interface ApplicationDetailPageProps {
   canManageFee: boolean;
   /** Owner/admin (isOwnerOrAdmin) — may "Send anyway" on an incomplete student profile. */
   canOverrideProfileCheck?: boolean;
+  /** Role is exactly "owner": skips the "still needed" stage checks (EDGEX-183 / EDGEX-270). */
+  isOwner?: boolean;
   currentUserId: string;
   /** Tenant's default pipeline — last-resort stage list for an application whose pipeline can't be resolved. */
   defaultPipelineId?: string | null;
@@ -85,11 +94,13 @@ export function ApplicationDetailPage({
   application: initialApplication,
   stages,
   fullLead,
+  leadStatus = null,
   activityTimeline,
   canEdit,
   canDelete,
   canManageFee,
   canOverrideProfileCheck = false,
+  isOwner = false,
   currentUserId,
   defaultPipelineId = null,
 }: ApplicationDetailPageProps) {
@@ -101,13 +112,15 @@ export function ApplicationDetailPage({
   const fromLeadId = searchParams.get("from") === "lead" ? searchParams.get("leadId") : null;
   // From the board: back to the board with its filters (?back=, same-origin board path only, B3).
   const backHref = fromLeadId ? `/leads/${fromLeadId}` : boardBackHref(searchParams.get(BOARD_BACK_PARAM));
-  const backLabel = fromLeadId ? "Back to Lead" : "Applications";
+  const backLabel = fromLeadId ? "Back to Lead" : "Uni applications";
 
   const [application, setApplication] = useState<Application>(initialApplication);
   const [teamMemberEmails, setTeamMemberEmails] = useState<Record<string, string>>({});
   const [teamMemberNames, setTeamMemberNames] = useState<Record<string, string>>({});
 
   const [editOpen, setEditOpen] = useState(false);
+  // EDGEX-270: the field an "Add" link wants Edit application to land on (null = the normal open).
+  const [editFocus, setEditFocus] = useState<RequirementField | null>(null);
   // The student card's Note / Task buttons ask the tabs to open that tab's add box (a fresh nonce each click).
   const [tabRequest, setTabRequest] = useState<{ kind: "note" | "task"; nonce: number } | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -153,11 +166,15 @@ export function ApplicationDetailPage({
     router.refresh();
   }
 
-  const handleStageChange = useCallback((newStageId: string, newStatus: string) => {
+  const handleStageChange = useCallback((newStageId: string, newStatus: string, offerType?: Application["offer_type"], appliedDate?: string | null) => {
     setApplication((prev) => ({
       ...prev,
       stage_id: newStageId,
       status: newStatus,
+      // EDGEX-230: the server moves offer_type with the stage; show it without waiting for the refresh.
+      ...(offerType !== undefined ? { offer_type: offerType } : {}),
+      // EDGEX-233: the Applied date is filled in by the server on reaching the submit stage (Undo clears it).
+      ...(appliedDate !== undefined ? { applied_date: appliedDate } : {}),
       application_stages: stages.find((s) => s.id === newStageId) ?? prev.application_stages,
     }));
     router.refresh();
@@ -165,7 +182,7 @@ export function ApplicationDetailPage({
 
   // EDGEX-216 item 4: the ONE stage-move path for the button, its menu, the Stage tile link and the stage bar.
   const stageMove = useStageMove({
-    applicationId: application.id, stages: pipelineStages, currentStageId: application.stage_id, canManage: canEdit, onStageChange: handleStageChange,
+    applicationId: application.id, stages: pipelineStages, currentStageId: application.stage_id, canManage: canEdit, onStageChange: handleStageChange, offerType: application.offer_type, appliedDate: application.applied_date,
   });
   const next = nextStage(pipelineStages, application.stage_id);
 
@@ -205,13 +222,12 @@ export function ApplicationDetailPage({
   const agentName = application.agent_id ? (agents.find((a) => a.id === application.agent_id)?.name ?? null) : null;
 
   // Details (EDGEX-216 C/D): only the facts the header does NOT already show, and only rows with a value.
-  // No "Offer type" row: the header's offer pill (or the stage name, when they match) already says it.
+  // Offer type is not shown anywhere in the UI (EDGEX-230); the stored value is still kept in step by the server.
   type DetailItem = { label: string; value: string | null; className?: string };
   const detailRows = ([
     { label: "Degree level", value: normalizeDegreeLevel(application.degree_level) ?? null },
     { label: "Field of study", value: normalizeFieldOfStudy(application.field_of_study) ?? null },
     { label: "Applied date", value: application.applied_date ? formatDate(application.applied_date) : null },
-    { label: "Intake / start", value: application.intake_start_date ? formatDate(application.intake_start_date) : null },
   ] as DetailItem[]).filter((r): r is DetailItem & { value: string } => !!r.value);
 
   // ── prev / next (edgex.applicationNav): arrows + counter only when THIS application is in the stored context ──
@@ -246,13 +262,6 @@ export function ApplicationDetailPage({
     return () => document.removeEventListener("keydown", onKey);
   }, [goApplication]);
 
-  // The offer-type pill is hidden when the current stage badge already says the same thing (e.g. stage "Conditional Offer"
-  // + offer_type "conditional"); kept when they differ.
-  const offerPillRedundant =
-    !!application.offer_type &&
-    !!currentStage &&
-    [`${application.offer_type} offer`, application.offer_type].includes(currentStage.name.trim().toLowerCase());
-
   return (
     <div className="flex h-full min-h-[520px] flex-col overflow-hidden bg-white font-medium" data-testid="application-detail">
       {/* Header strip (48px): back, prev/next, counter, then the actions (same frame as the Lead page) */}
@@ -277,11 +286,6 @@ export function ApplicationDetailPage({
           </>
         )}
         <span className="flex-1" />
-        {canEdit && pipelineStages.length > 0 && (
-          <span className="mr-1 flex min-w-0">
-            <StageMoveButton stages={pipelineStages} currentStageId={application.stage_id} move={stageMove} />
-          </span>
-        )}
         {(canEdit || canDelete) && (
           <>
             {canEdit && (
@@ -294,7 +298,7 @@ export function ApplicationDetailPage({
         )}
       </header>
 
-      {/* Stage bar: its own full-width card above the three columns (was cramped inside the middle column). */}
+      {/* Stage bar: its own full-width card above the two columns (was cramped inside the middle column). */}
       <section
         aria-label="Application stage"
         data-testid="application-stage-card"
@@ -322,13 +326,22 @@ export function ApplicationDetailPage({
                 displayId={leadForCard.display_id ?? null}
                 created={studentCreated}
                 phone={leadForCard.phone} email={leadForCard.email}
-                // Email keeps what this page always did: open the student's mail app (not the lead page's composer).
-                onEmail={() => { if (leadForCard.email) window.location.href = `mailto:${leadForCard.email}`; }}
+                // EDGEX-238: opens the EdgeX email pop-up (student pre-filled, linked to the lead); mailto when it cannot send in-app.
+                onEmail={() => { if (leadForCard.email) void composeOrMailto({ to: leadForCard.email, leadId: leadForCard.id, firstName: leadForCard.first_name, lastName: leadForCard.last_name }); }}
                 onNote={() => setTabRequest((r) => ({ kind: "note", nonce: (r?.nonce ?? 0) + 1 }))}
                 onTask={() => setTabRequest((r) => ({ kind: "task", nonce: (r?.nonce ?? 0) + 1 }))}
                 more={<ApplicationMoreMenu applicationId={application.id} />}
                 shortcutHints={false}
               />
+              {/* EDGEX-234: the Move block (lead-page look) sits under the quick actions; hidden for people who can't edit. */}
+              {canEdit && pipelineStages.length > 0 && (
+                <div className="pb-2">
+                  <StageMoveBlock
+                    stages={pipelineStages} currentStageId={application.stage_id} move={stageMove} stageChangedAt={application.stage_changed_at}
+                    values={application} isOwner={isOwner} onAdd={(field) => { setEditFocus(field); setEditOpen(true); }}
+                  />
+                </div>
+              )}
               {fullLead && (
                 <div className="px-4 pb-1">
                   <Link href={`/leads/${leadId}`} className="inline-block rounded-[4px] text-[13px] text-[#6b6f76] outline-none hover:text-[#101112] focus-visible:ring-2 focus-visible:ring-[#266df0]/50">
@@ -349,9 +362,16 @@ export function ApplicationDetailPage({
 
           {/* Created by: a property row like Assignee on the lead page, only when someone is recorded (EDGEX-216 D1).
               Notes are no longer here: they live in the Notes tab and the Overview's Notes section (EDGEX-216 B). */}
-          {createdBy && (
+          {(createdBy || leadStatus) && (
             <div className="mt-2.5 px-2.5" role="list" aria-label="Application properties">
-              <DetailRow icon={<UserPlusIcon />} label="Created by">{createdBy}</DetailRow>
+              {createdBy && <DetailRow icon={<UserPlusIcon />} label="Created by">{createdBy}</DetailRow>}
+              {/* EDGEX-271: the lead's status, read-only: deciding whether to drop an application needs it, and it was a trip to the lead and back. */}
+              {leadStatus && (
+                <DetailRow icon={<CircleIcon />} label="Lead status">
+                  <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: statusTint(leadStatus.color).dot }} aria-hidden />
+                  <span className="min-w-0 truncate" data-testid="lead-status-value">{leadStatus.name}</span>
+                </DetailRow>
+              )}
             </div>
           )}
 
@@ -380,7 +400,7 @@ export function ApplicationDetailPage({
         </aside>
 
         {/* ── MIDDLE: header + tabs ── */}
-        <main data-testid="application-middle" className={`flex min-w-0 flex-1 flex-col overflow-y-auto ${THIN_SCROLL} max-[1199px]:overflow-visible`}>
+        <main data-testid="application-middle" className={`flex min-w-0 flex-1 flex-col overflow-y-auto ${THIN_SCROLL} max-[1199px]:flex-none max-[1199px]:overflow-visible`}>
           <div className="space-y-3 border-b border-[#e8e9eb] p-4">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex-1 min-w-0">
@@ -408,21 +428,6 @@ export function ApplicationDetailPage({
                   </div>
                 </div>
               </div>
-
-              {/* Offer type badge */}
-              {application.offer_type && !offerPillRedundant && (
-                <span
-                  className={`inline-block text-[10px] font-semibold px-2 py-0.5 rounded-full ${
-                    application.offer_type === "unconditional"
-                      ? "bg-teal-100 text-teal-700"
-                      : "bg-yellow-100 text-yellow-700"
-                  }`}
-                >
-                  {application.offer_type === "unconditional"
-                    ? "Unconditional Offer"
-                    : "Conditional Offer"}
-                </span>
-              )}
           </div>
 
           <div className="flex min-h-0 flex-1 flex-col">
@@ -450,33 +455,48 @@ export function ApplicationDetailPage({
           </div>
         </main>
 
-        {/* ── RIGHT: details + consent ── */}
-        <aside aria-label="Application details" data-testid="application-right" className={`w-[296px] flex-none overflow-y-auto border-l border-[#e8e9eb] px-3 pb-4 pt-1 min-[1440px]:w-[340px] ${THIN_SCROLL} max-[1199px]:w-full max-[1199px]:overflow-visible max-[1199px]:border-l-0`}>
-          {/* Same section pattern as the lead page's right rail: icon + title outside, a light box with the rows inside.
-              EDGEX-216 C/D: one box ("Agent & dates" merged in; the agent itself is the Overview's Agent tile); university,
-              program, destination, intake and deadline are left out (the header shows them); only rows with a value. */}
-          <RailSection icon={<FileTextIcon />} title="Details" testId="app-details">
-            <div className={SECTION_BOX}>
+        {/* ── RIGHT: Details (EDGEX-234; Other applications goes under it) ── */}
+        <aside aria-label="Application details" data-testid="application-right" className={`w-[296px] flex-none overflow-y-auto border-l border-[#e8e9eb] px-3 pb-4 pt-1 min-[1440px]:w-[320px] ${THIN_SCROLL} max-[1199px]:w-full max-[1199px]:overflow-visible max-[1199px]:border-l-0 max-[1199px]:border-t`}>
+          {/* Details (EDGEX-234: back in the right column). Only the facts the header does NOT already show, and only rows with a value. */}
+          <div>
+            <RailSection icon={<FileTextIcon />} title="Details" testId="app-details">
               {detailRows.length > 0 ? (
-                <div className="grid grid-cols-2 gap-x-4 gap-y-3">
-                  {detailRows.map((r) => (
-                    <div key={r.label} className="space-y-1">
-                      <span className={LABEL}>{r.label}</span>
-                      <V className={r.className}>{r.value}</V>
-                    </div>
-                  ))}
+                <div className={SECTION_BOX}>
+                  <div className="grid grid-cols-2 gap-x-4 gap-y-3">
+                    {detailRows.map((r) => (
+                      <div key={r.label} className="space-y-1">
+                        <span className={LABEL}>{r.label}</span>
+                        <V className={r.className}>{r.value}</V>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               ) : (
-                <div className="flex flex-col items-start gap-2" data-testid="app-details-empty">
-                  <p className="m-0 text-[13px] leading-5 text-[#6b6f76]">No extra details yet</p>
+                // Empty state: icon tile, title, one line, and "+ Add details" for people who can edit.
+                <div className={`${SECTION_BOX} flex flex-col items-start gap-2`} data-testid="app-details-empty">
+                  <span aria-hidden className="flex size-8 items-center justify-center rounded-[8px] bg-[#f3f4f6] text-[#6b6f76]">
+                    <FileTextIcon className="size-4" />
+                  </span>
+                  <div>
+                    <p className="m-0 text-[13px] font-semibold leading-5 text-[#101112]">No extra details yet</p>
+                    <p className="m-0 text-[12px] leading-4 text-[#6b6f76]">Degree level, field of study, applied date and start date.</p>
+                  </div>
                   {canEdit && (
                     <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>+ Add details</Button>
                   )}
                 </div>
               )}
-            </div>
-          </RailSection>
+            </RailSection>
+          </div>
+
+          {/* EDGEX-234: the student's other applications, read-only (the API already scopes by role). Cards keep the board's back link. */}
+          <OtherApplicationsSection
+            leadId={leadId} currentId={application.id} teamMemberNames={teamMemberNames}
+            studentName={leadForCard?.first_name ?? null}
+            boardQuery={boardQueryOf(boardBackHref(searchParams.get(BOARD_BACK_PARAM)))}
+          />
         </aside>
+
       </div>
 
       {/* Delete dialog: same alert-dialog look as the lead page's "Delete lead?" (danger icon, ↵ hint) */}
@@ -502,7 +522,8 @@ export function ApplicationDetailPage({
 
       <EditApplicationDialog
         open={editOpen}
-        onOpenChange={setEditOpen}
+        onOpenChange={(o) => { setEditOpen(o); if (!o) setEditFocus(null); }}
+        focusField={editFocus}
         application={application}
         studentName={leadForCard ? [leadForCard.first_name, leadForCard.last_name].filter(Boolean).join(" ") || undefined : undefined}
         onSaved={handleEditSaved}

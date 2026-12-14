@@ -74,9 +74,14 @@ export interface NormalizedInbound {
 
 export interface StatusEventResult {
   providerMessageId: string;
-  /** 'delivered' | 'read' — forward-only; never downgrade */
-  status: 'delivered' | 'read';
+  /** Forward-only (delivered < read); 'failed' applies unless already read. */
+  status: 'delivered' | 'read' | 'failed';
   timestamp: string | null;
+  /** Provider account the status came in on (WhatsApp phone_number_id): scopes the message lookup to one channel. */
+  channelRef?: string;
+  /** For 'failed': Meta's errors[0].code / .title. */
+  errorCode?: number | null;
+  errorMessage?: string | null;
 }
 
 /** One variable substitution inside a template component (Meta's template-parameter shape). */
@@ -199,6 +204,9 @@ export interface ChannelAdapter {
     mimeType: string,
     filename: string | null
   ): Promise<{ providerMediaId: string }>;
+
+  /** Optional: tell the provider the customer's message was read (blue ticks). Must never throw. */
+  markRead?(channel: InboxChannel, providerMessageId: string): Promise<void>;
 
   /**
    * Optional: the provider credential to send with when a specific EdgeX person is replying, so

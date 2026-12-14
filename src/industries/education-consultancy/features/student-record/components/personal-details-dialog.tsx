@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { restoreOrigin } from "../../lead-detail/focus-origin";
+import { useDiscardGuard } from "@/components/ui/discard-guard";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -79,7 +80,8 @@ export const CORE_IDENTITY_FIELDS = [
   { key: "email", label: "Email", type: "email" },
   { key: "phone", label: "Phone", type: "tel" },
   { key: "nationality", label: "Nationality", type: "select", options: NATIONALITY_OPTIONS },
-  { key: "city", label: "City", type: "text" },
+  // EDGEX-229: suggests cities already in the tenant's leads; any typed city is kept.
+  { key: "city", label: "City", type: "text", suggestFrom: "city" },
 ] as const;
 
 // Owner/admin-only on the server (applyLeadPatch rejects these fields for anyone else), so
@@ -382,6 +384,10 @@ interface PersonalDetailsDialogProps {
    * button. Same fields, same state, same save path as the classic pop-up. Default "classic" is what LeadDetailV2 uses.
    */
   layout?: "classic" | "sections";
+  /** View profile (EDGEX-263, sections layout only): open read-only with every section stacked on one page; "Edit profile" in the footer switches to the normal edit form. */
+  startInView?: boolean;
+  /** Whether the person may edit the profile; without it View profile has no "Edit profile" button. */
+  canEdit?: boolean;
   /** Edit profile: J / K pressed with typed changes → Discard confirm → this carries on to the next / previous lead. */
   onNavKey?: (dir: "next" | "prev") => void;
   /** Non-admin, non-assignee collaborator — disables Email/Phone in the Core Identity section (mirrors ContactCard's inline-edit restriction). */
@@ -389,7 +395,7 @@ interface PersonalDetailsDialogProps {
 }
 
 /** One entry of Edit profile's section list. At phone width the list is a sideways-scrolling chip row, so the active one scrolls into view. */
-function SectionNavButton({ label, count, active, onSelect }: { label: string; count: number; active: boolean; onSelect: () => void }) {
+function SectionNavButton({ label, count, active, onSelect, view }: { label: string; count: number; active: boolean; onSelect: () => void; view?: boolean }) {
   const ref = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (active) ref.current?.scrollIntoView?.({ inline: "center", block: "nearest" });
@@ -400,7 +406,8 @@ function SectionNavButton({ label, count, active, onSelect }: { label: string; c
       className={`flex h-8 w-full items-center gap-2 rounded-[8px] px-2.5 text-left text-[14px] outline-none max-[430px]:w-auto max-[430px]:shrink-0 max-[430px]:whitespace-nowrap focus-visible:ring-2 focus-visible:ring-ds-accent/30 ${active ? "bg-ds-hover font-medium text-ds-ink" : "text-ds-muted hover:bg-ds-hover hover:text-ds-ink"}`}
     >
       <span className="min-w-0 flex-1 truncate">{label}</span>
-      {count > 0 && <span aria-label={`${count} missing for consent`} className="inline-grid h-[18px] min-w-[18px] place-items-center rounded-full bg-ds-warn-soft px-1 text-[11px] font-medium text-ds-warn">{count}</span>}
+      {count > 0 && view && <span className="text-[12px] font-normal text-ds-faint">{count} missing</span>}
+      {count > 0 && !view && <span aria-label={`${count} missing for consent`} className="inline-grid h-[18px] min-w-[18px] place-items-center rounded-full bg-ds-warn-soft px-1 text-[11px] font-medium text-ds-warn">{count}</span>}
     </button>
   );
 }
@@ -424,7 +431,7 @@ function ListsLoadNote({ status, onRetry }: { status: "loading" | "ready" | "err
   );
 }
 
-export function PersonalDetailsDialog({ lead, open, onOpenChange, submissionHistory, onLeadUpdate, canUploadDocuments, openInEditMode, isAdmin = false, missingBeforeApplications, layout = "classic", onNavKey, restrictContactFields = false }: PersonalDetailsDialogProps) {
+export function PersonalDetailsDialog({ lead, open, onOpenChange, submissionHistory, onLeadUpdate, canUploadDocuments, openInEditMode, isAdmin = false, missingBeforeApplications, layout = "classic", startInView = false, canEdit = true, onNavKey, restrictContactFields = false }: PersonalDetailsDialogProps) {
   const [isEditing, setIsEditing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [values, setValues] = useState<FieldValues>(() => personalDetailsFromLead(lead));
@@ -545,11 +552,28 @@ export function PersonalDetailsDialog({ lead, open, onOpenChange, submissionHist
   };
 
   // Which question is on screen: confirm a save, or confirm throwing away typed changes (by the Cancel button, or by closing the pop-up).
-  const [confirm, setConfirm] = useState<null | "save" | "discard" | "discard-close" | "discard-nav">(null);
-  const [navDir, setNavDir] = useState<"next" | "prev" | null>(null);
+  // EDGEX-224: "Save these changes?" stays this dialog's own box; every discard case asks the shared question instead.
+  const [confirm, setConfirm] = useState<null | "save">(null);
+  const discardGuard = useDiscardGuard({
+    isDirty: () => computeChanges().hasChanges,
+    onClose: () => onOpenChange(false),
+    onCloseAutoFocus: layout === "sections" ? restoreOrigin : undefined,
+  });
+  /** Discard (close, or J / K to the next / previous lead): leave edit mode, close, then carry on to the lead asked for. */
+  const discardAndClose = async (nav?: "next" | "prev") => {
+    if (!(await discardGuard.confirmDiscard())) return;
+    cancelEditing();
+    onOpenChange(false);
+    if (nav) onNavKey?.(nav);
+  };
   // Edit profile: the section on show (null = the first with a gap) and what the consent form still needs.
   const [section, setSection] = useState<ProfileSectionId | null>(null);
   const [gaps, setGaps] = useState<{ missing: string[]; total: number; filled: number } | null>(null);
+  // View profile: the section scrolled into view (null = the first), the scroll box, and a short pause after a nav click so the
+  // smooth scroll doesn't flick the highlight through the sections on its way.
+  const [viewActive, setViewActive] = useState<ProfileSectionId | null>(null);
+  const viewBodyRef = useRef<HTMLDivElement>(null);
+  const navLockUntil = useRef(0);
   useEffect(() => {
     if (!open || layout !== "sections") return;
     let cancelled = false;
@@ -569,8 +593,8 @@ export function PersonalDetailsDialog({ lead, open, onOpenChange, submissionHist
     else setConfirm("save");
   };
   const requestCancel = () => {
-    if (computeChanges().hasChanges) setConfirm("discard");
-    else cancelEditing();
+    if (!computeChanges().hasChanges) return cancelEditing();
+    void discardGuard.confirmDiscard().then((ok) => { if (ok) cancelEditing(); });
   };
 
   const save = async () => {
@@ -697,7 +721,7 @@ export function PersonalDetailsDialog({ lead, open, onOpenChange, submissionHist
       if (isSaving) return; // never let a close interrupt an in-flight save
       // Closing (X, Esc, click outside) while editing would silently drop what was typed: ask first.
       if (isEditing && computeChanges().hasChanges) {
-        setConfirm("discard-close");
+        void discardAndClose();
         return;
       }
       setIsEditing(false);
@@ -705,37 +729,22 @@ export function PersonalDetailsDialog({ lead, open, onOpenChange, submissionHist
     onOpenChange(next);
   };
 
-  const changedCount = layout === "sections" && confirm !== null ? (() => { const c = computeChanges(); return Object.keys(c.patch).length + Object.keys(c.listsPayload).length; })() : 0;
-  const leadDisplayName = [coreIdentity.firstName, coreIdentity.lastName].filter(Boolean).join(" ") || "this student";
   const discardConfirm = (
     <AlertDialog open={confirm !== null} onOpenChange={(next) => { if (!next) setConfirm(null); }}>
       <AlertDialogContent className={layout === "sections" ? "max-w-[min(460px,calc(100%-2rem))]" : undefined} onCloseAutoFocus={layout === "sections" ? restoreOrigin : undefined}>
         <AlertDialogHeader>
-          <AlertDialogTitle>{confirm === "save" ? "Save these changes?" : "Discard your changes?"}</AlertDialogTitle>
-          <AlertDialogDescription>
-            {confirm === "save"
-              ? "The changes you made will be saved to this student's record."
-              : layout === "sections"
-                ? <>You edited {changedCount} field{changedCount === 1 ? "" : "s"} on <b className="font-semibold text-ds-ink">{leadDisplayName}</b>. They won&apos;t be saved.</>
-                : "You have unsaved changes. If you leave now, what you typed will be lost."}
-          </AlertDialogDescription>
+          <AlertDialogTitle>Save these changes?</AlertDialogTitle>
+          <AlertDialogDescription>The changes you made will be saved to this student&apos;s record.</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Keep editing</AlertDialogCancel>
           <AlertDialogAction
             onClick={() => {
-              const which = confirm;
               setConfirm(null);
-              if (which === "save") void save();
-              else if (which === "discard") cancelEditing();
-              else if (which === "discard-close" || which === "discard-nav") {
-                cancelEditing();
-                onOpenChange(false);
-                if (which === "discard-nav" && navDir) onNavKey?.(navDir);
-              }
+              void save();
             }}
           >
-            {confirm === "save" ? "Save" : <>Discard{layout === "sections" && <DialogKeyHint>↵</DialogKeyHint>}</>}
+            Save
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
@@ -927,6 +936,46 @@ export function PersonalDetailsDialog({ lead, open, onOpenChange, submissionHist
     };
     const changed = (() => { const c = computeChanges(); return Object.keys(c.patch).length + Object.keys(c.listsPayload).length; })();
     const fullName = [coreIdentity.firstName, coreIdentity.lastName].filter(Boolean).join(" ");
+    const viewMode = startInView && !isEditing;
+    const shownId = viewMode ? (viewActive && list.some((s) => s.id === viewActive) ? viewActive : list[0].id) : active.id;
+    // The section whose top edge was last scrolled past the top of the box is the one in view.
+    const onViewScroll = () => {
+      const box = viewBodyRef.current;
+      if (!box || Date.now() < navLockUntil.current) return;
+      let current = list[0].id;
+      for (const s of list) {
+        const el = box.querySelector<HTMLElement>(`[data-profile-section="${s.id}"]`);
+        if (el && el.offsetTop - box.offsetTop <= box.scrollTop + 24) current = s.id;
+      }
+      setViewActive(current);
+    };
+    const jumpTo = (id: ProfileSectionId) => {
+      navLockUntil.current = Date.now() + 700;
+      setViewActive(id);
+      viewBodyRef.current?.querySelector<HTMLElement>(`[data-profile-section="${id}"]`)?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+    };
+    // Copy: "Section" then "Label: value" for every filled field, read from what is on screen (label <p>, then its value <p>).
+    const copyProfile = async () => {
+      const blocks: string[] = [];
+      viewBodyRef.current?.querySelectorAll<HTMLElement>("[data-profile-section]").forEach((sec) => {
+        const lines: string[] = [];
+        sec.querySelectorAll<HTMLElement>("p.text-xs").forEach((lab) => {
+          const val = lab.nextElementSibling;
+          if (!val || val.tagName !== "P") return;
+          const value = (val.textContent ?? "").trim();
+          if (!value || value === "Not added" || value === "—") return;
+          const label = Array.from(lab.childNodes).filter((n) => n.nodeType === 3).map((n) => n.textContent).join("").replace(/\s—\srequired$/, "").trim();
+          lines.push(`${label}: ${value}`);
+        });
+        if (lines.length > 0) blocks.push([sec.querySelector("h3")?.textContent ?? "", ...lines].join("\n"));
+      });
+      try {
+        await navigator.clipboard.writeText(blocks.join("\n\n"));
+        toast.success("Profile copied");
+      } catch {
+        toast.error("Couldn't copy. Try again.");
+      }
+    };
     return (
       <Dialog open={open} onOpenChange={handleOpenChange}>
         <DialogContent
@@ -935,16 +984,16 @@ export function PersonalDetailsDialog({ lead, open, onOpenChange, submissionHist
             // J / K mean "next / previous lead" on the page; here they only matter when typed edits would be lost.
             const t = e.target as HTMLElement;
             if (e.metaKey || e.ctrlKey || e.altKey || !/^[jk]$/i.test(e.key)) {
-              if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && !isSaving) { e.preventDefault(); void save(); }
+              if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && !isSaving && !viewMode) { e.preventDefault(); void save(); }
               return;
             }
             if (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable || t.getAttribute("role") === "combobox") return;
-            if (computeChanges().hasChanges) { e.preventDefault(); setNavDir(e.key.toLowerCase() === "j" ? "next" : "prev"); setConfirm("discard-nav"); }
+            if (computeChanges().hasChanges) { e.preventDefault(); void discardAndClose(e.key.toLowerCase() === "j" ? "next" : "prev"); }
           }}
         >
           <DialogHeader className="min-h-11 flex-row items-center justify-start gap-2 py-0">
             <UserIcon className="size-[13px] shrink-0 text-[#266df0]" aria-hidden />
-            <DialogTitle>Edit profile</DialogTitle>
+            <DialogTitle>{viewMode ? "View profile" : "Edit profile"}</DialogTitle>
             <span className="min-w-0 truncate text-[14px] leading-5 text-black/50">{[fullName, gaps ? `${gaps.filled} of ${gaps.total} filled` : null].filter(Boolean).join(" · ")}</span>
           </DialogHeader>
           {/* Phone (≤430): the 200px section list becomes a row of section chips along the top that scrolls sideways; the active one scrolls into view. */}
@@ -953,18 +1002,34 @@ export function PersonalDetailsDialog({ lead, open, onOpenChange, submissionHist
               {list.map((s) => {
                 const n = counts[s.id] ?? 0;
                 return (
-                  <SectionNavButton key={s.id} label={s.label} count={n} active={s.id === active.id} onSelect={() => setSection(s.id)} />
+                  <SectionNavButton key={s.id} label={s.label} count={n} active={s.id === shownId} view={viewMode} onSelect={() => (viewMode ? jumpTo(s.id) : setSection(s.id))} />
                 );
               })}
             </nav>
-            <div className="min-w-0 flex-1 overflow-y-auto px-5 py-4" data-testid="profile-section-body">
+            <div ref={viewBodyRef} onScroll={viewMode ? onViewScroll : undefined} className="min-w-0 flex-1 overflow-y-auto px-5 py-4" data-testid="profile-section-body">
               <EditProfileLayoutContext.Provider value>
-                {gateBanner && <div className="mb-4">{gateBanner}</div>}
-                <h3 className="m-0 mb-3 text-[14px] font-medium leading-5 text-ds-ink">{active.label}</h3>
-                {body[active.id]}
+                {viewMode ? list.map((s) => (
+                  <section key={s.id} data-profile-section={s.id} className="mb-6 last:mb-0">
+                    <h3 className="m-0 mb-3 text-[14px] font-medium leading-5 text-ds-ink">{s.label}</h3>
+                    {body[s.id]}
+                  </section>
+                )) : (
+                  <>
+                    {gateBanner && <div className="mb-4">{gateBanner}</div>}
+                    <h3 className="m-0 mb-3 text-[14px] font-medium leading-5 text-ds-ink">{active.label}</h3>
+                    {body[active.id]}
+                  </>
+                )}
               </EditProfileLayoutContext.Provider>
             </div>
           </div>
+          {viewMode ? (
+            <DialogFooter>
+              <Button variant="outline" type="button" className="mr-auto" onClick={() => void copyProfile()}>Copy</Button>
+              <Button variant="outline" type="button" onClick={() => handleOpenChange(false)}>Close</Button>
+              {canEdit && <Button type="button" onClick={() => { const at = shownId; startEditing(); setSection(at); }}>Edit profile</Button>}
+            </DialogFooter>
+          ) : (
           <DialogFooter>
             <span className="mr-auto text-[13px] text-ds-faint">{changed > 0 ? `${changed} field${changed === 1 ? "" : "s"} changed` : ""}</span>
             <Button variant="outline" type="button" onClick={() => handleOpenChange(false)} disabled={isSaving}>Cancel</Button>
@@ -972,8 +1037,10 @@ export function PersonalDetailsDialog({ lead, open, onOpenChange, submissionHist
               {isSaving && <CircleNotchIcon className="size-4 animate-spin" />}Save <DialogKeyHint>⌘↵</DialogKeyHint>
             </Button>
           </DialogFooter>
+          )}
         </DialogContent>
         {discardConfirm}
+        {discardGuard.dialog}
       </Dialog>
     );
   }
@@ -1065,6 +1132,7 @@ export function PersonalDetailsDialog({ lead, open, onOpenChange, submissionHist
       </DialogContent>
 
       {discardConfirm}
+      {discardGuard.dialog}
     </Dialog>
   );
 }
@@ -1115,7 +1183,7 @@ function StudyInterestFields({
           />
         ) : (
           <p className="text-sm font-medium">
-            {value.destinations.length > 0 ? value.destinations.join(", ") : <span className="text-muted-foreground">—</span>}
+            {value.destinations.length > 0 ? value.destinations.join(", ") : <span className="text-muted-foreground">{compact ? "Not added" : "—"}</span>}
           </p>
         )}
       </div>
@@ -1138,7 +1206,7 @@ function StudyInterestFields({
             </SelectContent>
           </Select>
         ) : (
-          <p className="text-sm font-medium">{value.fieldOfStudy || <span className="text-muted-foreground">—</span>}</p>
+          <p className="text-sm font-medium">{value.fieldOfStudy || <span className="text-muted-foreground">{compact ? "Not added" : "—"}</span>}</p>
         )}
       </div>
 
@@ -1164,7 +1232,7 @@ function StudyInterestFields({
             </SelectContent>
           </Select>
         ) : (
-          <p className="text-sm font-medium">{value.degreeLevel || <span className="text-muted-foreground">—</span>}</p>
+          <p className="text-sm font-medium">{value.degreeLevel || <span className="text-muted-foreground">{compact ? "Not added" : "—"}</span>}</p>
         )}
       </div>
 
@@ -1196,7 +1264,7 @@ function StudyInterestFields({
             </Select>
           </div>
         ) : (
-          <p className="text-sm font-medium">{intake || <span className="text-muted-foreground">—</span>}</p>
+          <p className="text-sm font-medium">{intake || <span className="text-muted-foreground">{compact ? "Not added" : "—"}</span>}</p>
         )}
       </div>
     </FieldGrid>

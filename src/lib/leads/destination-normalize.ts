@@ -31,7 +31,33 @@ export const DESTINATION_SYNONYM_KEYS = [
 // flag, only single-codepoint pictographic emoji (e.g. 🎓) — the exact thing it was built for
 // silently didn't work.
 export function stripDecoration(raw: string): string {
-  return raw.replace(/^[\p{Regional_Indicator}\p{Extended_Pictographic}️\s]+/gu, "").trim();
+  // EDGEX-241: flags / emoji are removed ANYWHERE (not only leading) - "India 🇮🇳" and "UK, 🇮🇳 India" carried them mid-string.
+  // Variation selectors (U+FE0E/F) and the zero-width joiner go with them; the gaps they leave are collapsed.
+  return raw.replace(/[\p{Regional_Indicator}\p{Extended_Pictographic}\u200D\uFE0E\uFE0F]/gu, "").replace(/\s+/g, " ").trim();
+}
+
+// Names that legitimately contain " and ": never split these on the word "and".
+const NAMES_WITH_AND = ["trinidad and tobago", "bosnia and herzegovina", "antigua and barbuda", "saint kitts and nevis", "st kitts and nevis", "sao tome and principe", "turks and caicos"];
+
+/**
+ * EDGEX-241: one stored item can hold a whole list ("UK, 🇮🇳 India, 🇩🇪 Germany"). Splits it into single countries: on , ; / | newline
+ * and the word " and " (case-insensitive), never inside a name that legitimately has "and" in it; flags removed.
+ * An item that is only a flag / empty gives [].
+ */
+export function splitDestinationItem(raw: string): string[] {
+  // Flags only here: collapsing whitespace first would turn a newline separator into a space.
+  const clean = String(raw ?? "").replace(/[\p{Regional_Indicator}\p{Extended_Pictographic}\u200D\uFE0E\uFE0F]/gu, "");
+  if (!clean.trim()) return [];
+  // Protect "Trinidad and Tobago" etc. with a placeholder so the "and" split skips them.
+  let protectedText = clean;
+  const keep: string[] = [];
+  for (const n of NAMES_WITH_AND) {
+    protectedText = protectedText.replace(new RegExp(n.replace(/ /g, "\\s+"), "gi"), (m) => { keep.push(m); return `\u0000${keep.length - 1}\u0000`; });
+  }
+  return protectedText
+    .split(/[,;/|\n\t]+|\s+and\s+/i)
+    .map((part) => part.replace(/\u0000(\d+)\u0000/g, (_, i) => keep[Number(i)]).replace(/\s+/g, " ").trim())
+    .filter(Boolean);
 }
 
 // Deliberately NOT rewritten to a hardcoded "canonical" spelling (e.g. "united states" ->
@@ -49,13 +75,14 @@ function cleanValue(raw: string): string | null {
   return stripDecoration(raw) || null;
 }
 
+const destinationItems = (raw: readonly string[]): string[] => raw.flatMap((r) => (typeof r === "string" ? splitDestinationItem(r) : []));
+
 // Dedupes case/whitespace-insensitively while preserving the first-seen spelling — so
 // ["USA", "usa"] collapses to one entry using whichever spelling appeared first, but never
 // substitutes a different spelling than what was actually present.
 function dedupePreservingFirstSpelling(values: string[]): string[] {
   const seen = new Map<string, string>(); // lowercased key -> first-seen original spelling
-  for (const raw of values) {
-    const cleaned = cleanValue(raw);
+  for (const cleaned of values) {
     if (!cleaned) continue;
     const key = cleaned.toLowerCase();
     if (!seen.has(key)) seen.set(key, cleaned);
@@ -67,7 +94,7 @@ function dedupePreservingFirstSpelling(values: string[]): string[] {
 // fix — this was previously only reachable via the custom_fields synonym-key fallback, so a
 // form using the real `destinations` key directly got zero normalization.
 export function normalizeDestinations(raw: string[]): string[] {
-  return dedupePreservingFirstSpelling(raw);
+  return dedupePreservingFirstSpelling(destinationItems(raw));
 }
 
 export function extractDestinationsFromCustomFields(
@@ -80,11 +107,11 @@ export function extractDestinationsFromCustomFields(
     const rawValues = Array.isArray(raw)
       ? raw.filter((v): v is string => typeof v === "string")
       : typeof raw === "string"
-        ? raw.split(/[,|/\n\t]+/)
+        ? [raw]
         : [];
     collected.push(...rawValues);
   }
-  return dedupePreservingFirstSpelling(collected);
+  return dedupePreservingFirstSpelling(destinationItems(collected));
 }
 
 // One known legacy custom_fields key per field (the key key-info-section.tsx's display-time
@@ -172,9 +199,15 @@ export function sameDestination(a: string, b: string): boolean {
  * exactly normalizeDestinations().
  */
 export function canonicalizeDestinations(values: readonly string[], catalog: readonly string[]): string[] {
-  const cleaned = normalizeDestinations([...values]);
-  if (catalog.length === 0) return cleaned;
-  return normalizeDestinations(cleaned.map((v) => matchToCatalog(v, catalog) ?? v));
+  if (catalog.length === 0) return normalizeDestinations([...values]);
+  // EDGEX-241: the catalog is matched on the WHOLE item first (a tenant catalog name that itself holds a separator wins),
+  // and only an item the catalog does not know is split into single countries.
+  const items = values.flatMap((v) => {
+    const whole = typeof v === "string" ? matchToCatalog(v, catalog) : null;
+    return whole ? [whole] : typeof v === "string" ? splitDestinationItem(v) : [];
+  });
+  // Already single items: dedupe only (re-splitting would break a catalog name that holds a separator).
+  return dedupePreservingFirstSpelling(items.map((v) => matchToCatalog(v, catalog) ?? v));
 }
 
 /**

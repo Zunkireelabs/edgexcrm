@@ -1,8 +1,8 @@
 import { NextRequest } from "next/server";
 import { createServiceClient } from "@/lib/supabase/server";
-import { authenticateRequest, requireLeadBranchAccess } from "@/lib/api/auth";
-import { getLeadMembership } from "@/lib/leads/branch-membership";
-import { shouldRestrictToSelf } from "@/lib/api/permissions";
+import { authenticateRequest } from "@/lib/api/auth";
+import { canViewLead, type ViewableLead } from "@/lib/ai/tools/universal/lib/lead-visibility";
+import { scopedClient } from "@/lib/supabase/scoped";
 import { apiSuccess, apiUnauthorized, apiForbidden, apiNotFound } from "@/lib/api/response";
 import { getFeatureAccess } from "@/industries/_loader";
 import { FEATURES } from "@/industries/_registry";
@@ -27,29 +27,20 @@ export async function GET(_request: NextRequest, context: RouteContext) {
 
   const supabase = await createServiceClient();
 
-  // Same lead-visibility rules as the consent status route: tenant, not deleted, counselor scope, branch.
+  // Lead must exist in this tenant and not be deleted.
   const { data: lead } = await supabase
     .from("leads")
-    .select("id, assigned_to, branch_id")
+    .select("id, assigned_to, branch_id, pipeline_id, list_id")
     .eq("id", id)
     .eq("tenant_id", auth.tenantId)
     .is("deleted_at", null)
     .single();
 
   if (!lead) return apiNotFound("Lead");
-  const leadRow = lead as { id: string; assigned_to: string | null; branch_id: string | null };
+  const leadRow = lead as ViewableLead;
 
-  const membership = await getLeadMembership(supabase, auth.tenantId, id);
-  if (
-    shouldRestrictToSelf(auth.permissions) &&
-    !(
-      leadRow.assigned_to === auth.userId ||
-      membership.some((m: { assigned_to: string | null }) => m.assigned_to === auth.userId)
-    )
-  ) {
-    return apiNotFound("Lead");
-  }
-  if (!requireLeadBranchAccess(auth, leadRow, membership)) return apiNotFound("Lead");
+  // Same rule as the lead page itself (GET /api/v1/leads/[id]) — collaborators included.
+  if (!(await canViewLead(await scopedClient(auth), auth, leadRow))) return apiNotFound("Lead");
 
   const result = await checkLeadProfileCompleteness(supabase, auth.tenantId, id);
   return apiSuccess({ complete: result.complete, missing: result.missing, total: result.total, filled: result.filled });

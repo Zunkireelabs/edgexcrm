@@ -74,6 +74,8 @@ function DialogContent({
   bodyClassName,
   aside,
   asideClassName,
+  dismissOnOutsideClick = false,
+  onInteractOutside,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
@@ -93,6 +95,11 @@ function DialogContent({
    */
   aside?: React.ReactNode
   asideClassName?: string
+  /**
+   * EDGEX-224: an outside click never closes a dialog (a stray click must not throw work away); only ×, Cancel and
+   * Esc do. Set true only for a read-only preview, and add the file to the allowlist in dismiss-outside-guard.test.ts.
+   */
+  dismissOnOutsideClick?: boolean
 }) {
   const isFlush = flush ?? /(^|\s)p-0(\s|$)/.test(className ?? "")
   const isForm = size === "form"
@@ -111,6 +118,10 @@ function DialogContent({
           className
         )}
         {...props}
+        onInteractOutside={(e) => {
+          onInteractOutside?.(e)
+          if (!dismissOnOutsideClick) e.preventDefault()
+        }}
       >
         <div
           data-slot="dialog-card"

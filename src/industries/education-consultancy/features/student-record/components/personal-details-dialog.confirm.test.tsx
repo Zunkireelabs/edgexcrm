@@ -90,13 +90,14 @@ describe("Student Details > 'Discard your changes?'", () => {
     expect(addressInput().value).toBe("Thapagaun");
   });
 
-  it("Cancel then 'Discard' leaves edit mode and drops the typed value", () => {
+  it("Cancel then 'Discard' leaves edit mode and drops the typed value", async () => {
     const { saves, onOpenChange } = setup();
     typeAddress("Thapagaun");
     clickHeader(/^Cancel$/);
     fireEvent.click(within(box()).getByRole("button", { name: /^Discard$/ }));
 
-    expect(screen.getByRole("button", { name: /^Edit$/ })).toBeInTheDocument();
+    // EDGEX-224: the shared question answers through a promise, so the result lands a tick later.
+    expect(await screen.findByRole("button", { name: /^Edit$/ })).toBeInTheDocument();
     expect(saves()).toHaveLength(0);
     expect(onOpenChange).not.toHaveBeenCalled(); // the pop-up itself stays open, in read-only mode
   });
@@ -108,7 +109,7 @@ describe("Student Details > 'Discard your changes?'", () => {
     expect(screen.getByRole("button", { name: /^Edit$/ })).toBeInTheDocument();
   });
 
-  it("closing the pop-up (X) with typed changes asks first, and only closes after 'Discard'", () => {
+  it("closing the pop-up (X) with typed changes asks first, and only closes after 'Discard'", async () => {
     const { onOpenChange } = setup();
     typeAddress("Thapagaun");
     fireEvent.click(screen.getByRole("button", { name: /^Close$/ }));
@@ -117,7 +118,7 @@ describe("Student Details > 'Discard your changes?'", () => {
     expect(onOpenChange).not.toHaveBeenCalled();
 
     fireEvent.click(within(box()).getByRole("button", { name: /^Discard$/ }));
-    expect(onOpenChange).toHaveBeenCalledWith(false);
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
   });
 
   it("closing the pop-up (X) with no changes closes straight away", () => {

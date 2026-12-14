@@ -1,6 +1,6 @@
 import type { LeadActivity } from "@/lib/supabase/queries";
 import type { FeedItem } from "../../lead-detail/lib/activity-merge";
-import { getDescription } from "../components/application-activity-timeline";
+import { getDescription, isHiddenUpdate } from "../components/application-activity-timeline";
 
 /**
  * The application's audit trail as rows of the SAME feed the lead page's Activity tab renders (FeedItem), so the
@@ -13,6 +13,8 @@ export function applicationFeed(
   emails: Record<string, string>,
 ): FeedItem[] {
   return [...timeline]
+    // EDGEX-230: an update row that only changed the hidden offer_type (an Undo restore) is not shown.
+    .filter((a) => !isHiddenUpdate(a))
     .sort((a, b) => b.created_at.localeCompare(a.created_at))
     .map<FeedItem>((a) => {
       const actorName = a.user_id ? names[a.user_id] ?? emails[a.user_id] ?? null : null;

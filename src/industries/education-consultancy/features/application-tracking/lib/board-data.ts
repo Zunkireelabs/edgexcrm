@@ -18,7 +18,6 @@ export interface BoardFacets {
   intake: Record<string, number>;
   /** Keyed by the normalised spelling shown in the picker. */
   country: Record<string, number>;
-  offer_type: Record<string, number>;
 }
 
 export interface BoardTotals {
@@ -65,7 +64,7 @@ export function assembleBoardTotals(input: AssembleBoardTotalsInput): BoardTotal
   const { placements, countByPipeline, noPipelineCount } = resolveBoardPlacement(rows, stages, pipelines);
 
   const stageTotals: Record<string, number> = {};
-  const facets: BoardFacets = { counsellor: {}, stage: {}, intake: {}, country: {}, offer_type: {} };
+  const facets: BoardFacets = { counsellor: {}, stage: {}, intake: {}, country: {} };
   const bump = (m: Record<string, number>, k: string) => {
     m[k] = (m[k] ?? 0) + 1;
   };
@@ -78,7 +77,6 @@ export function assembleBoardTotals(input: AssembleBoardTotalsInput): BoardTotal
     const counsellor = a.assigned_to ?? a.leads?.assigned_to ?? null;
     if (counsellor) bump(facets.counsellor, counsellor);
     if (a.intake_term) bump(facets.intake, a.intake_term);
-    if (a.offer_type) bump(facets.offer_type, a.offer_type);
     countryRows.push(a.countries ?? []);
   }
   // One spelling per country across the board (same rule the picker used before), counted once per app.

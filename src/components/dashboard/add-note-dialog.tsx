@@ -9,6 +9,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { useDiscardGuard } from "@/components/ui/discard-guard";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -60,11 +61,14 @@ export function AddNoteDialog({ open, kbId, onClose, onAdded }: AddNoteDialogPro
     }
   };
 
-  const handleClose = () => {
+  const closeAndClear = () => {
     setTitle("");
     setContent("");
     onClose();
   };
+  // EDGEX-224: the form always opens empty, so anything typed is a change; closing then asks "Discard your changes?".
+  const guard = useDiscardGuard({ isDirty: title.trim() !== "" || content.trim() !== "", onClose: closeAndClear });
+  const handleClose = () => { if (!isSubmitting) void guard.requestClose(); };
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && handleClose()}>
@@ -103,6 +107,7 @@ export function AddNoteDialog({ open, kbId, onClose, onAdded }: AddNoteDialogPro
           </DialogFooter>
         </form>
       </DialogContent>
+      {guard.dialog}
     </Dialog>
   );
 }

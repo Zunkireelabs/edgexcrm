@@ -55,5 +55,6 @@ export async function canonicalizeDestinationsForTenant(
   const cleaned = normalizeDestinations([...values]);
   if (cleaned.length === 0) return cleaned; // nothing to match — skip the lookup
   const catalog = await loadDestinationCatalog(supabase, tenantId);
-  return canonicalizeDestinations(cleaned, catalog);
+  // The raw values go in (not `cleaned`): the catalog is matched on the whole item before any splitting (EDGEX-241).
+  return canonicalizeDestinations(values, catalog);
 }

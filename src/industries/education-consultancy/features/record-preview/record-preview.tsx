@@ -1,5 +1,6 @@
 "use client";
 
+import { composeOrMailto } from "@/industries/_shared/features/email/lib/compose-bus";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -250,7 +251,7 @@ export function RecordPreview(props: RecordPreviewProps) {
           ))}
         </div>
         <div className="mt-3 flex gap-1.5 pb-3">
-          {lead.email ? <a className={BTN} href={`mailto:${lead.email}`}><EnvelopeSimpleIcon className="size-[14px]" />Email</a> : <button type="button" className={BTN} disabled><EnvelopeSimpleIcon className="size-[14px]" />Email</button>}
+          {lead.email ? <a className={BTN} href={`mailto:${lead.email}`} onClick={(e) => { e.preventDefault(); void composeOrMailto({ to: lead.email!, leadId: lead.id, firstName: lead.first_name, lastName: lead.last_name }); }}><EnvelopeSimpleIcon className="size-[14px]" />Email</a> : <button type="button" className={BTN} disabled><EnvelopeSimpleIcon className="size-[14px]" />Email</button>}
           {lead.phone ? <a className={BTN} href={`tel:${formatPhoneForTel(lead.phone)}`}><PhoneIcon className="size-[14px]" />Call</a> : <button type="button" className={BTN} disabled><PhoneIcon className="size-[14px]" />Call</button>}
           <button type="button" className={BTN} disabled={!lead.phone} onClick={() => window.open(`https://wa.me/${formatPhoneForWhatsApp(lead.phone as string)}`, "_blank")}><WhatsappLogoIcon className="size-[14px]" />WhatsApp</button>
           <button type="button" title="Add task" aria-label="Add task" className={cn(BTN, "max-[430px]:w-7 max-[430px]:justify-center max-[430px]:px-0")} onClick={goTask}><CheckSquareIcon className="size-[14px]" /><span className="max-[430px]:hidden">Task</span></button>

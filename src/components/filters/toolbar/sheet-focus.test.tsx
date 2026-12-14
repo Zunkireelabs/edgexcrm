@@ -17,7 +17,7 @@ const F = (key: string, label: string) => ({ key, label, type: "select", filtera
 const FIELDS = [F("stage", "Stage"), F("counsellor", "Counsellor")];
 
 function fieldPanel() {
-  return <FieldMenuPanel fields={FIELDS} mostUsedKeys={["stage"]} optionCount={() => 3} onSelect={() => {}} />;
+  return <FieldMenuPanel fields={FIELDS} mostUsedKeys={["stage"]} activeCount={() => 1} onSelect={() => {}} />;
 }
 
 describe("sheet search focus", () => {

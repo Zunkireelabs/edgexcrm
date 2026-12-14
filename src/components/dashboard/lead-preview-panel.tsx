@@ -1,5 +1,6 @@
 "use client";
 
+import { composeOrMailto } from "@/industries/_shared/features/email/lib/compose-bus";
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
@@ -153,6 +154,7 @@ export function LeadPreviewPanel({
                 <div className="flex items-center gap-1 mt-0.5">
                   <a
                     href={`mailto:${lead.email}`}
+                    onClick={(e) => { e.preventDefault(); void composeOrMailto({ to: lead.email!, leadId: lead.id, firstName: lead.first_name, lastName: lead.last_name }); }}
                     className="text-sm text-primary hover:underline truncate"
                   >
                     {lead.email}
@@ -191,7 +193,7 @@ export function LeadPreviewPanel({
                 className="h-8 gap-1.5 text-xs"
                 asChild
               >
-                <a href={`mailto:${lead.email}`}>
+                <a href={`mailto:${lead.email}`} onClick={(e) => { e.preventDefault(); void composeOrMailto({ to: lead.email!, leadId: lead.id, firstName: lead.first_name, lastName: lead.last_name }); }}>
                   <EnvelopeSimpleIcon className="h-3.5 w-3.5" />
                   Email
                 </a>

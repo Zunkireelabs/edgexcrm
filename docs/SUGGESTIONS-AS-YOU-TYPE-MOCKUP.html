@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>EdgeX: suggestions as you type</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f4f5;font-family:Inter,sans-serif;color:#0a0a0a;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1180px;margin:0 auto;padding:36px 28px 60px}
+h1{font-size:22px;font-weight:600;margin:0 0 4px}.sub{color:#525252;font-size:14px;margin:0 0 26px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-bottom:40px}
+.side h2{font-size:15px;font-weight:600;margin:0 0 10px;display:flex;align-items:center;gap:8px}
+.pill{font-size:11px;font-weight:600;padding:2px 9px;border-radius:999px}.bad{background:#fee2e2;color:#991b1b}.good{background:#dcfce7;color:#166534}
+.screen{background:#fff;border:1px solid #e5e5e5;border-radius:14px;padding:20px;height:470px;position:relative;overflow:hidden}
+.ptitle{font-size:18px;font-weight:600;display:flex;gap:8px;align-items:center}.cnt{font-size:12px;color:#737373;background:#f4f4f5;border-radius:6px;padding:1px 7px;font-weight:500}
+.bar{display:flex;gap:8px;margin-top:16px}.b{height:32px;border:1px solid #e5e5e5;border-radius:8px;padding:0 12px;display:flex;align-items:center;font-size:13px;color:#525252;background:#fff}
+.b.on{background:#f4f4f5;color:#0a0a0a;font-weight:500}
+.pop{position:absolute;left:150px;top:118px;width:330px;background:#fff;border:1px solid #e5e5e5;border-radius:12px;box-shadow:0 12px 30px rgba(0,0,0,.10);padding:14px}
+.lbl{font-size:12px;color:#737373;margin-bottom:8px}.sel{height:34px;border-radius:8px;background:#f4f4f5;border:1px solid #ebebeb;display:flex;align-items:center;justify-content:space-between;padding:0 10px;font-size:13px;margin-bottom:8px}
+.box{position:relative}.in{height:36px;border:1.5px solid #0a0a0a;border-radius:8px;display:flex;align-items:center;gap:8px;padding:0 10px}
+.in input{border:0;outline:0;font:14px Inter,sans-serif;flex:1;min-width:0;background:transparent}
+.list{margin-top:6px;border:1px solid #ebebeb;border-radius:10px;padding:4px;background:#fff}
+.gh{font-size:11px;color:#737373;padding:6px 8px 3px}
+.o{display:flex;align-items:center;width:100%;border:0;background:none;padding:8px;border-radius:6px;font:13px Inter,sans-serif;cursor:pointer;text-align:left;color:#0a0a0a}
+.o:hover,.o.act{background:#f4f4f5}.o b{font-weight:600}.o .n{margin-left:auto;font-size:11px;color:#737373;background:#f4f4f5;border-radius:4px;padding:0 6px}
+.o.new{color:#525252;border-top:1px solid #f0f0f0;border-radius:0}
+.none{font-size:12px;color:#a3a3a3;padding:10px 4px 0}
+.apply{display:flex;justify-content:flex-end;margin-top:12px}.btn{height:30px;border:0;border-radius:8px;background:#0a0a0a;color:#fff;font:500 13px Inter,sans-serif;padding:0 14px;cursor:pointer}
+.say{margin-top:12px;font-size:13px;color:#404040;line-height:1.55}
+.hint{position:absolute;left:0;right:0;bottom:0;background:#fafafa;border-top:1px solid #f0f0f0;padding:10px 20px;font-size:12px;color:#525252}
+.chip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:8px;background:#f4f4f5;font-size:12px;margin-top:14px}
+.dlg{position:absolute;left:30px;right:30px;top:60px;background:#fff;border:1px solid #e5e5e5;border-radius:14px;box-shadow:0 12px 30px rgba(0,0,0,.08);padding:18px}
+.dlg h3{margin:0 0 14px;font-size:15px;font-weight:600}.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.dlg .in{border-width:1px;border-color:#d4d4d4}.dlg .in.f{border:1.5px solid #0a0a0a}
+.dim{position:absolute;inset:0;background:rgba(0,0,0,.04)}
+@media(max-width:900px){.pair{grid-template-columns:1fr}}
+</style></head><body><div class="wrap">
+<h1>Suggestions as you type</h1>
+<p class="sub">Left = how it works today. Right = after the change. The right side is live: click in the box and type anything.</p>
+
+<!-- FILTER -->
+<div class="pair">
+ <div class="side"><h2><span class="pill bad">Today</span>Applications → Filter → University</h2>
+  <div class="screen">
+   <div class="ptitle">Applications <span class="cnt">120</span></div>
+   <div class="bar"><div class="b">🔍 Search applications</div><div class="b">Sorted by Time in stage</div><div class="b on">≡ Filter</div></div>
+   <div class="pop">
+    <div class="lbl">University</div><div class="sel">is <span>⌃</span></div>
+    <div class="in"><input value="Btech" readonly></div>
+    <div class="none">No list. You have to know the exact full name.</div>
+    <div class="apply"><button class="btn">Apply</button></div>
+   </div>
+   <div class="hint">You type “Btech”, press Apply… and get 0 results, because nothing is called exactly “Btech”.</div>
+  </div>
+ </div>
+ <div class="side"><h2><span class="pill good">After</span>Applications → Filter → University</h2>
+  <div class="screen">
+   <div class="ptitle">Applications <span class="cnt">120</span></div>
+   <div class="bar"><div class="b">🔍 Search applications</div><div class="b">Sorted by Time in stage</div><div class="b on">≡ Filter</div></div>
+   <div class="pop">
+    <div class="lbl">University</div><div class="sel">contains <span>⌃</span></div>
+    <div class="box" data-k="uni"><div class="in"><span style="color:#a3a3a3">🔍</span><input value="lon" autocomplete="off"></div><div class="slot"></div></div>
+    <div class="apply"><button class="btn">Apply</button></div>
+    <div class="picked"></div>
+   </div>
+   <div class="hint">You type “lon” → the matching universities appear → click one → Apply. Numbers = how many applications.</div>
+  </div>
+ </div>
+</div>
+
+<!-- FORM -->
+<div class="pair">
+ <div class="side"><h2><span class="pill bad">Today</span>Edit application → Program</h2>
+  <div class="screen"><div class="dim"></div>
+   <div class="dlg"><h3>Edit application</h3>
+    <div class="two"><div><div class="lbl">University *</div><div class="in"><input value="University of East London" readonly></div></div>
+    <div><div class="lbl">Program *</div><div class="in f"><input value="bt" readonly></div><div class="none">Plain box, no list.</div></div></div>
+   </div>
+   <div class="hint">Everyone types the program differently (“Btech CS”, “B.Tech Computer”…), so filters and reports miss them later.</div>
+  </div>
+ </div>
+ <div class="side"><h2><span class="pill good">After</span>Edit application → Program</h2>
+  <div class="screen"><div class="dim"></div>
+   <div class="dlg"><h3>Edit application</h3>
+    <div class="two"><div><div class="lbl">University *</div><div class="in"><input value="University of East London" readonly></div></div>
+    <div><div class="lbl">Program *</div><div class="box" data-k="prog"><div class="in f"><input value="bt" autocomplete="off"></div><div class="slot"></div></div></div></div>
+   </div>
+   <div class="hint">Programs of the chosen university come first. Not in the list? Pick <b>+ Use “…”</b> to keep what you typed.</div>
+  </div>
+ </div>
+</div>
+</div>
+<script>
+const D={uni:{form:false,groups:[["Partner universities",[["University of East London",18],["University of Roehampton",11],["London Metropolitan University",9],["University of Bedfordshire",7],["University of Melbourne",6],["Monash University",5],["Amrita Vishwa Vidyapeetham",4],["BPP University",3]]]]},
+prog:{form:true,groups:[["Programs at University of East London",[["BTech in Computer Science"],["MSc Data Science"],["MSc Construction Engineering Management"],["BSc (Hons) Computer Science"]]],["Other programs",[["BTech in Civil Engineering"],["Bsc Hons Aviation Management"]]]]}};
+const e=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const h=(t,q)=>{const i=t.toLowerCase().indexOf(q.toLowerCase());return i<0||!q?e(t):e(t.slice(0,i))+'<b>'+e(t.slice(i,i+q.length))+'</b>'+e(t.slice(i+q.length))};
+document.querySelectorAll('[data-k]').forEach(box=>{const d=D[box.dataset.k],inp=box.querySelector('input'),slot=box.querySelector('.slot');let a=0,vals=[];
+ function draw(){const q=inp.value.trim();let html='';vals=[];
+  for(const [g,items] of d.groups){const m=items.filter(([t])=>t.toLowerCase().includes(q.toLowerCase())).slice(0,5);if(!m.length)continue;html+=`<div class="gh">${e(g)}</div>`;
+   for(const [t,n] of m){vals.push(t);html+=`<button class="o" data-v="${e(t)}"><span>${h(t,q)}</span>${n&&!d.form?`<span class="n">${n}</span>`:''}</button>`}}
+  if(d.form&&q&&!vals.some(v=>v.toLowerCase()===q.toLowerCase())){vals.push(q);html+=`<button class="o new" data-v="${e(q)}">+ Use “${e(q)}”</button>`}
+  if(!vals.length)html='<div class="gh">No matches. Apply still searches for what you typed.</div>';
+  slot.innerHTML=q||d.form?`<div class="list">${html}</div>`:'';a=0;mark();
+  slot.querySelectorAll('.o').forEach(b=>b.onmousedown=ev=>{ev.preventDefault();inp.value=b.dataset.v;slot.innerHTML='';})}
+ function mark(){slot.querySelectorAll('.o').forEach((b,i)=>b.classList.toggle('act',i===a))}
+ inp.addEventListener('input',draw);inp.addEventListener('focus',draw);
+ inp.addEventListener('keydown',ev=>{if(ev.key==='ArrowDown'){ev.preventDefault();a=Math.min(a+1,vals.length-1);mark()}else if(ev.key==='ArrowUp'){ev.preventDefault();a=Math.max(a-1,0);mark()}else if(ev.key==='Enter'&&vals[a]){ev.preventDefault();inp.value=vals[a];slot.innerHTML=''}else if(ev.key==='Escape')slot.innerHTML=''});
+ draw();});
+</script></body></html>

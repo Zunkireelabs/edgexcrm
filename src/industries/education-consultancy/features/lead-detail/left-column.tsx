@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { DotsThreeIcon, EyeIcon } from "@/components/icons";
+import { DotsThreeIcon } from "@/components/icons";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { getLeadFullName } from "@/components/dashboard/lead/lead-name";
 import { consentProfileKey } from "@/lib/consent/readiness";
@@ -11,7 +11,6 @@ import { isOtherLead } from "@/lib/leads/lead-type";
 import { leadWorkGates } from "./lib/work-gates";
 import type { Lead, LeadList, PipelineStage } from "@/types/database";
 import { usePreviewData } from "../record-preview/use-preview-data";
-import { AllValues } from "./all-values";
 import { DetailsList } from "./details";
 import { StageCard } from "./stage-card";
 import { FeePopover } from "./fee-popover";
@@ -55,6 +54,8 @@ export interface LeftColumnProps {
   onEmail: () => void;
   onTask: () => void;
   onEditProfile: (missing?: string[]) => void;
+  /** Opens the same pop-up read-only (View profile). */
+  onViewProfile: () => void;
   onDelete: () => void;
   /** "Merge duplicates…" in the ··· menu (admins). */
   onMerge: () => void;
@@ -69,7 +70,6 @@ export function addedLabel(iso: string): string {
 
 export function LeftColumn(p: LeftColumnProps) {
   const lead = p.actions.currentLead;
-  const [allValues, setAllValues] = useState(false);
   const { data } = usePreviewData(lead.id, null, "top");
 
   const name = getLeadFullName(lead, "Unnamed lead");
@@ -180,14 +180,11 @@ export function LeftColumn(p: LeftColumnProps) {
   })() : null;
 
   const sourceName = data?.source_name ?? (lead.intake_source ? lead.intake_source.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase()) : null);
-  const created = `Added ${addedLabel(lead.created_at)}${sourceName ? ` · ${sourceName}` : ""}`;
+  // Source is deliberately not shown under the name (EDGEX-262, client asked); it stays in Details.
+  const created = `Added ${addedLabel(lead.created_at)}`;
 
   const copyLink = async () => { try { await navigator.clipboard.writeText(`${window.location.origin}/leads/${lead.id}`); toast.success("Link copied"); } catch { toast.error("Couldn't copy. Try again."); } };
   const copyId = async () => { try { await navigator.clipboard.writeText(lead.display_id ?? lead.id); toast.success("Lead ID copied"); } catch { toast.error("Couldn't copy. Try again."); } };
-
-  if (allValues) {
-    return <AllValues lead={lead} name={name} canEdit={canFields} onPatch={p.actions.patchLead} onBack={() => setAllValues(false)} />;
-  }
 
   // Shared by the two blocks below: Assignee + Collaborators (their own block) and the rest of the Details.
   const detailsProps = {
@@ -212,7 +209,7 @@ export function LeftColumn(p: LeftColumnProps) {
         onStatus={(s) => void p.actions.patchLead(
           { stage_id: s.id, ...(s.pipeline_id && s.pipeline_id !== lead.pipeline_id ? { pipeline_id: s.pipeline_id } : {}) },
           "status", { status: s.slug },
-        )}
+        ).then((ok) => { if (ok) toast.success(`Status set to ${s.name}`); })}
         onMain={goMain} onRequirement={onRequirement}
         actionAllowed={(a) => (a === "record-fee" ? p.file.fee.canManageFee || p.file.fee.canReportFee : a === "copy-consent" ? p.canManageConsent : true)}
         wrapRecord={(trigger) => <FeePopover fee={p.file.fee}>{trigger}</FeePopover>}
@@ -238,12 +235,11 @@ export function LeftColumn(p: LeftColumnProps) {
       <div className="max-[430px]:order-4 max-[430px]:pb-2">
       <div className="mt-2.5 flex h-9 items-center px-4">
         <h2 className="m-0 text-[14px] font-medium leading-5 text-[#101112]">Details</h2>
-        <button type="button" onClick={() => p.onEditProfile()} className="ml-auto rounded-[4px] text-[13px] text-[#6b6f76] outline-none hover:text-[#101112] focus-visible:ring-2 focus-visible:ring-[#266df0]/50">Edit profile</button>
+        <button type="button" onClick={p.onViewProfile} className="ml-auto rounded-[4px] text-[13px] text-[#6b6f76] outline-none hover:text-[#101112] focus-visible:ring-2 focus-visible:ring-[#266df0]/50">View profile</button>
+        <span className="mx-1.5 text-[13px] text-[#6b6f76]" aria-hidden>·</span>
+        <button type="button" onClick={() => p.onEditProfile()} className="rounded-[4px] text-[13px] text-[#6b6f76] outline-none hover:text-[#101112] focus-visible:ring-2 focus-visible:ring-[#266df0]/50">Edit profile</button>
       </div>
       <DetailsList {...detailsProps} part="rest" />
-      <button type="button" onClick={() => setAllValues(true)} className="mx-4 mt-1 flex items-center gap-1 rounded-[4px] text-[12px] font-medium leading-4 text-black/50 outline-none hover:text-[#101112] focus-visible:ring-2 focus-visible:ring-[#266df0]/50">
-        <EyeIcon className="size-3" aria-hidden />View all values
-      </button>
 
       {/* Profile */}
       {profile && (

@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef, Fragment, Suspense } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { LayoutGroup, MotionConfig } from "motion/react";
 import { createClient } from "@/lib/supabase/client";
 import type { Tenant, Branch } from "@/types/database";
 import type { CachedUser } from "@/lib/supabase/server";
@@ -32,6 +33,7 @@ import type { LeadList } from "@/types/database";
 import { LeadListsNavGroup } from "@/components/dashboard/lead-lists-nav-group";
 import { LeadFunnelNavGroup } from "@/components/dashboard/lead-funnel-nav-group";
 import { LeadsOrganiseNavGroup } from "@/components/dashboard/leads-organise-nav-group";
+import { stageDotColor } from "@/components/dashboard/leads/table/stage-color";
 import { ArchiveNavLinks } from "@/components/dashboard/archive-nav-links";
 import { ReviewNavBadge } from "@/components/dashboard/orca/review-nav-badge";
 import { requireOrcaAccess } from "@/lib/ai/orca-access";
@@ -43,6 +45,7 @@ import {
 } from "@/industries/education-consultancy/nav-layout";
 import { resolveNavSections } from "@/industries/_nav-sections";
 import {
+  ActiveRowCard,
   NAV_ROW,
   NAV_ROW_COLLAPSED,
   NAV_ROW_IDLE,
@@ -115,6 +118,18 @@ function NavFallback({ icon, label }: { icon?: Icon; label: string }) {
       {label}
     </div>
   );
+}
+
+/** Scroll fade over the nav edge, fading toward `dir` (top fade: "bottom", bottom fade: "top"). One helper for both keeps the gradient count down. */
+function navFadeStyle(dir: "bottom" | "top"): React.CSSProperties {
+  const mask = `linear-gradient(to ${dir}, black, transparent)`;
+  return {
+    background: `linear-gradient(to ${dir}, var(--sidebar-bg) 0%, transparent 100%)`,
+    backdropFilter: "blur(4px)",
+    WebkitBackdropFilter: "blur(4px)",
+    maskImage: mask,
+    WebkitMaskImage: mask,
+  };
 }
 
 function SidebarGroupRender({
@@ -223,11 +238,32 @@ export function DashboardShell({
   const isLeadsFullBleed =
     pathname === "/leads" ||
     (tenant.industry_id === "education_consultancy" && /^\/(leads|applications)\/[0-9a-f-]{36}$/i.test(pathname));
+  // EDGEX-227: the Applications list page shares the Leads list-page frame (components/dashboard/list-page-frame.ts),
+  // which runs edge to edge. Desktop only: below md its phone layout keeps the card's p-4 exactly as before.
+  const isListFrameDesktopBleed = pathname === "/applications";
   const [mounted, setMounted] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [navScrolled, setNavScrolled] = useState(false);
+  const [navMoreBelow, setNavMoreBelow] = useState(false);
   const navRef = useRef<HTMLElement>(null);
+  // Top/bottom scroll fades: is there nav above / below the visible part?
+  const checkNavScroll = (el: HTMLElement) => {
+    setNavScrolled(el.scrollTop > 4);
+    setNavMoreBelow(el.scrollTop + el.clientHeight < el.scrollHeight - 4);
+  };
+  // Bottom fade on first paint and after layout changes (route, collapse, mode, window size); scrolling updates it too.
+  useEffect(() => {
+    const check = () => {
+      if (navRef.current) checkNavScroll(navRef.current);
+    };
+    const raf = requestAnimationFrame(check);
+    window.addEventListener("resize", check);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("resize", check);
+    };
+  }, [pathname, sidebarCollapsed, navMode, mobileOpen]);
   const { isOpen: isAssistantOpen, toggleAssistant } = useAIAssistant();
   const { openSettings } = useSettingsModal();
   const { open: openSearch, shortcutLabel } = useGlobalSearch();
@@ -382,6 +418,7 @@ export function DashboardShell({
         aria-label={rail ? item.label : undefined}
         className={cn("relative", NAV_ROW, rail && NAV_ROW_COLLAPSED, navRowTone(isActive))}
       >
+        {isActive && <ActiveRowCard />}
         <NavIcon icon={item.icon} active={isActive} />
         {!rail && (
           <>
@@ -469,6 +506,10 @@ export function DashboardShell({
         (e): e is SidebarItem => !("children" in e) && (e as SidebarItem).href === href
       );
 
+    // EDGEX-265: Admizz asked for New Leads at the top of All leads (same people as the Organize group: navAllowed gate).
+    const newLeadsList = navAllowed("/leads-organise") ? stagingLists.find((l) => l.slug === "new-leads") : undefined;
+    const organiseLists = newLeadsList ? stagingLists.filter((l) => l !== newLeadsList) : stagingLists;
+
     function resolveEntry(key: EducationNavEntryKey): React.ReactNode {
       switch (key) {
         case "universal:/home":
@@ -488,13 +529,18 @@ export function DashboardShell({
                 collapsed={rail}
                 isAdmin={isAdminUser}
                 label="All leads"
+                defaultExpanded
+                leadingLinks={newLeadsList ? [{
+                  key: newLeadsList.id, href: "/leads-organise/new-leads", label: newLeadsList.name,
+                  active: pathname === "/leads-organise/new-leads", dotColor: stageDotColor(newLeadsList),
+                }] : []}
               />
             </Suspense>
           );
         case "slot:leads-organise":
-          return stagingLists.length > 0 && navAllowed("/leads-organise") ? (
+          return organiseLists.length > 0 && navAllowed("/leads-organise") ? (
             <Suspense key="leads-organise-nav" fallback={<NavFallback label="Organize" />}>
-              <LeadsOrganiseNavGroup lists={stagingLists} onNavigate={closeMobile} collapsed={rail} label="Organize" />
+              <LeadsOrganiseNavGroup lists={organiseLists} onNavigate={closeMobile} collapsed={rail} label="Organize" />
             </Suspense>
           ) : null;
         case "universal:/contacts":
@@ -742,20 +788,28 @@ export function DashboardShell({
     const nav = makeNav(rail);
     return (
     <TooltipProvider delayDuration={0} skipDelayDuration={300}>
+    {/* One LayoutGroup per rendered sidebar so the desktop and drawer active cards never glide into each other;
+        reducedMotion="user": "reduce motion" users get an instant jump. */}
+    <MotionConfig reducedMotion="user">
+    <LayoutGroup id={inDrawer ? "nav-drawer" : "nav-desktop"}>
     <div className="flex flex-col h-full bg-sidebar-bg">
-      {/* EdgeX product brand wordmark + sidebar collapse toggle, same row */}
+      {/* Brand: EdgeX wordmark + tenant name (EDGEX-253; no "E" tile, EDGEX-260), and the sidebar collapse toggle, same row.
+          The rail shows only the toggle, as before EDGEX-253. */}
       <div
-        className={`h-[38px] flex items-center py-0 ${
-          rail ? "justify-center px-2" : "justify-between px-5"
+        className={`flex items-center gap-2 py-0 ${
+          rail ? "h-[38px] justify-center px-2" : "h-12 justify-between pl-4 pr-5"
         }`}
       >
         {!rail && (
-          <span className="text-[15px] font-semibold tracking-tight text-ds-ink truncate">
-            EdgeX
-            {brandSuffix && (
-              <span className="font-normal text-ds-accent">{brandSuffix}</span>
-            )}
-          </span>
+          <div className="min-w-0">
+            <div className="text-[15px] font-semibold leading-5 tracking-tight text-ds-ink truncate">
+              EdgeX
+              {brandSuffix && (
+                <span className="font-normal text-ds-accent">{brandSuffix}</span>
+              )}
+            </div>
+            <div className="truncate text-xs leading-4 text-ds-muted">{tenant.name}</div>
+          </div>
         )}
         {!inDrawer && (
         <SidebarTip label={rail ? "Expand sidebar" : "Collapse sidebar"}>
@@ -853,17 +907,21 @@ export function DashboardShell({
           className={`pointer-events-none absolute top-0 left-0 right-0 h-6 z-10 transition-opacity duration-200 ${
             navScrolled ? "opacity-100" : "opacity-0"
           }`}
-          style={{
-            background: "linear-gradient(to bottom, var(--sidebar-bg) 0%, transparent 100%)",
-            backdropFilter: "blur(4px)",
-            WebkitBackdropFilter: "blur(4px)",
-            maskImage: "linear-gradient(to bottom, black, transparent)",
-            WebkitMaskImage: "linear-gradient(to bottom, black, transparent)",
-          }}
+          style={navFadeStyle("bottom")}
+        />
+        {/* Bottom fade — signals more nav items below (EDGEX-253) */}
+        <div
+          aria-hidden
+          className={`pointer-events-none absolute bottom-0 left-0 right-0 h-6 z-10 transition-opacity duration-200 motion-reduce:transition-none ${
+            navMoreBelow ? "opacity-100" : "opacity-0"
+          }`}
+          style={navFadeStyle("top")}
         />
         <nav
           ref={navRef}
-          onScroll={(e) => setNavScrolled(e.currentTarget.scrollTop > 4)}
+          onScroll={(e) => checkNavScroll(e.currentTarget)}
+          // A section sliding open/closed changes the height without a scroll event.
+          onTransitionEnd={(e) => checkNavScroll(e.currentTarget)}
           className="flex h-full flex-col gap-px overflow-y-auto overflow-x-hidden px-2 pb-3 pt-0.5 no-scrollbar [&>*]:shrink-0"
         >
         {navMode === "ops" ? (
@@ -908,6 +966,8 @@ export function DashboardShell({
         </div>
       )}
     </div>
+    </LayoutGroup>
+    </MotionConfig>
     </TooltipProvider>
   );
   };
@@ -1027,7 +1087,7 @@ export function DashboardShell({
             {/* Main content - shrinks when AI panel opens */}
             <main
               className={`flex-1 min-h-0 overflow-y-scroll overflow-x-hidden [scrollbar-gutter:stable] bg-content-bg transition-all duration-500 ease-out print:overflow-visible print:h-auto print:p-0 print:m-0 print:border-0 print:rounded-none ${
-                isLeadsFullBleed ? "mr-3 mb-3" : "p-4 mr-3 mb-3"
+                isLeadsFullBleed ? "mr-3 mb-3" : isListFrameDesktopBleed ? "max-md:p-4 mr-3 mb-3" : "p-4 mr-3 mb-3"
               }`}
               style={{ borderRadius: "var(--radius-lg)", border: "1px solid #00001d13" }}
             >

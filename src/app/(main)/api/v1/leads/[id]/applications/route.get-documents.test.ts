@@ -29,6 +29,7 @@ vi.mock("@/lib/api/permissions", () => ({ shouldRestrictToSelf: () => false, can
 vi.mock("@/lib/api/applications", () => ({ canCreateOrReorderApplications: () => true }));
 vi.mock("@/lib/leads/branch-membership", () => ({ getLeadMembership: async () => [] }));
 vi.mock("@/lib/leads/collaborators", () => ({ isLeadCollaborator: async () => false }));
+vi.mock("@/lib/ai/tools/universal/lib/lead-visibility", () => ({ canViewLead: async () => true }));
 vi.mock("@/lib/leads/profile-completeness", () => ({ checkLeadProfileCompleteness: async () => ({ complete: true, missing: [] }) }));
 vi.mock("@/lib/leads/applications-readiness", () => ({ checkProcessingFeeEntered: async () => true }));
 vi.mock("@/lib/leads/touch-updated-at", () => ({ touchLeadUpdatedAt: async () => {} }));

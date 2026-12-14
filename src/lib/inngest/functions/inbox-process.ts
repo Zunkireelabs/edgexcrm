@@ -1,5 +1,7 @@
 import { inngest } from "@/lib/inngest/client";
-import { processInboundEvents } from "@/lib/inbox/process-inbound";
+import { processInboundEvents, processPendingStatuses } from "@/lib/inbox/process-inbound";
+import { failStuckQueuedMessages } from "@/lib/inbox/stuck-queued";
+import { logger } from "@/lib/logger";
 
 // Durable replacement for the inbox-process GitHub-Actions cron. Drains pending
 // inbox.inbound_received events → conversations/messages/notifications. No step wrapper: the
@@ -17,6 +19,18 @@ import { processInboundEvents } from "@/lib/inbox/process-inbound";
 export const inboxProcess = inngest.createFunction(
   { id: "ops-inbox-process", triggers: [{ cron: "*/15 * * * *" }] },
   async () => {
-    return await processInboundEvents(50);
+    const inbound = await processInboundEvents(50);
+    // Then statuses that arrived before their message row had its provider id (EDGEX-264).
+    const statuses = await processPendingStatuses(100);
+    // EDGEX-267: outbound messages stuck on "queued" (server died mid-send) become "failed (uncertain)". Same run, no new
+    // function or step, so no extra Inngest executions; an error here never fails the two jobs above.
+    let stuck: { swept: number; error?: true } = { swept: 0 };
+    try {
+      stuck = await failStuckQueuedMessages();
+    } catch (err) {
+      logger.error({ err }, "ops-inbox-process: stuck-queued sweep failed");
+      stuck = { swept: 0, error: true };
+    }
+    return { ...inbound, statuses, stuck };
   },
 );

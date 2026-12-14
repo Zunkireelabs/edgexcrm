@@ -32,6 +32,7 @@ import { matchesBelowMd } from "../hooks/use-below-md";
 import { STUCK_DAYS, daysInStage, isFinishedStage } from "../lib/card-metrics";
 import { type BoardPayload } from "../lib/board-index";
 import { applyMoveCounts, columnMoreCount } from "../lib/board-moves";
+import { refusedMoveMessage } from "../lib/move-error";
 import {
   EMPTY_PREFS,
   isStageCollapsed,
@@ -147,7 +148,7 @@ interface ApplicationsBoardProps {
   onAddToStage: (stageId: string) => void;
   onEditStages: (opts?: { addStage?: boolean }) => void;
   /** user_id -> display name, for resolving a card's counsellor. */
-  assigneeNames?: Record<string, string>;
+  assigneeNames: Record<string, string>;
   /**
    * Below md (EDGEX-141 Phase 5): one stage at a time with a stage strip, no drag (no DndContext),
    * and a Move sheet for admins. Same columns, paging and pinning.
@@ -341,12 +342,20 @@ export function ApplicationsBoard({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ stage_id: targetCol }),
         });
-        if (!res.ok) throw new Error("Couldn't move application. Try again.");
+        if (!res.ok) throw new Error((await refusedMoveMessage(res)) ?? "Couldn't move application. Please try again.");
 
         const { data: updated } = await res.json();
         const newStatus: string = (updated as Application)?.status ?? app.status;
 
-        const moved: Application = { ...app, stage_id: targetCol, stage_changed_at: new Date().toISOString(), status: newStatus };
+        // The server's row is the truth for offer_type (it follows the stage move, EDGEX-230).
+        const serverOffer = (updated as Application | null)?.offer_type;
+        const moved: Application = {
+          ...app,
+          stage_id: targetCol,
+          stage_changed_at: new Date().toISOString(),
+          status: newStatus,
+          offer_type: serverOffer !== undefined ? serverOffer : app.offer_type,
+        };
         pinRef.current = { appId, stageId: targetCol, card: moved };
         setColumns((prev) => {
           const next = { ...prev };
@@ -361,9 +370,10 @@ export function ApplicationsBoard({
         else if (newStage?.terminal_type === "lost") toast.error("Application ended.");
 
         onRefresh();
-      } catch {
+      } catch (e) {
+        // The card snaps back; a refused move (EDGEX-270) says why.
         rollback();
-        toast.error("Couldn't move application. Please try again.");
+        toast.error(e instanceof Error && e.message ? e.message : "Couldn't move application. Please try again.");
       }
 
       prevColumnsRef.current = null;

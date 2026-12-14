@@ -5,6 +5,7 @@ import { useSearchParams, useRouter, usePathname } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { ConversationList } from "./ConversationList";
 import { MessageThread } from "./MessageThread";
+import type { TemplatePick } from "./TemplatePicker";
 import { ContactPanel } from "./ContactPanel";
 import { HandoverDialog, type HandoverMember } from "./HandoverDialog";
 import { ownerOf, requiresClaim } from "@/lib/inbox/claim-rules";
@@ -22,6 +23,7 @@ interface Channel {
 
 type ConversationRow = Record<string, unknown>;
 type MessageRow = Record<string, unknown>;
+const PAGE = 50; // messages per page, the API's default
 
 interface InboxUIProps {
   tenantId: string;
@@ -45,6 +47,9 @@ export function InboxUI({
   const [selectedId, setSelectedId] = useState<string | null>(searchParams.get("conversation"));
   const [messages, setMessages] = useState<MessageRow[]>([]);
   const [loadingMessages, setLoadingMessages] = useState(false);
+  // The server sends a chat's newest 50 messages; older ones come 50 at a time from "Load older messages".
+  const [hasOlder, setHasOlder] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
   const [filterStatus, setFilterStatus] = useState<"open" | "closed" | "all">("open");
   const [filterAssignee, setFilterAssignee] = useState<"all" | "mine" | "unassigned">("all");
   const [filterChannel, setFilterChannel] = useState<string | "all">("all");
@@ -87,6 +92,12 @@ export function InboxUI({
           assigned_to_user_id: selectedConv.assigned_to_user_id as string | null,
         }) === userId;
 
+  // The chat open right now, for async work that must drop its result if the person moved on.
+  const selectedIdRef = useRef(selectedId);
+  useEffect(() => {
+    selectedIdRef.current = selectedId;
+  }, [selectedId]);
+
   // Fetch messages for selected conversation
   const fetchMessages = useCallback(async (convId: string) => {
     setLoadingMessages(true);
@@ -94,7 +105,10 @@ export function InboxUI({
       const res = await fetch(`/api/v1/inbox/conversations/${convId}/messages`);
       if (res.ok) {
         const json = await res.json() as { data: MessageRow[] };
-        setMessages(json.data ?? []);
+        if (selectedIdRef.current !== convId) return; // the person moved to another chat meanwhile
+        const rows = json.data ?? [];
+        setMessages(rows);
+        setHasOlder(rows.length === PAGE);
       }
     } finally {
       setLoadingMessages(false);
@@ -102,10 +116,6 @@ export function InboxUI({
   }, []);
 
   // Background refresh of the open chat: merges by id, never shows "Loading…", never replaces the list when nothing changed.
-  const selectedIdRef = useRef(selectedId);
-  useEffect(() => {
-    selectedIdRef.current = selectedId;
-  }, [selectedId]);
   const refreshOpenChat = useCallback(async (convId: string) => {
     const res = await fetch(`/api/v1/inbox/conversations/${convId}/messages`);
     if (!res.ok) throw new Error("messages refresh failed");
@@ -114,9 +124,33 @@ export function InboxUI({
     setMessages((prev) => mergeUnion(prev, json.data ?? []));
   }, []);
 
+  const loadOlder = useCallback(async () => {
+    const convId = selectedIdRef.current;
+    const oldest = messages[0]?.created_at as string | undefined;
+    if (!convId || !oldest || loadingOlder) return;
+    setLoadingOlder(true);
+    try {
+      const qs = new URLSearchParams({ before: oldest, limit: String(PAGE) });
+      const res = await fetch(`/api/v1/inbox/conversations/${convId}/messages?${qs}`);
+      if (!res.ok) throw new Error("older messages failed");
+      const rows = ((await res.json()) as { data: MessageRow[] }).data ?? [];
+      if (selectedIdRef.current !== convId) return;
+      const known = new Set(messages.map((m) => m.id));
+      // `before` is inclusive, so a page can be all repeats: stop then, or the button would loop on the same rows.
+      setHasOlder(rows.length === PAGE && rows.some((r) => !known.has(r.id)));
+      setMessages((prev) => mergeUnion(prev, rows));
+    } catch {
+      if (selectedIdRef.current === convId) toast.error("Couldn't load older messages");
+    } finally {
+      setLoadingOlder(false);
+    }
+  }, [messages, loadingOlder]);
+
   useEffect(() => {
     // Always start a newly opened chat from an empty thread, so the quiet refresh can never mix two chats.
     setMessages([]);
+    setHasOlder(false);
+    setLoadingOlder(false);
     if (selectedId) fetchMessages(selectedId);
   }, [selectedId, fetchMessages]);
 
@@ -160,8 +194,8 @@ export function InboxUI({
   useEffect(() => {
     const supabase = createClient();
     let later: ReturnType<typeof setTimeout> | null = null;
-    // A message for the open chat goes on screen straight from the event (this is what keeps long chats current: the
-    // server only lists a chat's first 50 messages), then the quiet sync confirms it.
+    // A message for the open chat goes on screen straight from the event, without waiting for the quiet sync's
+    // round trip (which then confirms it with the chat's newest 50).
     const showNow = (payload: { new: Record<string, unknown> }) => {
       const row = payload.new as MessageRow;
       if (row?.conversation_id && row.conversation_id === selectedIdRef.current) {
@@ -195,8 +229,23 @@ export function InboxUI({
     };
   }, [tenantId]);
 
-  const handleSend = async (content: string, approveDraftId?: string, files?: File[]) => {
-    if (!selectedId) return;
+  // A send that wasn't accepted always says why (toast). On 502 the failed bubble exists, so sync to show it.
+  const reportSendFailure = async (res: Response) => {
+    toast.error(await apiMessage(res, "Message not sent"));
+    if (res.status === 502) void quietSync();
+  };
+
+  const postMessage = (body: Record<string, unknown> | FormData) =>
+    fetch(`/api/v1/inbox/conversations/${selectedId}/messages`, {
+      method: "POST",
+      ...(body instanceof FormData
+        ? { body }
+        : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
+    });
+
+  /** Returns false when nothing was sent, so the composer can give the typed text back. */
+  const handleSend = async (content: string, approveDraftId?: string, files?: File[]): Promise<boolean> => {
+    if (!selectedId) return false;
 
     // The provider only lets ONE attachment ride a single message, so multiple picked
     // files become multiple sequential sends — the caption/content text rides with the
@@ -207,24 +256,44 @@ export function InboxUI({
         const form = new FormData();
         if (i === 0 && content) form.append("content", content);
         form.append("file", files[i]);
-        const res = await fetch(`/api/v1/inbox/conversations/${selectedId}/messages`, { method: "POST", body: form });
-        if (!res.ok) ok = false;
+        const res = await postMessage(form);
+        if (!res.ok) {
+          ok = false;
+          await reportSendFailure(res); // one toast per failed file
+        }
       }
       if (ok) void quietSync();
-      return;
+      return ok;
     }
 
     const body: Record<string, string> = { content };
     if (approveDraftId) body.approve_draft_id = approveDraftId;
-    const res = await fetch(`/api/v1/inbox/conversations/${selectedId}/messages`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
+    const res = await postMessage(body);
     if (res.ok) {
       // Show it right away (the live feed would also add it, but must not be the only way)
       void quietSync();
+      return true;
     }
+    await reportSendFailure(res);
+    return false;
+  };
+
+  const handleSendTemplate = async (template: TemplatePick): Promise<boolean> => {
+    if (!selectedId) return false;
+    const res = await postMessage({ template });
+    if (res.ok) {
+      void quietSync();
+      return true;
+    }
+    await reportSendFailure(res);
+    return false;
+  };
+
+  const handleRetry = async (messageId: string) => {
+    if (!selectedId) return;
+    const res = await postMessage({ retry_message_id: messageId });
+    if (res.ok) void quietSync();
+    else await reportSendFailure(res);
   };
 
   const apiMessage = async (res: Response, fallback: string): Promise<string> => {
@@ -232,14 +301,25 @@ export function InboxUI({
     return json?.error?.message ?? fallback;
   };
 
-  // "Accept this chat": the first person wins. If someone was faster, say who.
-  const handleAccept = async () => {
-    if (!selectedId) return;
-    const res = await fetch(`/api/v1/inbox/conversations/${selectedId}/claim`, { method: "POST" });
+  // "Accept this chat": the first person wins. If someone was faster, say who. Used by the thread's button and the list row.
+  const acceptChat = async (id: string): Promise<boolean> => {
+    const res = await fetch(`/api/v1/inbox/conversations/${id}/claim`, { method: "POST" });
     if (res.ok) toast.success("You're handling this chat");
     else toast.error(await apiMessage(res, "Couldn't accept this chat"));
     await reloadConversations();
-    await refreshOpenChat(selectedId).catch(() => {});
+    if (selectedIdRef.current === id) await refreshOpenChat(id).catch(() => {});
+    return res.ok;
+  };
+
+  const handleAccept = async () => {
+    if (!selectedId) return;
+    await acceptChat(selectedId);
+  };
+
+  // Accept from the list: then open that chat (a newly opened chat loads its messages on its own).
+  const handleRowAccept = async (id: string) => {
+    await acceptChat(id);
+    setSelectedId(id);
   };
 
   const moveChat = async (toUserId: string, success: string): Promise<boolean> => {
@@ -292,6 +372,8 @@ export function InboxUI({
           onFilterChannel={setFilterChannel}
           currentUserId={userId}
           ownerNames={ownerNames}
+          onAccept={handleRowAccept}
+          userRole={userRole}
         />
       </div>
 
@@ -302,14 +384,19 @@ export function InboxUI({
             conversation={selectedConv}
             messages={messages}
             loading={loadingMessages}
+            hasOlder={hasOlder}
+            loadingOlder={loadingOlder}
+            onLoadOlder={loadOlder}
             currentUserId={userId}
             userRole={userRole}
             onSend={handleSend}
+            onRetry={handleRetry}
             onApproveDraft={handleApproveDraft}
             ownerName={selectedOwnerId ? ownerNames[selectedOwnerId] ?? null : null}
             onAccept={handleAccept}
             onTakeOver={handleTakeOver}
             onHandover={() => setHandoverOpen(true)}
+            onSendTemplate={handleSendTemplate}
           />
         ) : (
           <div className="flex-1 flex flex-col items-center justify-center text-muted-foreground gap-2">

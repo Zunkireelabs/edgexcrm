@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useLayoutEffect, useMemo } from "react";
 import {
   PaperPlaneTiltIcon,
   RobotIcon,
@@ -14,11 +14,13 @@ import {
   XIcon,
 } from "@/components/icons";
 import { Button } from "@/components/ui/button";
+import { TemplatePicker, type TemplatePick } from "./TemplatePicker";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { providerLabel } from "@/lib/inbox/provider-label";
 import { ownerOf, requiresClaim } from "@/lib/inbox/claim-rules";
-import { formatTime } from "@/lib/date";
+import { formatDateTime, formatTime } from "@/lib/date";
+import { displayStoredError, isRetryableStoredError } from "@/lib/inbox/meta-errors";
 
 type ConversationRow = Record<string, unknown>;
 type MessageRow = Record<string, unknown>;
@@ -38,15 +40,24 @@ interface MessageThreadProps {
   conversation: ConversationRow;
   messages: MessageRow[];
   loading: boolean;
+  /** More (older) messages exist on the server than are loaded. */
+  hasOlder?: boolean;
+  loadingOlder?: boolean;
+  onLoadOlder?: () => void;
   currentUserId: string;
   userRole: string;
-  onSend: (content: string, approveDraftId?: string, files?: File[]) => Promise<void>;
+  /** Resolves false when nothing was sent: the typed text is given back. */
+  onSend: (content: string, approveDraftId?: string, files?: File[]) => Promise<boolean | void>;
+  /** Re-send a failed WhatsApp text message. */
+  onRetry?: (messageId: string) => Promise<void>;
   onApproveDraft: (draftId: string) => Promise<void>;
   /** Website chats only (they must be accepted before anyone can reply). Other channels never use these. */
   ownerName?: string | null;
   onAccept?: () => Promise<void>;
   onTakeOver?: () => Promise<void>;
   onHandover?: () => void;
+  /** WhatsApp: send an approved template (the 24 h window banner's button). Resolves true when sent. */
+  onSendTemplate?: (pick: TemplatePick) => Promise<boolean>;
 }
 
 function formatSize(bytes?: number): string {
@@ -67,7 +78,10 @@ function AttachmentView({ conversationId, messageId, attachment }: { conversatio
     return (
       <div className="flex items-center gap-1.5 text-xs text-destructive bg-destructive/10 rounded-lg px-2 py-1.5">
         <WarningCircleIcon className="w-3.5 h-3.5 shrink-0" />
-        <span>Attachment failed to load{attachment.filename ? `: ${attachment.filename}` : ""}</span>
+        <span>
+          {attachment.error === "not sent" ? "File not sent" : "Attachment failed to load"}
+          {attachment.filename ? `: ${attachment.filename}` : ""}
+        </span>
       </div>
     );
   }
@@ -148,19 +162,49 @@ function statusIcon(status: string) {
   return null;
 }
 
+const WINDOW_MS = 24 * 3600 * 1000;
+
+/** WhatsApp's 24-hour reply window: null while open (or unknown), else why it's closed. */
+function windowClosedNotice(messages: MessageRow[], conversation: ConversationRow, now: number, hasOlder: boolean): string | null {
+  const times = messages
+    .filter((m) => m.direction === "inbound")
+    .map((m) => (m.provider_timestamp ?? m.created_at) as string);
+  // The loaded rows are the newest ones, so a loaded inbound IS the latest. None loaded but older pages exist: don't
+  // guess (the server still checks on send).
+  if (times.length === 0 && hasOlder) return null;
+  if (conversation.last_message_direction === "inbound") times.push(conversation.last_message_at as string);
+  let latest: number | null = null;
+  for (const v of times) {
+    const t = new Date(v).getTime();
+    if (!Number.isNaN(t) && (latest === null || t > latest)) latest = t;
+  }
+  const open = latest !== null && now - latest <= WINDOW_MS;
+  // Never lock the composer on a guess: a long chat may hold a newer inbound we haven't loaded (the server still checks).
+  if (open) return null;
+  if (latest === null) {
+    return "The student hasn't messaged yet. WhatsApp only allows approved templates to start a chat.";
+  }
+  return `The 24-hour reply window closed on ${formatDateTime(new Date(latest + WINDOW_MS))}. WhatsApp only allows approved templates now. Send an approved template to restart the chat.`;
+}
+
 
 export function MessageThread({
   conversation,
   messages,
   loading,
+  hasOlder = false,
+  loadingOlder = false,
+  onLoadOlder,
   currentUserId,
   userRole,
   onSend,
+  onRetry,
   onApproveDraft,
   ownerName,
   onAccept,
   onTakeOver,
   onHandover,
+  onSendTemplate,
 }: MessageThreadProps) {
   const conversationId = conversation.id as string;
   // What the person has typed / attached belongs to the chat it was typed in. A background refresh never touches it,
@@ -176,14 +220,29 @@ export function MessageThread({
       return { ...p, [conversationId]: typeof u === "function" ? u(cur) : u };
     });
   const [sending, setSending] = useState(false);
+  const [retrying, setRetrying] = useState<string | null>(null);
+  // Re-checked each minute so the banner appears when the window closes while the chat is open.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(t);
+  }, []);
+  const isWhatsApp = conversation.provider === "whatsapp";
+  const windowNotice = useMemo(
+    () => (isWhatsApp && !loading ? windowClosedNotice(messages, conversation, now, hasOlder) : null),
+    [isWhatsApp, loading, messages, conversation, now, hasOlder]
+  );
   const [claiming, setClaiming] = useState(false);
+  const [templateOpen, setTemplateOpen] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   // Scrolling: follow new messages only while the person is already at the bottom; otherwise offer a chip.
   const nearBottom = useRef(true);
-  const lastCount = useRef(0);
+  const lastId = useRef<unknown>(undefined);
+  // Set when "Load older" is clicked: distance from the bottom, put back once the older rows are on top.
+  const keepFromBottom = useRef<{ chat: string; fromBottom: number } | null>(null);
   const lastChat = useRef(conversationId);
   const [unseen, setUnseen] = useState(0);
 
@@ -226,30 +285,52 @@ export function MessageThread({
     if (nearBottom.current) setUnseen(0);
   };
 
+  const loadOlder = () => {
+    const el = scrollerRef.current;
+    if (el) keepFromBottom.current = { chat: conversationId, fromBottom: el.scrollHeight - el.scrollTop };
+    onLoadOlder?.();
+  };
+
+  // Older rows went on top: keep the same message in view (runs before paint, so nothing jumps).
+  const firstId = messages[0]?.id;
+  useLayoutEffect(() => {
+    const keep = keepFromBottom.current;
+    const el = scrollerRef.current;
+    if (!keep || !el) return;
+    keepFromBottom.current = null;
+    if (keep.chat === conversationId) el.scrollTop = el.scrollHeight - keep.fromBottom;
+  }, [firstId, conversationId]);
+
   useEffect(() => {
-    const before = lastCount.current;
+    const prevLast = lastId.current;
     const switched = lastChat.current !== conversationId;
-    lastCount.current = messages.length;
+    const last = messages[messages.length - 1]?.id;
+    lastId.current = last;
     lastChat.current = conversationId;
-    if (switched || before === 0) {
+    if (switched || prevLast === undefined) {
       scrollToBottom(false); // a chat just opened: start at the latest message
+    } else if (last === prevLast) {
+      // nothing new at the end (older rows loaded on top, or a row updated): leave the scroll and the chip alone
     } else if (nearBottom.current) {
       scrollToBottom(true);
-    } else if (messages.length > before) {
-      setUnseen((n) => n + (messages.length - before));
+    } else {
+      const at = messages.findIndex((m) => m.id === prevLast);
+      setUnseen((n) => n + (at < 0 ? 1 : messages.length - 1 - at));
     }
   }, [messages, conversationId]);
 
   const handleSend = async () => {
     const content = draft.trim();
-    if ((!content && pendingFiles.length === 0) || sending) return;
+    if ((!content && pendingFiles.length === 0) || sending || windowNotice) return;
     setSending(true);
     setDraft("");
     const files = pendingFiles;
     setPendingFiles([]);
     nearBottom.current = true; // the person's own message should always be in view
     try {
-      await onSend(content, undefined, files.length > 0 ? files : undefined);
+      const sent = await onSend(content, undefined, files.length > 0 ? files : undefined);
+      // Not sent: give the typed text back (unless they've already typed something new).
+      if (sent === false && content) setDrafts((p) => (p[conversationId] ? p : { ...p, [conversationId]: content }));
     } finally {
       setSending(false);
       textareaRef.current?.focus();
@@ -298,6 +379,13 @@ export function MessageThread({
       {/* Messages */}
       <div className="relative flex-1 min-h-0">
       <div ref={scrollerRef} onScroll={onScroll} className="h-full overflow-y-auto px-4 py-3 flex flex-col gap-2">
+        {hasOlder && messages.length > 0 && (
+          <div className="flex justify-center">
+            <Button type="button" variant="ghost" size="sm" onClick={loadOlder} disabled={loadingOlder}>
+              {loadingOlder ? "Loading…" : "Load older messages"}
+            </Button>
+          </div>
+        )}
         {loading && messages.length === 0 ? (
           <div className="flex items-center justify-center py-8 text-muted-foreground text-sm">
             Loading…
@@ -375,6 +463,28 @@ export function MessageThread({
                     —
                   </div>
                 )}
+                {isOutbound && status === "failed" && typeof msg.error === "string" && msg.error && (
+                  <div className="flex items-center gap-2 px-1 max-w-full" data-failed-reason>
+                    <span className="text-xs text-destructive/80">{displayStoredError(msg.error)}</span>
+                    {isWhatsApp && onRetry && attachments.length === 0 && isRetryableStoredError(msg.error) && (
+                      <button
+                        type="button"
+                        className="text-xs font-medium text-primary hover:underline disabled:opacity-50 shrink-0"
+                        disabled={retrying === id}
+                        onClick={async () => {
+                          setRetrying(id);
+                          try {
+                            await onRetry(id);
+                          } finally {
+                            setRetrying(null);
+                          }
+                        }}
+                      >
+                        {retrying === id ? "Retrying…" : "Retry"}
+                      </button>
+                    )}
+                  </div>
+                )}
                 <div className="flex items-center gap-1.5 px-1">
                   <span className="text-xs text-muted-foreground">{formatTime(ts)}</span>
                   {isOutbound && !isDraft && statusIcon(status)}
@@ -440,6 +550,16 @@ export function MessageThread({
         </div>
       ) : (
       <div className="px-4 py-3 border-t shrink-0">
+        {windowNotice && (
+          <div className="mb-2 rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground flex items-center gap-3" data-window-closed>
+            <span className="flex-1">{windowNotice}</span>
+            {onSendTemplate && (
+              <Button type="button" variant="outline" size="sm" className="shrink-0" onClick={() => setTemplateOpen(true)}>
+                Send a template
+              </Button>
+            )}
+          </div>
+        )}
         {pendingFiles.length > 0 && (
           <div className="flex flex-wrap gap-1.5 mb-2">
             {pendingFiles.map((f, i) => (
@@ -464,6 +584,7 @@ export function MessageThread({
             variant="outline"
             size="icon"
             onClick={() => fileInputRef.current?.click()}
+            disabled={!!windowNotice}
             className="shrink-0 h-10 w-10"
             title="Attach a file"
           >
@@ -475,19 +596,23 @@ export function MessageThread({
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={handleKeyDown}
             placeholder="Type a message… (Enter to send, Shift+Enter for newline)"
+            disabled={!!windowNotice}
             className="resize-none min-h-[60px] max-h-[160px] text-sm"
             rows={2}
           />
           <Button
             size="icon"
             onClick={handleSend}
-            disabled={(!draft.trim() && pendingFiles.length === 0) || sending}
+            disabled={(!draft.trim() && pendingFiles.length === 0) || sending || !!windowNotice}
             className="shrink-0 h-10 w-10"
           >
             <PaperPlaneTiltIcon className="w-4 h-4" />
           </Button>
         </div>
       </div>
+      )}
+      {onSendTemplate && (
+        <TemplatePicker open={templateOpen} onOpenChange={setTemplateOpen} conversationId={conversationId} onSend={onSendTemplate} />
       )}
     </div>
   );
