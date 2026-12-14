@@ -1,4 +1,6 @@
-// GET  /api/v1/inbox/conversations/[id]/messages  — list messages in thread
+// GET  /api/v1/inbox/conversations/[id]/messages  — the NEWEST `limit` messages (default 50, max 200),
+//      returned oldest→newest. `?before=<ISO>` pages back; it is inclusive (rows sent in one transaction
+//      share a created_at, a strict `<` would skip some at a page edge) and the client drops repeats by id.
 // POST /api/v1/inbox/conversations/[id]/messages  — human composer send
 //      body: { content: string, approve_draft_id?: string, retry_message_id?: string }
 
@@ -77,14 +79,16 @@ export async function GET(
     .select("*")
     .eq("conversation_id", id)
     .eq("tenant_id", auth.tenantId)
-    .order("created_at", { ascending: true })
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false })
     .limit(limit);
 
   if (before) {
-    query = query.lt("created_at", before);
+    query = query.lte("created_at", before);
   }
 
-  const { data, error } = await query;
+  const { data: newestFirst, error } = await query;
+  const data = newestFirst ? [...newestFirst].reverse() : newestFirst;
   if (error) return apiSuccess([]);
 
   // Reset unread count when messages are fetched. Only a real reset (there was something unread) returns a row.
