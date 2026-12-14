@@ -27,9 +27,9 @@ const failed = (over: Row = {}): Row => ({
   error: "[131000] WhatsApp had a temporary problem. Retry in a moment.", created_at: ago(HOUR / 2), ...over,
 });
 
-function show(messages: Row[], conversation: Row = conv(), onRetry = vi.fn(async () => {}), onSend = vi.fn(async () => true as boolean | void)) {
+function show(messages: Row[], conversation: Row = conv(), onRetry = vi.fn(async () => {}), onSend = vi.fn(async () => true as boolean | void), hasOlder = false) {
   render(
-    <MessageThread conversation={conversation} messages={messages} loading={false} currentUserId="me" userRole="staff" onSend={onSend} onApproveDraft={vi.fn()} onRetry={onRetry} />,
+    <MessageThread conversation={conversation} messages={messages} loading={false} hasOlder={hasOlder} currentUserId="me" userRole="staff" onSend={onSend} onApproveDraft={vi.fn()} onRetry={onRetry} />,
   );
   return { onRetry, onSend };
 }
@@ -97,10 +97,24 @@ describe("24-hour reply window banner", () => {
     expect(screen.queryByText(/reply window closed/)).toBeNull();
   });
 
-  it("never locks on a guess: 50+ loaded messages with no recent inbound → no banner (the server still checks)", () => {
-    const many = Array.from({ length: 50 }, (_, i) => inbound(40 * HOUR, { id: `old-${i}` }));
-    show(many);
-    expect(screen.queryByText(/reply window closed/)).toBeNull();
+  // EDGEX-266: the loaded rows are the chat's newest, so a loaded inbound is the latest one.
+  const outbound50 = () => Array.from({ length: 50 }, (_, i) => failed({ id: `out-${i}`, status: "sent", error: null, created_at: ago(HOUR - i) }));
+
+  it("never locks on a guess: newest 50 loaded, no inbound among them, older pages exist → no banner", () => {
+    show(outbound50(), conv(), undefined, undefined, true);
+    expect(screen.queryByText(/hasn't messaged yet|reply window closed/)).toBeNull();
+    expect(composer()).not.toBeDisabled();
+  });
+
+  it("newest 50 loaded, no inbound, nothing older → the hasn't-messaged-yet banner", () => {
+    show(outbound50(), conv(), undefined, undefined, false);
+    expect(screen.getByText(/The student hasn't messaged yet/)).toBeInTheDocument();
+  });
+
+  it("50 rows loaded holding an inbound older than 24 h → closed banner, even with older pages", () => {
+    const rows = [inbound(40 * HOUR), ...Array.from({ length: 49 }, (_, i) => failed({ id: `out-${i}`, status: "sent", error: null, created_at: ago(39 * HOUR - i) }))];
+    show(rows, conv(), undefined, undefined, true);
+    expect(screen.getByText(/The 24-hour reply window closed on/)).toBeInTheDocument();
   });
 
   it("the website chat (chatwoot) never shows the banner", () => {

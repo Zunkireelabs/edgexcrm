@@ -1,5 +1,5 @@
 // A small in-memory stand-in for the Supabase query builder, for unit tests that need real
-// filter behaviour (eq / in / not-is-null / gte / order / limit) without a database.
+// filter behaviour (eq / in / not-is-null / gte / lte / order / limit) without a database.
 // Supports select, insert, update and delete; every call is recorded in `calls`.
 
 type Row = Record<string, unknown>;
@@ -22,7 +22,7 @@ export function fakeSupabase(initial: Record<string, Row[]> = {}) {
     let payload: unknown;
     let returning = false;
     const filters: [string, string, unknown][] = [];
-    let order: { col: string; asc: boolean } | null = null;
+    const orders: { col: string; asc: boolean }[] = [];
     let limit: number | null = null;
 
     const matches = (r: Row) =>
@@ -34,6 +34,7 @@ export function fakeSupabase(initial: Record<string, Row[]> = {}) {
         if (kind === "gte") return String(r[col]) >= String(v);
         if (kind === "gt") return typeof v === "number" ? Number(r[col]) > v : String(r[col]) > String(v);
         if (kind === "lt") return String(r[col]) < String(v);
+        if (kind === "lte") return String(r[col]) <= String(v);
         return true;
       });
 
@@ -54,9 +55,15 @@ export function fakeSupabase(initial: Record<string, Row[]> = {}) {
         tables[table] = rows().filter((r) => !matches(r));
         return { data: null, error: null };
       }
-      if (order) {
-        const { col, asc } = order;
-        hit = [...hit].sort((a, b) => (String(a[col]) < String(b[col]) ? -1 : 1) * (asc ? 1 : -1));
+      if (orders.length) {
+        // later .order() calls break ties of earlier ones, like PostgREST
+        hit = [...hit].sort((a, b) => {
+          for (const { col, asc } of orders) {
+            const x = String(a[col]), y = String(b[col]);
+            if (x !== y) return (x < y ? -1 : 1) * (asc ? 1 : -1);
+          }
+          return 0;
+        });
       }
       if (limit !== null) hit = hit.slice(0, limit);
       return { data: hit.map((r) => ({ ...r })), error: null };
@@ -116,8 +123,12 @@ export function fakeSupabase(initial: Record<string, Row[]> = {}) {
         filters.push(["lt", col, v]);
         return q;
       },
+      lte(col: string, v: unknown) {
+        filters.push(["lte", col, v]);
+        return q;
+      },
       order(col: string, opts?: { ascending?: boolean }) {
-        order = { col, asc: opts?.ascending ?? true };
+        orders.push({ col, asc: opts?.ascending ?? true });
         return q;
       },
       limit(n: number) {
