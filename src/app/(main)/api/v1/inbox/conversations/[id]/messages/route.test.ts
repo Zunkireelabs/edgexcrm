@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { AuthContext } from "@/lib/api/auth";
 import { fakeSupabase } from "@/test/fake-supabase";
 
@@ -41,9 +41,9 @@ const get = () => GET({ url: "http://x/api/v1/inbox/conversations/conv-1/message
 
 function seed(provider: string) {
   fake = fakeSupabase({
-    conversations: [{ id: "conv-1", tenant_id: "t1", lead_id: null, provider, assignee_type: "unassigned", assigned_to_user_id: null, unread_count: 2 }],
+    conversations: [{ id: "conv-1", tenant_id: "t1", lead_id: null, channel_id: "ch1", provider, assignee_type: "unassigned", assigned_to_user_id: null, unread_count: 2 }],
     tenants: [{ id: "t1", timezone: "Asia/Kathmandu" }],
-    inbox_channels: [{ id: "ch1", tenant_id: "t1", provider, external_account_id: "pn", display_name: "WA", status: "active", access_token: "enc", webhook_verify_token_hash: null, meta: {} }],
+    inbox_channels: [{ id: "ch1", tenant_id: "t1", provider, external_account_id: "pn", display_name: "WA", status: "active", access_token: "enc", webhook_verify_token_hash: null, meta: { waba_id: "waba1" } }],
     messages: [
       { id: "in-old", tenant_id: "t1", conversation_id: "conv-1", channel_id: "ch1", direction: "inbound", provider_message_id: "wamid.old", created_at: "2026-12-12T08:00:00.000Z" },
       { id: "in-new", tenant_id: "t1", conversation_id: "conv-1", channel_id: "ch1", direction: "inbound", provider_message_id: "wamid.new", created_at: new Date(Date.now() - 60_000).toISOString() },
@@ -153,5 +153,78 @@ describe("GET /messages — WhatsApp mark-read", () => {
     await get();
     await afterMock.mock.calls[0][0]();
     expect(markReadMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("POST /messages — EDGEX-272 send an approved template", () => {
+  const INTAKE = {
+    name: "intake", language: "en", category: "UTILITY",
+    components: [{ type: "HEADER", format: "TEXT", text: "Hi {{1}}" }, { type: "BODY", text: "Your {{1}} visit is on {{2}}." }],
+  };
+  const PROMO = { name: "promo", language: "en", components: [{ type: "HEADER", format: "IMAGE" }, { type: "BODY", text: "x" }] };
+  const pick = (over: Row = {}) => ({ template: { name: "intake", language: "en", header: ["Ram"], body: ["UK", "Monday"], ...over } });
+
+  beforeEach(() => {
+    // The student's last message is two days old: the 24 h window is closed.
+    fake.tables.messages.forEach((m) => (m.created_at = new Date(Date.now() - 48 * 3600 * 1000).toISOString()));
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ data: [INTAKE, PROMO] }) })));
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("a template together with text (or a retry) → 422, nothing sent", async () => {
+    expect((await postJson({ ...pick(), content: "hi" })).status).toBe(422);
+    expect((await postJson({ ...pick(), retry_message_id: "f1" })).status).toBe(422);
+    expect(sendMessageMock).not.toHaveBeenCalled();
+  });
+
+  it("server re-validates: an unknown or unsupported template → 422 TEMPLATE_INVALID, nothing sent", async () => {
+    for (const over of [{ name: "not_approved" }, { name: "intake", language: "es" }, { name: "promo", header: [], body: [] }]) {
+      const res = await postJson(pick(over));
+      expect(res.status).toBe(422);
+      expect((await res.json()).error.code).toBe("TEMPLATE_INVALID");
+    }
+    expect(sendMessageMock).not.toHaveBeenCalled();
+  });
+
+  it("server re-validates: wrong blank count or a newline in a blank → 422 with the reason", async () => {
+    const few = await postJson(pick({ body: ["UK"] }));
+    expect(few.status).toBe(422);
+    expect((await few.json()).error).toEqual({ code: "TEMPLATE_INVALID", message: "Fill in every blank of this template." });
+    const nl = await postJson(pick({ body: ["U\nK", "Monday"] }));
+    expect((await nl.json()).error.message).toBe("A blank can't contain a new line.");
+    expect(sendMessageMock).not.toHaveBeenCalled();
+  });
+
+  it("a valid template outside the 24 h window → 200, sendMessage gets the template + the rendered text", async () => {
+    sendMessageMock.mockResolvedValue({ messageId: "m1", providerMessageId: "wamid.t", status: "sent" });
+    const res = await postJson(pick());
+    expect(res.status).toBe(200);
+    expect((await res.json()).error).toBeUndefined();
+    expect(sendMessageMock.mock.calls[0][0]).toMatchObject({
+      tenantId: "t1",
+      conversationId: "conv-1",
+      content: "Hi Ram\nYour UK visit is on Monday.",
+      template: {
+        name: "intake", languageCode: "en",
+        components: [
+          { type: "header", parameters: [{ type: "text", text: "Ram" }] },
+          { type: "body", parameters: [{ type: "text", text: "UK" }, { type: "text", text: "Monday" }] },
+        ],
+      },
+    });
+  });
+
+  it("a provider failure → 502 with the plain reason", async () => {
+    sendMessageMock.mockResolvedValue({ messageId: "m9", providerMessageId: null, status: "failed", error: "Template problem: paused.", retryable: false });
+    const res = await postJson(pick());
+    expect(res.status).toBe(502);
+    expect((await res.json()).error.message).toBe("Template problem: paused.");
+  });
+
+  it("not a WhatsApp chat → 422 NOT_WHATSAPP", async () => {
+    seed("chatwoot");
+    const res = await postJson(pick());
+    expect((await res.json()).error.code).toBe("NOT_WHATSAPP");
+    expect(sendMessageMock).not.toHaveBeenCalled();
   });
 });
