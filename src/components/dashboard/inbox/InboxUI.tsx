@@ -5,6 +5,7 @@ import { useSearchParams, useRouter, usePathname } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { ConversationList } from "./ConversationList";
 import { MessageThread } from "./MessageThread";
+import type { TemplatePick } from "./TemplatePicker";
 import { ContactPanel } from "./ContactPanel";
 import { HandoverDialog, type HandoverMember } from "./HandoverDialog";
 import { ownerOf, requiresClaim } from "@/lib/inbox/claim-rules";
@@ -234,7 +235,7 @@ export function InboxUI({
     if (res.status === 502) void quietSync();
   };
 
-  const postMessage = (body: Record<string, string> | FormData) =>
+  const postMessage = (body: Record<string, unknown> | FormData) =>
     fetch(`/api/v1/inbox/conversations/${selectedId}/messages`, {
       method: "POST",
       ...(body instanceof FormData
@@ -270,6 +271,17 @@ export function InboxUI({
     const res = await postMessage(body);
     if (res.ok) {
       // Show it right away (the live feed would also add it, but must not be the only way)
+      void quietSync();
+      return true;
+    }
+    await reportSendFailure(res);
+    return false;
+  };
+
+  const handleSendTemplate = async (template: TemplatePick): Promise<boolean> => {
+    if (!selectedId) return false;
+    const res = await postMessage({ template });
+    if (res.ok) {
       void quietSync();
       return true;
     }
@@ -384,6 +396,7 @@ export function InboxUI({
             onAccept={handleAccept}
             onTakeOver={handleTakeOver}
             onHandover={() => setHandoverOpen(true)}
+            onSendTemplate={handleSendTemplate}
           />
         ) : (
           <div className="flex-1 flex flex-col items-center justify-center text-muted-foreground gap-2">

@@ -76,7 +76,7 @@ describe("failed outbound bubble", () => {
 describe("24-hour reply window banner", () => {
   it("WhatsApp, last student message over 24 h ago: banner with the close time, composer disabled", () => {
     show([inbound(30 * HOUR)]);
-    expect(screen.getByText(/The 24-hour reply window closed on .+\. WhatsApp only allows approved templates now\. Template sending is coming soon\./)).toBeInTheDocument();
+    expect(screen.getByText(/The 24-hour reply window closed on .+\. WhatsApp only allows approved templates now\. Send an approved template to restart the chat\./)).toBeInTheDocument();
     expect(composer()).toBeDisabled();
   });
 
@@ -132,5 +132,37 @@ describe("a send that didn't go out gives the typed text back", () => {
     fireEvent.keyDown(composer(), { key: "Enter" });
     await waitFor(() => expect(onSend).toHaveBeenCalled());
     await waitFor(() => expect(composer().value).toBe("Your visa documents"));
+  });
+});
+
+describe("Send a template (EDGEX-272)", () => {
+  const withTemplates = (messages: Row[], conversation: Row = conv()) => {
+    const onSendTemplate = vi.fn(async () => true);
+    render(
+      <MessageThread conversation={conversation} messages={messages} loading={false} currentUserId="me" userRole="staff" onSend={vi.fn()} onApproveDraft={vi.fn()} onSendTemplate={onSendTemplate} />,
+    );
+    return onSendTemplate;
+  };
+
+  it("the closed-window banner has the new wording and a Send a template button that opens the picker", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ data: { templates: [], unsupportedCount: 0 } }) })));
+    withTemplates([inbound(30 * HOUR)]);
+    expect(screen.getByText(/Send an approved template to restart the chat\./)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Send a template" }));
+    expect(await screen.findByText("No approved templates. Create one in WhatsApp Manager.")).toBeInTheDocument();
+    vi.unstubAllGlobals();
+  });
+
+  it("the hasn't-messaged-yet banner also offers the button", () => {
+    withTemplates([]);
+    expect(screen.getByRole("button", { name: "Send a template" })).toBeInTheDocument();
+  });
+
+  it("no button inside the window, and none on the website chat", () => {
+    withTemplates([inbound(2 * HOUR)]);
+    expect(screen.queryByRole("button", { name: "Send a template" })).toBeNull();
+    cleanup();
+    withTemplates([inbound(30 * HOUR)], conv({ provider: "chatwoot", assignee_type: "human", assigned_to_user_id: "me" }));
+    expect(screen.queryByRole("button", { name: "Send a template" })).toBeNull();
   });
 });

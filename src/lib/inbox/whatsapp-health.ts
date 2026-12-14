@@ -24,7 +24,7 @@ export interface WhatsAppHealth {
 
 const PHONE_FIELDS = "display_phone_number,verified_name,quality_rating,code_verification_status,status,name_status";
 
-async function graphGet(url: string, token: string): Promise<{ ok: true; data: unknown } | { ok: false; code: number | null; message: string }> {
+export async function graphGet(url: string, token: string): Promise<{ ok: true; data: unknown } | { ok: false; code: number | null; message: string }> {
   let res: Response;
   try {
     res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });

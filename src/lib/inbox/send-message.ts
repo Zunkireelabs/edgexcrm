@@ -174,6 +174,8 @@ export async function sendMessage(input: SendMessageInput): Promise<SendMessageR
     if (!row || (row.attachments?.length ?? 0) > 0 || !isRetryableStoredError(row.error)) {
       throw new RetryNotAllowedError();
     }
+    // shortcut: a failed template is retried as its stored text (fine inside the 24 h window; outside, the guard below
+    // refuses it clearly). Upgrade when templates are stored with their name + params (Phase 2b).
     input = { ...input, content: row.content_text ?? "", attachment: undefined, template: undefined };
   }
 

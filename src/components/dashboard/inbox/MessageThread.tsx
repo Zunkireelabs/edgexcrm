@@ -14,6 +14,7 @@ import {
   XIcon,
 } from "@/components/icons";
 import { Button } from "@/components/ui/button";
+import { TemplatePicker, type TemplatePick } from "./TemplatePicker";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { providerLabel } from "@/lib/inbox/provider-label";
@@ -55,6 +56,8 @@ interface MessageThreadProps {
   onAccept?: () => Promise<void>;
   onTakeOver?: () => Promise<void>;
   onHandover?: () => void;
+  /** WhatsApp: send an approved template (the 24 h window banner's button). Resolves true when sent. */
+  onSendTemplate?: (pick: TemplatePick) => Promise<boolean>;
 }
 
 function formatSize(bytes?: number): string {
@@ -181,7 +184,7 @@ function windowClosedNotice(messages: MessageRow[], conversation: ConversationRo
   if (latest === null) {
     return "The student hasn't messaged yet. WhatsApp only allows approved templates to start a chat.";
   }
-  return `The 24-hour reply window closed on ${formatDateTime(new Date(latest + WINDOW_MS))}. WhatsApp only allows approved templates now. Template sending is coming soon.`;
+  return `The 24-hour reply window closed on ${formatDateTime(new Date(latest + WINDOW_MS))}. WhatsApp only allows approved templates now. Send an approved template to restart the chat.`;
 }
 
 
@@ -201,6 +204,7 @@ export function MessageThread({
   onAccept,
   onTakeOver,
   onHandover,
+  onSendTemplate,
 }: MessageThreadProps) {
   const conversationId = conversation.id as string;
   // What the person has typed / attached belongs to the chat it was typed in. A background refresh never touches it,
@@ -229,6 +233,7 @@ export function MessageThread({
     [isWhatsApp, loading, messages, conversation, now, hasOlder]
   );
   const [claiming, setClaiming] = useState(false);
+  const [templateOpen, setTemplateOpen] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -546,8 +551,13 @@ export function MessageThread({
       ) : (
       <div className="px-4 py-3 border-t shrink-0">
         {windowNotice && (
-          <div className="mb-2 rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground" data-window-closed>
-            {windowNotice}
+          <div className="mb-2 rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground flex items-center gap-3" data-window-closed>
+            <span className="flex-1">{windowNotice}</span>
+            {onSendTemplate && (
+              <Button type="button" variant="outline" size="sm" className="shrink-0" onClick={() => setTemplateOpen(true)}>
+                Send a template
+              </Button>
+            )}
           </div>
         )}
         {pendingFiles.length > 0 && (
@@ -600,6 +610,9 @@ export function MessageThread({
           </Button>
         </div>
       </div>
+      )}
+      {onSendTemplate && (
+        <TemplatePicker open={templateOpen} onOpenChange={setTemplateOpen} conversationId={conversationId} onSend={onSendTemplate} />
       )}
     </div>
   );
