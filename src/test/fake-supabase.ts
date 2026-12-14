@@ -29,6 +29,7 @@ export function fakeSupabase(initial: Record<string, Row[]> = {}) {
       filters.every(([kind, col, v]) => {
         if (kind === "eq") return r[col] === v;
         if (kind === "in") return (v as unknown[]).includes(r[col]);
+        if (kind === "isnull") return r[col] === null || r[col] === undefined;
         if (kind === "notnull") return r[col] !== null && r[col] !== undefined;
         if (kind === "gte") return String(r[col]) >= String(v);
         if (kind === "gt") return typeof v === "number" ? Number(r[col]) > v : String(r[col]) > String(v);
@@ -97,6 +98,10 @@ export function fakeSupabase(initial: Record<string, Row[]> = {}) {
       },
       not(col: string, operator: string, v: unknown) {
         if (operator === "is" && v === null) filters.push(["notnull", col, null]);
+        return q;
+      },
+      is(col: string, v: unknown) {
+        if (v === null) filters.push(["isnull", col, null]);
         return q;
       },
       gte(col: string, v: unknown) {
