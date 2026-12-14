@@ -53,7 +53,7 @@ export interface InboundMediaDescriptor {
 export interface NormalizedInbound {
   /** Stable external identifier for the sender (WA-ID / PSID / IGSID) */
   externalContactId: string;
-  /** E.164-ish phone number if available (WhatsApp always has it; others may not) */
+  /** E.164-ish phone number if available (WhatsApp omits it for some username users; others may not have it) */
   contactPhone: string | null;
   /** Display name from provider (may be absent) */
   contactDisplayName: string | null;
