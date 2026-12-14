@@ -459,18 +459,13 @@ export async function sendMessage(input: SendMessageInput): Promise<SendMessageR
 
   // Update message to sent + store provider_message_id (+ our own attachment copy, if any), and bump conversation last_message_*.
   // The two writes touch different tables, so they run together.
-  const saveSent = () =>
-    supabase
-      .from("messages")
-      .update({
-        status: finalStatus,
-        provider_message_id: providerMessageId,
-        ...(storedAttachment && { attachments: [storedAttachment] }),
-      })
-      .eq("id", messageId)
-      .eq("tenant_id", input.tenantId);
+  const sentPatch = {
+    status: finalStatus,
+    provider_message_id: providerMessageId,
+    ...(storedAttachment && { attachments: [storedAttachment] }),
+  };
   const [sentRes] = await Promise.all([
-    saveSent(),
+    supabase.from("messages").update(sentPatch).eq("id", messageId).eq("tenant_id", input.tenantId),
     supabase
       .from("conversations")
       .update({
@@ -485,7 +480,7 @@ export async function sendMessage(input: SendMessageInput): Promise<SendMessageR
     // EDGEX-267: the provider HAS the message. Keep its id: save once more (never send again); if that fails too the sweeper
     // marks the row uncertain, and a late "sent" write or webhook can still correct it.
     logger.error({ messageId, providerMessageId, tenantId: input.tenantId, err: sentRes.error.message }, "sendMessage: could not save 'sent', retrying once");
-    const again = await saveSent();
+    const again = await supabase.from("messages").update(sentPatch).eq("id", messageId).eq("tenant_id", input.tenantId);
     if (again.error) {
       logger.error({ messageId, providerMessageId, tenantId: input.tenantId, err: again.error.message }, "sendMessage: could not save 'sent' after a retry");
     }
