@@ -265,10 +265,10 @@ describe("quiet refresh in the Inbox", () => {
     expect(msgGets).toBe(before + 2);
   });
 
-  it("long chats: the server only lists the first 50, so a message that arrived live must stay on screen", async () => {
+  it("a message that arrived live stays on screen even when the server's list doesn't have it yet", async () => {
     show();
     await settle();
-    // The server keeps listing only the first window (just m1), like a chat with more than 50 messages.
+    // The server's list (just m1) lags behind the live event.
     const newer = { ...customer("m51", "Message number 51"), conversation_id: "conv-1", created_at: "2026-11-24T11:00:00Z" };
     gate = new Promise<void>(() => {}); // no network answer at all: it must come straight from the live event
     act(() => h.handlers[0]({ new: newer }));

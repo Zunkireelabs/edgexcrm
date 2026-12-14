@@ -22,6 +22,7 @@ interface Channel {
 
 type ConversationRow = Record<string, unknown>;
 type MessageRow = Record<string, unknown>;
+const PAGE = 50; // messages per page, the API's default
 
 interface InboxUIProps {
   tenantId: string;
@@ -45,6 +46,9 @@ export function InboxUI({
   const [selectedId, setSelectedId] = useState<string | null>(searchParams.get("conversation"));
   const [messages, setMessages] = useState<MessageRow[]>([]);
   const [loadingMessages, setLoadingMessages] = useState(false);
+  // The server sends a chat's newest 50 messages; older ones come 50 at a time from "Load older messages".
+  const [hasOlder, setHasOlder] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
   const [filterStatus, setFilterStatus] = useState<"open" | "closed" | "all">("open");
   const [filterAssignee, setFilterAssignee] = useState<"all" | "mine" | "unassigned">("all");
   const [filterChannel, setFilterChannel] = useState<string | "all">("all");
@@ -87,6 +91,12 @@ export function InboxUI({
           assigned_to_user_id: selectedConv.assigned_to_user_id as string | null,
         }) === userId;
 
+  // The chat open right now, for async work that must drop its result if the person moved on.
+  const selectedIdRef = useRef(selectedId);
+  useEffect(() => {
+    selectedIdRef.current = selectedId;
+  }, [selectedId]);
+
   // Fetch messages for selected conversation
   const fetchMessages = useCallback(async (convId: string) => {
     setLoadingMessages(true);
@@ -94,7 +104,10 @@ export function InboxUI({
       const res = await fetch(`/api/v1/inbox/conversations/${convId}/messages`);
       if (res.ok) {
         const json = await res.json() as { data: MessageRow[] };
-        setMessages(json.data ?? []);
+        if (selectedIdRef.current !== convId) return; // the person moved to another chat meanwhile
+        const rows = json.data ?? [];
+        setMessages(rows);
+        setHasOlder(rows.length === PAGE);
       }
     } finally {
       setLoadingMessages(false);
@@ -102,10 +115,6 @@ export function InboxUI({
   }, []);
 
   // Background refresh of the open chat: merges by id, never shows "Loading…", never replaces the list when nothing changed.
-  const selectedIdRef = useRef(selectedId);
-  useEffect(() => {
-    selectedIdRef.current = selectedId;
-  }, [selectedId]);
   const refreshOpenChat = useCallback(async (convId: string) => {
     const res = await fetch(`/api/v1/inbox/conversations/${convId}/messages`);
     if (!res.ok) throw new Error("messages refresh failed");
@@ -114,9 +123,33 @@ export function InboxUI({
     setMessages((prev) => mergeUnion(prev, json.data ?? []));
   }, []);
 
+  const loadOlder = useCallback(async () => {
+    const convId = selectedIdRef.current;
+    const oldest = messages[0]?.created_at as string | undefined;
+    if (!convId || !oldest || loadingOlder) return;
+    setLoadingOlder(true);
+    try {
+      const qs = new URLSearchParams({ before: oldest, limit: String(PAGE) });
+      const res = await fetch(`/api/v1/inbox/conversations/${convId}/messages?${qs}`);
+      if (!res.ok) throw new Error("older messages failed");
+      const rows = ((await res.json()) as { data: MessageRow[] }).data ?? [];
+      if (selectedIdRef.current !== convId) return;
+      const known = new Set(messages.map((m) => m.id));
+      // `before` is inclusive, so a page can be all repeats: stop then, or the button would loop on the same rows.
+      setHasOlder(rows.length === PAGE && rows.some((r) => !known.has(r.id)));
+      setMessages((prev) => mergeUnion(prev, rows));
+    } catch {
+      if (selectedIdRef.current === convId) toast.error("Couldn't load older messages");
+    } finally {
+      setLoadingOlder(false);
+    }
+  }, [messages, loadingOlder]);
+
   useEffect(() => {
     // Always start a newly opened chat from an empty thread, so the quiet refresh can never mix two chats.
     setMessages([]);
+    setHasOlder(false);
+    setLoadingOlder(false);
     if (selectedId) fetchMessages(selectedId);
   }, [selectedId, fetchMessages]);
 
@@ -160,8 +193,8 @@ export function InboxUI({
   useEffect(() => {
     const supabase = createClient();
     let later: ReturnType<typeof setTimeout> | null = null;
-    // A message for the open chat goes on screen straight from the event (this is what keeps long chats current: the
-    // server only lists a chat's first 50 messages), then the quiet sync confirms it.
+    // A message for the open chat goes on screen straight from the event, without waiting for the quiet sync's
+    // round trip (which then confirms it with the chat's newest 50).
     const showNow = (payload: { new: Record<string, unknown> }) => {
       const row = payload.new as MessageRow;
       if (row?.conversation_id && row.conversation_id === selectedIdRef.current) {
@@ -339,6 +372,9 @@ export function InboxUI({
             conversation={selectedConv}
             messages={messages}
             loading={loadingMessages}
+            hasOlder={hasOlder}
+            loadingOlder={loadingOlder}
+            onLoadOlder={loadOlder}
             currentUserId={userId}
             userRole={userRole}
             onSend={handleSend}

@@ -27,10 +27,10 @@ export function mergeById<T extends { id?: unknown }>(prev: T[], next: T[]): T[]
 }
 
 /**
- * Messages version of the merge. The messages endpoint returns only the OLDEST 50 of a chat, so in a long chat the
- * server list is a window, not the whole chat: replacing the screen with it would drop newer messages that arrived
- * live. So this ADDS to what is on screen (new ids appended, changed rows updated, nothing removed), keeps the chat in
- * time order, and returns `prev` itself when nothing changed.
+ * Messages version of the merge. The messages endpoint returns a chat's NEWEST 50; older ones come from "Load older
+ * messages". So the server list is a window, not the whole chat: replacing the screen with it would drop the older pages
+ * already loaded. This ADDS to what is on screen (new ids added, changed rows updated, nothing removed), keeps the chat
+ * in time order (so an older page lands on top), and returns `prev` itself when nothing changed.
  */
 export function mergeUnion<T extends { id?: unknown; created_at?: unknown }>(prev: T[], incoming: T[]): T[] {
   const byId = new Map<unknown, T>();
