@@ -273,6 +273,17 @@ describe("ApplicationDetailPage layout", () => {
     expect(within(left).getByText("Created by").closest("[class*=min-h-8]")).not.toBeNull();
   });
 
+  it("EDGEX-271: the lead's status shows as a read-only row in the left column, and is left out when there is none", () => {
+    const r = render(<ApplicationDetailPage application={app("a2")} stages={stages} fullLead={lead} leadStatus={{ name: "Contacted", color: "#266df0" }} activityTimeline={[]} canEdit canDelete canManageFee currentUserId="u1" />);
+    const left = screen.getByTestId("application-left");
+    expect(within(left).getByText("Lead status")).toBeInTheDocument();
+    expect(within(left).getByTestId("lead-status-value")).toHaveTextContent("Contacted");
+    expect(within(left).queryAllByRole("combobox")).toHaveLength(0); // read-only: nothing to change here
+    r.unmount();
+    renderPage();
+    expect(within(screen.getByTestId("application-left")).queryByText("Lead status")).toBeNull();
+  });
+
   it("no notes in the left column, short or long (they live in the Notes tab / Overview)", () => {
     const long = "Line one of a long note.\nLine two keeps its break.";
     render(<ApplicationDetailPage application={{ ...app("a2"), notes: long } as never} stages={stages} fullLead={lead} activityTimeline={[]} canEdit canDelete canManageFee currentUserId="u1" />);
