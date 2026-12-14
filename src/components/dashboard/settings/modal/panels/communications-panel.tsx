@@ -29,7 +29,7 @@ export function CommunicationsPanel() {
         </PanelSection>
       )}
       <PanelSection>
-        <ChannelsCard />
+        <ChannelsCard isAdmin={isSettingsAdmin} />
       </PanelSection>
       {isSettingsAdmin && (
         <PanelSection className="empty:hidden">

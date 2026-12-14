@@ -30,6 +30,7 @@ import {
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 import { formatDate, formatDateTime } from "@/lib/date";
+import { WhatsAppTemplatesDialog } from "./whatsapp-templates-dialog";
 
 interface ChannelHealth {
   ok: boolean;
@@ -129,12 +130,14 @@ function CopyBox({ label, value }: { label: string; value: string }) {
   );
 }
 
-export function ChannelsCard() {
+/** isAdmin: passed down from the settings modal (like EmailBlastSettingsCard), so non-admins never see Templates. */
+export function ChannelsCard({ isAdmin = false }: { isAdmin?: boolean } = {}) {
   const router = useRouter();
   const [channels, setChannels] = useState<InboxChannel[]>([]);
   const [loading, setLoading] = useState(true);
   const [connectOpen, setConnectOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<InboxChannel | null>(null);
+  const [templatesFor, setTemplatesFor] = useState<InboxChannel | null>(null);
   const [successResult, setSuccessResult] = useState<ConnectResult | null>(null);
 
   const [form, setForm] = useState({ phone_number_id: "", access_token: "", display_name: "", waba_id: "" });
@@ -278,6 +281,9 @@ export function ChannelsCard() {
 
   return (
     <>
+      {templatesFor && (
+        <WhatsAppTemplatesDialog open onOpenChange={(o) => !o && setTemplatesFor(null)} channel={templatesFor} />
+      )}
       <Card>
         <CardHeader>
           <div className="flex items-center justify-between">
@@ -343,6 +349,9 @@ export function ChannelsCard() {
                         <Button size="sm" variant="outline" disabled={checkingId === ch.id} onClick={() => void verify(ch)}>
                           {checkingId === ch.id ? "Checking…" : "Check connection"}
                         </Button>
+                        {isAdmin && (
+                          <Button size="sm" variant="outline" onClick={() => setTemplatesFor(ch)}>Templates</Button>
+                        )}
                       </>
                     )}
                     <Button

@@ -4,7 +4,10 @@ import {
   validateParams,
   renderText,
   buildTemplateContent,
-  listApprovedTemplates,
+  listTemplates,
+  validateNewTemplate,
+  buildCreatePayload,
+  type NewTemplateInput,
   type RawTemplate,
   type Template,
 } from "./whatsapp-templates";
@@ -93,7 +96,7 @@ describe("renderText / buildTemplateContent", () => {
   });
 });
 
-describe("listApprovedTemplates", () => {
+describe("listTemplates", () => {
   afterEach(() => vi.unstubAllGlobals());
   const TOKEN = "EAAG-secret-token-123";
 
@@ -103,7 +106,7 @@ describe("listApprovedTemplates", () => {
       text: async () => JSON.stringify({ data: [{ name: `t-${url.length}`, language: "en" }], paging: { next: `${url}&p` } }),
     }));
     vi.stubGlobal("fetch", fetchMock);
-    const res = await listApprovedTemplates({ wabaId: "waba1", token: TOKEN });
+    const res = await listTemplates({ wabaId: "waba1", token: TOKEN, status: "APPROVED" });
     expect(fetchMock).toHaveBeenCalledTimes(5);
     expect(res.ok && res.templates).toHaveLength(5);
     const [firstUrl, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
@@ -118,7 +121,7 @@ describe("listApprovedTemplates", () => {
         ok: true, status: 200, text: async () => JSON.stringify({ data: [{ name: "a", language: "en" }], paging: { next } }),
       }));
       vi.stubGlobal("fetch", fetchMock);
-      const res = await listApprovedTemplates({ wabaId: "waba1", token: TOKEN });
+      const res = await listTemplates({ wabaId: "waba1", token: TOKEN, status: "APPROVED" });
       expect(fetchMock).toHaveBeenCalledTimes(1);
       expect(res.ok && res.templates.map((t) => t.name)).toEqual(["a"]);
     }
@@ -129,7 +132,7 @@ describe("listApprovedTemplates", () => {
       ok: false, status: 400,
       text: async () => JSON.stringify({ error: { code: 100, message: `Invalid parameter for token ${TOKEN}` } }),
     })));
-    const res = await listApprovedTemplates({ wabaId: "waba1", token: TOKEN });
+    const res = await listTemplates({ wabaId: "waba1", token: TOKEN, status: "APPROVED" });
     expect(res.ok).toBe(false);
     const message = (res as { message: string }).message;
     expect(message).toBe("WhatsApp rejected the message as invalid.");
@@ -139,7 +142,83 @@ describe("listApprovedTemplates", () => {
       ok: false, status: 400,
       text: async () => JSON.stringify({ error: { code: 99999, message: `Bad token ${TOKEN}` } }),
     })));
-    const echoed = await listApprovedTemplates({ wabaId: "waba1", token: TOKEN });
+    const echoed = await listTemplates({ wabaId: "waba1", token: TOKEN, status: "APPROVED" });
     expect((echoed as { message: string }).message).not.toContain(TOKEN);
+  });
+});
+
+describe("listTemplates without a status filter (2b manager)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it("asks for every status, with id, status and rejected_reason", async () => {
+    const fetchMock = vi.fn(async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ data: [{ name: "a", status: "REJECTED", rejected_reason: "INVALID_FORMAT" }] }) }));
+    vi.stubGlobal("fetch", fetchMock);
+    const res = await listTemplates({ wabaId: "waba1", token: "t" });
+    const url = (fetchMock.mock.calls[0] as unknown as [string])[0];
+    expect(url).toMatch(/\/waba1\/message_templates\?fields=name,language,category,components,parameter_format,id,status,rejected_reason&limit=100$/);
+    expect(url).not.toContain("status=APPROVED");
+    expect(res.ok && res.templates[0]).toMatchObject({ status: "REJECTED", rejected_reason: "INVALID_FORMAT" });
+  });
+});
+
+describe("validateNewTemplate (Meta's rules, before anything is sent)", () => {
+  const good = (): NewTemplateInput => ({
+    name: "edgex_stage_check", language: "en", category: "UTILITY",
+    headerText: "Update for {{1}}", bodyText: "Hi {{1}}, your {{2}} application has an update. Reply to continue.", footerText: "Admizz",
+    examples: { header: ["Ram"], body: ["Ram", "UK"] },
+  });
+  const withOver = (over: Partial<NewTemplateInput>) => validateNewTemplate({ ...good(), ...over });
+
+  it("accepts a valid template (and one with no header/footer/blanks, language en_US)", () => {
+    expect(validateNewTemplate(good())).toBeNull();
+    expect(withOver({ headerText: "", footerText: undefined, bodyText: "Hello there.", examples: { header: [], body: [] }, language: "en_US" })).toBeNull();
+  });
+  it.each([
+    ["bad name (capitals / spaces / empty)", { name: "Stage Check" }, /Name/],
+    ["bad name (empty)", { name: "" }, /Name/],
+    ["bad language", { language: "english" }, /Language/],
+    ["AUTHENTICATION refused", { category: "AUTHENTICATION" }, /Category/],
+    ["header with 2 blanks", { headerText: "{{1}} and {{2}}", examples: { header: ["a", "b"], body: ["Ram", "UK"] } }, /Header: at most one blank/],
+    ["header too long", { headerText: "x".repeat(61) }, /Header: at most 60/],
+    ["body starting with a blank", { bodyText: "{{1}}, your {{2}} file.", examples: { header: ["Ram"], body: ["a", "b"] } }, /start or end/],
+    ["body ending with a blank", { bodyText: "Hi {{1}}, see {{2}}", examples: { header: ["Ram"], body: ["a", "b"] } }, /start or end/],
+    ["gap in numbering", { bodyText: "Hi {{1}}, see {{3}} now." }, /no gaps/],
+    ["named blank", { bodyText: "Hi {{name}} now." }, /no gaps/],
+    ["missing body", { bodyText: "  " }, /Body: write/],
+    ["body too long", { bodyText: "x".repeat(1025), examples: { header: ["Ram"], body: [] } }, /1024/],
+    ["missing example", { examples: { header: ["Ram"], body: ["Ram", " "] } }, /example for every blank/],
+    ["example count wrong", { examples: { header: [], body: ["Ram", "UK"] } }, /example for every blank/],
+    ["footer with a blank", { footerText: "Bye {{1}}" }, /Footer: can't have blanks/],
+    ["footer too long", { footerText: "x".repeat(61) }, /Footer: at most 60/],
+  ] as const)("rejects %s", (_label, over, msg) => {
+    expect(withOver(over as Partial<NewTemplateInput>)).toMatch(msg);
+  });
+  it("refuses wrong types from a client instead of throwing", () => {
+    expect(validateNewTemplate({ ...good(), bodyText: 5 } as unknown as NewTemplateInput)).toBe("Fill in the template.");
+    expect(validateNewTemplate(null as unknown as NewTemplateInput)).toBe("Fill in the template.");
+    expect(withOver({ examples: { header: "Ram", body: ["Ram", "UK"] } as unknown as NewTemplateInput["examples"] })).toMatch(/example/);
+  });
+});
+
+describe("buildCreatePayload", () => {
+  it("is Meta's create shape: HEADER TEXT + examples, BODY + body_text [[…]], FOOTER, trimmed", () => {
+    expect(
+      buildCreatePayload({
+        name: "edgex_stage_check", language: "en", category: "UTILITY",
+        headerText: " Update for {{1}} ", bodyText: "Hi {{1}}, your application has an update. Reply to continue.", footerText: "Admizz",
+        examples: { header: [" Ram "], body: ["Ram"] },
+      }),
+    ).toEqual({
+      name: "edgex_stage_check", language: "en", category: "UTILITY",
+      components: [
+        { type: "HEADER", format: "TEXT", text: "Update for {{1}}", example: { header_text: ["Ram"] } },
+        { type: "BODY", text: "Hi {{1}}, your application has an update. Reply to continue.", example: { body_text: [["Ram"]] } },
+        { type: "FOOTER", text: "Admizz" },
+      ],
+    });
+  });
+  it("no header, no footer, no blanks: just the BODY without an example", () => {
+    expect(buildCreatePayload({ name: "n", language: "en", category: "MARKETING", bodyText: "Hello.", examples: { header: [], body: [] } }).components).toEqual([
+      { type: "BODY", text: "Hello." },
+    ]);
   });
 });
