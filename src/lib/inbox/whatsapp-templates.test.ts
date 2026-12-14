@@ -112,6 +112,18 @@ describe("listApprovedTemplates", () => {
     expect((init.headers as Record<string, string>).Authorization).toBe(`Bearer ${TOKEN}`);
   });
 
+  it("never follows a paging.next on another host (it would get our token): fetch runs once, page 1 is kept", async () => {
+    for (const next of ["https://evil.example/steal?x=1", "http://graph.facebook.com/v27.0/next", "https://graph.facebook.com.evil.example/x"]) {
+      const fetchMock = vi.fn(async () => ({
+        ok: true, status: 200, text: async () => JSON.stringify({ data: [{ name: "a", language: "en" }], paging: { next } }),
+      }));
+      vi.stubGlobal("fetch", fetchMock);
+      const res = await listApprovedTemplates({ wabaId: "waba1", token: TOKEN });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(res.ok && res.templates.map((t) => t.name)).toEqual(["a"]);
+    }
+  });
+
   it("a Graph error becomes plain words, with no token in it (even if Meta echoes it)", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => ({
       ok: false, status: 400,

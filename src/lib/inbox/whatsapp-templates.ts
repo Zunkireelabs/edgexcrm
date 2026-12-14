@@ -39,6 +39,7 @@ export interface RawTemplate {
 }
 
 const MAX_PAGES = 5;
+const GRAPH_HOST = "https://graph.facebook.com/"; // also covers GRAPH_API_BASE, whatever version Meta's link names
 
 /** All APPROVED templates of a WhatsApp Business Account (up to 5 pages of 100). Errors in plain words, never the token. */
 export async function listApprovedTemplates(args: {
@@ -54,7 +55,9 @@ export async function listApprovedTemplates(args: {
     if (!res.ok) return { ok: false, message: res.message.split(args.token).join("…") };
     const body = (res.data ?? {}) as { data?: unknown; paging?: { next?: unknown } };
     if (Array.isArray(body.data)) templates.push(...(body.data as RawTemplate[]));
-    url = typeof body.paging?.next === "string" ? body.paging.next : null;
+    // Our token rides in the header: follow a next link only on Meta's own host, else stop with what we have.
+    const next = body.paging?.next;
+    url = typeof next === "string" && next.startsWith(GRAPH_HOST) ? next : null;
   }
   return { ok: true, templates };
 }
