@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect, useMemo } from "react";
+import { useState, useRef, useEffect, useLayoutEffect, useMemo } from "react";
 import {
   PaperPlaneTiltIcon,
   RobotIcon,
@@ -40,6 +40,10 @@ interface MessageThreadProps {
   conversation: ConversationRow;
   messages: MessageRow[];
   loading: boolean;
+  /** More (older) messages exist on the server than are loaded. */
+  hasOlder?: boolean;
+  loadingOlder?: boolean;
+  onLoadOlder?: () => void;
   currentUserId: string;
   userRole: string;
   /** Resolves false when nothing was sent: the typed text is given back. */
@@ -160,14 +164,14 @@ function statusIcon(status: string) {
 
 const WINDOW_MS = 24 * 3600 * 1000;
 
-// The thread API returns a chat's first 50 messages; at or past that, the latest inbound may not be loaded.
-const THREAD_PAGE = 50;
-
 /** WhatsApp's 24-hour reply window: null while open (or unknown), else why it's closed. */
-function windowClosedNotice(messages: MessageRow[], conversation: ConversationRow, now: number): string | null {
+function windowClosedNotice(messages: MessageRow[], conversation: ConversationRow, now: number, hasOlder: boolean): string | null {
   const times = messages
     .filter((m) => m.direction === "inbound")
     .map((m) => (m.provider_timestamp ?? m.created_at) as string);
+  // The loaded rows are the newest ones, so a loaded inbound IS the latest. None loaded but older pages exist: don't
+  // guess (the server still checks on send).
+  if (times.length === 0 && hasOlder) return null;
   if (conversation.last_message_direction === "inbound") times.push(conversation.last_message_at as string);
   let latest: number | null = null;
   for (const v of times) {
@@ -176,7 +180,7 @@ function windowClosedNotice(messages: MessageRow[], conversation: ConversationRo
   }
   const open = latest !== null && now - latest <= WINDOW_MS;
   // Never lock the composer on a guess: a long chat may hold a newer inbound we haven't loaded (the server still checks).
-  if (open || messages.length >= THREAD_PAGE) return null;
+  if (open) return null;
   if (latest === null) {
     return "The student hasn't messaged yet. WhatsApp only allows approved templates to start a chat.";
   }
@@ -188,6 +192,9 @@ export function MessageThread({
   conversation,
   messages,
   loading,
+  hasOlder = false,
+  loadingOlder = false,
+  onLoadOlder,
   currentUserId,
   userRole,
   onSend,
@@ -222,8 +229,8 @@ export function MessageThread({
   }, []);
   const isWhatsApp = conversation.provider === "whatsapp";
   const windowNotice = useMemo(
-    () => (isWhatsApp && !loading ? windowClosedNotice(messages, conversation, now) : null),
-    [isWhatsApp, loading, messages, conversation, now]
+    () => (isWhatsApp && !loading ? windowClosedNotice(messages, conversation, now, hasOlder) : null),
+    [isWhatsApp, loading, messages, conversation, now, hasOlder]
   );
   const [claiming, setClaiming] = useState(false);
   const [templateOpen, setTemplateOpen] = useState(false);
@@ -233,7 +240,9 @@ export function MessageThread({
   const fileInputRef = useRef<HTMLInputElement>(null);
   // Scrolling: follow new messages only while the person is already at the bottom; otherwise offer a chip.
   const nearBottom = useRef(true);
-  const lastCount = useRef(0);
+  const lastId = useRef<unknown>(undefined);
+  // Set when "Load older" is clicked: distance from the bottom, put back once the older rows are on top.
+  const keepFromBottom = useRef<{ chat: string; fromBottom: number } | null>(null);
   const lastChat = useRef(conversationId);
   const [unseen, setUnseen] = useState(0);
 
@@ -276,17 +285,37 @@ export function MessageThread({
     if (nearBottom.current) setUnseen(0);
   };
 
+  const loadOlder = () => {
+    const el = scrollerRef.current;
+    if (el) keepFromBottom.current = { chat: conversationId, fromBottom: el.scrollHeight - el.scrollTop };
+    onLoadOlder?.();
+  };
+
+  // Older rows went on top: keep the same message in view (runs before paint, so nothing jumps).
+  const firstId = messages[0]?.id;
+  useLayoutEffect(() => {
+    const keep = keepFromBottom.current;
+    const el = scrollerRef.current;
+    if (!keep || !el) return;
+    keepFromBottom.current = null;
+    if (keep.chat === conversationId) el.scrollTop = el.scrollHeight - keep.fromBottom;
+  }, [firstId, conversationId]);
+
   useEffect(() => {
-    const before = lastCount.current;
+    const prevLast = lastId.current;
     const switched = lastChat.current !== conversationId;
-    lastCount.current = messages.length;
+    const last = messages[messages.length - 1]?.id;
+    lastId.current = last;
     lastChat.current = conversationId;
-    if (switched || before === 0) {
+    if (switched || prevLast === undefined) {
       scrollToBottom(false); // a chat just opened: start at the latest message
+    } else if (last === prevLast) {
+      // nothing new at the end (older rows loaded on top, or a row updated): leave the scroll and the chip alone
     } else if (nearBottom.current) {
       scrollToBottom(true);
-    } else if (messages.length > before) {
-      setUnseen((n) => n + (messages.length - before));
+    } else {
+      const at = messages.findIndex((m) => m.id === prevLast);
+      setUnseen((n) => n + (at < 0 ? 1 : messages.length - 1 - at));
     }
   }, [messages, conversationId]);
 
@@ -350,6 +379,13 @@ export function MessageThread({
       {/* Messages */}
       <div className="relative flex-1 min-h-0">
       <div ref={scrollerRef} onScroll={onScroll} className="h-full overflow-y-auto px-4 py-3 flex flex-col gap-2">
+        {hasOlder && messages.length > 0 && (
+          <div className="flex justify-center">
+            <Button type="button" variant="ghost" size="sm" onClick={loadOlder} disabled={loadingOlder}>
+              {loadingOlder ? "Loading…" : "Load older messages"}
+            </Button>
+          </div>
+        )}
         {loading && messages.length === 0 ? (
           <div className="flex items-center justify-center py-8 text-muted-foreground text-sm">
             Loading…
