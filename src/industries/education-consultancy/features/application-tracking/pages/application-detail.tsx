@@ -15,6 +15,7 @@ import {
   UserPlusIcon,
   FileTextIcon,
   ShieldCheckIcon,
+  CircleIcon,
 } from "@/components/icons";
 import { toast } from "sonner";
 import { Card, CardContent } from "@/components/ui/card";
@@ -48,6 +49,7 @@ import { shouldHandleNavKey } from "../../record-preview/lib/nav";
 import { CARD_FRAME } from "../../lead-detail/ui";
 import { addedLabel } from "../../lead-detail/left-column";
 import { DetailRow } from "../../lead-detail/details";
+import { statusTint } from "../../lead-detail/lib/status-tint";
 import { RailSection } from "../../lead-detail/right-rail";
 import type { Application, ApplicationStage, Lead } from "@/types/database";
 import type { LeadActivity } from "@/lib/supabase/queries";
@@ -72,6 +74,8 @@ interface ApplicationDetailPageProps {
   application: Application;
   stages: ApplicationStage[];
   fullLead: Lead | null;
+  /** EDGEX-271: the student's lead status (read-only), shown in the left column. */
+  leadStatus?: { name: string; color: string | null } | null;
   activityTimeline: LeadActivity[];
   canEdit: boolean;
   canDelete: boolean;
@@ -90,6 +94,7 @@ export function ApplicationDetailPage({
   application: initialApplication,
   stages,
   fullLead,
+  leadStatus = null,
   activityTimeline,
   canEdit,
   canDelete,
@@ -357,9 +362,16 @@ export function ApplicationDetailPage({
 
           {/* Created by: a property row like Assignee on the lead page, only when someone is recorded (EDGEX-216 D1).
               Notes are no longer here: they live in the Notes tab and the Overview's Notes section (EDGEX-216 B). */}
-          {createdBy && (
+          {(createdBy || leadStatus) && (
             <div className="mt-2.5 px-2.5" role="list" aria-label="Application properties">
-              <DetailRow icon={<UserPlusIcon />} label="Created by">{createdBy}</DetailRow>
+              {createdBy && <DetailRow icon={<UserPlusIcon />} label="Created by">{createdBy}</DetailRow>}
+              {/* EDGEX-271: the lead's status, read-only: deciding whether to drop an application needs it, and it was a trip to the lead and back. */}
+              {leadStatus && (
+                <DetailRow icon={<CircleIcon />} label="Lead status">
+                  <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: statusTint(leadStatus.color).dot }} aria-hidden />
+                  <span className="min-w-0 truncate" data-testid="lead-status-value">{leadStatus.name}</span>
+                </DetailRow>
+              )}
             </div>
           )}
 
