@@ -19,13 +19,19 @@ import type {
   TemplateContent,
 } from "./types";
 
+// EDGEX-275: a sender whose phone number Meta leaves out of the webhook (WhatsApp usernames) is known only by a
+// business-scoped user ID, "<2-letter country>.<alphanumerics>". Meta takes that in `recipient`; phone numbers go in `to`.
+// https://developers.facebook.com/documentation/business-messaging/whatsapp/business-scoped-user-ids
+type WAAddressee = { to: string } | { recipient: string };
+const addressee = (contactId: string): WAAddressee =>
+  /^[A-Z]{2}\./.test(contactId) ? { recipient: contactId } : { to: contactId };
+
 // Meta's actual template-message wire format (Cloud API `messages` endpoint,
 // type: "template"). Distinct from TemplateContent (our own input shape) —
 // this is what that input gets translated INTO for the provider call.
-interface WATemplatePayload {
+type WATemplatePayload = WAAddressee & {
   messaging_product: "whatsapp";
   recipient_type: "individual";
-  to: string;
   type: "template";
   template: {
     name: string;
@@ -35,13 +41,13 @@ interface WATemplatePayload {
       parameters: { type: string; text: string }[];
     }[];
   };
-}
+};
 
 function buildTemplatePayload(to: string, template: TemplateContent): WATemplatePayload {
   return {
     messaging_product: "whatsapp",
     recipient_type: "individual",
-    to,
+    ...addressee(to),
     type: "template",
     template: {
       name: template.name,
@@ -54,19 +60,18 @@ function buildTemplatePayload(to: string, template: TemplateContent): WATemplate
   };
 }
 
-interface WAMediaSendPayload {
+type WAMediaSendPayload = WAAddressee & {
   messaging_product: "whatsapp";
   recipient_type: "individual";
-  to: string;
   type: "image" | "document" | "audio" | "video";
   image?: { id: string; caption?: string };
   document?: { id: string; caption?: string; filename?: string };
   audio?: { id: string };
   video?: { id: string; caption?: string };
-}
+};
 
 function buildMediaPayload(to: string, media: { type: WAMediaSendPayload["type"]; providerMediaId: string; filename?: string }, caption: string): WAMediaSendPayload {
-  const base = { messaging_product: "whatsapp" as const, recipient_type: "individual" as const, to, type: media.type };
+  const base = { messaging_product: "whatsapp" as const, recipient_type: "individual" as const, ...addressee(to), type: media.type };
   switch (media.type) {
     case "document":
       return { ...base, document: { id: media.providerMediaId, caption: caption || undefined, filename: media.filename } };
@@ -92,7 +97,8 @@ const CAPABILITIES: ChannelCapabilities = {
 // WhatsApp Cloud API inbound payload shapes (simplified)
 interface WAContact {
   profile?: { name?: string };
-  wa_id?: string;
+  wa_id?: string; // the phone number; omitted when Meta can't share it
+  user_id?: string; // BSUID
 }
 // Meta's media object shape is identical across image/document/audio/video/sticker —
 // only `caption` and `filename` are type-specific (caption: image/document/video only;
@@ -107,7 +113,8 @@ interface WAMediaObject {
 }
 interface WAMessage {
   id: string;
-  from: string;
+  from?: string; // the phone number; omitted when Meta can't share it
+  from_user_id?: string; // BSUID
   timestamp: string;
   text?: { body?: string };
   image?: WAMediaObject;
@@ -231,16 +238,27 @@ export const whatsappAdapter: ChannelAdapter = {
         const contactMap: Record<string, WAContact> = {};
         for (const c of value.contacts ?? []) {
           if (c.wa_id) contactMap[c.wa_id] = c;
+          if (c.user_id) contactMap[c.user_id] = c;
         }
 
         const channelRef = value.metadata?.phone_number_id ?? "";
 
         for (const msg of value.messages) {
-          const contact = contactMap[msg.from];
+          const contact = contactMap[msg.from ?? msg.from_user_id ?? ""];
           const { attachments, caption } = extractMedia(msg);
+          // Phone first, so chats stored under a phone number keep matching; the BSUID only when there is no phone.
+          const phone = msg.from || contact?.wa_id;
+          const senderId = phone || msg.from_user_id || contact?.user_id || "";
+          if (!senderId) {
+            // Key NAMES only (never values): enough to see Meta's new shape from one log line.
+            logger.warn(
+              { channelRef, messageKeys: Object.keys(msg), contactKeys: Object.keys(value.contacts?.[0] ?? {}) },
+              "whatsapp: inbound message has no sender id"
+            );
+          }
           results.push({
-            externalContactId: msg.from,
-            contactPhone: `+${msg.from}`,
+            externalContactId: senderId,
+            contactPhone: phone ? `+${phone}` : null,
             contactDisplayName: contact?.profile?.name ?? null,
             providerMessageId: msg.id,
             providerTimestamp: new Date(parseInt(msg.timestamp, 10) * 1000).toISOString(),
@@ -312,7 +330,7 @@ export const whatsappAdapter: ChannelAdapter = {
         : {
             messaging_product: "whatsapp",
             recipient_type: "individual",
-            to: conversation.external_contact_id,
+            ...addressee(conversation.external_contact_id),
             type: "text",
             text: { body: content.text },
           };
