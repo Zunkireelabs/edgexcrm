@@ -335,3 +335,73 @@ describe("whatsappAdapter.parseInboundEvent — media descriptors (D1)", () => {
     expect(result.contentText).toBe("hello");
   });
 });
+
+describe("EDGEX-275 — senders without a phone number (Meta's business-scoped user IDs)", () => {
+  const BSUID = "US.13491208655302741918";
+
+  beforeEach(() => {
+    process.env.INBOX_WHATSAPP_ENABLED = "true";
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    delete process.env.INBOX_WHATSAPP_ENABLED;
+  });
+
+  const payload = (contact: Record<string, unknown>, sender: Record<string, unknown>) => ({
+    entry: [{ changes: [{ value: {
+      metadata: { phone_number_id: "763071190215976" },
+      contacts: [contact],
+      messages: [{ id: "wamid.1", timestamp: "1750000000", type: "text", text: { body: "hi test" }, ...sender }],
+    } }] }],
+  });
+  const parse = (contact: Record<string, unknown>, sender: Record<string, unknown>) =>
+    whatsappAdapter.parseInboundEvent(payload(contact, sender))[0];
+
+  it("old shape (from + wa_id) is unchanged", () => {
+    const m = parse({ wa_id: "9779818000000", profile: { name: "Ram" } }, { from: "9779818000000" });
+    expect(m).toMatchObject({ externalContactId: "9779818000000", contactPhone: "+9779818000000", contactDisplayName: "Ram" });
+  });
+
+  it("new shape with the phone still shared: the phone stays the sender id", () => {
+    const m = parse({ wa_id: "9779818000000", user_id: BSUID }, { from: "9779818000000", from_user_id: BSUID });
+    expect(m).toMatchObject({ externalContactId: "9779818000000", contactPhone: "+9779818000000" });
+  });
+
+  it("no `from` but contacts[].wa_id: uses wa_id", () => {
+    const m = parse({ wa_id: "9779818000000", user_id: BSUID }, { from_user_id: BSUID });
+    expect(m).toMatchObject({ externalContactId: "9779818000000", contactPhone: "+9779818000000" });
+  });
+
+  it("no phone at all: the BSUID is the sender id, phone is null, the contact's name still pairs", () => {
+    const m = parse({ user_id: BSUID, profile: { name: "Ram" } }, { from_user_id: BSUID });
+    expect(m).toMatchObject({ externalContactId: BSUID, contactPhone: null, contactDisplayName: "Ram", contentText: "hi test" });
+  });
+
+  it("nothing usable: no crash, empty id, and one warning with key names only", async () => {
+    const { logger } = await import("@/lib/logger");
+    const warn = vi.spyOn(logger, "warn").mockImplementation(() => undefined as never);
+    const m = parse({ profile: { name: "Secret Name" } }, {});
+    expect(m).toMatchObject({ externalContactId: "", contactPhone: null });
+    expect(warn).toHaveBeenCalledTimes(1);
+    const logged = warn.mock.calls[0][0] as unknown as { messageKeys: string[]; contactKeys: string[] };
+    expect(logged.messageKeys).toContain("text");
+    expect(logged.contactKeys).toEqual(["profile"]);
+    expect(JSON.stringify(warn.mock.calls[0])).not.toMatch(/Secret Name|hi test/);
+  });
+
+  const template = { name: "intake", languageCode: "en" };
+  const media = { type: "image" as const, providerMediaId: "media-1" };
+  for (const [kind, content] of [["text", { text: "hello" }], ["template", { text: "x", template }], ["media", { text: "", media }]] as const) {
+    it(`${kind} reply: a BSUID goes in "recipient", a phone in "to"`, async () => {
+      for (const [id, field, other] of [[BSUID, "recipient", "to"], ["9779818000000", "to", "recipient"]] as const) {
+        const fetchMock = mockFetchOnce({ messages: [{ id: "wamid.out" }] });
+        await whatsappAdapter.sendMessage(CHANNEL, { ...CONVERSATION, external_contact_id: id }, content);
+        const body = JSON.parse((fetchMock.mock.calls[0] as [string, RequestInit])[1].body as string);
+        expect(body[field]).toBe(id);
+        expect(body).not.toHaveProperty(other);
+      }
+    });
+  }
+});

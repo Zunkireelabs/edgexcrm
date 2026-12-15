@@ -189,8 +189,10 @@ async function processOneEvent(
   evt: EventRow
 ): Promise<void> {
   const p = evt.payload;
-  if (!p.channel_id || !p.tenant_id || !p.external_contact_id || !p.provider_message_id) {
-    throw new Error("Invalid inbox.inbound_received payload: missing required fields");
+  const missing = (["channel_id", "tenant_id", "external_contact_id", "provider_message_id"] as const).filter((k) => !p[k]);
+  if (missing.length > 0) {
+    // Key names only, never values.
+    throw new Error(`Invalid inbox.inbound_received payload: missing required fields: ${missing.join(", ")}`);
   }
 
   const t0 = Date.now();
