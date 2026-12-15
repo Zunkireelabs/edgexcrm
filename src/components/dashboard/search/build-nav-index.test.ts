@@ -134,3 +134,26 @@ describe("buildNavIndex — Pipeline page (EDGEX-216)", () => {
     expect(hrefs).toContain("/inbox");
   });
 });
+
+describe("buildNavIndex — EDGEX-281 New Leads as a stage", () => {
+  const staging = [
+    { id: "n", name: "New Leads", slug: "new-leads" },
+    { id: "q", name: "Migration (QC)", slug: "migration-qc" },
+  ];
+  const find = (industryId: string, id: string) => buildNavIndex({ ...BASE, industryId, stagingLists: staging }).find((r) => r.id === id);
+
+  it("education: New Leads reads and routes like the other stages; Migration (QC) stays an Organize page", () => {
+    const nl = find("education_consultancy", "staging-n");
+    expect(nl?.label).toBe("New Leads");
+    expect(nl?.action).toEqual({ kind: "route", href: "/leads?list=new-leads" });
+    const qc = find("education_consultancy", "staging-q");
+    expect(qc?.label).toBe("Migration (QC) (Organize)");
+    expect(qc?.action).toEqual({ kind: "route", href: "/leads-organise/migration-qc" });
+  });
+
+  it("it_agency's own new-leads slug is unchanged", () => {
+    const nl = find("it_agency", "staging-n");
+    expect(nl?.label).toBe("New Leads (Organize)");
+    expect(nl?.action).toEqual({ kind: "route", href: "/leads-organise/new-leads" });
+  });
+});

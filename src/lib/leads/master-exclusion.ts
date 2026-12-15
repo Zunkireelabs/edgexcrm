@@ -18,13 +18,25 @@ export function namedStageListIds(tree: FilterTree | null | undefined): string[]
   return ids;
 }
 
-export function masterViewExcludeIds(
-  lists: ReadonlyArray<{ id: string; is_archive: boolean; is_staging?: boolean | null }>,
+/** EDGEX-281: the one place that says which list is the New Leads stage (education only; it_agency also has a `new-leads` slug). */
+export function isNewLeadsStage(industryId: string | null | undefined, list: { slug: string }): boolean {
+  return industryId === "education_consultancy" && list.slug === "new-leads";
+}
+
+/**
+ * `alwaysShow` (EDGEX-281): a staging list it matches is NOT hidden from the master view when `canSee(list.id)` is true, no `stage is_any_of` needed.
+ * Archives are never lifted by it. Without it the output is exactly as before.
+ */
+export function masterViewExcludeIds<L extends { id: string; is_archive: boolean; is_staging?: boolean | null }>(
+  lists: ReadonlyArray<L>,
   tree: FilterTree | null | undefined,
   canSee: (listId: string) => boolean,
+  alwaysShow?: (list: L) => boolean,
 ): string[] {
   const named = new Set(namedStageListIds(tree));
-  return lists.filter((l) => (l.is_archive || l.is_staging) && !(named.has(l.id) && canSee(l.id))).map((l) => l.id);
+  return lists
+    .filter((l) => (l.is_archive || l.is_staging) && !(named.has(l.id) && canSee(l.id)) && !(!l.is_archive && alwaysShow?.(l) && canSee(l.id)))
+    .map((l) => l.id);
 }
 
 /**
