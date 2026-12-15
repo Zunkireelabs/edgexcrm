@@ -4,7 +4,7 @@
 // 3 newest unread silently; later arrivals go on top with ONE ding per poll; closed cards stay closed; an emptied stack or an opened
 // panel stops old unread coming back; one website chat rings once; /inbox is quiet for chat messages. No DB, no network.
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, cleanup, act, screen, fireEvent, within } from "@testing-library/react";
+import { render, renderHook, cleanup, act, screen, fireEvent, within } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 
 const h = vi.hoisted(() => ({ toast: { info: vi.fn() }, push: vi.fn(), path: "/leads" }));
@@ -13,6 +13,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: h.push, refresh: v
 
 import { NotificationsDropdown } from "./notifications-dropdown";
 import { playDing } from "@/lib/ui/ding";
+import { STACK_MAX, useNotificationStack } from "./use-notification-stack";
 
 type N = { id: string; type: string; title: string; message: string; link: string | null; read_at: string | null; created_at: string };
 const base = Date.now();
@@ -58,7 +59,9 @@ beforeEach(() => {
       }
       return { ok: true, json: async () => ({}) };
     }
-    return { ok: true, json: async () => ({ data: { notifications: [...server], unread_count: server.filter((x) => !x.read_at).length } }) };
+    const onlyUnread = url.includes("unread=true");
+    const rows = [...server].sort((a, b) => (a.created_at < b.created_at ? 1 : -1)).filter((x) => !onlyUnread || !x.read_at).slice(0, 30);
+    return { ok: true, json: async () => ({ data: { notifications: rows, unread_count: server.filter((x) => !x.read_at).length } }) };
   }));
 });
 afterEach(() => {
@@ -70,6 +73,7 @@ afterEach(() => {
 
 const flush = () => act(async () => { await vi.advanceTimersByTimeAsync(0); });
 const poll = () => act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
+const setPath = (p: string) => { h.path = p; };
 const mount = async () => { const r = render(<NotificationsDropdown stack={stackProps()} />); await flush(); return r; };
 const cards = () => within(slot).queryAllByTestId("notification-card");
 const front = () => cards().find((c) => c.getAttribute("data-depth") === "0");
@@ -246,6 +250,107 @@ describe("website chat: no double ringing (education)", () => {
     expect(dings).toBe(1);
     expect(cards()).toHaveLength(1);
   });
+});
+
+describe("review fixes (EDGEX-285 round 2)", () => {
+  it("1: the Unread tab loading weeks-old unread ones does not ding", async () => {
+    server = Array.from({ length: 30 }, (_, i) => n(`r${i}`, -i, { read_at: iso(1) }));
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: /Notifications/ }));
+    await flush();
+    server = [...server, n("ancient", -60 * 24 * 30)];
+    fireEvent.click(screen.getByRole("button", { name: /^Unread/ }));
+    await flush();
+    await poll();
+    expect(dings).toBe(0);
+  });
+
+  const twoSameLinkPlusOther = () => [n("old", 1, { link: "/leads/same" }), n("new", 3, { link: "/leads/same" }), n("other", 2, { link: "/leads/o" })];
+
+  it("2a: closing the newest of a link does not bring its older sibling back after a refresh", async () => {
+    server = twoSameLinkPlusOther();
+    const first = await mount();
+    fireEvent.click(within(front()!).getByLabelText("Close notification")); // "new"
+    first.unmount();
+    await mount();
+    expect(cards().map((c) => c.textContent).join()).not.toContain("Title old");
+    expect(cards()).toHaveLength(1);
+    expect(reads).toEqual([]); // still unread in the bell
+  });
+
+  it("2b: opening the newest of a link does not bring its older sibling back after a refresh", async () => {
+    server = twoSameLinkPlusOther();
+    const first = await mount();
+    await act(async () => { fireEvent.click(within(front()!).getByRole("button", { name: "View lead" })); await vi.advanceTimersByTimeAsync(0); });
+    expect(reads).toEqual(["new"]);
+    first.unmount();
+    await mount();
+    expect(cards().map((c) => c.textContent).join()).not.toContain("Title old");
+    expect(cards()).toHaveLength(1);
+  });
+
+  it("3a: first load on /inbox shows no chat card, other types stay", async () => {
+    setPath("/inbox");
+    server = [n("c", 2, { type: "inbox.message_received", link: "/inbox?conversation=z" }), n("t", 1, { type: "task.assigned", link: "/tasks/1" })];
+    await mount();
+    expect(cards()).toHaveLength(1);
+    expect(front()).toHaveTextContent("Title t");
+  });
+
+  it("3b: going to /inbox removes a showing chat card but keeps the others, and does not empty the stack", async () => {
+    server = [n("c", 2, { type: "inbox.message_received", link: "/inbox?conversation=z" }), n("t", 1, { type: "task.assigned", link: "/tasks/1" })];
+    const { rerender } = await mount();
+    expect(cards()).toHaveLength(2);
+    setPath("/inbox");
+    rerender(<NotificationsDropdown stack={stackProps()} />);
+    await flush();
+    expect(cards()).toHaveLength(1);
+    expect(front()).toHaveTextContent("Title t");
+    expect(window.localStorage.getItem("edgex:notif-stack:t1:u1") ?? "").not.toContain('"since":"');
+  });
+
+  it("4: a different chat in the same poll still rings when only the other chat was covered by the pop-up", async () => {
+    await mount();
+    playDing(["conv-a"], "chat-popup");
+    expect(dings).toBe(1);
+    server = [
+      n("ma", 1, { type: "inbox.message_received", link: "/inbox?conversation=conv-a" }),
+      n("mb", 2, { type: "inbox.message_received", link: "/inbox?conversation=conv-b" }),
+    ];
+    await poll();
+    expect(dings).toBe(2);
+  });
+
+  it("5: a second tab's later save does not erase what the first tab closed", async () => {
+    const list = [n("a", 1, { link: "/a" }), n("b", 2, { link: "/b" }), n("c", 3, { link: "/c" }), n("d", 4, { link: "/d" })];
+    const args = { list, panelOpen: false, tenantId: "t1", userId: "u1" };
+    const tab2 = renderHook(() => useNotificationStack(args));
+    tab2.result.current.close("d"); // tab 2 saves once: its memory = {d}
+    await act(async () => {});
+    const tab1 = renderHook(() => useNotificationStack(args)); // tab 1 starts from storage
+    tab1.result.current.close("c"); // tab 1 closes c
+    await act(async () => {});
+    tab2.result.current.close("b"); // tab 2 (stale memory) closes b: must merge, not overwrite
+    await act(async () => {});
+    tab1.unmount();
+    tab2.unmount();
+    const after = renderHook(() => useNotificationStack(args)); // refresh
+    expect(after.result.current.shown.map((x) => x.id)).toEqual(["a"]);
+  });
+
+  it("6: a laptop clock 10 minutes fast does not hide cards that arrive after emptying the stack", async () => {
+    vi.setSystemTime(new Date(base + 10 * 60_000)); // laptop 10 min ahead of the server's created_at times
+    server = [n("a", 0)];
+    const first = await mount();
+    fireEvent.click(within(front()!).getByLabelText("Close notification")); // empties the stack
+    first.unmount();
+    server = [n("a", 0), n("fresh", 4)]; // 4 min after, still "in the past" for the fast laptop
+    await mount();
+    expect(cards()).toHaveLength(1);
+    expect(front()).toHaveTextContent("Title fresh");
+  });
+
+  it("STACK_MAX is 3", () => expect(STACK_MAX).toBe(3));
 });
 
 describe("other industries", () => {

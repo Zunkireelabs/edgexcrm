@@ -48,6 +48,8 @@ export function conversationKey(link: string | null): string | null {
   return m ? decodeURIComponent(m[1]) : null;
 }
 
+const maxIso = (a: string | null, b: string | null) => (a === null ? b : b === null ? a : a > b ? a : b);
+
 const byNewest = (a: Notification, b: Notification) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : 0);
 
 /** Several unread for the same link: only the newest. No link = never merged. */
@@ -75,23 +77,43 @@ export function useNotificationStack(opts: {
   const pathname = usePathname();
   const key = storageKey(tenantId, userId);
   const [shown, setShown] = useState<Notification[]>([]);
-  const storedRef = useRef<Stored | null>(null);
+  const storedRef = useRef<Stored>({ since: null, closed: [] });
   const seenRef = useRef<Set<string> | null>(null);
+  // Newest created_at ever seen (the SERVER's clock, never the laptop's) and the fixed newest of the first load.
+  const newestRef = useRef<string | null>(null);
+  const baselineRef = useRef<string | null>(null);
+  const listRef = useRef<Notification[]>([]);
   const shownRef = useRef<Notification[]>([]);
   const pathRef = useRef(pathname);
   pathRef.current = pathname;
 
-  const stored = () => (storedRef.current ??= load(key));
+  // Re-read storage before every use and merge (union of closed, later `since`), so another tab's saves are never erased.
+  // Storage blocked: load() is empty, so the in-memory copy still works for this visit.
+  const stored = () => {
+    const fresh = load(key);
+    const mem = storedRef.current;
+    storedRef.current = { since: maxIso(mem.since, fresh.since), closed: [...fresh.closed, ...mem.closed.filter((x) => !fresh.closed.includes(x))] };
+    return storedRef.current;
+  };
+  const watchingInbox = () =>
+    pathRef.current.startsWith("/inbox") && typeof document !== "undefined" && document.visibilityState === "visible";
   const setShownBoth = useCallback((next: Notification[]) => {
     shownRef.current = next;
     setShown(next);
   }, []);
   const stamp = useCallback(() => {
     const s = stored();
-    s.since = new Date().toISOString();
+    if (newestRef.current !== null) s.since = maxIso(s.since, newestRef.current);
     save(key, s);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
+
+  // Going to /inbox with the tab visible: chat cards go (other types stay). This is not "emptying the stack".
+  useEffect(() => {
+    if (!watchingInbox()) return;
+    const next = shownRef.current.filter((n) => n.type !== CHAT_TYPE);
+    if (next.length !== shownRef.current.length) setShownBoth(next);
+  }, [pathname, setShownBoth]);
 
   // The bell panel replaces the cards: opening clears them, and old unread ones may not come back afterwards.
   const wasOpen = useRef(false);
@@ -107,22 +129,29 @@ export function useNotificationStack(opts: {
     const s = stored();
     const unread = list.filter((n) => !n.read_at);
     const unreadIds = new Set(unread.map((n) => n.id));
+    listRef.current = list;
+    for (const n of list) newestRef.current = maxIso(newestRef.current, n.created_at);
 
     if (seenRef.current === null) {
       // First load after opening EdgeX: the 3 newest unread, no sound. Everything in this list counts as "already known".
       seenRef.current = new Set(list.map((n) => n.id));
-      const eligible = unread.filter((n) => !s.closed.includes(n.id) && (s.since === null || n.created_at > s.since));
+      baselineRef.current = newestRef.current;
+      const eligible = unread.filter(
+        (n) => !s.closed.includes(n.id) && (s.since === null || n.created_at > s.since) && !(n.type === CHAT_TYPE && watchingInbox()),
+      );
       setShownBoth(panelOpen ? [] : onePerLink(eligible).slice(0, STACK_MAX));
       return;
     }
 
     const seen = seenRef.current;
-    const fresh = unread.filter((n) => !seen.has(n.id) && !s.closed.includes(n.id));
+    // "New" also means newer than the first load: the Unread tab loads the newest 30 UNREAD, which can be weeks old.
+    const baseline = baselineRef.current;
+    const fresh = unread.filter((n) => !seen.has(n.id) && !s.closed.includes(n.id) && (baseline === null || n.created_at > baseline));
     list.forEach((n) => seen.add(n.id));
 
     // On /inbox with the tab visible the person is looking at the chat: no card, no sound for chat messages.
-    const watchingInbox = pathRef.current.startsWith("/inbox") && typeof document !== "undefined" && document.visibilityState === "visible";
-    const wanted = fresh.filter((n) => !(n.type === CHAT_TYPE && watchingInbox));
+    const inbox = watchingInbox();
+    const wanted = fresh.filter((n) => !(n.type === CHAT_TYPE && inbox));
 
     // One ding per poll. A chat message rings only when it is not muted and the pop-up has not just rung for the same chat.
     let muted = false;
@@ -156,9 +185,12 @@ export function useNotificationStack(opts: {
   const remove = useCallback(
     (id: string, remember: boolean) => {
       const s = stored();
-      if (remember) s.closed = [...s.closed.filter((x) => x !== id), id];
+      // The card stood for every unread notification with the same link: they stay unread in the bell but do not come back as cards.
+      const card = shownRef.current.find((n) => n.id === id);
+      const covered = [id, ...(card?.link ? listRef.current.filter((n) => !n.read_at && n.link === card.link).map((n) => n.id) : [])];
+      if (remember || covered.length > 1) s.closed = [...s.closed.filter((x) => !covered.includes(x)), ...covered];
       const next = shownRef.current.filter((n) => n.id !== id);
-      if (next.length === 0) s.since = new Date().toISOString();
+      if (next.length === 0 && newestRef.current !== null) s.since = maxIso(s.since, newestRef.current);
       save(key, s);
       setShownBoth(next);
     },

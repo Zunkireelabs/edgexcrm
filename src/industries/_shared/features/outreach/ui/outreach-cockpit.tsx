@@ -22,7 +22,7 @@ export function OutreachCockpit({ role, currentUserId, industryId }: OutreachCoc
   const [channel, setChannel] = useState<OutreachChannel>("email");
 
   return (
-    <div className="flex flex-col h-[calc(100vh-90px)] gap-4">
+    <div className="flex flex-col h-[calc(100vh_-_90px_-_var(--notification-stack-h,0px))] gap-4">
       <PageTitle
         description="Sequenced follow-ups — reviewed and sent by your team, or sent automatically via EdgeX."
         actions={

@@ -9,13 +9,17 @@ const RING_WINDOW_MS = 30_000;
 const rang = new Map<string, { at: number; by: DingSource }>();
 const asList = (key?: string | string[]) => (key === undefined ? [] : Array.isArray(key) ? key : [key]);
 
-/** True when any of these keys rang from a source other than `by` in the last 30s. */
+/** True when EVERY key rang from a source other than `by` in the last 30s (a new chat in the same batch still rings). */
 export function recentlyRang(key: string | string[], by: DingSource): boolean {
   const now = Date.now();
-  return asList(key).some((k) => {
-    const r = rang.get(k);
-    return !!r && r.by !== by && now - r.at < RING_WINDOW_MS;
-  });
+  const keys = asList(key);
+  return (
+    keys.length > 0 &&
+    keys.every((k) => {
+      const r = rang.get(k);
+      return !!r && r.by !== by && now - r.at < RING_WINDOW_MS;
+    })
+  );
 }
 
 /** Records keys as rung (when another sound already covers them) without playing anything. */
@@ -27,7 +31,7 @@ export function noteRang(key: string | string[], by: DingSource): void {
 
 /**
  * A short, soft two-note chime. Never throws: browsers only allow sound after the person has clicked on the page once.
- * With a `key` (e.g. a conversation id) and its `source`: skipped when another source rang that key in the last 30s, otherwise rings and remembers it.
+ * With a `key` (e.g. a conversation id) and its `source`: skipped when another source rang every key in the last 30s, otherwise rings and remembers it.
  */
 export function playDing(key?: string | string[], by?: DingSource) {
   if (key !== undefined && by) {
