@@ -8,7 +8,7 @@ import { checkApplicationsReadiness, applicationsGateApplies } from "@/lib/leads
 import { apiSuccess, apiUnauthorized, apiForbidden, apiNotFound, apiError } from "@/lib/api/response";
 import { humanizeIntakeValue } from "@/components/dashboard/lead/activities/lead-activity-labels";
 import { flattenReadiness } from "@/industries/education-consultancy/features/record-preview/lib/readiness";
-import { affiliateLabel, creationHow, heardFromLabel, ensureCreationEvent, isCreationAudit } from "@/industries/education-consultancy/features/record-preview/lib/creation-event";
+import { affiliateLabel, creationHow, heardFromLabel, ensureCreationEvent, isCreationAudit, splitReferrer } from "@/industries/education-consultancy/features/record-preview/lib/creation-event";
 import { pickIntake } from "@/industries/education-consultancy/features/record-preview/lib/study-plan";
 import type { PreviewActivity } from "@/industries/education-consultancy/features/record-preview/use-preview-data";
 import { describeAuditEvent } from "@/components/dashboard/lead/activities/describe-audit-event";
@@ -67,7 +67,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
     db.fromGlobal("lead_notes").select("id, content, user_id, user_email, created_at").eq("lead_id", id).order("created_at", { ascending: false }).limit(feedLimit),
     db.from("lead_activities").select("id, user_id, activity_type, subject, description, email_subject, created_at").eq("lead_id", id).order("created_at", { ascending: false }).limit(feedLimit),
     db.from("audit_logs").select("id, action, entity_type, changes, user_id, created_at").eq("entity_id", id).eq("entity_type", "lead").order("created_at", { ascending: false }).limit(feedLimit),
-    db.from("audit_logs").select("id, action, entity_type, changes, user_id, created_at").eq("entity_id", id).eq("entity_type", "lead").order("created_at", { ascending: true }).limit(1),
+    db.from("audit_logs").select("id, action, entity_type, changes, user_id, created_at").eq("entity_id", id).eq("entity_type", "lead").order("created_at", { ascending: true }).limit(5),
     db.from("applications").select("id, university_name, program_name, intake_term, status, stage_id, stage_changed_at", { count: "exact" }).eq("lead_id", id).is("deleted_at", null).order("created_at", { ascending: false }),
     checkApplicationsReadiness(raw, auth.tenantId, id),
     db.from("consent_templates").select("is_active").maybeSingle(),
@@ -154,14 +154,22 @@ export async function GET(request: NextRequest, context: RouteContext) {
   const creationRow = [...auditRows, ...firstAuditRows]
     .filter((r) => isCreationAudit(describeAuditEvent(r, (uid) => nameOf(uid)).kind, r.changes))
     .sort((x, y) => String(x.created_at).localeCompare(String(y.created_at)))[0];
+  const { referredBy, campaign } = splitReferrer(
+    { medium: leadRow.intake_medium as string | null, source: leadRow.intake_source as string | null },
+    leadRow.intake_campaign as string | null,
+  );
   const feed = ensureCreationEvent(feedCandidates, {
     createdAt: leadRow.created_at as string,
     sourceLabel,
+    // The creation row is the oldest audit row (audits are written async, so it may not be the very first: we read the 5 oldest).
+    // "Added by: not recorded" is only said when both audit reads worked.
+    historyComplete: !audits.error && !firstAudit.error,
     detail: {
       how: creationRow ? creationHow(creationRow.changes) : null,
       source: sourceLabel,
+      referredBy,
       channel: leadRow.intake_medium ? humanizeIntakeValue(leadRow.intake_medium as string) : null,
-      campaign: (leadRow.intake_campaign as string | null) ?? null,
+      campaign,
       heardFrom,
       affiliate,
     },

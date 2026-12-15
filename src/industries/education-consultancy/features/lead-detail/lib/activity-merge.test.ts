@@ -22,7 +22,7 @@ describe("mergeFeed", () => {
   it("ALWAYS has the creation event, even for a lead with no audit rows", () => {
     const feed = mergeFeed(base);
     expect(feed).toHaveLength(1);
-    expect(feed[0]).toMatchObject({ kind: "created", verb: "created the lead", source: "Website form", at: base.leadCreatedAt });
+    expect(feed[0]).toMatchObject({ kind: "created", verb: "created", source: "Lead", object: "· Source: Website form", at: base.leadCreatedAt });
   });
 
   it("never has two creation events: an audit creation row wins over the synthetic one", () => {
@@ -38,7 +38,38 @@ describe("mergeFeed", () => {
         changes: { is_first: { old: null, new: true }, form_name: { old: null, new: "UK Intake" }, created_via: { old: null, new: "public_form" } } })],
     });
     expect(feed.find((f) => f.kind === "created")).toMatchObject({
-      verb: "created the lead", object: "via the UK Intake form · Source: Website form · Channel: Paid · Campaign: UK Intake",
+      source: "Lead", verb: "created", object: "via the UK Intake form · Source: Website form · Channel: Paid · Campaign: UK Intake",
+    });
+  });
+
+  describe("who added the lead (EDGEX-282)", () => {
+    const line = (feed: ReturnType<typeof mergeFeed>) => { const e = feed.find((f) => f.kind === "created")!; return `${e.actor_name ?? e.source} ${e.verb} ${e.object ?? ""}`.trim(); };
+    const referral = { ...base, sourceLabel: "Referral" };
+    const filler = (n: number) => Array.from({ length: n }, (_, k) => audit({ id: `u${k}`, created_at: at(11, 1, 1, k), changes: { stage_id: { old: "a", new: "b" } } }));
+
+    it("nobody recorded and the whole history loaded: 'Lead created · Source: Referral · Added by: not recorded'", () => {
+      const out = mergeFeed({ ...referral, auditsComplete: true });
+      expect(line(out)).toBe("Lead created · Source: Referral · Added by: not recorded");
+      expect(line(out)).not.toContain("Referral created");
+    });
+    it("50 loaded rows and no creation row: the creation row may just not be loaded, so no 'Added by'", () => {
+      const out = mergeFeed({ ...referral, audits: filler(50), auditsComplete: false });
+      expect(line(out)).toBe("Lead created · Source: Referral");
+      expect(out.filter((f) => f.kind === "created")).toHaveLength(1);
+    });
+    it("a person-less creation row that was seen says 'not recorded' even when the history is long", () => {
+      const out = mergeFeed({ ...referral, audits: [audit({ id: "c", action: "created", user_id: null as unknown as string, created_at: at(10, 19, 9) })], auditsComplete: false });
+      expect(line(out)).toBe("Lead created · Source: Referral · Added by: not recorded");
+    });
+    it("a person is recorded: 'Gita Karki created the lead' as today", () => {
+      const out = mergeFeed({ ...referral, audits: [audit({ id: "c", action: "created", created_at: at(10, 19, 9), changes: { created_via: { old: null, new: "manual" } } })], auditsComplete: true });
+      expect(line(out)).toBe("Gita Karki created the lead manually · Source: Referral");
+    });
+    it("check-in referral: 'Referred by' replaces 'Campaign'; any other referral keeps 'Campaign'", () => {
+      const checkIn = mergeFeed({ ...referral, auditsComplete: true, intakeChannel: "Check in", intakeCampaign: "Ram Sharma", intakeMediumRaw: "check_in", intakeSourceRaw: "referral" });
+      expect(line(checkIn)).toBe("Lead created · Source: Referral · Referred by: Ram Sharma · Channel: Check in · Added by: not recorded");
+      const other = mergeFeed({ ...referral, auditsComplete: true, intakeChannel: "Paid", intakeCampaign: "Spring promo", intakeMediumRaw: "paid", intakeSourceRaw: "referral" });
+      expect(line(other)).toBe("Lead created · Source: Referral · Channel: Paid · Campaign: Spring promo · Added by: not recorded");
     });
   });
 
