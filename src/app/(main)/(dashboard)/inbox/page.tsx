@@ -4,6 +4,7 @@ import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { InboxUI } from "@/components/dashboard/inbox/InboxUI";
 import { isInboxScopeRestricted, resolveInboxLeadScope, restrictedConversationFilter, visibleLeadIdsAmong } from "@/lib/inbox/scope";
 import { canSeeNav } from "@/lib/api/permissions";
+import { attachLeadStages } from "@/lib/inbox/lead-stage";
 
 export default async function InboxPage() {
   const tenantData = await getCurrentUserTenant();
@@ -45,6 +46,7 @@ export default async function InboxPage() {
 
   let channelsResult: { data: unknown[] | null };
   let conversationsResult: { data: unknown[] | null };
+  let visibleIds: string[] | null = null; // null = unrestricted (EDGEX-277 Stage tag)
 
   if (isInboxScopeRestricted(scope)) {
     const { data: candidateRows } = await supabase
@@ -64,6 +66,7 @@ export default async function InboxPage() {
       candidateLeadIds
     );
 
+    visibleIds = visibleLeadIds;
     // Leads they can see, plus every website chat when they can open the Inbox (readable by all Inbox users).
     const filter = restrictedConversationFilter(visibleLeadIds, canSeeNav(tenantData.permissions, "/inbox"));
 
@@ -85,7 +88,12 @@ export default async function InboxPage() {
     status: string;
   }>;
 
-  const conversations = (conversationsResult.data ?? []) as Array<Record<string, unknown>>;
+  const conversations = await attachLeadStages((conversationsResult.data ?? []) as Array<Record<string, unknown>>, {
+    db: supabase,
+    tenantId,
+    role: tenantData.role,
+    visibleLeadIds: visibleIds,
+  });
 
   return (
     <div className="flex flex-col h-[calc(100vh-90px)]">

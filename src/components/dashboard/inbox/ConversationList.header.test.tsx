@@ -108,10 +108,10 @@ describe("Inbox rows (EDGEX-218 part 2d)", () => {
     expect(container.querySelector(".bg-muted")).toBeNull();
   });
 
-  it("unread rows show a count, and a linked lead is a muted icon with a tooltip", () => {
+  it("unread rows show a count, and a linked lead shows a Lead tag with a tooltip", () => {
     show({ conversations: [row({ id: "a", unread_count: 3, lead_id: "L1" })] });
     expect(screen.getByTestId("unread-count")).toHaveTextContent("3");
-    expect(screen.getByRole("img", { name: "Linked to lead" })).toHaveAttribute("title", "Linked to lead");
+    expect(screen.getByTitle("Lead · no Stage yet")).toHaveTextContent("Lead");
   });
 
   it("tags use the shared StatusDot tones; AI replying uses the AI badge", () => {
