@@ -10,6 +10,7 @@ import { createServiceClient } from "@/lib/supabase/server";
 import { messagePreview } from "./message-preview";
 import { logger } from "@/lib/logger";
 import { normalizeEmail, normalizePhone } from "@/lib/leads/dedup";
+import { parseStoredPhone } from "@/lib/phone-utils";
 import { NotificationTypes, upsertThreadNotification } from "@/lib/notifications";
 import { resolveInboundRecipients } from "@/lib/inbox/inbound-recipients";
 import { aiReplyServerEnabled, readAiReplyConfig } from "@/lib/inbox/ai-reply/config";
@@ -490,9 +491,11 @@ function buildSeparatorRobustSuffixRegex(digits: string): string {
   return `${digitPattern}[^0-9]*$`;
 }
 
-// Decision D: match incoming phone to exactly ONE existing lead by trailing digits.
+// Decision D: match incoming phone to exactly ONE existing lead by trailing digits AND country code
+// (EDGEX-279: +91 7624807563 must not link to +977-07624807563). Bare stored numbers count as the
+// default dial code (+977, not tenant-specific), like parseStoredPhone everywhere else.
 // 0 matches or >1 matches → null (never auto-create).
-async function resolveLeadByPhone(
+export async function resolveLeadByPhone(
   supabase: Awaited<ReturnType<typeof createServiceClient>>,
   tenantId: string,
   rawPhone: string | null
@@ -508,16 +511,19 @@ async function resolveLeadByPhone(
   const suffix = allDigits.length >= 10 ? allDigits.slice(-10) : allDigits;
   if (suffix.length < 7) return null;
 
-  const { data: matches } = await supabase
+  const { data: candidates } = await supabase
     .from("leads")
-    .select("id")
+    .select("id, phone")
     .eq("tenant_id", tenantId)
     .is("deleted_at", null)
     .eq("is_final", true)
     .filter("phone", "match", buildSeparatorRobustSuffixRegex(suffix));
 
-  if (!matches || matches.length !== 1) return null;
-  return (matches[0] as { id: string }).id;
+  const senderDial = parseStoredPhone(normalized).dialCode;
+  const sameCountry = ((candidates ?? []) as { id: string; phone: string | null }[]).filter(
+    (c) => c.phone && parseStoredPhone(c.phone).dialCode === senderDial
+  );
+  return sameCountry.length === 1 ? sameCountry[0].id : null;
 }
 
 // Web chat: match an incoming email to exactly ONE existing lead via the generated
