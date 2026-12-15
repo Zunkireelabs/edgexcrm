@@ -158,7 +158,7 @@ export function ApplicationsWorkspace({
   // ── toolbar state: the URL is the source of truth (?f= ?q= ?sort= ?tab=) ──────────────────────
   const fieldCtx = useMemo(() => ({ tz: "UTC", now: new Date(0), industryId: "education_consultancy", permissions: {} }), []);
   const registry = useMemo(() => applicationFields(fieldCtx), [fieldCtx]);
-  const { tree, displayTree, setTree } = useAdvancedFilters(registry);
+  const { tree, displayTree, setTree } = useAdvancedFilters(registry, null, { serverProps: true }); // board, title count and filter error are server props: the write must be a router.replace (EDGEX-283)
   const urlState = useMemo(
     () => decodeApplicationParams({ q: searchParams.get("q") ?? undefined, sort: searchParams.get("sort") ?? undefined, tab: searchParams.get("tab") ?? undefined }, fieldCtx),
     [searchParams, fieldCtx],
@@ -379,7 +379,11 @@ export function ApplicationsWorkspace({
         >
           {(() => {
             const n = `${board.total.toLocaleString()}${board.truncated ? "+" : ""}`;
-            return filtersActive && tabCounts ? `${n} of ${tabCounts[tab].toLocaleString()}${totals.truncated ? "+" : ""}` : n;
+            if (!(filtersActive && tabCounts)) return n;
+            const t = tabCounts[tab];
+            // "190 of 239 · 49 hidden by filters": only when both numbers are exact (a truncated read is a lower bound) and something is hidden.
+            const hidden = totals.degraded || board.truncated || totals.truncated ? 0 : t - board.total;
+            return `${n} of ${t.toLocaleString()}${totals.truncated ? "+" : ""}${hidden > 0 ? ` · ${hidden.toLocaleString()} hidden by filters` : ""}`;
           })()}
         </span>
         <div className="flex-1" />

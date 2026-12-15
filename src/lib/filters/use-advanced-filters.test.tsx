@@ -10,7 +10,7 @@ const { toastError } = vi.hoisted(() => ({ toastError: vi.fn() }));
 vi.mock("sonner", () => ({ toast: { error: toastError } }));
 
 // A stand-in for Next's patched history: replaceState updates window.location AND notifies useSearchParams (Next dispatches
-// ACTION_RESTORE for the same purpose). router.replace is used ONLY for `navigate` writes (EDGEX-259); every other write
+// ACTION_RESTORE for the same purpose). router.replace is used ONLY for `navigate` writes (EDGEX-259) and `serverProps` hooks (EDGEX-283); every other write
 // must stay on replaceState, which the tests below pin.
 const listeners = new Set<() => void>();
 const realReplace = window.history.replaceState.bind(window.history);
@@ -169,7 +169,7 @@ describe("useAdvancedFilters: instant tick + one debounced URL write (EDGEX-239)
     expect(routerReplace).toHaveBeenCalledWith("/leads", { scroll: false });
   });
 
-  it("a consumer that fetches from the URL tree (Leads / Applications do) refetches once per burst, after the write", () => {
+  it("a consumer that fetches from the URL tree (Leads does; Applications reads server props, see serverProps below) refetches once per burst, after the write", () => {
     const fetcher = vi.fn();
     const api = { current: null as ReturnType<typeof useAdvancedFilters> | null };
     function Consumer({ onHook }: { onHook: (h: ReturnType<typeof useAdvancedFilters>) => void }) {
@@ -203,5 +203,53 @@ describe("useAdvancedFilters: instant tick + one debounced URL write (EDGEX-239)
     act(() => { vi.advanceTimersByTime(FILTER_URL_DEBOUNCE_MS); });
     expect(replaceSpy).toHaveBeenCalledTimes(2); // a later edit is written normally
     expect(urlF()).toBe(encodeFilterTree(tree("a", "b")));
+  });
+});
+
+describe("useAdvancedFilters: serverProps (EDGEX-283)", () => {
+  const hook = () => renderHook(() => useAdvancedFilters(registry, null, { serverProps: true }));
+
+  it("a burst of ticks is exactly ONE router.replace ~500ms after the last, and no replaceState; the ticks still show at once", () => {
+    realReplace(null, "", "/leads?page=3");
+    const { result } = hook();
+    act(() => result.current.setTree(tree("a"), { deleteParams: ["page"] }));
+    expect(result.current.displayTree).toEqual(tree("a"));
+    act(() => { vi.advanceTimersByTime(300); });
+    act(() => result.current.setTree(tree("a", "b"), { deleteParams: ["page"] }));
+    act(() => { vi.advanceTimersByTime(FILTER_URL_DEBOUNCE_MS - 1); });
+    expect(routerReplace).not.toHaveBeenCalled();
+    act(() => { vi.advanceTimersByTime(1); });
+    expect(routerReplace).toHaveBeenCalledTimes(1);
+    expect(routerReplace).toHaveBeenCalledWith(`/leads?${FILTER_PARAM}=${encodeURIComponent(encodeFilterTree(tree("a", "b")))}`, { scroll: false });
+    expect(replaceSpy).not.toHaveBeenCalled();
+    expect(result.current.tree).toEqual(tree("a", "b"));
+  });
+
+  it("a removal is written at once (still a router.replace)", () => {
+    const { result } = hook();
+    act(() => result.current.setTree(tree("a", "b"), { immediate: true }));
+    routerReplace.mockClear();
+    act(() => result.current.setTree(EMPTY_TREE));
+    expect(routerReplace).toHaveBeenCalledTimes(1);
+    expect(routerReplace).toHaveBeenCalledWith("/leads", { scroll: false });
+    expect(replaceSpy).not.toHaveBeenCalled();
+  });
+
+  it("unmounting with a pending tick does not navigate (it would pull the person back to the page)", () => {
+    const { result, unmount } = hook();
+    act(() => result.current.setTree(tree("a")));
+    unmount();
+    act(() => { vi.advanceTimersByTime(FILTER_URL_DEBOUNCE_MS * 2); });
+    expect(routerReplace).not.toHaveBeenCalled();
+    expect(replaceSpy).not.toHaveBeenCalled();
+    expect(urlF()).toBeNull();
+  });
+
+  it("flushPendingFilters (popover closed) writes the pending tick now, as a router.replace", () => {
+    const { result } = hook();
+    act(() => result.current.setTree(tree("a")));
+    act(() => flushPendingFilters());
+    expect(routerReplace).toHaveBeenCalledTimes(1);
+    expect(replaceSpy).not.toHaveBeenCalled();
   });
 });
