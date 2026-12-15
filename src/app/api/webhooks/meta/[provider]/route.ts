@@ -188,6 +188,7 @@ export async function POST(
           external_contact_id: msg.externalContactId,
           contact_phone: msg.contactPhone,
           contact_display_name: msg.contactDisplayName,
+          contact_bsuid: msg.contactBsuid ?? null,
           provider_message_id: msg.providerMessageId,
           provider_timestamp: msg.providerTimestamp,
           content_text: msg.contentText,

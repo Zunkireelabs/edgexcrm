@@ -22,6 +22,9 @@ import { resolveAndStoreAttachments } from "./media";
 import type { InboundMediaDescriptor, StatusEventResult } from "./adapters/types";
 import { applyStatusUpdate } from "./status";
 
+// A BSUID is letters/digits/dots ("NP.1763…"); anything else is never put into a PostgREST filter string.
+const BSUID_SAFE = /^[A-Za-z0-9._-]+$/;
+
 interface InboundEventPayload {
   channel_id: string;
   tenant_id: string;
@@ -31,6 +34,8 @@ interface InboundEventPayload {
   /** Present for web chat (Chatwoot); absent on events queued before this field existed. */
   contact_email?: string | null;
   contact_display_name: string | null;
+  /** WhatsApp BSUID when Meta sent one (EDGEX-276); absent on older events and other providers. */
+  contact_bsuid?: string | null;
   provider_message_id: string;
   provider_timestamp: string | null;
   /** ms epoch when the Chatwoot webhook reached this server (timing logs only; absent on older events). */
@@ -204,12 +209,42 @@ async function processOneEvent(
   };
 
   // 1. find-or-create conversation
-  const { data: existingConv } = await supabase
+  const CONV_COLS = "id, lead_id, unread_count, assigned_to_user_id, assignee_type, ai_autonomy, contact_phone, contact_display_name, meta, external_contact_id";
+  let { data: existingConv } = await supabase
     .from("conversations")
-    .select("id, lead_id, unread_count, assigned_to_user_id, assignee_type, ai_autonomy, contact_phone, contact_display_name, meta")
+    .select(CONV_COLS)
     .eq("channel_id", p.channel_id)
     .eq("external_contact_id", p.external_contact_id)
     .maybeSingle();
+
+  // EDGEX-276: the same WhatsApp person can arrive once with a phone and once with only a BSUID. Find their
+  // chat by BSUID (keyed by it, or remembered in meta.wa_bsuid) so they never get a second one.
+  const bsuid = p.contact_bsuid && BSUID_SAFE.test(p.contact_bsuid) ? p.contact_bsuid : null;
+  let convMeta: Record<string, unknown> = {};
+  if (!existingConv && bsuid) {
+    const { data: byBsuid } = await supabase
+      .from("conversations")
+      .select(CONV_COLS)
+      .eq("tenant_id", p.tenant_id)
+      .eq("channel_id", p.channel_id)
+      .or(`external_contact_id.eq.${bsuid},meta->>wa_bsuid.eq.${bsuid}`)
+      .order("last_message_at", { ascending: false, nullsFirst: false })
+      .limit(1)
+      .maybeSingle();
+    existingConv = byBsuid;
+    const found = byBsuid as typeof byBsuid & { id: string; external_contact_id: string; meta: Record<string, unknown> | null } | null;
+    if (found && found.external_contact_id === bsuid && p.contact_phone && p.external_contact_id !== bsuid) {
+      // Chat was opened under the BSUID; now we know the phone, so key it by the phone like every other chat.
+      const upgradedMeta = { ...(found.meta ?? {}), wa_bsuid: bsuid };
+      const { error: upErr } = await supabase
+        .from("conversations")
+        .update({ external_contact_id: p.external_contact_id, contact_phone: p.contact_phone, meta: upgradedMeta })
+        .eq("id", found.id)
+        .eq("tenant_id", p.tenant_id);
+      if (upErr) logger.warn({ conversationId: found.id, code: upErr.code }, "inbox: could not upgrade BSUID chat to its phone number");
+      else existingConv = { ...found, meta: upgradedMeta, external_contact_id: p.external_contact_id };
+    }
+  }
 
   let conversationId: string;
   let currentUnread = 0;
@@ -221,6 +256,7 @@ async function processOneEvent(
   if (existingConv) {
     const c = existingConv as { id: string; lead_id: string | null; unread_count: number; assigned_to_user_id: string | null; assignee_type: string; ai_autonomy: string };
     convAiAutonomy = c.ai_autonomy;
+    convMeta = ((existingConv as { meta?: Record<string, unknown> | null }).meta ?? {}) as Record<string, unknown>;
     conversationId = c.id;
     currentUnread = c.unread_count;
     convLeadId = c.lead_id;
@@ -267,7 +303,7 @@ async function processOneEvent(
         contact_phone: p.contact_phone ?? null,
         contact_display_name: p.contact_display_name ?? null,
         // Web chat visitors often give an email, not a phone: keep it on the conversation.
-        ...(p.contact_email ? { meta: { contact_email: p.contact_email } } : {}),
+        ...(p.contact_email || bsuid ? { meta: { ...(p.contact_email ? { contact_email: p.contact_email } : {}), ...(bsuid ? { wa_bsuid: bsuid } : {}) } } : {}),
         lead_id: resolvedLeadId,
         unread_count: 0,
         last_message_at: p.provider_timestamp ?? new Date().toISOString(),
@@ -416,6 +452,8 @@ async function processOneEvent(
       last_message_at: p.provider_timestamp ?? new Date().toISOString(),
       last_message_preview: messagePreview(p.content_text, p.attachments),
       last_message_direction: "inbound",
+      // Remember the BSUID on the chat (merged, never dropping contact_email etc.); same write, no extra round trip.
+      ...(bsuid && convMeta.wa_bsuid !== bsuid ? { meta: { ...convMeta, wa_bsuid: bsuid } } : {}),
     })
     .eq("id", conversationId)
     .eq("tenant_id", p.tenant_id)

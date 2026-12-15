@@ -260,6 +260,7 @@ export const whatsappAdapter: ChannelAdapter = {
             externalContactId: senderId,
             contactPhone: phone ? `+${phone}` : null,
             contactDisplayName: contact?.profile?.name ?? null,
+            contactBsuid: msg.from_user_id || contact?.user_id || null,
             providerMessageId: msg.id,
             providerTimestamp: new Date(parseInt(msg.timestamp, 10) * 1000).toISOString(),
             contentText: msg.text?.body ?? caption,

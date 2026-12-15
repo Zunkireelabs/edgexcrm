@@ -359,6 +359,12 @@ describe("EDGEX-275 — senders without a phone number (Meta's business-scoped u
   const parse = (contact: Record<string, unknown>, sender: Record<string, unknown>) =>
     whatsappAdapter.parseInboundEvent(payload(contact, sender))[0];
 
+  it("EDGEX-276: the BSUID rides along whether or not the phone is present", () => {
+    expect(parse({ wa_id: "9779818000000", user_id: BSUID }, { from: "9779818000000", from_user_id: BSUID }).contactBsuid).toBe(BSUID);
+    expect(parse({ user_id: BSUID }, { from_user_id: BSUID }).contactBsuid).toBe(BSUID);
+    expect(parse({ wa_id: "9779818000000" }, { from: "9779818000000" }).contactBsuid).toBeNull();
+  });
+
   it("old shape (from + wa_id) is unchanged", () => {
     const m = parse({ wa_id: "9779818000000", profile: { name: "Ram" } }, { from: "9779818000000" });
     expect(m).toMatchObject({ externalContactId: "9779818000000", contactPhone: "+9779818000000", contactDisplayName: "Ram" });
