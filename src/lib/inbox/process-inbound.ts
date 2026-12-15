@@ -7,6 +7,7 @@
 //   4. Bump unread_count + last_message_*
 
 import { createServiceClient } from "@/lib/supabase/server";
+import { messagePreview } from "./message-preview";
 import { logger } from "@/lib/logger";
 import { normalizeEmail, normalizePhone } from "@/lib/leads/dedup";
 import { NotificationTypes, upsertThreadNotification } from "@/lib/notifications";
@@ -269,7 +270,7 @@ async function processOneEvent(
         lead_id: resolvedLeadId,
         unread_count: 0,
         last_message_at: p.provider_timestamp ?? new Date().toISOString(),
-        last_message_preview: p.content_text?.slice(0, 200) ?? null,
+        last_message_preview: messagePreview(p.content_text, p.attachments),
         last_message_direction: "inbound",
         ai_autonomy: newAiAutonomy,
       })
@@ -412,7 +413,7 @@ async function processOneEvent(
     .update({
       unread_count: currentUnread + 1,
       last_message_at: p.provider_timestamp ?? new Date().toISOString(),
-      last_message_preview: p.content_text?.slice(0, 200) ?? null,
+      last_message_preview: messagePreview(p.content_text, p.attachments),
       last_message_direction: "inbound",
     })
     .eq("id", conversationId)

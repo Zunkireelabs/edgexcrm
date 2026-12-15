@@ -354,7 +354,7 @@ function ConversationRowItem({
             <span className="shrink-0 text-[12px] text-ds-faint">{formatRelative(ts)}</span>
           </span>
           <span className="flex items-center gap-2">
-            <span className={cn("flex-1 truncate text-[13px]", unread > 0 ? "text-ds-text" : "text-ds-muted")}>{preview ?? "No messages yet"}</span>
+            <span className={cn("flex-1 truncate text-[13px]", unread > 0 ? "text-ds-text" : "text-ds-muted")}>{preview || (ts ? "Attachment" : "No messages yet")}</span>
             {unread > 0 && (
               <span data-testid="unread-count" className="flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full bg-ds-ink px-[5px] text-[11px] font-semibold text-white tabular-nums">
                 {unread}

@@ -7,6 +7,7 @@ import { createServiceClient } from "@/lib/supabase/server";
 import { logger } from "@/lib/logger";
 import { getAdapter } from "./adapters";
 import { decryptToken } from "./crypto";
+import { messagePreview } from "./message-preview";
 import { INBOX_MEDIA_BUCKET } from "./media";
 import { counselorFirstNameFor } from "./claim";
 import { getStorageProvider } from "@/lib/storage/provider";
@@ -470,7 +471,7 @@ export async function sendMessage(input: SendMessageInput): Promise<SendMessageR
       .from("conversations")
       .update({
         last_message_at: new Date().toISOString(),
-        last_message_preview: input.content.slice(0, 200),
+        last_message_preview: messagePreview(input.content, input.attachment ? [input.attachment] : []),
         last_message_direction: "outbound",
       })
       .eq("id", input.conversationId)

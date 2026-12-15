@@ -41,3 +41,19 @@ describe("ConversationList lead Stage tag (EDGEX-277)", () => {
     expect(container.querySelector('[aria-label="Linked to lead"]')).toBeNull();
   });
 });
+
+describe("ConversationList preview line (EDGEX-278)", () => {
+  it("empty or missing preview with a timestamp reads 'Attachment'; with no timestamp 'No messages yet'", () => {
+    const { container } = show([
+      row({ id: "a", last_message_preview: "" }),
+      row({ id: "b", last_message_preview: null }),
+      row({ id: "c", last_message_preview: null, last_message_at: null }),
+      row({ id: "d", last_message_preview: "Photo" }),
+    ]);
+    const text = (id: string) => container.querySelector(`[data-conversation-row="${id}"]`)?.textContent ?? "";
+    expect(text("a")).toContain("Attachment");
+    expect(text("b")).toContain("Attachment");
+    expect(text("c")).toContain("No messages yet");
+    expect(text("d")).toContain("Photo");
+  });
+});
