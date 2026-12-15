@@ -38,7 +38,7 @@ import type { BoardTotals } from "../lib/board-data";
 import { DEFAULT_APPLICATION_SORT } from "../lib/applications-query";
 import { COLUMN_WIDTH_PX, DEFAULT_COLUMN_WIDTH, readColumnWidth, writeColumnWidth, type ColumnWidth } from "../lib/board-view-prefs";
 import { applicationFields, APPLICATION_MOST_USED_KEYS } from "@/lib/filters/registry/applications";
-import { useAdvancedFilters } from "@/lib/filters/use-advanced-filters";
+import { flushPendingFilters, useAdvancedFilters } from "@/lib/filters/use-advanced-filters";
 import { FILTER_PARAM, isEmptyTree } from "@/lib/filters/serialize";
 import { countSuffix, sortByCountDesc } from "@/lib/leads/facet-labels";
 import type { FilterOption } from "@/components/ui/filter-dropdown";
@@ -78,6 +78,15 @@ interface ApplicationsWorkspaceProps {
 }
 
 type View = "board" | "list";
+
+/**
+ * The URL as it is NOW, with any pending filter tick written first (EDGEX-283). A filter write is a router.replace whose load may still
+ * be running: useSearchParams only moves when it commits, so a sort / tab / view / pipeline click built from it would drop the filter.
+ */
+function liveQuery(): string {
+  flushPendingFilters();
+  return window.location.search.replace(/^\?/, "");
+}
 // Mockup state 6: a ghost 28px button at the right end of the tabs row.
 const VIEW_SETTINGS_BTN =
   "inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-ds-sm px-2 text-sm font-medium text-ds-ink transition-colors hover:bg-ds-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ds-ghost data-[state=open]:bg-ds-hover";
@@ -126,9 +135,9 @@ export function ApplicationsWorkspace({
       } catch {
         /* ignore */
       }
-      router.replace(`${pathname}?${withPipelineSwitch(searchParams.toString(), pipelineId)}`, { scroll: false });
+      router.replace(`${pathname}?${withPipelineSwitch(liveQuery(), pipelineId)}`, { scroll: false });
     },
-    [router, searchParams, pathname, tenantId],
+    [router, pathname, tenantId],
   );
 
   // No ?pipeline= yet: restore this person's last pipeline (once, on load).
@@ -167,19 +176,20 @@ export function ApplicationsWorkspace({
   const pushParam = useCallback(
     (key: string, value: string | null) => {
       // Any filter / sort / tab change goes back to page 1 of the list.
-      const base = key === "page" ? searchParams.toString() : withParam(searchParams.toString(), "page", null);
+      const live = liveQuery();
+      const base = key === "page" ? live : withParam(live, "page", null);
       const qs = withParam(base, key, value);
       router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
     },
-    [router, pathname, searchParams],
+    [router, pathname],
   );
   const setView = useCallback(
     (v: View) => {
-      const base = withParam(searchParams.toString(), "page", null);
+      const base = withParam(liveQuery(), "page", null);
       const qs = withParam(base, "view", v === "list" ? "list" : null);
       router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
     },
-    [router, pathname, searchParams],
+    [router, pathname],
   );
   const [columnWidth, setColumnWidth] = useState<ColumnWidth>(DEFAULT_COLUMN_WIDTH);
   // localStorage is read after mount (no SSR mismatch); deferred like the column prefs below.
@@ -264,12 +274,12 @@ export function ApplicationsWorkspace({
   // "Clear filters" on the no-matches state: drops ?f ?q ?tab, keeps ?pipeline (and ?sort).
   const [toolbarKey, setToolbarKey] = useState(0);
   const clearFilters = useCallback(() => {
-    const p = new URLSearchParams(searchParams.toString());
+    const p = new URLSearchParams(liveQuery());
     for (const k of [FILTER_PARAM, "q", "tab", "page"]) p.delete(k);
     const qs = p.toString();
     setToolbarKey((k) => k + 1); // the search box keeps its own text; remount it empty
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
-  }, [router, pathname, searchParams]);
+  }, [router, pathname]);
 
   const handleTreeChange = useCallback((next: FilterTree) => setTree(next, { deleteParams: ["page"] }), [setTree]);
   const handleColumnWidth = useCallback(

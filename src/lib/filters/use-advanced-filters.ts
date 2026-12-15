@@ -116,7 +116,8 @@ export function useAdvancedFilters(
   persistKey?: string | null,
   /**
    * `serverProps` (EDGEX-283): for a page whose data comes from SERVER props (Applications' board, title count and filter-error chip).
-   * Its debounced URL write is a real `router.replace`, so the server page runs again; a replaceState would leave those props stale.
+   * Its debounced URL write is a `replaceState` (the live URL is right at once) followed by a real `router.replace` of the same URL, so
+   * the server page runs again; a replaceState alone would leave those props stale.
    * Same 500ms debounce, instant ticks and immediate removals. Nothing is written on unmount (a late navigation would pull the person
    * back to this page), the pending edit is dropped.
    */
@@ -175,7 +176,12 @@ export function useAdvancedFilters(
     flushedRef.current = true;
     const url = qs ? `${pathnameRef.current}?${qs}` : pathnameRef.current;
     // Leaving server-read scope (EDGEX-259): replaceState alone would leave the server props (e.g. activeListSlug) stale.
-    if (p.navigate || serverPropsRef.current) routerRef.current.replace(url, { scroll: false });
+    if (serverPropsRef.current && !p.navigate) {
+      // The router.replace only moves window.location / useSearchParams when its server load commits. Writing the URL first keeps the
+      // filter in it for anything that reads the live URL meanwhile (a sort click during the load must not lose it).
+      window.history.replaceState(null, "", url);
+      routerRef.current.replace(url, { scroll: false });
+    } else if (p.navigate) routerRef.current.replace(url, { scroll: false });
     else window.history.replaceState(null, "", url);
   }, []);
 

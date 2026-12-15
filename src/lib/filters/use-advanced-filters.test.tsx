@@ -208,8 +208,9 @@ describe("useAdvancedFilters: instant tick + one debounced URL write (EDGEX-239)
 
 describe("useAdvancedFilters: serverProps (EDGEX-283)", () => {
   const hook = () => renderHook(() => useAdvancedFilters(registry, null, { serverProps: true }));
+  const urlOf = (t: FilterTree) => `/leads?${FILTER_PARAM}=${encodeURIComponent(encodeFilterTree(t))}`;
 
-  it("a burst of ticks is exactly ONE router.replace ~500ms after the last, and no replaceState; the ticks still show at once", () => {
+  it("a burst of ticks is ONE write ~500ms after the last: one replaceState then one router.replace of the same URL; ticks show at once", () => {
     realReplace(null, "", "/leads?page=3");
     const { result } = hook();
     act(() => result.current.setTree(tree("a"), { deleteParams: ["page"] }));
@@ -218,24 +219,29 @@ describe("useAdvancedFilters: serverProps (EDGEX-283)", () => {
     act(() => result.current.setTree(tree("a", "b"), { deleteParams: ["page"] }));
     act(() => { vi.advanceTimersByTime(FILTER_URL_DEBOUNCE_MS - 1); });
     expect(routerReplace).not.toHaveBeenCalled();
-    act(() => { vi.advanceTimersByTime(1); });
-    expect(routerReplace).toHaveBeenCalledTimes(1);
-    expect(routerReplace).toHaveBeenCalledWith(`/leads?${FILTER_PARAM}=${encodeURIComponent(encodeFilterTree(tree("a", "b")))}`, { scroll: false });
     expect(replaceSpy).not.toHaveBeenCalled();
+    act(() => { vi.advanceTimersByTime(1); });
+    expect(replaceSpy).toHaveBeenCalledTimes(1);
+    expect(routerReplace).toHaveBeenCalledTimes(1);
+    expect(replaceSpy).toHaveBeenCalledWith(null, "", urlOf(tree("a", "b")));
+    expect(routerReplace).toHaveBeenCalledWith(urlOf(tree("a", "b")), { scroll: false });
+    // replaceState first: the live URL is right while the server load of the router.replace is still running
+    expect(replaceSpy.mock.invocationCallOrder[0]).toBeLessThan(routerReplace.mock.invocationCallOrder[0]);
     expect(result.current.tree).toEqual(tree("a", "b"));
   });
 
-  it("a removal is written at once (still a router.replace)", () => {
+  it("a removal is written at once (replaceState, then router.replace)", () => {
     const { result } = hook();
     act(() => result.current.setTree(tree("a", "b"), { immediate: true }));
     routerReplace.mockClear();
+    replaceSpy.mockClear();
     act(() => result.current.setTree(EMPTY_TREE));
+    expect(replaceSpy).toHaveBeenCalledTimes(1);
     expect(routerReplace).toHaveBeenCalledTimes(1);
     expect(routerReplace).toHaveBeenCalledWith("/leads", { scroll: false });
-    expect(replaceSpy).not.toHaveBeenCalled();
   });
 
-  it("unmounting with a pending tick does not navigate (it would pull the person back to the page)", () => {
+  it("unmounting with a pending tick writes nothing and does not navigate (it would pull the person back to the page)", () => {
     const { result, unmount } = hook();
     act(() => result.current.setTree(tree("a")));
     unmount();
@@ -245,10 +251,17 @@ describe("useAdvancedFilters: serverProps (EDGEX-283)", () => {
     expect(urlF()).toBeNull();
   });
 
-  it("flushPendingFilters (popover closed) writes the pending tick now, as a router.replace", () => {
+  it("flushPendingFilters (popover closed) writes the pending tick now", () => {
     const { result } = hook();
     act(() => result.current.setTree(tree("a")));
     act(() => flushPendingFilters());
+    expect(replaceSpy).toHaveBeenCalledTimes(1);
+    expect(routerReplace).toHaveBeenCalledTimes(1);
+  });
+
+  it("per-call `navigate` stays router.replace only (no replaceState)", () => {
+    const { result } = hook();
+    act(() => result.current.setTree(tree("a"), { navigate: true }));
     expect(routerReplace).toHaveBeenCalledTimes(1);
     expect(replaceSpy).not.toHaveBeenCalled();
   });
