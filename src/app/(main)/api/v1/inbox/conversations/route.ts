@@ -8,6 +8,7 @@ import { apiUnauthorized, apiSuccess } from "@/lib/api/response";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { isInboxScopeRestricted, resolveInboxLeadScope, restrictedConversationFilter, visibleLeadIdsAmong } from "@/lib/inbox/scope";
 import { canSeeNav } from "@/lib/api/permissions";
+import { attachLeadStages } from "@/lib/inbox/lead-stage";
 
 export async function GET(request: NextRequest) {
   const auth = await authenticateRequest();
@@ -30,6 +31,7 @@ export async function GET(request: NextRequest) {
   // unrestricted, same as before.
   const scope = resolveInboxLeadScope(auth);
   let restrictedFilter: string | null | undefined; // undefined = unrestricted viewer
+  let visibleIds: string[] | null = null; // null = unrestricted (EDGEX-277 Stage tag)
 
   if (isInboxScopeRestricted(scope)) {
     let candidateQuery = supabase
@@ -54,6 +56,7 @@ export async function GET(request: NextRequest) {
       scope,
       candidateLeadIds
     );
+    visibleIds = visibleLeadIds;
     // Leads they can see, plus every website chat when they can open the Inbox (those are readable by all Inbox users).
     restrictedFilter = restrictedConversationFilter(visibleLeadIds, canSeeNav(auth.permissions, "/inbox"));
     if (restrictedFilter === null) return apiSuccess([]);
@@ -87,5 +90,7 @@ export async function GET(request: NextRequest) {
     return apiSuccess([]);
   }
 
-  return apiSuccess(data ?? []);
+  return apiSuccess(
+    await attachLeadStages(data ?? [], { db: supabase, tenantId: auth.tenantId, role: auth.role, visibleLeadIds: visibleIds })
+  );
 }

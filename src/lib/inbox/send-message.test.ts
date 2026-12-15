@@ -242,6 +242,8 @@ describe("sendMessage — outbound attachments (D4)", () => {
 
     expect(putBytesMock).toHaveBeenCalledWith("inbox-media", expect.stringContaining("tenant-1/inbox/conv-1/msg-1-0"), ATTACHMENT.bytes, "image/jpeg");
     expect(result.status).toBe("sent");
+    // EDGEX-278: the caption is the preview; a photo with no caption reads "Photo"
+    expect(fake.conversationUpdates.some((u) => u.last_message_preview === "my passport")).toBe(true);
 
     const finalUpdate = fake.messageUpdates[fake.messageUpdates.length - 1];
     expect(finalUpdate.attachments).toEqual([

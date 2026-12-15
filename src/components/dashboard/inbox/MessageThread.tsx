@@ -359,7 +359,8 @@ export function MessageThread({
           <p className="text-xs text-muted-foreground">
             {providerLabel(conversation.provider as string)}
             {/* A Chatwoot contact id means nothing to a counselor; other providers show the phone/ID. */}
-            {conversation.provider !== "chatwoot" && <> · {conversation.external_contact_id as string}</>}
+            {/* A BSUID (no phone) is not a number; show nothing instead of it (EDGEX-276). */}
+            {conversation.provider !== "chatwoot" && (conversation.contact_phone || !/^[A-Z]{2}\./.test(conversation.external_contact_id as string)) && <> · {conversation.external_contact_id as string}</>}
           </p>
         </div>
         {mode === "waiting" && (
