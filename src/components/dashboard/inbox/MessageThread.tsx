@@ -16,6 +16,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { StatusDot } from "@/components/ui/status-dot";
 import { TemplatePicker, type TemplatePick } from "./TemplatePicker";
+import { QuickReplyPicker } from "./QuickReplyPicker";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { providerLabel } from "@/lib/inbox/provider-label";
@@ -254,6 +255,19 @@ export function MessageThread({
     () => (isWhatsApp && !loading ? windowTimeLeft(messages, conversation, now, hasOlder) : null),
     [isWhatsApp, loading, messages, conversation, now, hasOlder]
   );
+  // EDGEX-287: put a quick reply into the draft at the cursor (never sends), but only in the chat it was opened in.
+  const insertQuickReply = (text: string, forChat: string) => {
+    if (forChat !== conversationId) return;
+    const el = textareaRef.current;
+    const start = el?.selectionStart ?? draft.length;
+    const end = el?.selectionEnd ?? draft.length;
+    setDraft(draft.slice(0, start) + text + draft.slice(end));
+    const caret = start + text.length;
+    requestAnimationFrame(() => {
+      el?.focus();
+      el?.setSelectionRange(caret, caret);
+    });
+  };
   const [claiming, setClaiming] = useState(false);
   const [templateOpen, setTemplateOpen] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -618,6 +632,7 @@ export function MessageThread({
           >
             <PaperclipIcon className="w-4 h-4" />
           </Button>
+          <QuickReplyPicker conversationId={conversationId} disabled={!!windowNotice} isAdmin={isAdmin} onInsert={insertQuickReply} />
           <Textarea
             ref={textareaRef}
             value={draft}
