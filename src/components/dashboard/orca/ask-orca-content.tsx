@@ -84,7 +84,7 @@ function AskOrcaThread({ conversationId, userFirstName, onConversationId }: AskO
   }
 
   return (
-    <div className="flex flex-col h-[calc(100vh-8rem)]">
+    <div className="flex flex-col h-[calc(100vh_-_8rem_-_var(--notification-stack-h,0px))]">
       <div className="flex-1 overflow-y-auto space-y-4 py-4">
         <MessageList
           messages={messages}

@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { createClient } from "@/lib/supabase/client";
 import { mergeById, useQuietPoll } from "@/lib/inbox/quiet-refresh";
 import { cn } from "@/lib/utils";
-import { playDing } from "@/lib/ui/ding";
+import { CHAT_SOUND_MUTE_KEY, playDing } from "@/lib/ui/ding";
 
 // "New website chat": a card in the bottom-right corner of ANY EdgeX page when a visitor writes in the website chat and
 // nobody has accepted it yet. Accept makes it yours (the first person wins); View just opens it. Everyone who can open
@@ -25,7 +25,7 @@ const POLL_MS = 15_000;
 // A card someone else accepted stays this long as "taken care of", so a click can never land on a card that vanished.
 const LEAVE_MS = 2_000;
 const MAX_VISIBLE = 3;
-const MUTE_KEY = "edgex:chat-sound-muted";
+const MUTE_KEY = CHAT_SOUND_MUTE_KEY;
 const DISMISS_PREFIX = "edgex:chat-dismissed:";
 const OURS = /^\(\d+\) New chat · EdgeX$/;
 
@@ -143,7 +143,7 @@ export function IncomingChatPopup({ tenantId }: { tenantId: string }) {
     } else {
       const fresh = rows.filter((r) => !seen.current!.has(r.id));
       fresh.forEach((r) => seen.current!.add(r.id));
-      if (fresh.length > 0 && !mutedRef.current) playDing();
+      if (fresh.length > 0 && !mutedRef.current) playDing(fresh.map((r) => r.id), "chat-popup"); // the bell rings for the same chat too: ring once (EDGEX-285)
     }
   }, [updateHidden]);
   const trigger = useQuietPoll(refresh, POLL_MS);

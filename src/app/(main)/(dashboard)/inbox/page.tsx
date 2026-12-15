@@ -96,7 +96,7 @@ export default async function InboxPage() {
   });
 
   return (
-    <div className="flex flex-col h-[calc(100vh-90px)]">
+    <div className="flex flex-col h-[calc(100vh_-_90px_-_var(--notification-stack-h,0px))]">
       <InboxUI
         tenantId={tenantData.tenant.id}
         userId={tenantData.userId}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -12,13 +13,55 @@ import {
   NotificationSkeleton,
   type Notification,
 } from "./notification-card";
+import { NotificationStack } from "./notification-stack";
+import { useNotificationStack } from "./use-notification-stack";
 
 // The panel is a quick look at the latest notifications; everything older lives on /notifications.
 const PANEL_LIMIT = 30;
 // shortcut: polling, so a mention can take up to ~15s to arrive; true realtime needs a DB/realtime change.
 const POLL_MS = 15_000;
 
-export function NotificationsDropdown() {
+/**
+ * Education tenants (EDGEX-285): new notifications also show as cards in `slot` (a page-flow element under the header), with a sound.
+ * Everyone else passes nothing and keeps the bell exactly as it was (a dot, and the mention toast + ding).
+ */
+export interface NotificationStackConfig {
+  slot: HTMLElement | null;
+  tenantId: string;
+  userId: string;
+}
+
+// Mounted only for education, so the other industries never touch the stack's hooks.
+function StackLayer({
+  stack,
+  list,
+  panelOpen,
+  bellRef,
+  onOpen,
+}: {
+  stack: NotificationStackConfig;
+  list: Notification[] | null;
+  panelOpen: boolean;
+  bellRef: React.RefObject<HTMLButtonElement | null>;
+  onOpen: (n: Notification) => void;
+}) {
+  const { shown, close, done } = useNotificationStack({ list, panelOpen, tenantId: stack.tenantId, userId: stack.userId });
+  if (!stack.slot) return null;
+  return createPortal(
+    <NotificationStack
+      cards={shown}
+      bellRef={bellRef}
+      onOpen={(n) => {
+        done(n.id);
+        onOpen(n);
+      }}
+      onClose={(n) => close(n.id)}
+    />,
+    stack.slot,
+  );
+}
+
+export function NotificationsDropdown({ stack }: { stack?: NotificationStackConfig } = {}) {
   const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
   const [notifications, setNotifications] = useState<Notification[]>([]);
@@ -26,6 +69,10 @@ export function NotificationsDropdown() {
   const [loading, setLoading] = useState(false);
   const [markingAllRead, setMarkingAllRead] = useState(false);
   const [tab, setTab] = useState<"all" | "unread">("all");
+  const [loaded, setLoaded] = useState(false);
+  const bellRef = useRef<HTMLButtonElement>(null);
+  const stackRef = useRef(stack);
+  stackRef.current = stack;
 
   const tabRef = useRef(tab);
   tabRef.current = tab;
@@ -39,6 +86,7 @@ export function NotificationsDropdown() {
   // shortcut: every open tab dings, and the sound only plays after the person has clicked the page once
   // (browser rule); fine for now, a cross-tab "leader" would fix the first if it annoys people.
   const alertNewMentions = useCallback((list: Notification[]) => {
+    if (stackRef.current) return; // the cards (and their sound) cover every type, mentions included
     if (baselineRef.current === null) {
       baselineRef.current = list.reduce((max, n) => (n.created_at > max ? n.created_at : max), "");
       return;
@@ -71,6 +119,7 @@ export function NotificationsDropdown() {
       alertNewMentions(list);
       setNotifications(list);
       setUnreadCount(json.data?.unread_count || 0);
+      setLoaded(true);
     } catch (error) {
       console.error("Failed to fetch notifications:", error);
     } finally {
@@ -154,8 +203,10 @@ export function NotificationsDropdown() {
 
   return (
     <div className="relative">
+      {stack && <StackLayer stack={stack} list={loaded ? notifications : null} panelOpen={isOpen} bellRef={bellRef} onOpen={handleOpen} />}
       {/* Bell Button — 30px square; unread = a small ink dot, no number (EDGEX-86 §5) */}
       <button
+        ref={bellRef}
         type="button"
         onClick={() => setIsOpen(!isOpen)}
         aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : "Notifications"}

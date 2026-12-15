@@ -66,7 +66,7 @@ export function formatRelativeTime(date: Date): string {
 }
 
 // Icon, tint and the label of the "open it" button for each notification type.
-const NOTIFICATION_META: Record<string, { Icon: Icon; tint: string; action: string }> = {
+export const NOTIFICATION_META: Record<string, { Icon: Icon; tint: string; action: string }> = {
   "lead.assigned": { Icon: UserPlusIcon, tint: "bg-blue-50 text-blue-600", action: "View lead" },
   "lead.unassigned": { Icon: UserMinusIcon, tint: "bg-amber-50 text-amber-600", action: "View lead" },
   "lead.created": { Icon: SparkleIcon, tint: "bg-emerald-50 text-emerald-600", action: "View lead" },
@@ -87,7 +87,7 @@ const NOTIFICATION_META: Record<string, { Icon: Icon; tint: string; action: stri
   "note.mention": { Icon: AtIcon, tint: "bg-purple-50 text-purple-600", action: "View note" },
   "outreach.draft_due": { Icon: PaperPlaneTiltIcon, tint: "bg-sky-50 text-sky-600", action: "Open outreach" },
 };
-const DEFAULT_META = { Icon: BellIcon, tint: "bg-gray-100 text-gray-500", action: "View" };
+export const DEFAULT_META = { Icon: BellIcon, tint: "bg-gray-100 text-gray-500", action: "View" };
 
 export function NotificationEmptyState({ unreadTab, filtered = false }: { unreadTab: boolean; filtered?: boolean }) {
   return (

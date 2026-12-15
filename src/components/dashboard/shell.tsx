@@ -281,6 +281,21 @@ export function DashboardShell({
 
   const navAllowed = (href: string) => href === "/home" || allowedNavKeys === null || allowedNavKeys.includes(href);
   const isEducation = tenant.industry_id === "education_consultancy";
+  // EDGEX-285: the notification cards' slot. Its height (0 when no card) goes into --notification-stack-h so pages with a fixed
+  // viewport height (/inbox, /classes, Ask Orca) subtract it and keep their bottom edge on screen.
+  const [stackSlot, setStackSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!stackSlot || typeof ResizeObserver === "undefined") return;
+    const root = document.documentElement;
+    const apply = () => root.style.setProperty("--notification-stack-h", `${stackSlot.offsetHeight}px`);
+    apply();
+    const ro = new ResizeObserver(apply);
+    ro.observe(stackSlot);
+    return () => {
+      ro.disconnect();
+      root.style.removeProperty("--notification-stack-h");
+    };
+  }, [stackSlot]);
   const isItAgency = tenant.industry_id === "it_agency";
   const isAdminUser = role === "owner" || role === "admin";
   // Offerings-industry tenants (real_estate, home_moving — see FEATURES.OFFERINGS
@@ -1053,7 +1068,7 @@ export function DashboardShell({
             />
 
             {/* Notifications Dropdown */}
-            <NotificationsDropdown />
+            <NotificationsDropdown stack={isEducation ? { slot: stackSlot, tenantId: tenant.id, userId: user.id } : undefined} />
 
             {/* Your menu — avatar button with the usage ring */}
             <UserMenu
@@ -1077,6 +1092,9 @@ export function DashboardShell({
               onLogout={handleLogout}
             />
           </header>
+
+          {/* EDGEX-285 (education): new-notification cards sit HERE, in the page flow, so nothing is covered. */}
+          {isEducation && <div ref={setStackSlot} data-testid="notification-stack-slot" className="shrink-0 print:hidden" />}
 
           {/* Content container - flex layout */}
           <div className="flex-1 min-w-0 overflow-hidden flex">
