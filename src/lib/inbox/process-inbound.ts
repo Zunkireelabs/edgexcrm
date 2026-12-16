@@ -22,7 +22,7 @@ import { resolveAndStoreAttachments } from "./media";
 import type { InboundMediaDescriptor, InteractiveReply, StatusEventResult } from "./adapters/types";
 import { applyStatusUpdate } from "./status";
 import { requestPersonIfAsked } from "./whatsapp-person-request";
-import { initialWhatsappAi, resumeAiAfterStart, scheduleWhatsappAiReply } from "./whatsapp-ai";
+import { initialWhatsappAi, reopenForAi, resumeAiAfterStart, scheduleWhatsappAiReply } from "./whatsapp-ai";
 import { writeSystemNote } from "./claim";
 import { createAuditLog } from "@/lib/api/audit";
 import { sendMessage } from "./send-message";
@@ -588,7 +588,11 @@ async function processOneEvent(
   });
   // WhatsApp's own AI reply (whatsapp-ai.ts), only when neither STOP/START nor a request for a person handled this message. It
   // re-reads everything after two quiet seconds and does nothing unless every switch covers the chat.
-  if (p.provider === "whatsapp" && !handedToTeam && !optOutChanged && optOut !== "stop") scheduleWhatsappAiReply(p.tenant_id, conversationId);
+  if (p.provider === "whatsapp" && !handedToTeam && !optOutChanged && optOut !== "stop") {
+    // A closed chat the AI still has is opened first. Not for a reaction: a thumbs-up is nothing to answer.
+    if (convStatus !== "open" && convAiAutonomy === "autonomous" && (p.content_text?.trim() || p.attachments.length > 0) && (await reopenForAi(supabase, p.tenant_id, conversationId))) convStatus = "open";
+    scheduleWhatsappAiReply(p.tenant_id, conversationId);
+  }
   mark("scheduled");
 
   // 3. Bump unread_count + last_message_* (runs alongside step 4). When finishing an earlier run's work, skip it if that run

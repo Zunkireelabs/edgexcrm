@@ -21,6 +21,7 @@ interface Props {
 export function WhatsappAiForm({ channelId, initial, onSaved, apiErrorText }: Props) {
   const [mode, setMode] = useState<WhatsappAiConfig["mode"]>(initial.mode);
   const [siteId, setSiteId] = useState(initial.siteId);
+  const [siteHost, setSiteHost] = useState(initial.siteHost);
   const [numbers, setNumbers] = useState(initial.testNumbers.map((n) => `+${n}`).join("\n"));
   const [saving, setSaving] = useState(false);
 
@@ -31,7 +32,7 @@ export function WhatsappAiForm({ channelId, initial, onSaved, apiErrorText }: Pr
       const res = await fetch(`/api/v1/inbox/channels/${channelId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ whatsapp_ai: { mode, siteId: siteId.trim(), testNumbers: numbers.split("\n").map((n) => n.trim()).filter(Boolean) } }),
+        body: JSON.stringify({ whatsapp_ai: { mode, siteId: siteId.trim(), siteHost: siteHost.trim(), testNumbers: numbers.split("\n").map((n) => n.trim()).filter(Boolean) } }),
       });
       if (!res.ok) throw new Error(apiErrorText(await res.json().catch(() => null), "Couldn't save the AI settings"));
       toast.success(mode === "test" ? "AI replies are on for your test numbers" : "AI replies on WhatsApp are off");
@@ -58,6 +59,10 @@ export function WhatsappAiForm({ channelId, initial, onSaved, apiErrorText }: Pr
           <div className="space-y-1">
             <Label htmlFor={`wa-ai-site-${channelId}`} className="text-xs">Site ID</Label>
             <Input id={`wa-ai-site-${channelId}`} className="h-8 text-xs" value={siteId} onChange={(e) => setSiteId(e.target.value)} placeholder="admizz-test" />
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor={`wa-ai-host-${channelId}`} className="text-xs">Website</Label>
+            <Input id={`wa-ai-host-${channelId}`} className="h-8 text-xs" value={siteHost} onChange={(e) => setSiteHost(e.target.value)} placeholder="admizzeducation.com" />
           </div>
           <div className="space-y-1">
             <Label htmlFor={`wa-ai-numbers-${channelId}`} className="text-xs">Test numbers, one per line, with country code</Label>

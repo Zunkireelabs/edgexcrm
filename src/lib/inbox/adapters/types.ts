@@ -52,7 +52,8 @@ export interface InboundMediaDescriptor {
 
 /** What the person picked on a button or list message. `id` is the value the sender gave that choice. */
 export interface InteractiveReply {
-  kind: "button" | "list";
+  /** "unreadable" is not a choice: a location, contact card or other type with nothing to read. `contentText` is then our label for it. */
+  kind: "button" | "list" | "unreadable";
   id: string | null;
   title: string | null;
   description?: string | null;

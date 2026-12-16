@@ -14,7 +14,7 @@ import {
 import { scopedClient } from "@/lib/supabase/scoped";
 import { encryptToken } from "@/lib/inbox/crypto";
 import { createRequestLogger } from "@/lib/logger";
-import { parseWhatsappAiSettings, readWhatsappAiConfig } from "@/lib/inbox/whatsapp-ai-config";
+import { channelCoversContact, parseWhatsappAiSettings, readWhatsappAiConfig } from "@/lib/inbox/whatsapp-ai-config";
 
 export async function PATCH(
   request: NextRequest,
@@ -120,10 +120,23 @@ export async function PATCH(
     return apiInternalError();
   }
 
-  // Switching AI replies off takes the AI out of this number's chats too. Otherwise they would keep saying "AI replying"
-  // with nobody answering.
-  if (whatsappAi?.ok && whatsappAi.value.mode === "off") {
-    const { error: offError } = await db.from("conversations").update({ ai_autonomy: "off" }).eq("channel_id", id).eq("ai_autonomy", "autonomous");
+  // Switching AI replies off, or taking a number off the list, takes the AI out of those chats too. Otherwise they would keep
+  // saying "AI replying" with nobody answering.
+  if (whatsappAi?.ok) {
+    let offError: unknown = null;
+    if (whatsappAi.value.mode === "off") {
+      ({ error: offError } = await db.from("conversations").update({ ai_autonomy: "off" }).eq("channel_id", id).eq("ai_autonomy", "autonomous"));
+    } else {
+      const { data: chats, error: readError } = await db.from("conversations").select("id, external_contact_id").eq("channel_id", id).eq("ai_autonomy", "autonomous");
+      offError = readError;
+      // status "active": the question here is only who is on the list, not whether the number is connected right now
+      const gone = ((chats ?? []) as unknown as { id: string; external_contact_id: string }[])
+        .filter((c) => !channelCoversContact({ status: "active", meta: patch.meta }, c.external_contact_id))
+        .map((c) => c.id);
+      if (!offError && gone.length > 0) {
+        ({ error: offError } = await db.from("conversations").update({ ai_autonomy: "off" }).eq("channel_id", id).eq("ai_autonomy", "autonomous").in("id", gone));
+      }
+    }
     if (offError) {
       log.error({ err: offError, channelId: id }, "inbox channel update: AI is off, but its chats could not be switched off");
       return apiInternalError();

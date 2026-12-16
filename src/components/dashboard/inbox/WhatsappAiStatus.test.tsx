@@ -109,8 +109,8 @@ describe("an AI answer keeps its lines", () => {
 });
 
 describe("WhatsappAiForm", () => {
-  const off = { mode: "off" as const, siteId: "", testNumbers: [] };
-  const on = { mode: "test" as const, siteId: "admizz-test", testNumbers: ["9779800000001", "919800000001"] };
+  const off = { mode: "off" as const, siteId: "", siteHost: "", testNumbers: [] };
+  const on = { mode: "test" as const, siteId: "admizz-test", siteHost: "admizzeducation.com", testNumbers: ["9779800000001", "919800000001"] };
   const errText = (json: unknown, fallback: string) => (json as { error?: { message?: string } } | null)?.error?.message ?? fallback;
   it("off shows no site id or numbers", () => {
     render(<WhatsappAiForm channelId="ch1" initial={off} onSaved={vi.fn()} apiErrorText={errText} />);
@@ -126,7 +126,7 @@ describe("WhatsappAiForm", () => {
     fireEvent.change(box, { target: { value: "+977 98000 00001\n\n+91 98000 00001" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
-    expect(JSON.parse(f.mock.calls[0][1]!.body as string)).toEqual({ whatsapp_ai: { mode: "test", siteId: "admizz-test", testNumbers: ["+977 98000 00001", "+91 98000 00001"] } });
+    expect(JSON.parse(f.mock.calls[0][1]!.body as string)).toEqual({ whatsapp_ai: { mode: "test", siteId: "admizz-test", siteHost: "admizzeducation.com", testNumbers: ["+977 98000 00001", "+91 98000 00001"] } });
   });
   it("a refused save says why and keeps what was typed", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => json({ error: { message: "Turn on 'Counselors must accept' first." } }, 422)));

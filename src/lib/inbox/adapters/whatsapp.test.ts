@@ -442,6 +442,20 @@ describe("whatsappAdapter.parseInboundEvent — button and list replies (EDGEX-2
   it("a choice without a title still isn't blank", () => {
     expect(parse({ type: "interactive", interactive: { type: "button_reply", button_reply: { id: "yes" } } }).contentText).toBe("yes");
   });
+  it.each([
+    ["Location", { type: "location", location: { latitude: 27.7, longitude: 85.3 } }],
+    ["Contact card", { type: "contacts", contacts: [{ name: { formatted_name: "Ram" } }] }],
+    ["Message type not supported", { type: "unsupported" }],
+    ["Message type not supported", { type: "order", order: {} }],
+  ])("nothing to read: labelled '%s' and marked as unreadable", (label, message) => {
+    expect(parse(message)).toMatchObject({ contentText: label, interactiveReply: { kind: "unreadable", id: null, title: null } });
+  });
+  it("the word Location, typed, is just text; a photo with no caption and a reaction get no label", () => {
+    expect(parse({ type: "text", text: { body: "Location" } })).not.toHaveProperty("interactiveReply");
+    expect(parse({ type: "image", image: { id: "1" } })).not.toHaveProperty("interactiveReply");
+    expect(parse({ type: "image", image: { id: "1" } }).contentText).toBeNull();
+    expect(parse({ type: "reaction", reaction: { emoji: "x" } })).not.toHaveProperty("interactiveReply");
+  });
   it("a normal text message is unchanged, and an unknown type doesn't crash", () => {
     expect(parse({ type: "text", text: { body: "hi" } })).not.toHaveProperty("interactiveReply");
     expect(parse({ type: "reaction", reaction: { emoji: "x" } }).contentText).toBeNull();

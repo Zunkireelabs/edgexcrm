@@ -57,6 +57,7 @@ const U1 = "11111111-1111-4111-8111-111111111111";
 const U2 = "22222222-2222-4222-8222-222222222222";
 const ADMIN = "33333333-3333-4333-8333-333333333333";
 const SITE = "admizz-test";
+const HOST = "admizzeducation.com";
 const MIN = 60_000, HOUR = 3600_000;
 const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
 const PAGE = "https://admizzeducation.com/answers/uk-student-visa-fee-nepal";
@@ -64,7 +65,7 @@ const ANSWER = "From Admizz's website:\nUK Student Visa Fee\nThe UK student visa
 const KB: ServiceVerdict = { ok: true, basis: "kb", answer: ANSWER, sources: [{ title: "UK Student Visa Fee", url: PAGE }] };
 
 type Row = Record<string, unknown>;
-const on = () => ({ accept_required: true, whatsapp_ai: { mode: "test", siteId: SITE, testNumbers: [PHONE] } });
+const on = () => ({ accept_required: true, whatsapp_ai: { mode: "test", siteId: SITE, siteHost: HOST, testNumbers: [PHONE] } });
 const student = (id: string, msAgo: number, text: string | null = "What is the UK visa fee?", over: Row = {}): Row => ({
   id, tenant_id: T, conversation_id: "c1", channel_id: "ch1", direction: "inbound", author_type: "customer", content_text: text, attachments: [],
   status: "received", created_at: ago(msAgo), provider_timestamp: ago(msAgo), ...over,
@@ -173,7 +174,7 @@ describe("a good answer", () => {
       student("m1", 25 * MIN, "x".repeat(1200)),
     ] });
     await run();
-    expect(ask).toHaveBeenCalledWith({ siteId: SITE, conversationId: "c1", question: "And for Canada?", history: [
+    expect(ask).toHaveBeenCalledWith({ siteId: SITE, siteHost: HOST, conversationId: "c1", question: "And for Canada?", history: [
       { role: "user", content: "x".repeat(1000) }, { role: "assistant", content: "The UK fee is GBP 558." }, { role: "assistant", content: "Happy to help." },
     ] });
   });
@@ -205,13 +206,13 @@ describe("each switch off, one at a time: no request and no message", () => {
     await silent();
   });
   it.each([
-    ["channel mode off", { accept_required: true, whatsapp_ai: { mode: "off", siteId: SITE, testNumbers: [PHONE] } }],
+    ["channel mode off", { accept_required: true, whatsapp_ai: { mode: "off", siteId: SITE, siteHost: HOST, testNumbers: [PHONE] } }],
     ["no channel setting at all", { accept_required: true }],
-    ["a mode that doesn't exist", { accept_required: true, whatsapp_ai: { mode: "everyone", siteId: SITE, testNumbers: [PHONE] } }],
+    ["a mode that doesn't exist", { accept_required: true, whatsapp_ai: { mode: "everyone", siteId: SITE, siteHost: HOST, testNumbers: [PHONE] } }],
     ["no site id", { accept_required: true, whatsapp_ai: { mode: "test", siteId: "", testNumbers: [PHONE] } }],
-    ["no numbers", { accept_required: true, whatsapp_ai: { mode: "test", siteId: SITE, testNumbers: [] } }],
-    ["an odd entry among the numbers", { accept_required: true, whatsapp_ai: { mode: "test", siteId: SITE, testNumbers: [PHONE, "*"] } }],
-    ["accept_required off", { whatsapp_ai: { mode: "test", siteId: SITE, testNumbers: [PHONE] } }],
+    ["no numbers", { accept_required: true, whatsapp_ai: { mode: "test", siteId: SITE, siteHost: HOST, testNumbers: [] } }],
+    ["an odd entry among the numbers", { accept_required: true, whatsapp_ai: { mode: "test", siteId: SITE, siteHost: HOST, testNumbers: [PHONE, "*"] } }],
+    ["accept_required off", { whatsapp_ai: { mode: "test", siteId: SITE, siteHost: HOST, testNumbers: [PHONE] } }],
   ])("%s", async (_name, meta) => {
     seed({ channel: { meta } });
     await silent();
@@ -244,10 +245,10 @@ describe("each switch off, one at a time: no request and no message", () => {
   });
   it("there is no value that means everyone", () => {
     for (const mode of ["on", "all", "everyone", "live", true]) {
-      expect(readWhatsappAiConfig({ whatsapp_ai: { mode, siteId: SITE, testNumbers: [PHONE] } }).mode).toBe("off");
-      expect(parseWhatsappAiSettings({ mode, siteId: SITE, testNumbers: [PHONE] }).ok).toBe(false);
+      expect(readWhatsappAiConfig({ whatsapp_ai: { mode, siteId: SITE, siteHost: HOST, testNumbers: [PHONE] } }).mode).toBe("off");
+      expect(parseWhatsappAiSettings({ mode, siteId: SITE, siteHost: HOST, testNumbers: [PHONE] }).ok).toBe(false);
     }
-    expect(channelCoversContact({ status: "active", meta: { accept_required: true, whatsapp_ai: { mode: "test", siteId: SITE, testNumbers: [] } } }, PHONE)).toBe(false);
+    expect(channelCoversContact({ status: "active", meta: { accept_required: true, whatsapp_ai: { mode: "test", siteId: SITE, siteHost: HOST, testNumbers: [] } } }, PHONE)).toBe(false);
   });
 });
 
@@ -359,8 +360,8 @@ const good = { type: "done", site_id: SITE, answer: ANSWER, needs_human: false, 
 
 describe("step 6: what comes back from the service", () => {
   it("a proper answer is used", () => {
-    expect(judgeServiceReply(stream(good), SITE)).toEqual({ ok: true, basis: "kb", answer: ANSWER, sources: [{ title: "Fee", url: PAGE }] });
-    expect(judgeServiceReply(stream({ ...good, answer_basis: "smalltalk", answer: "Hello!", sources: [] }), SITE)).toMatchObject({ ok: true, basis: "smalltalk" });
+    expect(judgeServiceReply(stream(good), SITE, HOST)).toEqual({ ok: true, basis: "kb", answer: ANSWER, sources: [{ title: "Fee", url: PAGE }] });
+    expect(judgeServiceReply(stream({ ...good, answer_basis: "smalltalk", answer: "Hello!", sources: [] }), SITE, HOST)).toMatchObject({ ok: true, basis: "smalltalk" });
   });
   it.each([
     ["another site's id", { ...good, site_id: "someone-else" }],
@@ -383,24 +384,24 @@ describe("step 6: what comes back from the service", () => {
     ["not a done event", { ...good, type: "token" }],
   ])("%s is never sent", async (_name, event) => {
     seed();
-    ask.mockResolvedValue(judgeServiceReply(stream(event), SITE));
+    ask.mockResolvedValue(judgeServiceReply(stream(event), SITE, HOST));
     const result = await run();
     expect(result.done).toBe("handed_over");
     expect(sent()).toEqual([studentMessage((result as { cause: Cause }).cause, "")]);
   });
   it.each(["", "not a stream", "data: {broken\n", stream(good) + stream(good)])("a body that isn't exactly one answer (%#) is unavailable", (body) => {
-    expect(judgeServiceReply(body, SITE)).toEqual({ ok: false, cause: "unavailable" });
+    expect(judgeServiceReply(body, SITE, HOST)).toEqual({ ok: false, cause: "unavailable" });
   });
   it.each(["sensitive", "language", "out_of_knowledge", "unavailable", "asked_for_person"])("needs_human with %s hands over with that cause", (reason) => {
-    expect(judgeServiceReply(stream({ ...good, needs_human: true, needs_human_reason: reason }), SITE)).toEqual({ ok: false, cause: reason });
+    expect(judgeServiceReply(stream({ ...good, needs_human: true, needs_human_reason: reason }), SITE, HOST)).toEqual({ ok: false, cause: reason });
   });
   it.each(["limit", "made_up", null, 7])("needs_human with a reason we don't know (%s) is out_of_knowledge", (reason) => {
-    expect(judgeServiceReply(stream({ ...good, needs_human: true, needs_human_reason: reason }), SITE)).toEqual({ ok: false, cause: "out_of_knowledge" });
+    expect(judgeServiceReply(stream({ ...good, needs_human: true, needs_human_reason: reason }), SITE, HOST)).toEqual({ ok: false, cause: "out_of_knowledge" });
   });
 });
 
 describe("the request to the service", () => {
-  const input = { siteId: SITE, conversationId: "c1", question: "fee?", history: [{ role: "user" as const, content: "hi" }] };
+  const input = { siteId: SITE, siteHost: HOST, conversationId: "c1", question: "fee?", history: [{ role: "user" as const, content: "hi" }] };
   const env = { url: "https://search.test", key: "k" };
   it("goes once, to the WhatsApp channel, with the key, the chat id and a time limit", async () => {
     const fetchImpl = vi.fn(async () => new Response(stream(good)));
@@ -438,8 +439,8 @@ describe("step 8: the last check, one condition at a time, each changed in the i
     expect(f.tables.messages.filter((m) => m.direction === "outbound")).toHaveLength(0);
   });
   it.each([
-    ["the admin switched the channel off", { accept_required: true, whatsapp_ai: { mode: "off", siteId: SITE, testNumbers: [PHONE] } }],
-    ["the admin took the number off the list", { accept_required: true, whatsapp_ai: { mode: "test", siteId: SITE, testNumbers: ["9779800000002"] } }],
+    ["the admin switched the channel off", { accept_required: true, whatsapp_ai: { mode: "off", siteId: SITE, siteHost: HOST, testNumbers: [PHONE] } }],
+    ["the admin took the number off the list", { accept_required: true, whatsapp_ai: { mode: "test", siteId: SITE, siteHost: HOST, testNumbers: ["9779800000002"] } }],
   ])("%s after the answer came back: nothing is sent", async (_name, meta) => {
     const f = seed();
     let reads = 0;
@@ -709,6 +710,178 @@ describe("found by attacking it", () => {
   });
 });
 
+// ── review round 1 ───────────────────────────────────────────────────────────────────────────────────────────────────
+
+describe("a message saved while the previous answer is on its way out", () => {
+  /** m1 is answered; `text` is saved after the last check and before sendMessage() inserts the outbound row. */
+  const answeredWithGap = async (text: string) => {
+    const f = seed();
+    expect(await run({ send: async (input) => {
+      f.tables.messages.unshift(student("m2", 0, text));
+      await new Promise((r) => setTimeout(r, 15));
+      return deps().send(input);
+    } })).toEqual({ done: "answered" });
+    f.tables.messages.sort((a, b) => Date.parse(String(b.created_at)) - Date.parse(String(a.created_at)));
+    expect(f.tables.messages.map((m) => m.author_type)).toEqual(["ai_agent", "customer", "customer"]);
+    ask.mockClear();
+    adapterSend.mockClear();
+    return f;
+  };
+  it("gets its own answer: only it is asked, and the first answer is in the history", async () => {
+    await answeredWithGap("and for Canada?");
+    expect(await run()).toEqual({ done: "answered" });
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(ask.mock.calls[0][0].question).toBe("and for Canada?");
+    expect(ask.mock.calls[0][0].history).toEqual([
+      { role: "user", content: "What is the UK visa fee?" },
+      { role: "assistant", content: `${ANSWER}\n${PAGE}\n${FIRST_REPLY_LINE}` },
+    ]);
+    expect(adapterSend).toHaveBeenCalledTimes(1);
+  });
+  it("and after that nothing is owed: each message was answered once", async () => {
+    const f = await answeredWithGap("and for Canada?");
+    expect(await run()).toEqual({ done: "answered" });
+    expect(await run()).toEqual({ done: "nothing" });
+    expect(f.tables.messages.filter((m) => m.author_type === "ai_agent").map((m) => (m.ai_metadata as Row).reply_to)).toEqual(expect.arrayContaining(["m1", "m2"]));
+    expect(adapterSend).toHaveBeenCalledTimes(1);
+  });
+  it("the restart pass finds it if the timer is lost", async () => {
+    await answeredWithGap("and for Canada?");
+    const schedule = vi.fn();
+    expect(await sweepWhatsappAi(Date.now() + MIN, state.db as never, schedule, () => false)).toEqual({ restarted: 1, handedOver: 0 });
+    expect(schedule).toHaveBeenCalledWith(T, "c1");
+  });
+  it("'counselor' in that gap is handed over", async () => {
+    await answeredWithGap("counselor");
+    expect(await run()).toEqual({ done: "handed_over", cause: "asked_for_person" });
+    expect(ask).not.toHaveBeenCalled();
+  });
+  it("a counselor's message still ends the run, even after an answer with a message under it", async () => {
+    seed({ messages: [ours("h1", 1_000, "human_agent", "I'll take this"), ours("a1", 2_000, "ai_agent", "x", { ai_metadata: { source: "whatsapp_ai", reply_to: "m1" } }), student("m2", 3_000), student("m1", 5_000)] });
+    await silent();
+  });
+  it("so does an automatic message", async () => {
+    seed({ messages: [ours("s1", 1_000, "system", "All our counselors are busy."), student("m2", 3_000), student("m1", 5_000)] });
+    await silent();
+  });
+});
+
+describe("a number taken off the list", () => {
+  const OTHER = "9779800000002";
+  const chatFor = (id: string, contact: string, over: Row = {}) => ({ id, tenant_id: T, channel_id: "ch1", provider: "whatsapp", external_contact_id: contact, status: "open", assignee_type: "unassigned", assigned_to_user_id: null, ai_autonomy: "autonomous", meta: {}, ...over });
+  it("its chat goes to AI off; a listed number's chat and another company's are untouched", async () => {
+    state.auth = { userId: ADMIN, tenantId: T, role: "admin", branchId: null, permissions: resolvePermissions("admin", null) };
+    const f = seed({ extra: { conversations: [chatFor("kept", OTHER), chatFor("theirs", PHONE, { tenant_id: "t2" })] } });
+    const res = await patchChannel(new Request("http://t/x", { method: "PATCH", body: JSON.stringify({ whatsapp_ai: { mode: "test", siteId: SITE, siteHost: HOST, testNumbers: [OTHER] } }) }) as never, { params: Promise.resolve({ id: "ch1" }) });
+    expect(res.status).toBe(200);
+    expect(Object.fromEntries(f.tables.conversations.map((c) => [c.id, c.ai_autonomy]))).toEqual({ c1: "off", kept: "autonomous", theirs: "autonomous" });
+  });
+});
+
+describe("a closed chat", () => {
+  const event = (over: Row = {}) => ({
+    id: "e1", tenant_id: T, type: "inbox.inbound_received", status: "pending", attempts: 0,
+    payload: { channel_id: "ch1", tenant_id: T, provider: "whatsapp", external_contact_id: PHONE, contact_phone: `+${PHONE}`, provider_message_id: "wamid.in", provider_timestamp: new Date().toISOString(), content_text: "What about Canada?", attachments: [], ...over },
+  });
+  const arrive = async (chatOver: Row, eventOver: Row = {}) => {
+    const f = seed({ chat: chatOver, messages: [], extra: { events: [event(eventOver)] } });
+    // only setTimeout is held: the reply's own 2-second timer must not fire into a later test
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      expect(await processInboundEventsByIds(["e1"])).toMatchObject({ processed: 1 });
+    } finally {
+      vi.clearAllTimers();
+      vi.useRealTimers();
+    }
+    return chat(f).status;
+  };
+  it.each(["closed", "snoozed"])("%s, AI still on: opened again", async (status) => {
+    expect(await arrive({ status })).toBe("open");
+  });
+  it.each<[string, Row]>([
+    ["the AI is off", { status: "closed", ai_autonomy: "off" }],
+    ["someone owns it", { status: "closed", assignee_type: "human", assigned_to_user_id: U1 }],
+    ["the number isn't listed", { status: "closed", external_contact_id: "9779800000002", contact_phone: null }],
+  ])("stays closed when %s", async (_name, over) => {
+    expect(await arrive(over, over.external_contact_id ? { external_contact_id: "9779800000002", contact_phone: null } : {})).toBe("closed");
+  });
+  it("stays closed for a thumbs-up", async () => {
+    expect(await arrive({ status: "closed" }, { content_text: null })).toBe("closed");
+  });
+  it("stays closed with the server switch off", async () => {
+    vi.stubEnv("INBOX_WHATSAPP_AI_ENABLED", "");
+    expect(await arrive({ status: "closed" })).toBe("closed");
+  });
+});
+
+describe("a location, contact card or other message the AI can't read", () => {
+  const unreadable = (id: string, msAgo: number, label: string) => student(id, msAgo, label, { interactive_reply: { kind: "unreadable", id: null, title: null } });
+  it.each(["Location", "Contact card", "Message type not supported"])("%s goes to a counselor and the label is never sent to the service", async (label) => {
+    seed({ messages: [unreadable("m1", 5_000, label)] });
+    expect(await run()).toEqual({ done: "handed_over", cause: "file" });
+    expect(ask).not.toHaveBeenCalled();
+    expect(sent()).toEqual(["Thanks for the message. I'm asking a counselor to look at it."]);
+    expect(JSON.stringify(notify.mock.calls)).not.toContain("sent a file");
+  });
+  it("a student who types the word Location is asking in words", async () => {
+    seed({ messages: [student("m1", 5_000, "Location")] });
+    expect(await run()).toEqual({ done: "answered" });
+    expect(ask.mock.calls[0][0].question).toBe("Location");
+  });
+  it("a location next to a question: only the question is asked", async () => {
+    seed({ messages: [unreadable("m2", 3_000, "Location"), student("m1", 6_000, "is there an office near me?")] });
+    expect(await run()).toEqual({ done: "answered" });
+    expect(ask.mock.calls[0][0].question).toBe("is there an office near me?");
+  });
+  it("an earlier label is left out of the history", async () => {
+    seed({ messages: [student("m3", 3_000, "what is the fee?"), ours("h1", 20 * MIN, "human_agent", "Got it."), unreadable("m1", 25 * MIN, "Contact card")] });
+    await run();
+    expect(ask.mock.calls[0][0].history).toEqual([{ role: "assistant", content: "Got it." }]);
+  });
+  it("a real file still gets the file message", async () => {
+    seed({ messages: [unreadable("m2", 3_000, "Location"), student("m1", 6_000, null, { attachments: [{ type: "image" }] })] });
+    expect(await run()).toEqual({ done: "handed_over", cause: "file" });
+    expect(sent()).toEqual(["Thanks for the file. I'm asking a counselor to look at it."]);
+  });
+});
+
+describe("the link must be on the client's own website", () => {
+  const withSources = (...urls: string[]) => judgeServiceReply(stream({ ...good, sources: urls.map((url) => ({ url })) }), SITE, HOST);
+  it.each([PAGE, "https://www.admizzeducation.com/answers/x", "https://ADMIZZEDUCATION.COM/x", "https://admizzeducation.com:443/x"])("%s is ours", (url) => {
+    expect(withSources(url)).toMatchObject({ ok: true });
+  });
+  it.each([
+    "https://admizz-visa-help.example/pay",
+    "https://admizzeducation.com.evil.example/x",
+    "https://evil-admizzeducation.com/x",
+    "https://pay.admizzeducation.com/x",
+    "https://admizzeducation.com:8443/x",
+    "https://someone@admizzeducation.com/x",
+    "https://admizzeducation.com@evil.example/x",
+  ])("%s is not sent", (url) => {
+    expect(withSources(url)).toEqual({ ok: false, cause: "unavailable" });
+  });
+  it("one foreign link among good ones is enough", () => {
+    expect(withSources(PAGE, "https://evil.example/")).toEqual({ ok: false, cause: "unavailable" });
+  });
+  it.each([undefined, "", "https://admizzeducation.com", "admizz", "*.com", 7])("a channel whose website is %s is off", async (siteHost) => {
+    seed({ channel: { meta: { accept_required: true, whatsapp_ai: { mode: "test", siteId: SITE, siteHost, testNumbers: [PHONE] } } } });
+    await silent();
+  });
+  it.each(["", "https://admizzeducation.com/answers", "admizz"])("the settings refuse '%s'", (siteHost) => {
+    expect(parseWhatsappAiSettings({ mode: "test", siteId: SITE, siteHost, testNumbers: [PHONE] })).toMatchObject({ ok: false, errors: { siteHost: expect.any(Array) } });
+  });
+  it("the website changed while the answer was on its way: nothing is sent", async () => {
+    const f = seed();
+    ask.mockImplementation(async () => {
+      f.tables.inbox_channels[0].meta = { accept_required: true, whatsapp_ai: { mode: "test", siteId: SITE, siteHost: "another-client.com", testNumbers: [PHONE] } };
+      return KB;
+    });
+    expect(await run()).toEqual({ done: "nothing" });
+    expect(adapterSend).not.toHaveBeenCalled();
+  });
+});
+
 describe("from the webhook to the reply, with the real timer", () => {
   it("three quick messages get one answer, and the same WhatsApp event twice gets one answer", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
@@ -921,16 +1094,16 @@ describe("the settings", () => {
   it("an admin turns it on; numbers are stored as digits and the channel's other settings are kept", async () => {
     as("admin");
     const f = seed({ channel: { meta: { accept_required: true, waba_id: "123" } } });
-    expect((await set({ whatsapp_ai: { mode: "test", siteId: SITE, testNumbers: ["+977 980-0000001", "+977 9800000001", "+91 98000 00001"] } })).status).toBe(200);
-    expect(f.tables.inbox_channels[0].meta).toEqual({ accept_required: true, waba_id: "123", whatsapp_ai: { mode: "test", siteId: SITE, testNumbers: [PHONE, "919800000001"] } });
+    expect((await set({ whatsapp_ai: { mode: "test", siteId: SITE, siteHost: HOST, testNumbers: ["+977 980-0000001", "+977 9800000001", "+91 98000 00001"] } })).status).toBe(200);
+    expect(f.tables.inbox_channels[0].meta).toEqual({ accept_required: true, waba_id: "123", whatsapp_ai: { mode: "test", siteId: SITE, siteHost: HOST, testNumbers: [PHONE, "919800000001"] } });
   });
   it.each([
     ["no site id", { mode: "test", siteId: "", testNumbers: [PHONE] }],
-    ["no numbers", { mode: "test", siteId: SITE, testNumbers: [] }],
-    ["a number with no country code and a leading 0", { mode: "test", siteId: SITE, testNumbers: ["09800000001"] }],
-    ["letters", { mode: "test", siteId: SITE, testNumbers: ["everyone"] }],
-    ["21 numbers", { mode: "test", siteId: SITE, testNumbers: Array.from({ length: 21 }, (_, i) => `97798000000${String(i).padStart(2, "0")}`) }],
-    ["a mode that doesn't exist", { mode: "everyone", siteId: SITE, testNumbers: [PHONE] }],
+    ["no numbers", { mode: "test", siteId: SITE, siteHost: HOST, testNumbers: [] }],
+    ["a number with no country code and a leading 0", { mode: "test", siteId: SITE, siteHost: HOST, testNumbers: ["09800000001"] }],
+    ["letters", { mode: "test", siteId: SITE, siteHost: HOST, testNumbers: ["everyone"] }],
+    ["21 numbers", { mode: "test", siteId: SITE, siteHost: HOST, testNumbers: Array.from({ length: 21 }, (_, i) => `97798000000${String(i).padStart(2, "0")}`) }],
+    ["a mode that doesn't exist", { mode: "everyone", siteId: SITE, siteHost: HOST, testNumbers: [PHONE] }],
   ])("refused: %s", async (_name, value) => {
     as("admin");
     const f = seed({ channel: { meta: { accept_required: true } } });
@@ -940,7 +1113,7 @@ describe("the settings", () => {
   it("test mode needs 'must accept' on", async () => {
     as("admin");
     const f = seed({ channel: { meta: {} } });
-    const res = await set({ whatsapp_ai: { mode: "test", siteId: SITE, testNumbers: [PHONE] } });
+    const res = await set({ whatsapp_ai: { mode: "test", siteId: SITE, siteHost: HOST, testNumbers: [PHONE] } });
     expect(res.status).toBe(422);
     expect(await errorOf(res)).toMatch(/Turn on .*Counselors must accept a chat before replying.* first/);
     expect(f.tables.inbox_channels[0].meta).toEqual({});
@@ -974,7 +1147,7 @@ describe("the settings", () => {
     as(role);
     seed();
     const body = await (await listChannels()).json();
-    expect(body.data[0].whatsapp_ai).toEqual({ mode: "test", siteId: SITE, testNumbers: [PHONE] });
+    expect(body.data[0].whatsapp_ai).toEqual({ mode: "test", siteId: SITE, siteHost: HOST, testNumbers: [PHONE] });
   });
   it.each(["staff", "viewer"])("the channel list never gives the numbers to a %s", async (role) => {
     as(role);

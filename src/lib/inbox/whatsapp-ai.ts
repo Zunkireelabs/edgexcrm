@@ -51,12 +51,12 @@ const UNSURE = "I don't have a sure answer to that. I'm asking a counselor to jo
 const CANT_NOW = "Sorry, I can't answer right now. I'm asking a counselor to join this chat.";
 
 /** What the student is told when the chat goes to a counselor. */
-export function studentMessage(cause: Cause, studentText: string): string {
+export function studentMessage(cause: Cause, studentText: string, hasFile = true): string {
   switch (cause) {
     case "asked_for_person":
       return ASKED_MESSAGE;
     case "file":
-      return "Thanks for the file. I'm asking a counselor to look at it.";
+      return `Thanks for the ${hasFile ? "file" : "message"}. I'm asking a counselor to look at it.`;
     case "unavailable":
     case "limit":
       return CANT_NOW;
@@ -88,18 +88,21 @@ export type ServiceVerdict =
 
 const SERVICE_REASONS: ReadonlySet<string> = new Set(["asked_for_person", "sensitive", "language", "out_of_knowledge", "unavailable"]);
 
-function isHttps(url: unknown): url is string {
-  if (typeof url !== "string" || /\s/.test(url)) return false;
+const bare = (host: string) => host.replace(/^www\./, "");
+
+/** An https link to the client's own website (with or without www.), on the default port and with no login in it. */
+function isOurLink(url: unknown, siteHost: string): url is string {
+  if (typeof url !== "string" || /\s/.test(url) || !siteHost) return false;
   try {
     const u = new URL(url);
-    return u.protocol === "https:" && !u.username && !u.password;
+    return u.protocol === "https:" && !u.username && !u.password && !u.port && bare(u.hostname) === bare(siteHost);
   } catch {
     return false;
   }
 }
 
 /** Reads the service's stream. Anything that is not exactly a usable answer for OUR site is a hand-over. */
-export function judgeServiceReply(body: string, siteId: string): ServiceVerdict {
+export function judgeServiceReply(body: string, siteId: string, siteHost: string): ServiceVerdict {
   const done: Meta[] = [];
   for (const line of body.split("\n")) {
     if (!line.startsWith("data:")) continue;
@@ -129,7 +132,7 @@ export function judgeServiceReply(body: string, siteId: string): ServiceVerdict 
   const clean: { title: string; url: string }[] = [];
   for (const s of sources) {
     const url = (s as { url?: unknown } | null)?.url;
-    if (!isHttps(url)) return { ok: false, cause: "unavailable" };
+    if (!isOurLink(url, siteHost)) return { ok: false, cause: "unavailable" };
     const title = (s as { title?: unknown }).title;
     clean.push({ title: typeof title === "string" ? title.slice(0, 200) : "", url });
   }
@@ -141,7 +144,7 @@ type History = { role: "user" | "assistant"; content: string }[];
 /** One try, 12 seconds. Any failure (network, timeout, 401, 403, 429, a broken stream) is "unavailable". */
 export async function askService(
   env: { url: string; key: string },
-  input: { siteId: string; conversationId: string; question: string; history: History },
+  input: { siteId: string; siteHost: string; conversationId: string; question: string; history: History },
   fetchImpl: typeof fetch = fetch,
 ): Promise<ServiceVerdict> {
   try {
@@ -152,7 +155,7 @@ export async function askService(
       signal: AbortSignal.timeout(ASK_TIMEOUT_MS),
     });
     if (!res.ok) return { ok: false, cause: "unavailable" };
-    return judgeServiceReply(await res.text(), input.siteId);
+    return judgeServiceReply(await res.text(), input.siteId, input.siteHost);
   } catch {
     return { ok: false, cause: "unavailable" };
   }
@@ -172,6 +175,12 @@ interface Line {
   queued_at?: string | null;
   provider_message_id?: string | null;
   provider_timestamp?: string | null;
+  interactive_reply?: unknown;
+}
+
+/** A location, contact card or similar: its content_text is the adapter's label, not anything the student wrote. */
+function isUnreadable(line: Line): boolean {
+  return (line.interactive_reply as { kind?: unknown } | null | undefined)?.kind === "unreadable";
 }
 
 interface Snapshot {
@@ -212,7 +221,7 @@ export async function loadIfAiMayAnswer(db: Db, tenantId: string, conversationId
 
   const { data: rows, error: msgErr } = await db
     .from("messages")
-    .select("id, direction, author_type, content_text, created_at, provider_timestamp, status, attachments, ai_metadata, queued_at, provider_message_id")
+    .select("id, direction, author_type, content_text, created_at, provider_timestamp, status, attachments, ai_metadata, interactive_reply, queued_at, provider_message_id")
     .eq("conversation_id", conversationId)
     .eq("tenant_id", tenantId)
     .order("created_at", { ascending: false })
@@ -250,12 +259,25 @@ async function stopped(db: Db, tenantId: string, chat: { external_contact_id: st
   }
 }
 
-/** What the student is waiting for an answer to: their newest unbroken run of messages. Null when they didn't write last. */
+/**
+ * What the student is waiting for an answer to: their messages since the last reply. Null when there are none. An AI answer
+ * covers messages only up to the one it replied to (its reply_to): a message saved while that answer was on its way out is
+ * older than the answer's row and still waiting.
+ */
 export function unanswered(snap: Snapshot, now: number): { newest: Line; theirs: Line[]; earlier: Line[] } | null {
   const since = Date.parse(String(snap.chat.meta?.[AI_SINCE_KEY] ?? ""));
   const run: Line[] = [];
-  for (const line of snap.lines) {
-    if (line.direction !== "inbound") break;
+  const answered = new Set<string>();
+  for (const [i, line] of snap.lines.entries()) {
+    if (line.direction !== "inbound") {
+      const ai = line.ai_metadata as { source?: unknown; reply_to?: unknown } | null;
+      const replyTo = ai?.source === SOURCE ? ai.reply_to : null;
+      // anything but an AI answer to a message we can still see ends the run
+      if (typeof replyTo !== "string" || !snap.lines.slice(i + 1).some((l) => l.id === replyTo)) break;
+      answered.add(replyTo);
+      continue;
+    }
+    if (answered.has(line.id)) break;
     if (Number.isFinite(since) && !(Date.parse(line.created_at) > since)) break;
     run.push(line);
   }
@@ -263,7 +285,7 @@ export function unanswered(snap: Snapshot, now: number): { newest: Line; theirs:
   const newest = run[0];
   const theirs = run.filter((l) => l === newest || now - Date.parse(l.created_at) <= QUESTION_WINDOW_MS);
   if (parseOptOutCommand(newest.content_text) === "stop") return null;
-  return { newest, theirs: theirs.reverse(), earlier: snap.lines.slice(run.length) };
+  return { newest, theirs: theirs.reverse(), earlier: snap.lines.filter((l) => !run.includes(l)) };
 }
 
 function historyFrom(earlier: Line[]): History {
@@ -271,7 +293,7 @@ function historyFrom(earlier: Line[]): History {
   for (const line of earlier) {
     if (out.length === MAX_HISTORY) break;
     const text = (line.content_text ?? "").trim();
-    if (!text || line.author_type === "system") continue;
+    if (!text || line.author_type === "system" || isUnreadable(line)) continue;
     if (line.author_type === "ai_agent" && (line.ai_metadata as { source?: unknown } | null)?.source === "opt_out") continue;
     out.push({ role: line.direction === "inbound" ? "user" : "assistant", content: text.slice(0, MAX_HISTORY_CHARS) });
   }
@@ -282,7 +304,7 @@ function historyFrom(earlier: Line[]): History {
 
 export interface WhatsappAiDeps {
   db: () => Promise<Db>;
-  ask: (input: { siteId: string; conversationId: string; question: string; history: History }) => Promise<ServiceVerdict>;
+  ask: (input: { siteId: string; siteHost: string; conversationId: string; question: string; history: History }) => Promise<ServiceVerdict>;
   send: (input: { tenantId: string; conversationId: string; content: string; aiMetadata: Meta }) => Promise<SendMessageResult>;
   now: () => number;
   sleep: (ms: number) => Promise<void>;
@@ -290,14 +312,14 @@ export interface WhatsappAiDeps {
 
 export type WhatsappAiResult = { done: "answered" } | { done: "handed_over"; cause: Cause } | { done: "nothing" };
 
-async function handOver(db: Db, ev: { tenantId: string; conversationId: string }, cause: Cause, studentText: string): Promise<WhatsappAiResult> {
+async function handOver(db: Db, ev: { tenantId: string; conversationId: string }, cause: Cause, studentText: string, hasFile = true): Promise<WhatsappAiResult> {
   const flagged = await handOverToTeam(db, {
     tenantId: ev.tenantId,
     conversationId: ev.conversationId,
     reason: cause === "asked_for_person" ? "asked_for_person" : "out_of_knowledge",
     ...(cause !== "asked_for_person" && { detail: cause }),
-    teamText: TEAM_TEXT[cause],
-    studentText: studentMessage(cause, studentText),
+    teamText: cause === "file" && !hasFile ? "sent a message the AI can't read" : TEAM_TEXT[cause],
+    studentText: studentMessage(cause, studentText, hasFile),
     onlyWhileAiIsOn: true,
   });
   if (!flagged) return { done: "nothing" };
@@ -312,7 +334,7 @@ async function handOver(db: Db, ev: { tenantId: string; conversationId: string }
   return { done: "handed_over", cause };
 }
 
-async function aiMessages(db: Db, ev: { tenantId: string; conversationId: string }, sinceMs: number): Promise<Line[] | null> {
+export async function aiMessages(db: Db, ev: { tenantId: string; conversationId: string }, sinceMs: number): Promise<Line[] | null> {
   const { data, error } = await db
     .from("messages")
     .select("id, status, created_at, ai_metadata")
@@ -322,6 +344,27 @@ async function aiMessages(db: Db, ev: { tenantId: string; conversationId: string
     .eq("ai_metadata->>source", SOURCE)
     .gte("created_at", new Date(sinceMs).toISOString());
   return error ? null : ((data ?? []) as Line[]);
+}
+
+/**
+ * The last check before an answer goes out, as ONE conditional write on the chat row: still open, AI on, nobody owns it, not
+ * waiting for a person. The same statement claims the message, so a second run at the same moment gets no row. True = send.
+ */
+export async function claimForReply(db: Db, args: { tenantId: string; conversationId: string; messageId: string; meta: Meta | null }): Promise<boolean> {
+  const { data, error } = await db
+    .from("conversations")
+    .update({ ai_autonomy: "autonomous", meta: { ...(args.meta ?? {}), [REPLY_TO_KEY]: args.messageId } })
+    .eq("id", args.conversationId)
+    .eq("tenant_id", args.tenantId)
+    .eq("provider", "whatsapp")
+    .eq("ai_autonomy", "autonomous")
+    .eq("status", "open")
+    .or(OWNERLESS_FILTER)
+    .or(`meta->>${REPLY_TO_KEY}.is.null,meta->>${REPLY_TO_KEY}.neq.${args.messageId}`)
+    .is("meta->needs_human", null)
+    .select("id")
+    .maybeSingle();
+  return !error && !!data;
 }
 
 /** Answer this chat's waiting message, hand it over, or do nothing. Never sends more than one message. */
@@ -337,13 +380,13 @@ export async function runWhatsappAiReply(ev: { tenantId: string; conversationId:
     const waiting = unanswered(snap, deps.now());
     if (!waiting) return { done: "nothing" };
 
-    const texts = waiting.theirs.map((l) => (l.content_text ?? "").trim()).filter(Boolean);
+    const texts = waiting.theirs.filter((l) => !isUnreadable(l)).map((l) => (l.content_text ?? "").trim()).filter(Boolean);
     const question = texts.join("\n");
     // By the time the student sent it, not by when we saved it: a message whose processing was stuck for hours looks new.
     const age = deps.now() - Date.parse(waiting.newest.provider_timestamp ?? waiting.newest.created_at);
     if (age >= SWEEP_MAX_AGE_MS) return { done: "nothing" };
     if (age >= TOO_OLD_MS) return handOver(db, ev, "unavailable", question);
-    if (!question) return handOver(db, ev, "file", "");
+    if (!question) return handOver(db, ev, "file", "", waiting.theirs.some((l) => !isUnreadable(l)));
     if (isAskForPerson(question) || texts.some((t) => isAskForPerson(t))) return handOver(db, ev, "asked_for_person", question);
     if (question.length > MAX_QUESTION_CHARS) return handOver(db, ev, "too_long", question);
 
@@ -352,8 +395,8 @@ export async function runWhatsappAiReply(ev: { tenantId: string; conversationId:
     const sent = today.filter((m) => m.status !== "failed");
     if (sent.length >= PER_DAY || sent.filter((m) => deps.now() - Date.parse(m.created_at) <= HOUR).length >= PER_HOUR) return handOver(db, ev, "limit", question);
 
-    const siteId = readWhatsappAiConfig(snap.channelMeta).siteId;
-    const verdict = await deps.ask({ siteId, conversationId: ev.conversationId, question, history: historyFrom(waiting.earlier) });
+    const { siteId, siteHost } = readWhatsappAiConfig(snap.channelMeta);
+    const verdict = await deps.ask({ siteId, siteHost, conversationId: ev.conversationId, question, history: historyFrom(waiting.earlier) });
 
     // Read again. If the student wrote while we waited, this answer is to yesterday's question: start over.
     const fresh = await loadIfAiMayAnswer(db, ev.tenantId, ev.conversationId);
@@ -364,7 +407,8 @@ export async function runWhatsappAiReply(ev: { tenantId: string; conversationId:
 
     if (!verdict.ok) return handOver(db, ev, verdict.cause, question);
     // The site we asked for must still be the site this channel is set to.
-    if (readWhatsappAiConfig(fresh.channelMeta).siteId !== siteId) return { done: "nothing" };
+    const freshConfig = readWhatsappAiConfig(fresh.channelMeta);
+    if (freshConfig.siteId !== siteId || freshConfig.siteHost !== siteHost) return { done: "nothing" };
 
     const everything = await aiMessages(db, ev, 0);
     if (!everything) return { done: "nothing" };
@@ -378,21 +422,7 @@ export async function runWhatsappAiReply(ev: { tenantId: string; conversationId:
 
     // The last check. The channel switch again, then ONE conditional write on the chat row, then the send and nothing between.
     if (!(await coveringChannel(db, ev.tenantId, fresh.chat.channel_id, fresh.chat.external_contact_id))) return { done: "nothing" };
-    const { data: ours, error: lockErr } = await db
-      .from("conversations")
-      // the same statement claims this message: a second run at the same moment finds it claimed and gets no row
-      .update({ ai_autonomy: "autonomous", meta: { ...(fresh.chat.meta ?? {}), [REPLY_TO_KEY]: waiting.newest.id } })
-      .eq("id", ev.conversationId)
-      .eq("tenant_id", ev.tenantId)
-      .eq("provider", "whatsapp")
-      .eq("ai_autonomy", "autonomous")
-      .eq("status", "open")
-      .or(OWNERLESS_FILTER)
-      .or(`meta->>${REPLY_TO_KEY}.is.null,meta->>${REPLY_TO_KEY}.neq.${waiting.newest.id}`)
-      .is("meta->needs_human", null)
-      .select("id")
-      .maybeSingle();
-    if (lockErr || !ours) return { done: "nothing" };
+    if (!(await claimForReply(db, { tenantId: ev.tenantId, conversationId: ev.conversationId, messageId: waiting.newest.id, meta: fresh.chat.meta }))) return { done: "nothing" };
 
     let result: SendMessageResult;
     try {
@@ -501,6 +531,40 @@ export async function resumeAiAfterStart(db: Db, tenantId: string, conversationI
     return !!on;
   } catch (err) {
     logger.warn({ conversationId, errName: err instanceof Error ? err.name : typeof err }, "whatsapp ai: could not switch the AI back on after START");
+    return false;
+  }
+}
+
+/**
+ * A student wrote in a chat someone closed or snoozed while the AI had it: open it again, or nobody would answer or be told.
+ * Only when the AI is still on, nobody owns it and the switches cover it. Never throws. True = it was reopened.
+ */
+export async function reopenForAi(db: Db, tenantId: string, conversationId: string): Promise<boolean> {
+  try {
+    if (!whatsappAiEnv()) return false;
+    const { data } = await db
+      .from("conversations")
+      .select("channel_id, status, ai_autonomy, assignee_type, assigned_to_user_id, external_contact_id")
+      .eq("id", conversationId)
+      .eq("tenant_id", tenantId)
+      .eq("provider", "whatsapp")
+      .maybeSingle();
+    const chat = data as Omit<Snapshot["chat"], "contact_phone" | "meta"> | null;
+    if (!chat || chat.status === "open" || chat.ai_autonomy !== "autonomous" || ownerOf(chat)) return false;
+    if (!(await coveringChannel(db, tenantId, chat.channel_id, chat.external_contact_id))) return false;
+    const { data: opened } = await db
+      .from("conversations")
+      .update({ status: "open" })
+      .eq("id", conversationId)
+      .eq("tenant_id", tenantId)
+      .in("status", ["closed", "snoozed"])
+      .eq("ai_autonomy", "autonomous")
+      .or(OWNERLESS_FILTER)
+      .select("id")
+      .maybeSingle();
+    return !!opened;
+  } catch (err) {
+    logger.warn({ conversationId, errName: err instanceof Error ? err.name : typeof err }, "whatsapp ai: could not reopen the chat");
     return false;
   }
 }

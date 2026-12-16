@@ -163,6 +163,8 @@ function extractInteractive(msg: WAMessage): InteractiveReply | null {
   return null;
 }
 
+const UNREADABLE_LABELS: Record<string, string> = { location: "Location", contacts: "Contact card" };
+
 interface WAStatus {
   id: string;
   status: string;
@@ -268,7 +270,13 @@ export const whatsappAdapter: ChannelAdapter = {
         for (const msg of value.messages) {
           const contact = contactMap[msg.from ?? msg.from_user_id ?? ""];
           const { attachments, caption } = extractMedia(msg);
-          const interactiveReply = extractInteractive(msg);
+          let interactiveReply = extractInteractive(msg);
+          let contentText = msg.text?.body ?? caption ?? interactiveReply?.title ?? interactiveReply?.id ?? null;
+          // Staff see a label instead of an empty bubble, and the kind travels with it, so a student who types "Location" is still text.
+          if (!contentText && !interactiveReply && attachments.length === 0 && msg.type && msg.type !== "reaction" && msg.type !== "text") {
+            contentText = UNREADABLE_LABELS[msg.type] ?? "Message type not supported";
+            interactiveReply = { kind: "unreadable", id: null, title: null };
+          }
           // Phone first, so chats stored under a phone number keep matching; the BSUID only when there is no phone.
           const phone = msg.from || contact?.wa_id;
           const senderId = phone || msg.from_user_id || contact?.user_id || "";
@@ -286,7 +294,7 @@ export const whatsappAdapter: ChannelAdapter = {
             contactBsuid: msg.from_user_id || contact?.user_id || null,
             providerMessageId: msg.id,
             providerTimestamp: new Date(parseInt(msg.timestamp, 10) * 1000).toISOString(),
-            contentText: msg.text?.body ?? caption ?? interactiveReply?.title ?? interactiveReply?.id ?? null,
+            contentText,
             attachments,
             ...(interactiveReply && { interactiveReply }),
             channelRef,
