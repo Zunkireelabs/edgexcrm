@@ -1,21 +1,68 @@
 // Pure "Accept this chat" rules: no server code, no imports. Safe for BOTH the API routes and the browser screens.
 // src/lib/inbox/claim.ts re-exports these and adds the server-only helpers (database, notes, replyLock).
 
-/**
- * Channels whose conversations must be ACCEPTED before anyone can reply. Website chat only for now
- * (its provider id is "chatwoot"). Adding WhatsApp / Messenger / Instagram later is one line here.
- * Every other channel keeps today's behaviour exactly.
- */
-export const CLAIM_PROVIDERS: ReadonlySet<string> = new Set(["chatwoot"]);
+// Three different questions, kept as three rules on purpose. Never answer one with another:
+//   isWebsiteChat  is this the website chat? (everything the website's AI replies do)
+//   mustAccept     must someone Accept it before anyone can reply? (locks, Accept / Hand over, chat screens)
+//   everyoneMaySee may every Inbox user read it, whoever the lead belongs to? (visibility, pop-up, alerts)
 
-export function requiresClaim(provider: string | null | undefined): boolean {
-  return !!provider && CLAIM_PROVIDERS.has(provider);
+export function isWebsiteChat(provider: string | null | undefined): boolean {
+  return provider === "chatwoot";
+}
+
+/** `acceptRequired` is the WhatsApp channel's switch (inbox_channels.meta.accept_required). The website chat always must. */
+export function mustAccept(provider: string | null | undefined, acceptRequired: boolean): boolean {
+  return isWebsiteChat(provider) || (provider === "whatsapp" && acceptRequired);
+}
+
+/**
+ * The switch value of a conversation row that was read with `inbox_channels(accept_required:meta->accept_required)`
+ * embedded. A row read without it says off.
+ */
+export function rowAcceptRequired(row: object): boolean {
+  return (row as { inbox_channels?: { accept_required?: unknown } | null }).inbox_channels?.accept_required === true;
+}
+
+export function rowMustAccept(row: object): boolean {
+  return mustAccept((row as { provider?: string | null }).provider, rowAcceptRequired(row));
+}
+
+export interface VisibilityState {
+  provider: string | null;
+  status: string | null;
+  assignee_type: string | null;
+  assigned_to_user_id: string | null;
+  meta: unknown;
+}
+
+function hasNeedsHuman(meta: unknown): boolean {
+  return typeof (meta as { needs_human?: { at?: unknown } } | null | undefined)?.needs_human?.at === "string";
+}
+
+/** Matches OWNERLESS_FILTER below. */
+function isOwnerless(c: Pick<ClaimState, "assignee_type" | "assigned_to_user_id">): boolean {
+  return c.assignee_type === "unassigned" || (c.assignee_type === "human" && !c.assigned_to_user_id);
+}
+
+/** A WhatsApp chat in which the student asked for a person and nobody has taken it yet. */
+export function isWaitingForPerson(c: VisibilityState, acceptRequired: boolean): boolean {
+  return c.provider === "whatsapp" && acceptRequired && c.status === "open" && isOwnerless(c) && hasNeedsHuman(c.meta);
+}
+
+/**
+ * The website chat, or a WhatsApp chat that is waiting for a person. NOT "any chat that must be accepted": that would let
+ * every Inbox user read every student's WhatsApp.
+ */
+export function everyoneMaySee(c: VisibilityState, acceptRequired: boolean): boolean {
+  return isWebsiteChat(c.provider) || isWaitingForPerson(c, acceptRequired);
 }
 
 export interface ClaimState {
   provider: string | null;
   assignee_type: string | null;
   assigned_to_user_id: string | null;
+  /** The WhatsApp channel's switch, read from the database by the caller. Missing = off. */
+  accept_required?: boolean;
 }
 
 /**
@@ -29,7 +76,7 @@ export function ownerOf(c: Pick<ClaimState, "assignee_type" | "assigned_to_user_
 
 /** May this user send a reply? Channels that don't need accepting are unchanged: anyone who could reply before still can. */
 export function canReply(c: ClaimState, userId: string): boolean {
-  if (!requiresClaim(c.provider)) return true;
+  if (!mustAccept(c.provider, c.accept_required === true)) return true;
   return ownerOf(c) === userId;
 }
 

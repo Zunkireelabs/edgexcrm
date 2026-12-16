@@ -19,6 +19,11 @@ type MetaProvider = "whatsapp" | "messenger" | "instagram";
 
 const SUPPORTED_PROVIDERS: MetaProvider[] = ["whatsapp", "messenger", "instagram"];
 
+/** Postgres class 22: the value itself is wrong, so the same value fails every time. Anything else may work later. */
+function isBadData(error: { code?: string | null }): boolean {
+  return !!error.code?.startsWith("22");
+}
+
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ provider: string }> }
@@ -77,7 +82,8 @@ export async function POST(
 
   let payload: unknown;
   try {
-    payload = JSON.parse(rawBody.toString("utf8"));
+    // Postgres can't store a NUL character, so one in a message would make every save fail. It is invisible: drop it.
+    payload = JSON.parse(rawBody.toString("utf8"), (_key, v) => (typeof v === "string" ? v.replaceAll("\u0000", "") : v));
   } catch {
     // Malformed body — fast-ack so Meta doesn't retry with the same bad payload
     logger.warn({ provider }, "meta webhook: invalid JSON body");
@@ -85,6 +91,10 @@ export async function POST(
   }
 
   const supabase = await createServiceClient();
+
+  // Something in this delivery could not be saved. We then answer 500, and Meta sends the whole delivery again (for up to 7
+  // days). What was already saved is safe to receive twice: messages are unique per provider id, statuses only move forward.
+  let saveFailed = false;
 
   // ── Status callbacks (delivered/read/failed) ────────────────────────────────────────
   let statusResults: StatusEventResult[];
@@ -98,13 +108,14 @@ export async function POST(
   // provider_message_id write is parked as an inbox.status_pending event; ops-inbox-process applies it later.
   for (const s of statusResults) {
     try {
-      const { data: statusChannel } = await supabase
+      const { data: statusChannel, error: statusChannelErr } = await supabase
         .from("inbox_channels")
         .select("id, tenant_id")
         .eq("provider", provider)
         .eq("external_account_id", s.channelRef ?? "")
         .eq("status", "active") // same rule as inbound: an inactive channel's statuses are ignored
         .maybeSingle();
+      if (statusChannelErr) throw new Error(`channel lookup failed: ${statusChannelErr.message}`);
       if (!statusChannel) {
         logger.debug({ provider, channelRef: s.channelRef }, "meta webhook: status for an unknown channel, skipped");
         continue;
@@ -112,7 +123,7 @@ export async function POST(
       const ch = statusChannel as { id: string; tenant_id: string };
       const outcome = await applyStatusUpdate(supabase, ch.id, s);
       if (outcome === "not_found") {
-        await supabase.from("events").insert({
+        const { error: parkErr } = await supabase.from("events").insert({
           tenant_id: ch.tenant_id,
           type: "inbox.status_pending",
           entity_type: "inbox_channel",
@@ -120,9 +131,11 @@ export async function POST(
           payload: s,
           status: "pending",
         });
+        if (parkErr && !isBadData(parkErr)) throw new Error(`could not park the status: ${parkErr.message}`);
       }
     } catch (err) {
       // One bad status must never stop the others or the inbound messages below.
+      saveFailed = true;
       logger.error({ err, providerMessageId: s.providerMessageId }, "meta webhook: status update failed");
     }
   }
@@ -131,9 +144,10 @@ export async function POST(
   let messages;
   try {
     messages = adapter.parseInboundEvent(payload);
-  } catch {
-    // Adapter not enabled (e.g. INBOX_WHATSAPP_ENABLED not set) — fast-ack
-    return NextResponse.json({ received: true }, { status: 200 });
+  } catch (err) {
+    // Adapter not enabled, or a payload we can't read: sending the same thing again won't help, so ack it, but never silently.
+    logger.error({ err, provider }, "meta webhook: could not read the messages in this delivery");
+    return NextResponse.json({ received: true }, { status: saveFailed ? 500 : 200 });
   }
 
   const phoneNumberIds = Array.from(new Set(messages.map((m) => m.channelRef)));
@@ -148,7 +162,7 @@ export async function POST(
   );
 
   if (messages.length === 0) {
-    return NextResponse.json({ received: true }, { status: 200 });
+    return NextResponse.json({ received: !saveFailed }, { status: saveFailed ? 500 : 200 });
   }
 
   let enqueued = 0;
@@ -156,12 +170,19 @@ export async function POST(
 
   for (const msg of messages) {
     // Route to tenant via inbox_channels(provider, external_account_id = channelRef)
-    const { data: channelRow } = await supabase
+    const { data: channelRow, error: channelErr } = await supabase
       .from("inbox_channels")
       .select("id, tenant_id, provider, external_account_id, status")
       .eq("provider", provider)
       .eq("external_account_id", msg.channelRef)
       .maybeSingle();
+
+    if (channelErr) {
+      // Not "no such channel": we couldn't look. Dropping it here would lose the message.
+      logger.error({ err: channelErr, provider, channelRef: msg.channelRef }, "meta webhook: channel lookup failed, asking Meta to retry");
+      saveFailed = true;
+      continue;
+    }
 
     if (!channelRow || (channelRow as { status: string }).status !== "active") {
       // No channel connected or channel is inactive — silently drop (don't 500)
@@ -193,14 +214,19 @@ export async function POST(
           provider_timestamp: msg.providerTimestamp,
           content_text: msg.contentText,
           attachments: msg.attachments,
+          interactive_reply: msg.interactiveReply ?? null,
         },
         status: "pending",
       })
       .select("id")
       .single();
 
-    if (error || !inserted) {
-      logger.error({ err: error, channelId: ch.id }, "meta webhook: failed to enqueue event");
+    if (error && isBadData(error)) {
+      // Asking Meta to send the same thing again can't help, and endless 500s could get the webhook switched off.
+      logger.error({ err: error, channelId: ch.id, providerMessageId: msg.providerMessageId }, "meta webhook: the database refuses this message, it is NOT saved");
+    } else if (error || !inserted) {
+      logger.error({ err: error, channelId: ch.id }, "meta webhook: failed to enqueue event, asking Meta to retry");
+      saveFailed = true;
     } else {
       enqueued++;
       enqueuedEventIds.push((inserted as { id: string }).id);
@@ -224,6 +250,6 @@ export async function POST(
     });
   }
 
-  // Fast-ack 200 always — Meta disables slow webhooks
-  return NextResponse.json({ received: true, enqueued }, { status: 200 });
+  // Fast-ack 200 once everything is saved. Anything else is a 500, which Meta retries.
+  return NextResponse.json({ received: !saveFailed, enqueued }, { status: saveFailed ? 500 : 200 });
 }

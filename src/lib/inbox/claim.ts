@@ -3,7 +3,7 @@ import { apiError } from "@/lib/api/response";
 import { canSeeNav, positionPermissionsFromEmbed, resolvePermissions } from "@/lib/api/permissions";
 import type { UserRole } from "@/types/database";
 import { logger } from "@/lib/logger";
-import { canReply, ownerOf, requiresClaim, type ClaimState } from "./claim-rules";
+import { canReply, mustAccept, ownerOf, type ClaimState } from "./claim-rules";
 
 // "Accept this chat": ONE person owns a conversation and is the only one who can reply, so a visitor never
 // gets two different answers. Everyone else can read it; the owner hands it over, or an admin takes over.
@@ -17,7 +17,7 @@ import { canReply, ownerOf, requiresClaim, type ClaimState } from "./claim-rules
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Db = SupabaseClient<any>;
 
-export { CLAIM_PROVIDERS, requiresClaim, ownerOf, canReply } from "./claim-rules";
+export { isWebsiteChat, mustAccept, everyoneMaySee, ownerOf, canReply } from "./claim-rules";
 export type { ClaimState } from "./claim-rules";
 
 /** Tidy a person's name for a note: no control characters or angle brackets, trimmed and capped. */
@@ -169,7 +169,7 @@ export async function replyLock(db: Db, conv: ClaimState, userId: string): Promi
  * otherwise a ready-made 403. Channels that don't need accepting are unchanged.
  */
 export async function chatChangeLock(db: Db, conv: ClaimState, userId: string, isAdmin: boolean): Promise<Response | null> {
-  if (!requiresClaim(conv.provider) || isAdmin) return null;
+  if (!mustAccept(conv.provider, conv.accept_required === true) || isAdmin) return null;
   const owner = ownerOf(conv);
   if (owner === userId) return null;
   if (!owner) {
@@ -177,4 +177,22 @@ export async function chatChangeLock(db: Db, conv: ClaimState, userId: string, i
   }
   const name = await displayNameFor(db, owner);
   return apiError("NOT_CHAT_OWNER", `${name} is handling this chat, so only they or an admin can change it.`, 403, { owner_id: owner });
+}
+
+/**
+ * A WhatsApp channel's "must accept" switch, read from the database (never from the browser). Other providers cost no query.
+ * Throws when it can't be read, so a lock is never skipped because of a database hiccup.
+ */
+export async function channelAcceptRequired(db: Db, tenantId: string, provider: string | null, channelId: string | null): Promise<boolean> {
+  if (provider !== "whatsapp" || !channelId) return false;
+  const { data, error } = await db.from("inbox_channels").select("meta").eq("id", channelId).eq("tenant_id", tenantId).maybeSingle();
+  if (error) throw new Error(`Could not read the channel's accept setting: ${error.message}`);
+  return (data as { meta?: { accept_required?: unknown } | null } | null)?.meta?.accept_required === true;
+}
+
+/** The tenant's WhatsApp channels that have the switch on. */
+export async function acceptRequiredChannelIds(db: Db, tenantId: string): Promise<string[]> {
+  const { data, error } = await db.from("inbox_channels").select("id, meta").eq("tenant_id", tenantId).eq("provider", "whatsapp");
+  if (error) throw new Error(`Could not read the channels' accept setting: ${error.message}`);
+  return ((data ?? []) as { id: string; meta?: { accept_required?: unknown } | null }[]).filter((c) => c.meta?.accept_required === true).map((c) => c.id);
 }

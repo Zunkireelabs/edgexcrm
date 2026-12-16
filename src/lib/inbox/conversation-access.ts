@@ -3,6 +3,7 @@
 import type { AuthContext } from "@/lib/api/auth";
 import { apiForbidden, apiNotFound } from "@/lib/api/response";
 import { canAccessConversationLead, type InboxScopeClients } from "@/lib/inbox/scope";
+import { rowAcceptRequired } from "@/lib/inbox/claim-rules";
 
 export interface AccessibleConversation {
   id: string;
@@ -11,6 +12,8 @@ export interface AccessibleConversation {
   provider: string | null;
   assignee_type: string | null;
   assigned_to_user_id: string | null;
+  /** The WhatsApp channel's "must accept" switch, for the reply lock. */
+  accept_required: boolean;
 }
 
 export async function checkConversationAccess(
@@ -20,7 +23,7 @@ export async function checkConversationAccess(
 ): Promise<{ ok: true; conv: AccessibleConversation } | { ok: false; response: ReturnType<typeof apiForbidden> }> {
   const { data: conv } = await clients.service
     .from("conversations")
-    .select("id, tenant_id, lead_id, channel_id, provider, assignee_type, assigned_to_user_id")
+    .select("id, tenant_id, lead_id, channel_id, provider, status, assignee_type, assigned_to_user_id, meta, inbox_channels(accept_required:meta->accept_required)")
     .eq("id", conversationId)
     .eq("tenant_id", auth.tenantId)
     .maybeSingle();
@@ -31,9 +34,11 @@ export async function checkConversationAccess(
     clients,
     auth,
     (conv as { lead_id: string | null }).lead_id,
-    (conv as { provider: string | null }).provider
+    (conv as { provider: string | null }).provider,
+    conv as { channel_id: string | null; status: string | null; assignee_type: string | null; assigned_to_user_id: string | null; meta: unknown }
   );
   if (!canAccess) return { ok: false, response: apiForbidden() };
 
-  return { ok: true, conv: conv as AccessibleConversation };
+  const row = conv as Omit<AccessibleConversation, "accept_required">;
+  return { ok: true, conv: { ...row, accept_required: rowAcceptRequired(conv) } };
 }

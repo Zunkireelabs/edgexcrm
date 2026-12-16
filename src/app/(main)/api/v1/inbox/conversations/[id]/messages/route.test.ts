@@ -59,6 +59,19 @@ beforeEach(() => {
   seed("whatsapp");
 });
 
+describe("POST /messages — a person who typed STOP (EDGEX-274)", () => {
+  it("a held-back marketing template → 422 in plain words", async () => {
+    sendMessageMock.mockResolvedValue({ messageId: "", providerMessageId: null, status: "failed", error: "CONTACT_OPTED_OUT", retryable: false });
+    const res = await postJson({ content: "x" });
+    expect(res.status).toBe(422);
+    expect((await res.json()).error).toMatchObject({ code: "CONTACT_OPTED_OUT", message: expect.stringContaining("typed STOP") });
+  });
+  it("the STOP list can't be read → 503, try again", async () => {
+    sendMessageMock.mockResolvedValue({ messageId: "", providerMessageId: null, status: "failed", error: "OPT_OUT_CHECK_FAILED", retryable: false });
+    expect((await postJson({ content: "x" })).status).toBe(503);
+  });
+});
+
 describe("POST /messages — failures are never a silent 200", () => {
   it("outside the 24h window → 422 OUTSIDE_SESSION_WINDOW with the close time in the team's time zone", async () => {
     sendMessageMock.mockResolvedValue({ messageId: "", providerMessageId: null, status: "failed", error: "OUTSIDE_SESSION_WINDOW", windowClosedAt: "2026-12-12T09:00:00.000Z" });

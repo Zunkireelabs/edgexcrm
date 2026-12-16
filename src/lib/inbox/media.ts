@@ -103,7 +103,12 @@ export async function resolveAndStoreAttachment(
     const ext = extensionFor(mimeType);
     const path = `${tenantId}/inbox/${conversationId}/${messageId}-${index}.${ext}`;
 
-    await getStorageProvider().putBytes(INBOX_MEDIA_BUCKET, path, new Uint8Array(arrayBuffer), mimeType);
+    try {
+      await getStorageProvider().putBytes(INBOX_MEDIA_BUCKET, path, new Uint8Array(arrayBuffer), mimeType);
+    } catch (err) {
+      // The path holds our own message id, so a file already there is this one: an earlier, interrupted run stored it.
+      if (!/already exists/i.test(err instanceof Error ? err.message : "")) throw err;
+    }
 
     return {
       ...base,

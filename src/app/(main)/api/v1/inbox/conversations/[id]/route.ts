@@ -14,7 +14,8 @@ import {
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { createNotification, NotificationTypes } from "@/lib/notifications";
 import { canAccessConversationLead, canSeeLinkedLead } from "@/lib/inbox/scope";
-import { chatChangeLock, requiresClaim } from "@/lib/inbox/claim";
+import { chatChangeLock, mustAccept, ownerOf } from "@/lib/inbox/claim";
+import { rowAcceptRequired } from "@/lib/inbox/claim-rules";
 
 export async function GET(
   _request: NextRequest,
@@ -28,7 +29,7 @@ export async function GET(
 
   const { data, error } = await supabase
     .from("conversations")
-    .select("*, inbox_channels(id, provider, display_name, external_account_id), leads(id, first_name, last_name, email, phone)")
+    .select("*, inbox_channels(id, provider, display_name, external_account_id, accept_required:meta->accept_required), leads(id, first_name, last_name, email, phone)")
     .eq("id", id)
     .eq("tenant_id", auth.tenantId)
     .maybeSingle();
@@ -41,7 +42,8 @@ export async function GET(
     { user: userClient, service: supabase },
     auth,
     conv.lead_id as string | null,
-    conv.provider as string | null
+    conv.provider as string | null,
+    conv as { channel_id: string | null; status: string | null; assignee_type: string | null; assigned_to_user_id: string | null; meta: unknown }
   );
   if (!canAccess) return apiForbidden();
 
@@ -67,7 +69,7 @@ export async function PATCH(
   // editing must match viewing (same check as the GET handler above).
   const { data: conv } = await supabase
     .from("conversations")
-    .select("id, lead_id, assigned_to_user_id, assignee_type, provider, meta")
+    .select("id, lead_id, channel_id, status, assigned_to_user_id, assignee_type, ai_autonomy, provider, meta, inbox_channels(accept_required:meta->accept_required)")
     .eq("id", id)
     .eq("tenant_id", auth.tenantId)
     .maybeSingle();
@@ -79,14 +81,18 @@ export async function PATCH(
     { user: userClient, service: supabase },
     auth,
     (conv as { lead_id: string | null }).lead_id,
-    (conv as { provider: string | null }).provider
+    (conv as { provider: string | null }).provider,
+    conv as { channel_id: string | null; status: string | null; assignee_type: string | null; assigned_to_user_id: string | null; meta: unknown }
   );
   if (!canAccess) return apiForbidden();
+
+  const provider = (conv as { provider: string | null }).provider;
+  const acceptRequired = rowAcceptRequired(conv);
 
   // Website chats: only the person handling it (or an admin) may change it. Everyone else reads.
   const locked = await chatChangeLock(
     supabase,
-    conv as { provider: string | null; assignee_type: string | null; assigned_to_user_id: string | null },
+    { ...(conv as { provider: string | null; assignee_type: string | null; assigned_to_user_id: string | null }), accept_required: acceptRequired },
     auth.userId,
     requireAdmin(auth)
   );
@@ -103,15 +109,22 @@ export async function PATCH(
   // Website chats change owner only through Accept / Hand over / Take over (they leave a note and notify
   // the new owner). Letting this route move the owner too would let anyone bypass the "one owner" rule.
   if (
-    requiresClaim((conv as { provider?: string | null }).provider) &&
+    mustAccept(provider, acceptRequired) &&
     ("assigned_to_user_id" in patch || "assignee_type" in patch)
   ) {
-    return apiError("USE_CLAIM", "Use Accept or Hand over to change who handles a website chat.", 409);
+    return apiError("USE_CLAIM", `Use Accept or Hand over to change who handles a ${provider === "whatsapp" ? "WhatsApp" : "website"} chat.`, 409);
   }
 
   if ("ai_autonomy" in patch) {
     if (patch.ai_autonomy !== "off" && patch.ai_autonomy !== "suggest" && patch.ai_autonomy !== "autonomous") {
       return apiValidationError({ ai_autonomy: ["Must be off, suggest or autonomous"] });
+    }
+    if (provider === "whatsapp") {
+      if (!requireAdmin(auth) && ownerOf(conv as { assignee_type: string | null; assigned_to_user_id: string | null }) !== auth.userId) {
+        return apiError("NOT_CHAT_OWNER", "Only the person handling this chat or an admin can change its AI setting.", 403);
+      }
+      // No AI answers on WhatsApp yet, so "on" would leave the student with nobody.
+      if (patch.ai_autonomy !== "off") return apiError("AI_NOT_AVAILABLE", "The AI can't be turned on for WhatsApp chats yet.", 409);
     }
     // Switching AI back on means a person has looked at the chat: drop the "Needs a human" flag.
     const meta = (conv as { meta?: Record<string, unknown> | null }).meta;
@@ -121,6 +134,10 @@ export async function PATCH(
       patch.meta = rest;
     }
   }
+
+  // A person taking a WhatsApp chat ends the AI for it. Removing the person doesn't switch it back on.
+  const aiNow = (conv as { ai_autonomy?: string | null }).ai_autonomy;
+  if (provider === "whatsapp" && patch.assigned_to_user_id && aiNow && aiNow !== "off") patch.ai_autonomy = "off";
 
   if (Object.keys(patch).length === 0) {
     return apiSuccess({});

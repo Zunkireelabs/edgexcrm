@@ -7,6 +7,9 @@ import { parseOfficeHours, type OfficeHours } from "./office-hours";
 /** How long a chat must be quiet before the AI answers, so a burst such as "Study in the UK" / "Ok" / "Fast" gets ONE answer. */
 export const AI_REPLY_DEBOUNCE_MS = 2_000;
 
+/** An inbound event gets this many quick tries (about one a minute, by the sweeper); after them only the 15-minute job tries it. */
+export const QUICK_INBOUND_ATTEMPTS = 10;
+
 /** The only industry that gets AI replies (the Admizz website chat). */
 export const AI_REPLY_INDUSTRY = "education_consultancy";
 

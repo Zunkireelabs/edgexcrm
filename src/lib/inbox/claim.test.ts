@@ -1,8 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
-  CLAIM_PROVIDERS,
-  requiresClaim,
+  isWebsiteChat as requiresClaim,
   ownerOf,
   canReply,
   displayNameFor,
@@ -18,7 +17,6 @@ type Row = Record<string, any>;
 
 describe("requiresClaim — which channels need accepting", () => {
   it("is website chat (chatwoot) only for now", () => {
-    expect([...CLAIM_PROVIDERS]).toEqual(["chatwoot"]);
     expect(requiresClaim("chatwoot")).toBe(true);
   });
   it("leaves every other channel exactly as it is today", () => {

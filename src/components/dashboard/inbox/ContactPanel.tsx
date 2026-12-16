@@ -11,7 +11,7 @@ import {
   ArrowsClockwiseIcon,
   UserCircleIcon,
 } from "@/components/icons";
-import { requiresClaim } from "@/lib/inbox/claim-rules";
+import { isWebsiteChat, rowMustAccept } from "@/lib/inbox/claim-rules";
 import { cn } from "@/lib/utils";
 import { buildLeadFromConversation, conversationContactEmail, type ConversationForLead } from "@/lib/inbox/lead-from-conversation";
 import { providerLabel } from "@/lib/inbox/provider-label";
@@ -302,9 +302,9 @@ export function ContactPanel({ conversation, tenantId, userRole, onConversationU
         {/* Assigned to */}
         <div className="mb-3">
           <p className="text-xs text-muted-foreground mb-1.5">
-            {requiresClaim(conversation.provider as string | null) ? "Handled by" : "Assigned to"}
+            {rowMustAccept(conversation) ? "Handled by" : "Assigned to"}
           </p>
-          {requiresClaim(conversation.provider as string | null) ? (
+          {rowMustAccept(conversation) ? (
             // A website chat changes hands only through Accept / Hand over / Take over (they leave a note and notify
             // the new owner), so this is a read-only line, not a free picker.
             <div className="flex items-center gap-2 text-sm" data-handled-by>
@@ -372,7 +372,7 @@ export function ContactPanel({ conversation, tenantId, userRole, onConversationU
           </div>
           <div className="flex justify-between items-center">
             <span className="text-muted-foreground">AI mode</span>
-            {requiresClaim(conversation.provider as string | null) && canManage && (conversation.ai_autonomy === "autonomous" || conversation.ai_autonomy === "off") ? (
+            {isWebsiteChat(conversation.provider as string | null) && canManage && (conversation.ai_autonomy === "autonomous" || conversation.ai_autonomy === "off") ? (
               <button
                 type="button"
                 role="switch"
@@ -394,7 +394,7 @@ export function ContactPanel({ conversation, tenantId, userRole, onConversationU
           </div>
           {(conversation.meta as { needs_human?: unknown } | null)?.needs_human ? (
             <div className="rounded-md bg-red-50 text-red-800 px-2 py-1" data-needs-human>
-              The AI could not answer this. A person needs to reply.
+              {(conversation.meta as { needs_human?: { reason?: unknown } }).needs_human?.reason === "asked_for_person" ? "They asked to talk to a counselor." : "The AI could not answer this. A person needs to reply."}
             </div>
           ) : null}
           {(conversation.stage_tag as string | null) && (

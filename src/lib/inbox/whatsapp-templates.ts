@@ -173,7 +173,7 @@ export function buildTemplateContent(t: Template, params: TemplateParams): Templ
   const asParams = (vs: string[]) => vs.map((v) => ({ type: "text" as const, text: v.trim() }));
   if (t.headerParams > 0) components.push({ type: "header", parameters: asParams(params.header) });
   if (t.bodyParams > 0) components.push({ type: "body", parameters: asParams(params.body) });
-  return { name: t.name, languageCode: t.language, ...(components.length > 0 && { components }) };
+  return { name: t.name, languageCode: t.language, category: t.category, ...(components.length > 0 && { components }) };
 }
 
 // ── 2b: new templates ───────────────────────────────────────────────────────────────────────────────────────────────

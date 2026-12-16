@@ -411,3 +411,50 @@ describe("EDGEX-275 — senders without a phone number (Meta's business-scoped u
     });
   }
 });
+
+describe("whatsappAdapter.parseInboundEvent — button and list replies (EDGEX-274)", () => {
+  beforeEach(() => {
+    process.env.INBOX_WHATSAPP_ENABLED = "true";
+  });
+  afterEach(() => {
+    delete process.env.INBOX_WHATSAPP_ENABLED;
+  });
+  const parse = (message: Record<string, unknown>) =>
+    whatsappAdapter.parseInboundEvent({
+      entry: [{ changes: [{ value: { metadata: { phone_number_id: "pn" }, messages: [{ id: "wamid.1", from: "977980", timestamp: "1765879200", ...message }] } }] }],
+    })[0];
+
+  it("a tapped button: the title is the text, the value is kept", () => {
+    expect(parse({ type: "interactive", interactive: { type: "button_reply", button_reply: { id: "fees_au", title: "Fees" } } })).toMatchObject({
+      contentText: "Fees", interactiveReply: { kind: "button", id: "fees_au", title: "Fees" },
+    });
+  });
+  it("a list choice: title, value and description", () => {
+    expect(parse({ type: "interactive", interactive: { type: "list_reply", list_reply: { id: "au", title: "Australia", description: "Feb, Jul" } } })).toMatchObject({
+      contentText: "Australia", interactiveReply: { kind: "list", id: "au", title: "Australia", description: "Feb, Jul" },
+    });
+  });
+  it("a template's quick-reply button: payload and text", () => {
+    expect(parse({ type: "button", button: { payload: "STOP", text: "Stop promotions" } })).toMatchObject({
+      contentText: "Stop promotions", interactiveReply: { kind: "button", id: "STOP", title: "Stop promotions" },
+    });
+  });
+  it("a choice without a title still isn't blank", () => {
+    expect(parse({ type: "interactive", interactive: { type: "button_reply", button_reply: { id: "yes" } } }).contentText).toBe("yes");
+  });
+  it("a normal text message is unchanged, and an unknown type doesn't crash", () => {
+    expect(parse({ type: "text", text: { body: "hi" } })).not.toHaveProperty("interactiveReply");
+    expect(parse({ type: "reaction", reaction: { emoji: "x" } }).contentText).toBeNull();
+  });
+});
+
+describe("whatsappAdapter — a call to Meta has a time limit (EDGEX-274)", () => {
+  it("every send carries an abort signal", async () => {
+    process.env.INBOX_WHATSAPP_ENABLED = "true";
+    const fetchMock = mockFetchOnce({ messages: [{ id: "w" }] });
+    await whatsappAdapter.sendMessage(CHANNEL, CONVERSATION, { text: "hi" });
+    expect((fetchMock.mock.calls[0][1] as RequestInit).signal).toBeInstanceOf(AbortSignal);
+    vi.unstubAllGlobals();
+    delete process.env.INBOX_WHATSAPP_ENABLED;
+  });
+});

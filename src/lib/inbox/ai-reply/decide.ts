@@ -1,7 +1,7 @@
 // Should the AI answer this chat right now? Pure: every rule is one line here, so each can be tested alone.
 // A "skip" always means "send nothing": the chat just waits for a person, exactly as it did before AI replies.
 
-import { ownerOf, requiresClaim } from "@/lib/inbox/claim-rules";
+import { isWebsiteChat, ownerOf } from "@/lib/inbox/claim-rules";
 import { AI_REPLY_INDUSTRY, type AiReplyConfig } from "./config";
 
 export interface AiReplyFacts {
@@ -39,7 +39,7 @@ export function decideAiReply(f: AiReplyFacts): AiReplyDecision {
   if (!f.tenantAiEnabled) return skip("tenant_ai_off");
   if (f.industryId !== AI_REPLY_INDUSTRY) return skip("wrong_industry");
   if (!f.channelConfig.enabled || !f.channelConfig.siteId) return skip("channel_ai_off");
-  if (!requiresClaim(f.conversation.provider)) return skip("not_website_chat");
+  if (!isWebsiteChat(f.conversation.provider)) return skip("not_website_chat");
   if (f.conversation.status !== "open") return skip("not_open");
   if (f.conversation.ai_autonomy !== "autonomous") return skip("chat_ai_off");
   if (ownerOf(f.conversation)) return skip("human_owns_chat");

@@ -20,7 +20,7 @@ import { QuickReplyPicker } from "./QuickReplyPicker";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { providerLabel } from "@/lib/inbox/provider-label";
-import { ownerOf, requiresClaim } from "@/lib/inbox/claim-rules";
+import { ownerOf, rowMustAccept } from "@/lib/inbox/claim-rules";
 import { formatDateTime, formatTime } from "@/lib/date";
 import { displayStoredError, isRetryableStoredError } from "@/lib/inbox/meta-errors";
 
@@ -288,7 +288,7 @@ export function MessageThread({
 
   // Website chats must be accepted: "open" = a channel that doesn't need it (unchanged), "waiting" = nobody has it,
   // "mine" = I accepted it, "locked" = someone else did (I can read, not reply).
-  const needsClaim = requiresClaim(conversation.provider as string | null);
+  const needsClaim = rowMustAccept(conversation);
   const owner = ownerOf({
     assignee_type: conversation.assignee_type as string | null,
     assigned_to_user_id: conversation.assigned_to_user_id as string | null,
@@ -448,9 +448,11 @@ export function MessageThread({
             const isDraft = status === "draft";
             const isOutbound = direction === "outbound";
             const isAi = authorType === "ai_agent";
+            // An automatic WhatsApp message the student got. Only sendMessage() stamps queued_at; a team note has neither.
+            const isAutomatic = isWhatsApp && authorType === "system" && !!(msg.queued_at || msg.provider_message_id);
 
             // A grey team-only line ("Manish accepted this chat"). Never shown to the visitor.
-            if (authorType === "system") {
+            if (authorType === "system" && !isAutomatic) {
               return (
                 <div key={id} className="self-center flex items-center gap-2 text-xs text-muted-foreground my-1 text-center" data-system-note>
                   <span className="h-px w-6 bg-border" />
@@ -474,6 +476,7 @@ export function MessageThread({
                     <span data-ai-label>{isDraft ? "AI suggested" : "AI"}</span>
                   </div>
                 )}
+                {isAutomatic && <div className="text-xs text-muted-foreground mb-0.5" data-automatic-label>Automatic message</div>}
                 {attachments.length > 0 && (
                   <div className="flex flex-col gap-1.5">
                     {attachments.map((att, i) => (

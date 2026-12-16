@@ -13,14 +13,42 @@ import { normalizeEmail, normalizePhone } from "@/lib/leads/dedup";
 import { parseStoredPhone } from "@/lib/phone-utils";
 import { NotificationTypes, upsertThreadNotification } from "@/lib/notifications";
 import { resolveInboundRecipients } from "@/lib/inbox/inbound-recipients";
-import { aiReplyServerEnabled, readAiReplyConfig } from "@/lib/inbox/ai-reply/config";
+import { QUICK_INBOUND_ATTEMPTS, aiReplyServerEnabled, readAiReplyConfig } from "@/lib/inbox/ai-reply/config";
 import { dispatchVisitorTurn } from "@/lib/inbox/ai-reply/dispatch";
 import { lagMs, parseProviderTimestamp } from "@/lib/inbox/ai-reply/timing";
 import { updateCallbackTaskContact } from "@/lib/inbox/ai-reply/callback-task";
 import { decryptToken } from "./crypto";
 import { resolveAndStoreAttachments } from "./media";
-import type { InboundMediaDescriptor, StatusEventResult } from "./adapters/types";
+import type { InboundMediaDescriptor, InteractiveReply, StatusEventResult } from "./adapters/types";
 import { applyStatusUpdate } from "./status";
+import { requestPersonIfAsked } from "./whatsapp-person-request";
+import { writeSystemNote } from "./claim";
+import { createAuditLog } from "@/lib/api/audit";
+import { sendMessage } from "./send-message";
+import {
+  START_CONFIRMATION,
+  START_NOTE,
+  STOP_CONFIRMATION,
+  STOP_NOTE,
+  honorsOptOut,
+  parseOptOutCommand,
+  saveOptOutCommand,
+  type OptOutCommand,
+} from "./opt-out";
+
+/**
+ * messages.inbound_processing_at (migration 305) says a message is still being worked on; NULL = finished (and every row from
+ * before the migration). A run that is this old has died, so another run may finish the job.
+ */
+const PROCESSING_LEASE_MS = 2 * 60_000;
+/** "Died already": lets the next attempt take over at once, after an error we caught. */
+const LEASE_RELEASED = new Date(0).toISOString();
+
+/** Meta already has its "received", so nobody else would ever bring a message back: keep trying for a day (see QUICK_INBOUND_ATTEMPTS). */
+const GIVE_UP_AFTER_MS = 24 * 60 * 60_000;
+
+/** The event itself is broken: trying again can never help. */
+class InvalidEventError extends Error {}
 
 // A BSUID is letters/digits/dots ("NP.1763…"); anything else is never put into a PostgREST filter string.
 const BSUID_SAFE = /^[A-Za-z0-9._-]+$/;
@@ -42,11 +70,14 @@ interface InboundEventPayload {
   received_at?: number | null;
   content_text: string | null;
   attachments: InboundMediaDescriptor[];
+  /** The button or list choice; absent on older events and other providers. */
+  interactive_reply?: InteractiveReply | null;
 }
 
 interface EventRow {
   id: string;
   tenant_id: string;
+  created_at?: string | null;
   payload: InboundEventPayload;
 }
 
@@ -62,7 +93,7 @@ export async function processInboundEvents(limit = 50): Promise<ProcessResult> {
   // Fetch pending inbox.inbound_received events
   const { data: events, error: fetchErr } = await supabase
     .from("events")
-    .select("id, tenant_id, payload")
+    .select("id, tenant_id, payload, created_at")
     .eq("type", "inbox.inbound_received")
     .eq("status", "pending")
     .order("created_at", { ascending: true })
@@ -89,7 +120,7 @@ export async function processInboundEventsByIds(ids: string[]): Promise<ProcessR
 
   const { data: events, error: fetchErr } = await supabase
     .from("events")
-    .select("id, tenant_id, payload")
+    .select("id, tenant_id, payload, created_at")
     .eq("type", "inbox.inbound_received")
     .eq("status", "pending")
     .in("id", ids);
@@ -151,7 +182,7 @@ async function runEventLoop(
   events: EventRow[]
 ): Promise<ProcessResult> {
   let processed = 0;
-  const skipped = 0;
+  let skipped = 0;
   let errors = 0;
 
   if (events.length === 0) {
@@ -159,8 +190,13 @@ async function runEventLoop(
   }
 
   for (const evt of events) {
+    const own: OwnedMessage = {};
     try {
-      await processOneEvent(supabase, evt);
+      if ((await processOneEvent(supabase, evt, own)) === "in_flight") {
+        // Another run is on this message right now. Leave the event pending: a later pass closes it, or takes over if that run died.
+        skipped++;
+        continue;
+      }
       await supabase
         .from("events")
         .update({ status: "completed" })
@@ -170,6 +206,10 @@ async function runEventLoop(
       errors++;
       const errMsg = err instanceof Error ? err.message : String(err);
       logger.error({ err, eventId: evt.id }, "processInboundEvents: failed to process event");
+      if (own.messageId) {
+        // The message is saved but not finished. Let the next attempt pick it up at once instead of waiting out the lease.
+        await supabase.from("messages").update({ inbound_processing_at: LEASE_RELEASED }).eq("id", own.messageId).eq("tenant_id", evt.payload.tenant_id);
+      }
       // Increment attempt counter; leave as pending for retry up to MAX attempts (mig 002 attempts column)
       const { data: current } = await supabase
         .from("events")
@@ -177,29 +217,69 @@ async function runEventLoop(
         .eq("id", evt.id)
         .single();
       const attempts = ((current as { attempts?: number } | null)?.attempts ?? 0) + 1;
+      const age = Date.now() - Date.parse(evt.created_at ?? "");
+      const giveUp = attempts >= QUICK_INBOUND_ATTEMPTS && (err instanceof InvalidEventError || !(age < GIVE_UP_AFTER_MS));
       await supabase
         .from("events")
         .update({
           last_error: errMsg,
           attempts,
-          status: attempts >= 3 ? "failed" : "pending",
+          status: giveUp ? "failed" : "pending",
         })
         .eq("id", evt.id);
+      if (giveUp) logger.error({ eventId: evt.id, attempts }, "processInboundEvents: giving up on an inbound event");
     }
   }
 
   return { processed, skipped, errors };
 }
 
+/** Filled in as soon as this run is the one responsible for a message, so a failure releases only its own work. */
+interface OwnedMessage {
+  messageId?: string;
+}
+
+/**
+ * After a duplicate: is there unfinished work to take over? "finished" = nothing to do, "in_flight" = another run is (or may be)
+ * on it. Taking over is one conditional update, so two runs can't both get it.
+ */
+async function resumeInbound(
+  supabase: Awaited<ReturnType<typeof createServiceClient>>,
+  p: InboundEventPayload
+): Promise<{ id: string; conversation_id: string; attachments: unknown } | "finished" | "in_flight"> {
+  const { data, error } = await supabase
+    .from("messages")
+    .select("id, conversation_id, attachments, inbound_processing_at")
+    .eq("channel_id", p.channel_id)
+    .eq("provider_message_id", p.provider_message_id)
+    .eq("tenant_id", p.tenant_id)
+    .maybeSingle();
+  if (error) throw new Error(`Failed to read a duplicate message: ${error.message}`);
+  const row = data as { id: string; conversation_id: string; attachments: unknown; inbound_processing_at: string | null } | null;
+  if (!row?.inbound_processing_at) return "finished";
+
+  const { data: taken, error: takeErr } = await supabase
+    .from("messages")
+    .update({ inbound_processing_at: new Date().toISOString() })
+    .eq("id", row.id)
+    .eq("tenant_id", p.tenant_id)
+    .lt("inbound_processing_at", new Date(Date.now() - PROCESSING_LEASE_MS).toISOString())
+    .select("id")
+    .maybeSingle();
+  if (takeErr) throw new Error(`Failed to resume a message: ${takeErr.message}`);
+  return taken ? row : "in_flight";
+}
+
 async function processOneEvent(
   supabase: Awaited<ReturnType<typeof createServiceClient>>,
-  evt: EventRow
-): Promise<void> {
+  evt: EventRow,
+  own: OwnedMessage
+): Promise<"done" | "in_flight"> {
   const p = evt.payload;
   const missing = (["channel_id", "tenant_id", "external_contact_id", "provider_message_id"] as const).filter((k) => !p[k]);
   if (missing.length > 0) {
     // Key names only, never values.
-    throw new Error(`Invalid inbox.inbound_received payload: missing required fields: ${missing.join(", ")}`);
+    throw new InvalidEventError(`Invalid inbox.inbound_received payload: missing required fields: ${missing.join(", ")}`);
   }
 
   const t0 = Date.now();
@@ -209,7 +289,7 @@ async function processOneEvent(
   };
 
   // 1. find-or-create conversation
-  const CONV_COLS = "id, lead_id, unread_count, assigned_to_user_id, assignee_type, ai_autonomy, contact_phone, contact_display_name, meta, external_contact_id";
+  const CONV_COLS = "id, lead_id, unread_count, assigned_to_user_id, assignee_type, ai_autonomy, contact_phone, contact_display_name, meta, external_contact_id, status";
   let { data: existingConv } = await supabase
     .from("conversations")
     .select(CONV_COLS)
@@ -252,10 +332,12 @@ async function processOneEvent(
   let convAssigneeType = "unassigned";
   let convAssignedToUserId: string | null = null;
   let convAiAutonomy = "off";
+  let convStatus = "open";
 
   if (existingConv) {
     const c = existingConv as { id: string; lead_id: string | null; unread_count: number; assigned_to_user_id: string | null; assignee_type: string; ai_autonomy: string };
     convAiAutonomy = c.ai_autonomy;
+    convStatus = (existingConv as { status?: string }).status ?? "open";
     convMeta = ((existingConv as { meta?: Record<string, unknown> | null }).meta ?? {}) as Record<string, unknown>;
     conversationId = c.id;
     currentUnread = c.unread_count;
@@ -318,7 +400,7 @@ async function processOneEvent(
       // May be a race — try to fetch again
       const { data: raceConv } = await supabase
         .from("conversations")
-        .select("id, lead_id, unread_count, assigned_to_user_id, assignee_type, ai_autonomy")
+        .select("id, lead_id, unread_count, assigned_to_user_id, assignee_type, ai_autonomy, status, meta")
         .eq("channel_id", p.channel_id)
         .eq("external_contact_id", p.external_contact_id)
         .maybeSingle();
@@ -328,6 +410,8 @@ async function processOneEvent(
       }
       const r = raceConv as { id: string; lead_id: string | null; unread_count: number; assigned_to_user_id: string | null; assignee_type: string; ai_autonomy: string };
       convAiAutonomy = r.ai_autonomy;
+      convStatus = (raceConv as { status?: string }).status ?? "open";
+      convMeta = (raceConv as { meta?: Record<string, unknown> | null }).meta ?? {};
       conversationId = r.id;
       currentUnread = r.unread_count;
       convLeadId = r.lead_id;
@@ -362,25 +446,79 @@ async function processOneEvent(
       attachments: [],
       status: "received",
       provider_timestamp: p.provider_timestamp ?? null,
+      inbound_processing_at: new Date().toISOString(),
+      ...(p.interactive_reply && { interactive_reply: p.interactive_reply }),
     })
     .select("id")
     .single();
 
-  // UNIQUE conflict = already processed (idempotent)
+  // UNIQUE conflict = this message is already saved: finished, being processed, or left half done by a run that died.
   if (msgErr && msgErr.code !== "23505") {
     throw new Error(`Failed to insert message: ${msgErr.message}`);
   }
 
   const isDuplicate = msgErr?.code === "23505";
-  if (isDuplicate) return;
-
-  const messageId = (insertedMsg as { id: string }).id;
+  let resumed = false;
+  let attachmentsStored = false;
+  let messageId: string;
+  if (isDuplicate) {
+    const left = await resumeInbound(supabase, p);
+    if (left === "finished") return "done";
+    if (left === "in_flight") return "in_flight";
+    resumed = true;
+    messageId = left.id;
+    conversationId = left.conversation_id;
+    attachmentsStored = Array.isArray(left.attachments) && left.attachments.length > 0;
+    logger.warn({ messageId, conversationId }, "inbox: finishing a message an earlier run left half done");
+  } else {
+    messageId = (insertedMsg as { id: string }).id;
+  }
+  own.messageId = messageId;
   mark("message_inserted");
+
+  // 2a. STOP / START (WhatsApp). Saved before anything else can react to this message. If it can't be saved this throws, and the
+  // event is retried: a STOP is never dropped. A caption is not a command.
+  let optOut: OptOutCommand | null = null;
+  let optOutChanged = false;
+  if (honorsOptOut(p.provider) && p.attachments.length === 0) {
+    optOut = parseOptOutCommand(p.content_text, p.interactive_reply?.title, p.interactive_reply?.id);
+    if (optOut) {
+      if (optOut === "stop") {
+        const { error: offErr } = await supabase.from("conversations").update({ ai_autonomy: "off" }).eq("id", conversationId).eq("tenant_id", p.tenant_id);
+        if (offErr) throw new Error(`Failed to turn the AI off after STOP: ${offErr.message}`);
+      }
+      const known = existingConv as { external_contact_id: string; contact_phone: string | null } | null;
+      optOutChanged = await saveOptOutCommand(supabase, {
+        tenantId: p.tenant_id,
+        provider: p.provider,
+        // Everything this person is known by: this message may carry only their user id while the chat knows their phone.
+        contact: {
+          external_contact_id: known?.external_contact_id ?? p.external_contact_id,
+          contact_phone: p.contact_phone ?? known?.contact_phone,
+          bsuid: bsuid ?? p.external_contact_id,
+        },
+        command: optOut,
+        at: p.provider_timestamp ?? new Date().toISOString(),
+        text: p.content_text,
+      });
+      if (optOutChanged) await confirmOptOut(supabase, p, conversationId, optOut);
+    }
+  }
+
+  // 2a'. WhatsApp: "can I talk to someone". Flags the chat, alerts the team, then tells the student (whatsapp-person-request.ts).
+  if (p.provider === "whatsapp" && !optOut && p.attachments.length === 0) {
+    const flagged = await requestPersonIfAsked(supabase, { tenantId: p.tenant_id, conversationId, channelId: p.channel_id, text: p.content_text });
+    if (flagged) {
+      // Keep our copy current: the bump below may write meta.
+      convMeta = flagged;
+      convStatus = "open";
+    }
+  }
 
   // 2b. Resolve + persist any attachment descriptors (best-effort, never throws — see
   // media.ts). Only touches the network/channel token when there's actually media to
   // resolve, so the common text-only message pays zero extra cost.
-  if (p.attachments.length > 0) {
+  if (p.attachments.length > 0 && !attachmentsStored) {
     try {
       const { data: channelRow } = await supabase
         .from("inbox_channels")
@@ -431,7 +569,8 @@ async function processOneEvent(
   // with no words gets an acknowledgement; AI on = the AI answers after a short quiet period; AI off = the hand-off follow-up or the
   // once-per-chat holding message). All of it runs in this server process, NOT through Inngest, so it keeps working when Inngest is over
   // its limit. Each run re-checks every rule; this only avoids starting work that can't possibly run. Never throws.
-  dispatchVisitorTurn({
+  // A STOP or START is a command, not a question: nothing answers it but its own confirmation above.
+  if (!optOutChanged && optOut !== "stop") dispatchVisitorTurn({
     tenantId: p.tenant_id,
     conversationId,
     provider: p.provider,
@@ -444,8 +583,9 @@ async function processOneEvent(
   });
   mark("scheduled");
 
-  // 3. Bump unread_count + last_message_* (runs alongside step 4)
-  const bumpUnread = supabase
+  // 3. Bump unread_count + last_message_* (runs alongside step 4). When finishing an earlier run's work, skip it if that run
+  // already counted this message or a newer one has moved the chat on.
+  const bumpUnread = resumed && (await alreadyCounted(supabase, p, conversationId)) ? null : supabase
     .from("conversations")
     .update({
       unread_count: currentUnread + 1,
@@ -470,6 +610,9 @@ async function processOneEvent(
       assigneeType: convAssigneeType,
       assignedToUserId: convAssignedToUserId,
       leadId: convLeadId,
+      channelId: p.channel_id,
+      status: convStatus,
+      meta: convMeta,
     });
 
     const preview = p.content_text?.slice(0, 200) ?? "";
@@ -492,13 +635,71 @@ async function processOneEvent(
     logger.warn({ err: notifyErr, conversation_id: conversationId }, "Failed to create inbox notification (non-fatal)");
   }
   mark("notified");
-  await bumpUnread;
+  const bumped = await bumpUnread;
+  if (bumped?.error) throw new Error(`Failed to update the conversation: ${bumped.error.message}`);
+
+  // Finished: from here on a redelivery of this message is ignored.
+  const { error: doneErr } = await supabase.from("messages").update({ inbound_processing_at: null }).eq("id", messageId).eq("tenant_id", p.tenant_id);
+  if (doneErr) throw new Error(`Failed to mark a message as finished: ${doneErr.message}`);
 
   // One line per visitor message: where this function spent its time (ms since it started). Ids and numbers only, never the visitor's words.
   logger.info(
     { conversationId, queuedMs: lagMs(typeof p.received_at === "number" ? p.received_at : null, t0), stepsMs: marks },
     "Inbound processing timing"
   );
+  return "done";
+}
+
+/** Did the run that died already raise the unread count for this message, or did a newer message arrive since? */
+async function alreadyCounted(
+  supabase: Awaited<ReturnType<typeof createServiceClient>>,
+  p: InboundEventPayload,
+  conversationId: string
+): Promise<boolean> {
+  const { data, error } = await supabase
+    .from("conversations")
+    .select("unread_count, last_message_at")
+    .eq("id", conversationId)
+    .eq("tenant_id", p.tenant_id)
+    .maybeSingle();
+  if (error) throw new Error(`Failed to read the conversation: ${error.message}`);
+  const c = data as { unread_count: number; last_message_at: string | null } | null;
+  const last = Date.parse(c?.last_message_at ?? "");
+  const mine = Date.parse(p.provider_timestamp ?? "");
+  if (!Number.isFinite(last) || !Number.isFinite(mine)) return false;
+  // Equal times with nothing unread = the chat was only created for this message, not counted yet.
+  return last > mine || (last === mine && c!.unread_count > 0);
+}
+
+/** Tells the student (once) and the team. The STOP itself is already saved, so nothing here may fail the message. */
+async function confirmOptOut(
+  supabase: Awaited<ReturnType<typeof createServiceClient>>,
+  p: InboundEventPayload,
+  conversationId: string,
+  command: OptOutCommand
+): Promise<void> {
+  await writeSystemNote(supabase, {
+    tenantId: p.tenant_id,
+    conversationId,
+    channelId: p.channel_id,
+    userId: null,
+    text: command === "stop" ? STOP_NOTE : START_NOTE,
+  });
+  await createAuditLog({ tenantId: p.tenant_id, userId: null, action: `inbox.contact_${command}`, entityType: "conversation", entityId: conversationId });
+  // shortcut: if the server dies between saving the STOP and this line, the student gets no confirmation (the STOP still holds);
+  // upgrade by remembering on the opt-out row that the confirmation went out.
+  try {
+    const sent = await sendMessage({
+      tenantId: p.tenant_id,
+      conversationId,
+      content: command === "stop" ? STOP_CONFIRMATION : START_CONFIRMATION,
+      author: { type: "ai_agent", aiMetadata: { source: "opt_out", kind: `${command}_confirmation` } },
+      optOutConfirmation: true,
+    });
+    if (sent.status === "failed") logger.warn({ conversationId, err: sent.error }, "inbox: the STOP/START confirmation was not sent");
+  } catch (err) {
+    logger.warn({ conversationId, err: err instanceof Error ? err.message : String(err) }, "inbox: the STOP/START confirmation was not sent");
+  }
 }
 
 /**
