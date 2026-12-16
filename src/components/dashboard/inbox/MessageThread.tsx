@@ -14,7 +14,9 @@ import {
   XIcon,
 } from "@/components/icons";
 import { Button } from "@/components/ui/button";
+import { StatusDot } from "@/components/ui/status-dot";
 import { TemplatePicker, type TemplatePick } from "./TemplatePicker";
+import { QuickReplyPicker } from "./QuickReplyPicker";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { providerLabel } from "@/lib/inbox/provider-label";
@@ -164,20 +166,27 @@ function statusIcon(status: string) {
 
 const WINDOW_MS = 24 * 3600 * 1000;
 
-/** WhatsApp's 24-hour reply window: null while open (or unknown), else why it's closed. */
-function windowClosedNotice(messages: MessageRow[], conversation: ConversationRow, now: number, hasOlder: boolean): string | null {
+/** When the student last wrote (ms). `undefined` = unknown (older pages not loaded, so don't guess); `null` = never. */
+function latestInboundAt(messages: MessageRow[], conversation: ConversationRow, hasOlder: boolean): number | null | undefined {
   const times = messages
     .filter((m) => m.direction === "inbound")
     .map((m) => (m.provider_timestamp ?? m.created_at) as string);
   // The loaded rows are the newest ones, so a loaded inbound IS the latest. None loaded but older pages exist: don't
   // guess (the server still checks on send).
-  if (times.length === 0 && hasOlder) return null;
+  if (times.length === 0 && hasOlder) return undefined;
   if (conversation.last_message_direction === "inbound") times.push(conversation.last_message_at as string);
   let latest: number | null = null;
   for (const v of times) {
     const t = new Date(v).getTime();
     if (!Number.isNaN(t) && (latest === null || t > latest)) latest = t;
   }
+  return latest;
+}
+
+/** WhatsApp's 24-hour reply window: null while open (or unknown), else why it's closed. */
+function windowClosedNotice(messages: MessageRow[], conversation: ConversationRow, now: number, hasOlder: boolean): string | null {
+  const latest = latestInboundAt(messages, conversation, hasOlder);
+  if (latest === undefined) return null;
   const open = latest !== null && now - latest <= WINDOW_MS;
   // Never lock the composer on a guess: a long chat may hold a newer inbound we haven't loaded (the server still checks).
   if (open) return null;
@@ -187,6 +196,16 @@ function windowClosedNotice(messages: MessageRow[], conversation: ConversationRo
   return `The 24-hour reply window closed on ${formatDateTime(new Date(latest + WINDOW_MS))}. WhatsApp only allows approved templates now. Send an approved template to restart the chat.`;
 }
 
+/** EDGEX-286: "18 h left to reply" while the window is open; null when closed or unknown (same rule as the banner). */
+function windowTimeLeft(messages: MessageRow[], conversation: ConversationRow, now: number, hasOlder: boolean) {
+  const latest = latestInboundAt(messages, conversation, hasOlder);
+  if (latest === undefined || latest === null || now - latest > WINDOW_MS) return null;
+  const closesAt = latest + WINDOW_MS;
+  const left = closesAt - now;
+  const hours = Math.floor(left / 3600000);
+  const text = hours >= 1 ? `${hours} h left to reply` : `${Math.max(1, Math.floor(left / 60000))} min left to reply`;
+  return { text, warn: left <= 3 * 3600000, title: `Normal replies allowed until ${formatDateTime(new Date(closesAt))}` };
+}
 
 export function MessageThread({
   conversation,
@@ -232,6 +251,23 @@ export function MessageThread({
     () => (isWhatsApp && !loading ? windowClosedNotice(messages, conversation, now, hasOlder) : null),
     [isWhatsApp, loading, messages, conversation, now, hasOlder]
   );
+  const timeLeft = useMemo(
+    () => (isWhatsApp && !loading ? windowTimeLeft(messages, conversation, now, hasOlder) : null),
+    [isWhatsApp, loading, messages, conversation, now, hasOlder]
+  );
+  // EDGEX-287: put a quick reply into the draft at the cursor (never sends), but only in the chat it was opened in.
+  const insertQuickReply = (text: string, forChat: string) => {
+    if (forChat !== conversationId) return;
+    const el = textareaRef.current;
+    const start = el?.selectionStart ?? draft.length;
+    const end = el?.selectionEnd ?? draft.length;
+    setDraft(draft.slice(0, start) + text + draft.slice(end));
+    const caret = start + text.length;
+    requestAnimationFrame(() => {
+      el?.focus();
+      el?.setSelectionRange(caret, caret);
+    });
+  };
   const [claiming, setClaiming] = useState(false);
   const [templateOpen, setTemplateOpen] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -363,6 +399,11 @@ export function MessageThread({
             {conversation.provider !== "chatwoot" && (conversation.contact_phone || !/^[A-Z]{2}\./.test(conversation.external_contact_id as string)) && <> · {conversation.external_contact_id as string}</>}
           </p>
         </div>
+        {timeLeft && (
+          <StatusDot tone={timeLeft.warn ? "warning" : "neutral"} title={timeLeft.title} data-reply-timer>
+            {timeLeft.text}
+          </StatusDot>
+        )}
         {mode === "waiting" && (
           <span className="text-xs font-medium rounded-full px-2 py-0.5 bg-amber-100 text-amber-800">Waiting to accept</span>
         )}
@@ -591,6 +632,7 @@ export function MessageThread({
           >
             <PaperclipIcon className="w-4 h-4" />
           </Button>
+          <QuickReplyPicker conversationId={conversationId} disabled={!!windowNotice} isAdmin={isAdmin} onInsert={insertQuickReply} />
           <Textarea
             ref={textareaRef}
             value={draft}

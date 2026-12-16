@@ -64,7 +64,7 @@ export function fakeSupabase(initial: Record<string, Row[]> = {}) {
       }
       if (op === "delete") {
         tables[table] = rows().filter((r) => !matches(r));
-        return { data: null, error: null };
+        return { data: returning ? hit.map((r) => ({ ...r })) : null, error: null };
       }
       if (orders.length) {
         // later .order() calls break ties of earlier ones, like PostgREST

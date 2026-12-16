@@ -292,8 +292,15 @@ export async function GET(request: NextRequest) {
   // expressible to lead_aggregates() (see treeToAggregateParams). Without ?f= the legacy tree already carries
   // the search (legacyLeadsParamsToTree), so this stays null there and it is never applied twice.
   const fModeSearch = rawFilterParam !== null ? (search ?? "").trim() : "";
-  const fModeSearchTree: FilterTree | null = fModeSearch
-    ? { conjunction: "and", conditions: [{ id: "legacy:search", field: "search", op: "contains", value: fModeSearch }] }
+  // EDGEX-288: the Leads Board sends `status=<column>` next to ?f= for every column; with ?f= the tree comes from the
+  // URL alone, so every column showed the same leads. Same treatment as the search: its own AND condition.
+  const fModeStatus = rawFilterParam !== null && status && status !== "all" ? status : null;
+  const fModeExtraConditions = [
+    ...(fModeSearch ? [{ id: "legacy:search", field: "search", op: "contains" as const, value: fModeSearch }] : []),
+    ...(fModeStatus ? [{ id: "legacy:status", field: "status", op: "is" as const, value: fModeStatus }] : []),
+  ];
+  const fModeSearchTree: FilterTree | null = fModeExtraConditions.length
+    ? { conjunction: "and", conditions: fModeExtraConditions }
     : null;
 
   // Sort — allow-listed against the field registry's sortColumns (folded in from
@@ -703,6 +710,8 @@ export async function GET(request: NextRequest) {
         aggregateFacetsAvailable = false;
       } else {
         aggParams = translated.params;
+        // EDGEX-288: the tree's own status and the ?status= param both apply; two different ones = no faithful number.
+        if (fModeStatus && aggParams.status && aggParams.status !== fModeStatus) aggregateFacetsAvailable = false;
       }
     }
     // Stage / pipeline scope reach lead_aggregates() via migration 253's p_stage_eq /
@@ -746,7 +755,7 @@ export async function GET(request: NextRequest) {
     // query's own filterTree/legacyLeadsParamsToTree split above. `search` and the
     // industry "__none__" sentinel have no tree-translation path (search is always
     // `contains`, rejected above; is_empty is rejected above too) — both are legacy-only.
-    const effectiveStatus = rawFilterParam !== null ? (aggParams?.status ?? null) : status || null;
+    const effectiveStatus = rawFilterParam !== null ? (fModeStatus ?? aggParams?.status ?? null) : status || null;
     const assigneesIdsLegacy = assigneesTokens.filter((t) => t !== "unassigned" && UUID_RE.test(t));
     const wantsUnassignedLegacy = assigneesTokens.includes("unassigned");
     const effectiveAssigneesAny = rawFilterParam !== null ? (aggParams?.assigneesAny ?? null) : (assigneesIdsLegacy.length > 0 ? assigneesIdsLegacy : null);
