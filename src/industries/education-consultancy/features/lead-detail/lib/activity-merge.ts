@@ -1,7 +1,7 @@
 import { describeAuditEvent } from "@/components/dashboard/lead/activities/describe-audit-event";
 import type { LeadActivity } from "@/lib/supabase/queries";
 import type { FeedAppDoc, FeedAppNote, FeedFile } from "./application-feed";
-import { creationHow, ensureCreationEvent, isCreationAudit } from "../../record-preview/lib/creation-event";
+import { creationHow, ensureCreationEvent, isCreationAudit, splitReferrer } from "../../record-preview/lib/creation-event";
 import type { PreviewActivity } from "../../record-preview/use-preview-data";
 
 /**
@@ -64,6 +64,11 @@ export interface FeedInputs {
   /** Shown on the "created the lead" entry with the source: how the lead came in (Paid, Organic…) and which campaign. */
   intakeChannel?: string | null;
   intakeCampaign?: string | null;
+  /** The RAW intake_medium / intake_source (not the display labels): a check-in referral's campaign is the referrer's name. */
+  intakeMediumRaw?: string | null;
+  intakeSourceRaw?: string | null;
+  /** The newest-N audit rows can miss the creation row on a long history; "Added by: not recorded" is only said when the audits were not cut off. */
+  auditsComplete?: boolean;
   /** The affiliate the lead came through, worded "Name (CODE)"; shown on the "created the lead" entry. */
   affiliate?: string | null;
   /** How the lead said they heard of us (already worded, see heardFromLabel); shown on the "created the lead" entry after the source. */
@@ -162,8 +167,9 @@ export function mergeFeed(i: FeedInputs): FeedItem[] {
   const creationAudit = i.audits
     .filter((a) => isCreationAudit(describeAuditEvent(a, (id) => i.nameOf(id)).kind, a.changes))
     .sort((a, b) => a.created_at.localeCompare(b.created_at))[0];
-  const detail = { how: creationAudit ? creationHow(creationAudit.changes) : null, source: i.sourceLabel, channel: i.intakeChannel, campaign: i.intakeCampaign, affiliate: i.affiliate, heardFrom: i.heardFrom };
-  return ensureCreationEvent(items, { createdAt: i.leadCreatedAt, sourceLabel: i.sourceLabel, detail })
+  const { referredBy, campaign } = splitReferrer({ medium: i.intakeMediumRaw, source: i.intakeSourceRaw }, i.intakeCampaign);
+  const detail = { how: creationAudit ? creationHow(creationAudit.changes) : null, source: i.sourceLabel, referredBy, channel: i.intakeChannel, campaign, affiliate: i.affiliate, heardFrom: i.heardFrom };
+  return ensureCreationEvent(items, { createdAt: i.leadCreatedAt, sourceLabel: i.sourceLabel, detail, historyComplete: i.auditsComplete })
     .sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime() || (a.id < b.id ? 1 : -1));
 }
 

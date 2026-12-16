@@ -57,6 +57,8 @@ export interface NormalizedInbound {
   contactPhone: string | null;
   /** Display name from provider (may be absent) */
   contactDisplayName: string | null;
+  /** WhatsApp business-scoped user ID, sent alongside the phone when Meta has one (EDGEX-276). Lets one person stay one chat. */
+  contactBsuid?: string | null;
   /** Email the visitor gave, when the provider has one (web chat). Optional so existing adapters are unchanged. */
   contactEmail?: string | null;
   /** External message ID for idempotency */

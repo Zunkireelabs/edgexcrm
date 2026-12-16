@@ -35,6 +35,17 @@ export function fakeSupabase(initial: Record<string, Row[]> = {}) {
         if (kind === "gt") return typeof v === "number" ? Number(r[col]) > v : String(r[col]) > String(v);
         if (kind === "lt") return String(r[col]) < String(v);
         if (kind === "lte") return String(r[col]) <= String(v);
+        if (kind === "match") return new RegExp(v as string).test(String(r[col] ?? ""));
+        if (kind === "or") {
+          // "col.eq.val,meta->>key.eq.val" — equality terms only; "meta->>key" reads a key of a JSON column
+          return (v as string).split(",").some((t) => {
+            const [c, , ...rest] = t.split(".");
+            const want = rest.join(".");
+            const [base, key] = c.split("->>");
+            const got = key ? (r[base] as Row | null | undefined)?.[key] : r[base];
+            return String(got) === want;
+          });
+        }
         return true;
       });
 
@@ -53,7 +64,7 @@ export function fakeSupabase(initial: Record<string, Row[]> = {}) {
       }
       if (op === "delete") {
         tables[table] = rows().filter((r) => !matches(r));
-        return { data: null, error: null };
+        return { data: returning ? hit.map((r) => ({ ...r })) : null, error: null };
       }
       if (orders.length) {
         // later .order() calls break ties of earlier ones, like PostgREST
@@ -125,6 +136,14 @@ export function fakeSupabase(initial: Record<string, Row[]> = {}) {
       },
       lte(col: string, v: unknown) {
         filters.push(["lte", col, v]);
+        return q;
+      },
+      filter(col: string, operator: string, v: string) {
+        if (operator === "match") filters.push(["match", col, v]);
+        return q;
+      },
+      or(expr: string) {
+        filters.push(["or", "", expr]);
         return q;
       },
       order(col: string, opts?: { ascending?: boolean }) {

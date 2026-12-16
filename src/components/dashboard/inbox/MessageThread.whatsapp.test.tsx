@@ -166,3 +166,13 @@ describe("Send a template (EDGEX-272)", () => {
     expect(screen.queryByRole("button", { name: "Send a template" })).toBeNull();
   });
 });
+
+describe("thread header (EDGEX-276)", () => {
+  it("shows just 'WhatsApp' for a BSUID-only chat, and the number when there is one", () => {
+    show([], conv({ external_contact_id: "NP.1763000000000000001", contact_phone: null }));
+    expect(screen.queryByText(/NP\.1763/)).toBeNull();
+    cleanup();
+    show([], conv({ external_contact_id: "9779812345678", contact_phone: "+9779812345678" }));
+    expect(screen.getByText(/9779812345678/)).toBeInTheDocument();
+  });
+});

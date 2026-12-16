@@ -10,6 +10,7 @@ import dynamic from "next/dynamic";
 import type { ViewMode } from "@/components/dashboard/view-toggle";
 import { writeView } from "@/lib/view-param";
 import { isLeadsToolbarV2 } from "@/lib/leads/toolbar-v2";
+import { isNewLeadsStage } from "@/lib/leads/master-exclusion";
 import type { LeadsBoardConfig } from "@/components/dashboard/leads/board-config";
 import { PipelineSettingsModal } from "@/components/pipeline/PipelineSettingsModal";
 import { Button } from "@/components/ui/button";
@@ -724,13 +725,17 @@ export function LeadsTable({
     };
   }, []);
 
+  // EDGEX-281: New Leads is a stage of All leads, but assigning from it is still one step (branch + stage + person) like the old Organize page.
+  // Used ONLY by the Assign/Move dialogs; data, facets, client filters and bulk-bar gates keep using isStagingView.
+  const routesInOneStep = isStagingView || (viewMode === "normal" && !!activeListSlug && isNewLeadsStage(industryId, { slug: activeListSlug }));
+
   // Smart suggestion — stable key derived from the staging list's id
-  const stagingListId = isStagingView ? (localLeads[0]?.list_id ?? null) : null;
+  const stagingListId = routesInOneStep ? (localLeads[0]?.list_id ?? null) : null;
   const routeMemoryKey = stagingListId ? `leadsRoute:lastTarget:${stagingListId}` : null;
 
   // Pre-fill the Move-to-list dialog from localStorage when it opens (staging only)
   useEffect(() => {
-    if (!moveListDialogOpen || !isStagingView || !routeMemoryKey) return;
+    if (!moveListDialogOpen || !routesInOneStep || !routeMemoryKey) return;
     try {
       if (typeof window === "undefined") return;
       const raw = window.localStorage.getItem(routeMemoryKey);
@@ -1502,7 +1507,7 @@ export function LeadsTable({
 
   // Assignment hint for the staging Move-to-list dialog
   const selectionAssignmentHint = useMemo(() => {
-    if (!isStagingView || selectedIds.size === 0) return null;
+    if (!routesInOneStep || selectedIds.size === 0) return null;
     const selectedLeads = localLeads.filter((l) => selectedIds.has(l.id));
     const rawAssignees = selectedLeads.map((l) => l.assigned_to ?? null);
     const distinct = new Set(rawAssignees);
@@ -1515,7 +1520,7 @@ export function LeadsTable({
       return `All selected are assigned to ${name} — 'Keep current assignee' leaves them with this owner.`;
     }
     return "Selected leads have mixed assignees — choosing a member reassigns all of them.";
-  }, [isStagingView, selectedIds, localLeads, memberMap, memberNames]);
+  }, [routesInOneStep, selectedIds, localLeads, memberMap, memberNames]);
 
   // serverPaginated: `filtered` (secondary-filtered localLeads) already IS the current
   // page — no client-side slice. Legacy mode: `filtered` is the full matching set
@@ -1638,7 +1643,7 @@ export function LeadsTable({
   const assignDialogBranches = isTeamScoped && userBranchId
     ? branches.filter((b) => b.id === userBranchId)
     : branches;
-  const assignBranchRequired = isStagingView && assignDialogBranches.length > 0;
+  const assignBranchRequired = routesInOneStep && assignDialogBranches.length > 0;
   const assignDialogPipelineLists = leadLists.filter((l) => !l.is_staging && !l.is_archive);
 
   // Staging Assign dialog: once a branch + stage are picked, narrow "Assigned to" down
@@ -2100,7 +2105,7 @@ export function LeadsTable({
         totalMoved += data.data.updated as number;
       }
       // Persist last-used target for smart suggestion (staging only)
-      if (isStagingView && routeMemoryKey) {
+      if (routesInOneStep && routeMemoryKey) {
         try {
           if (typeof window !== "undefined") {
             window.localStorage.setItem(
@@ -3752,7 +3757,7 @@ export function LeadsTable({
                 setIsGraduateMove(false);
                 setMoveListId("");
                 // Staging views route leads with an assignee in the same step: keep the full dialog there.
-                if (isStagingView) setMoveListDialogOpen(true);
+                if (routesInOneStep) setMoveListDialogOpen(true);
                 else setBulkPalette("stage");
               },
               // Branch-required staging assigns (branch + stage + assignee) keep the full dialog.
@@ -4334,8 +4339,8 @@ export function LeadsTable({
       }}>
         {/* EDGEX-145: a plain bulk Archive (pre-targeted to the archive list, not the staging cockpit) is a destructive
             confirm: no header bar, red bin badge, the reason picker, and a red primary that names the action. */}
-        <DialogContent size={moveTargetIsArchive && !isGraduateMove && !isStagingView ? "sm" : "md"} showCloseButton={!(moveTargetIsArchive && !isGraduateMove && !isStagingView)}>
-          {moveTargetIsArchive && !isGraduateMove && !isStagingView ? (
+        <DialogContent size={moveTargetIsArchive && !isGraduateMove && !routesInOneStep ? "sm" : "md"} showCloseButton={!(moveTargetIsArchive && !isGraduateMove && !routesInOneStep)}>
+          {moveTargetIsArchive && !isGraduateMove && !routesInOneStep ? (
             <div className="flex items-start gap-3.5 px-1 pt-1">
               <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-ds-bad-soft text-ds-bad">
                 <TrashIcon className="size-[18px]" />
@@ -4366,7 +4371,7 @@ export function LeadsTable({
           </DialogHeader>
           )}
           <div className="space-y-3">
-            {!(moveTargetIsArchive && !isGraduateMove && !isStagingView) && (
+            {!(moveTargetIsArchive && !isGraduateMove && !routesInOneStep) && (
             <Select value={moveListId} onValueChange={(v) => { setMoveListId(v); setMoveArchiveReason(""); }} disabled={isGraduateMove}>
               <SelectTrigger className="w-full">
                 <SelectValue placeholder={industryId === "education_consultancy" ? "Select stage..." : "Select list..."} />
@@ -4418,16 +4423,16 @@ export function LeadsTable({
                   onValueChange={(v) => {
                     setMoveArchiveReason(v);
                     // plain archive confirm: hand focus to the red button so Enter (the hint) confirms
-                    if (!isGraduateMove && !isStagingView) setTimeout(() => document.getElementById("bulk-archive-confirm")?.focus(), 60);
+                    if (!isGraduateMove && !routesInOneStep) setTimeout(() => document.getElementById("bulk-archive-confirm")?.focus(), 60);
                   }}
                   placeholder="Select reason…"
                   searchPlaceholder="Search reasons…"
                 />
               </div>
             )}
-            {(isStagingView || isGraduateMove) && (
+            {(routesInOneStep || isGraduateMove) && (
               <>
-                {isStagingView && selectionAssignmentHint && (
+                {routesInOneStep && selectionAssignmentHint && (
                   <p className="text-xs text-muted-foreground">{selectionAssignmentHint}</p>
                 )}
                 <div className="space-y-1.5">
@@ -4481,12 +4486,12 @@ export function LeadsTable({
               onClick={() => void handleBulkMove()}
               disabled={isMoveList || !moveListId || (moveTargetIsArchive && !moveArchiveReason)}
               id="bulk-archive-confirm"
-              variant={moveTargetIsArchive && !isGraduateMove && !isStagingView ? "destructive" : "default"}
+              variant={moveTargetIsArchive && !isGraduateMove && !routesInOneStep ? "destructive" : "default"}
             >
               {isMoveList
                 ? (isGraduateMove ? "Graduating…" : moveTargetIsArchive ? "Archiving…" : "Moving…")
-                : (isGraduateMove ? "Graduate" : moveTargetIsArchive ? (isStagingView ? "Archive" : `Archive ${selectedCount} lead${selectedCount !== 1 ? "s" : ""}`) : "Move")}
-              {!isMoveList && moveTargetIsArchive && !isGraduateMove && !isStagingView && <DialogKeyHint>↵</DialogKeyHint>}
+                : (isGraduateMove ? "Graduate" : moveTargetIsArchive ? (routesInOneStep ? "Archive" : `Archive ${selectedCount} lead${selectedCount !== 1 ? "s" : ""}`) : "Move")}
+              {!isMoveList && moveTargetIsArchive && !isGraduateMove && !routesInOneStep && <DialogKeyHint>↵</DialogKeyHint>}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -490,6 +490,44 @@ describe("GET /api/v1/leads — facets=source (dashboard-aggregates review fixes
     expect(rpcParams.p_exclude_list_ids).toBeUndefined();
   });
 
+  // EDGEX-281: the master view (no ?list) shows education's New Leads to owner/admin only; Migration QC stays hidden for everyone.
+  async function excludedInMasterView(role: "owner" | "staff", industryId: string) {
+    const rpcCalls: RpcCall[] = [];
+    getFeatureAccessMock.mockReturnValue(true);
+    authenticateRequestMock.mockResolvedValue(
+      authFixture({ userId: "u-1", role, industryId, permissions: permissions({ leadScope: "all" }) }),
+    );
+    createClientMock.mockResolvedValue({
+      rpc: (name: string, params: unknown, opts: unknown) => {
+        rpcCalls.push([name, params, opts]);
+        return Promise.resolve({ data: [], error: null });
+      },
+    });
+    createServiceClientMock.mockResolvedValue(
+      fakeDbWithLists({
+        leadsCalls: [],
+        lists: [
+          { id: "list-new", slug: "new-leads", is_staging: true },
+          { id: "list-mqc", slug: "migration-qc", is_staging: true },
+          { id: "list-arch", slug: "archive", is_archive: true },
+        ],
+      }),
+    );
+    const { GET } = await import("./route");
+    expect((await GET(fakeReq({ facets: "source" }))).status).toBe(200);
+    const [, rpcParams] = rpcCalls[0] as [string, Record<string, unknown>, unknown];
+    return rpcParams.p_exclude_list_ids;
+  }
+
+  it("EDGEX-281: education owner's All leads no longer excludes New Leads (Migration QC and archives stay hidden)", async () => {
+    expect(await excludedInMasterView("owner", "education_consultancy")).toEqual(["list-mqc", "list-arch"]);
+  });
+
+  it("EDGEX-281: a staff caller still has New Leads excluded, and it_agency's own new-leads slug is untouched", async () => {
+    expect(await excludedInMasterView("staff", "education_consultancy")).toEqual(["list-new", "list-mqc", "list-arch"]);
+    expect(await excludedInMasterView("owner", "it_agency")).toEqual(["list-new", "list-mqc", "list-arch"]);
+  });
+
   it("an RPC error from getSourceFacet surfaces as a 503 apiServiceUnavailable, not an unhandled 500 or empty options", async () => {
     authenticateRequestMock.mockResolvedValue(
       authFixture({
@@ -547,6 +585,10 @@ function fakeDbWithLists(opts: {
       }
       if (table === "lead_branches") {
         return { select: () => ({ eq: () => ({ eq: () => Promise.resolve({ data: [] }) }) }) };
+      }
+      if (table === "tenants") {
+        // education tenants read their follow-up threshold from tenants.config; null config = defaults
+        return { select: () => ({ eq: () => ({ single: () => Promise.resolve({ data: { config: null } }) }) }) };
       }
       throw new Error(`unexpected table ${table}`);
     },
@@ -2026,5 +2068,133 @@ describe("GET /api/v1/leads — Collaborators 'is none of' runs in SQL for every
     expect(rpcCalls[0][1]).toMatchObject({ p_exclude_ids: [A] });
     expect(chainCalls.some(([m, a]) => m === "or" && JSON.stringify(a).includes("collaborator_count.gt.0"))).toBe(true);
     expect(JSON.stringify(chainCalls)).not.toContain("lead_collaborators");
+  });
+});
+
+// --- EDGEX-288: the Leads Board sends ?status=<column> next to ?f=; the route used to drop it ---
+describe("GET /api/v1/leads — ?status= next to ?f= (EDGEX-288: every Board column showed the same leads)", () => {
+  const hits = (calls: Call[], word: string) => calls.filter(([, a]) => JSON.stringify(a).includes(word)).length;
+  const tagTree = () => encodedTreeFor({ tag: "vip" });
+  const orTree = () =>
+    encodeFilterTree({
+      conjunction: "or" as const,
+      conditions: [
+        { id: "c1", field: "status", op: "is" as const, value: "new" },
+        { id: "c2", field: "status", op: "is" as const, value: "rejected" },
+      ],
+    });
+  const run = async (params: Record<string, string>) => {
+    const calls: Call[] = [];
+    createServiceClientMock.mockResolvedValue(fakeDb({ leadsCalls: calls }));
+    const { GET } = await import("./route");
+    const res = await GET(fakeReq(params));
+    expect(res.status).toBe(200);
+    return calls;
+  };
+
+  beforeEach(() => {
+    authenticateRequestMock.mockReset();
+    createServiceClientMock.mockReset();
+    createClientMock.mockReset();
+    getFeatureAccessMock.mockReset();
+    branchMemberIdsMock.mockReset();
+    getFeatureAccessMock.mockReturnValue(false);
+    branchMemberIdsMock.mockResolvedValue([]);
+    createClientMock.mockResolvedValue(fakeUserClient([]));
+    authenticateRequestMock.mockResolvedValue(
+      authFixture({ userId: "admin-1", role: "owner", permissions: permissions({ leadScope: "all" }) }),
+    );
+  });
+
+  it("?f= + ?status=contacted: the status condition reaches the query", async () => {
+    const withStatus = await run({ [FILTER_PARAM]: tagTree(), status: "contacted" });
+    const without = await run({ [FILTER_PARAM]: tagTree() });
+    expect(hits(without, "contacted")).toBe(0);
+    expect(hits(withStatus, "contacted")).toBeGreaterThan(0);
+  });
+
+  it("?f= OR tree + ?status=: the status is ANDed on its own, not folded into the OR group", async () => {
+    const calls = await run({ [FILTER_PARAM]: orTree(), status: "contacted" });
+    const orCalls = calls.filter(([m]) => m === "or").map(([, a]) => String(a[0]));
+    expect(orCalls.some((c) => c.includes("status.eq.new") && c.includes("status.eq.rejected") && !c.includes("contacted"))).toBe(true);
+    expect(hits(calls, "contacted")).toBeGreaterThan(0);
+  });
+
+  it("?f= + ?status= + ?search=: all three apply, each once", async () => {
+    const base = await run({ [FILTER_PARAM]: tagTree(), search: "akash" });
+    const calls = await run({ [FILTER_PARAM]: tagTree(), status: "contacted", search: "akash" });
+    expect(hits(calls, "akash")).toBe(hits(base, "akash"));
+    expect(hits(calls, "akash")).toBeGreaterThan(0);
+    expect(hits(calls, "vip")).toBe(hits(base, "vip"));
+    const statusOnly = await run({ [FILTER_PARAM]: tagTree(), status: "contacted" });
+    expect(hits(calls, "contacted")).toBe(hits(statusOnly, "contacted"));
+  });
+
+  it("?status=all with ?f= adds no status condition; ?status= without ?f= is applied exactly once", async () => {
+    const all = await run({ [FILTER_PARAM]: tagTree(), status: "all" });
+    expect(JSON.stringify(all)).toEqual(JSON.stringify(await run({ [FILTER_PARAM]: tagTree() })));
+    const legacy = await run({ status: "contacted" });
+    const viaF = await run({ [FILTER_PARAM]: encodedTreeFor({ status: "contacted" }) });
+    expect(hits(legacy, "contacted")).toBe(hits(viaF, "contacted")); // once either way
+    expect(hits(legacy, "contacted")).toBeGreaterThan(0);
+  });
+
+  // Today a branch/own Collaborators filter reaches SQL as p_collaborator_ids, so the §COUNT-SPLIT head call is not
+  // issued for it; the status must be on the data call and on EVERY head:true call, should one ever be made.
+  it("?f= + ?status= with a branch-scoped Collaborators filter: the data call (and any split count) carry the status", async () => {
+    const COLLAB = "11111111-1111-1111-1111-111111111111";
+    const chains: { head: boolean; calls: [string, unknown[]][] }[] = [];
+    authenticateRequestMock.mockResolvedValue(
+      authFixture({ userId: "user-1", branchId: "branch-1", branchMemberIds: ["u1"], permissions: permissions({ leadScope: "team" }) }),
+    );
+    createClientMock.mockResolvedValue({
+      rpc: (_name: string, _params: unknown, opts?: { head?: boolean }) => {
+        const rec = { head: !!opts?.head, calls: [] as [string, unknown[]][] };
+        chains.push(rec);
+        const chain: unknown = new Proxy({}, {
+          get: (_t, prop: string) =>
+            prop === "then"
+              ? (resolve: (v: unknown) => void) => resolve({ data: [], error: null, count: 0 })
+              : (...args: unknown[]) => { rec.calls.push([prop, args]); return chain; },
+        });
+        return chain;
+      },
+    });
+    createServiceClientMock.mockResolvedValue(fakeDb({ leadsCalls: [] }));
+    const { GET } = await import("./route");
+    const res = await GET(fakeReq({ [FILTER_PARAM]: encodedTreeFor({ collaborators: COLLAB }), status: "contacted", count: "1" }));
+    expect(res.status).toBe(200);
+    const withStatus = (c: { calls: [string, unknown[]][] }) => JSON.stringify(c.calls).includes("contacted");
+    expect(chains.filter((c) => !c.head).some(withStatus)).toBe(true);
+    expect(chains.filter((c) => c.head).every(withStatus)).toBe(true);
+  });
+
+  describe("aggregate-backed facets", () => {
+    const aggRun = async (params: Record<string, string>) => {
+      const rpcCalls: [string, Record<string, unknown>][] = [];
+      createClientMock.mockResolvedValue({
+        rpc: (name: string, p: Record<string, unknown>) => {
+          rpcCalls.push([name, p]);
+          return Promise.resolve({ data: [], error: null });
+        },
+      });
+      createServiceClientMock.mockResolvedValue(fakeDb({ leadsCalls: [] }));
+      const { GET } = await import("./route");
+      const res = await GET(fakeReq({ facets: "source", ...params }));
+      expect(res.status).toBe(200);
+      return { rpcCalls: rpcCalls.filter(([n]) => n === "lead_aggregates"), body: await res.json() };
+    };
+    it("?f= (no status in it) + ?status=: the status is passed to lead_aggregates", async () => {
+      const { rpcCalls } = await aggRun({ [FILTER_PARAM]: tagTree(), status: "contacted" });
+      expect(rpcCalls).toHaveLength(1);
+      expect(rpcCalls[0][1]).toMatchObject({ p_status_eq: "contacted" });
+    });
+    it("the tree's own status differs from ?status=: no number, lead_aggregates not called; same status still counts", async () => {
+      const differ = await aggRun({ [FILTER_PARAM]: encodedTreeFor({ status: "new" }), status: "contacted" });
+      expect(differ.rpcCalls).toHaveLength(0);
+      expect(differ.body.data).toEqual({ facet: "source", options: [], counts: null });
+      const same = await aggRun({ [FILTER_PARAM]: encodedTreeFor({ status: "contacted" }), status: "contacted" });
+      expect(same.rpcCalls).toHaveLength(1);
+    });
   });
 });

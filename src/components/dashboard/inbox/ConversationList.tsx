@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  ChatCircleIcon, ChatTextIcon, EnvelopeSimpleIcon, FlaskIcon, GlobeIcon, InstagramLogoIcon, LinkSimpleIcon, MagnifyingGlassIcon,
+  ChatCircleIcon, ChatTextIcon, EnvelopeSimpleIcon, FlaskIcon, GlobeIcon, InstagramLogoIcon, MagnifyingGlassIcon,
   MessengerLogoIcon, WhatsappLogoIcon, XIcon,
 } from "@/components/icons";
 import { StatusDot } from "@/components/ui/status-dot";
@@ -19,6 +19,7 @@ import { ViewSwitch } from "@/components/ui/view-switch";
 import { InboxFilterMenu } from "./InboxFilterMenu";
 import { matchesSearch } from "@/lib/inbox/conversation-search";
 import { groupConversations } from "@/lib/inbox/group-conversations";
+import { stageDotColor } from "@/components/dashboard/leads/table/stage-color";
 import { brandChannelName, visibleChannels, visibleConversations } from "@/lib/inbox/channel-display";
 
 type ConversationRow = Record<string, unknown>;
@@ -300,6 +301,9 @@ function ConversationRowItem({
   const unread = (conv.unread_count as number | null) ?? 0;
   const provider = conv.provider as string;
   const isLinked = !!conv.lead_id;
+  // A linked chat shows its lead's Stage (EDGEX-277); a row without lead_stage yet (e.g. just arrived) reads "Lead".
+  const stage = isLinked ? (conv.lead_stage as { name: string | null; slug: string | null; color: string | null } | undefined) : undefined;
+  const stageName = stage?.name ?? null;
   const tag = claimTag(conv, currentUserId, ownerNames);
   const channel = CHANNEL_ICONS[provider] ?? { Icon: ChatCircleIcon, cls: "text-ds-text" };
   // Only a website chat nobody owns can be accepted (the claim route enforces the same).
@@ -350,7 +354,7 @@ function ConversationRowItem({
             <span className="shrink-0 text-[12px] text-ds-faint">{formatRelative(ts)}</span>
           </span>
           <span className="flex items-center gap-2">
-            <span className={cn("flex-1 truncate text-[13px]", unread > 0 ? "text-ds-text" : "text-ds-muted")}>{preview ?? "No messages yet"}</span>
+            <span className={cn("flex-1 truncate text-[13px]", unread > 0 ? "text-ds-text" : "text-ds-muted")}>{preview || (ts ? "Attachment" : "No messages yet")}</span>
             {unread > 0 && (
               <span data-testid="unread-count" className="flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full bg-ds-ink px-[5px] text-[11px] font-semibold text-white tabular-nums">
                 {unread}
@@ -359,6 +363,16 @@ function ConversationRowItem({
           </span>
           {(tag || isLinked) && (
             <span className="mt-1 flex items-center gap-1.5">
+              {isLinked && (
+                <span
+                  data-lead-stage
+                  title={stageName ? `Lead · Stage: ${stageName}` : "Lead · no Stage yet"}
+                  className="inline-flex min-w-0 items-center gap-1.5 text-[12px] font-medium text-ds-text"
+                >
+                  <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: stageName ? stageDotColor(stage) : "var(--ds-ghost)" }} />
+                  <span className="truncate">{stageName ?? "Lead"}</span>
+                </span>
+              )}
               {tag &&
                 (tag.tone === "ai" ? (
                   <Badge look="v2" variant="ai" data-claim-chip className="motion-safe:[&>svg]:animate-pulse">
@@ -369,11 +383,6 @@ function ConversationRowItem({
                     {tag.text}
                   </StatusDot>
                 ))}
-              {isLinked && (
-                <span title="Linked to lead" aria-label="Linked to lead" role="img" className="inline-flex text-ds-faint">
-                  <LinkSimpleIcon aria-hidden className="size-3.5" />
-                </span>
-              )}
             </span>
           )}
         </span>

@@ -17,6 +17,7 @@ import { LeadsTable } from "@/components/dashboard/leads-table";
 import { ReconciliationPanel } from "@/components/dashboard/leads-organise/reconciliation-panel";
 import { canAccessList, leadQueryScope, resolveEffectiveBranch } from "@/lib/api/permissions";
 import { POSITION_ROUTE_MAP } from "@/industries/education-consultancy/features/new-leads-triage/position-routing";
+import { isNewLeadsStage } from "@/lib/leads/master-exclusion";
 import { filterAssignableMembersByChain } from "@/lib/leads/assignable";
 import { getFeatureAccess } from "@/industries/_loader";
 import { FEATURES } from "@/industries/_registry";
@@ -39,6 +40,9 @@ export default async function LeadsOrganiseCockpitPage({
 
   const hasLeadLists = getFeatureAccess(tenantData.tenant.industry_id, FEATURES.LEAD_LISTS);
   if (!hasLeadLists) notFound();
+
+  // EDGEX-281: New Leads lives in All leads now. Branch managers (not admin) can't open that page, so they stay here.
+  if (isAdmin && isNewLeadsStage(tenantData.tenant.industry_id, { slug })) redirect("/leads?list=new-leads");
 
   const [serviceClient, cookieStore] = await Promise.all([
     createServiceClient(),

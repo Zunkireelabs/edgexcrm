@@ -1,5 +1,6 @@
 import type { SidebarEntry, SidebarItem } from "@/industries/_types";
 import type { LeadList } from "@/types/database";
+import { isNewLeadsStage } from "@/lib/leads/master-exclusion";
 import {
   SETTINGS_CATEGORIES,
   makeGatingContext,
@@ -114,13 +115,15 @@ export function buildNavIndex({
 
   // ── Staging lists (Leads Organise) ───────────────────────────
   for (const list of stagingLists) {
+    // EDGEX-281: education's New Leads is a stage of All leads, so it reads and routes like the other stages.
+    const asStage = isNewLeadsStage(industryId, list);
     results.push({
       id: `staging-${list.id}`,
-      label: `${list.name} (Organize)`,
+      label: asStage ? list.name : `${list.name} (Organize)`,
       group: "Lead Lists",
       icon: "GitCompare",
       keywords: ["staging", "organise", "organize", list.name.toLowerCase()],
-      action: { kind: "route", href: `/leads-organise/${list.slug}` },
+      action: { kind: "route", href: asStage ? `/leads?list=${list.slug}` : `/leads-organise/${list.slug}` },
     });
   }
 

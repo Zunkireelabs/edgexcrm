@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canOpenNamedList, masterViewExcludeIds, namedStageListIds } from "./master-exclusion";
+import { canOpenNamedList, isNewLeadsStage, masterViewExcludeIds, namedStageListIds } from "./master-exclusion";
 import { resolvePermissions } from "@/lib/api/permissions";
 import type { FilterTree } from "@/lib/filters/types";
 
@@ -37,5 +37,33 @@ describe("canOpenNamedList", () => {
     expect(canOpenNamedList(v("owner"), { id: "L-new", access: { mode: "all" } })).toBe(true);
     expect(canOpenNamedList(v("admin"), { id: "L-new", access: { mode: "all" } })).toBe(true);
     expect(canOpenNamedList(v("staff"), { id: "L-new", access: { mode: "all" } })).toBe(false);
+  });
+});
+
+describe("EDGEX-281 New Leads as a real stage", () => {
+  const withSlugs = [
+    { id: "L-new", slug: "new-leads", is_archive: false, is_staging: true },
+    { id: "L-qc", slug: "migration-qc", is_archive: false, is_staging: true },
+    { id: "L-arch", slug: "new-leads-archive", is_archive: true, is_staging: false },
+  ];
+  const alwaysShow = (l: { slug: string }) => isNewLeadsStage("education_consultancy", l);
+
+  it("isNewLeadsStage: education + slug only (it_agency also has a new-leads slug)", () => {
+    expect(isNewLeadsStage("education_consultancy", { slug: "new-leads" })).toBe(true);
+    expect(isNewLeadsStage("it_agency", { slug: "new-leads" })).toBe(false);
+    expect(isNewLeadsStage(null, { slug: "new-leads" })).toBe(false);
+    expect(isNewLeadsStage("education_consultancy", { slug: "migration-qc" })).toBe(false);
+  });
+  it("shown when the caller can see it; Migration QC and archives stay hidden either way", () => {
+    expect(masterViewExcludeIds(withSlugs, null, everyone, alwaysShow)).toEqual(["L-qc", "L-arch"]);
+  });
+  it("hidden when the caller cannot see it (staff, or the list's own access)", () => {
+    expect(masterViewExcludeIds(withSlugs, null, (id) => id !== "L-new", alwaysShow)).toEqual(["L-new", "L-qc", "L-arch"]);
+  });
+  it("without the rule the output is as today", () => {
+    expect(masterViewExcludeIds(withSlugs, null, everyone)).toEqual(["L-new", "L-qc", "L-arch"]);
+  });
+  it("the rule never lifts an archive", () => {
+    expect(masterViewExcludeIds(withSlugs, null, everyone, () => true)).toEqual(["L-arch"]);
   });
 });
