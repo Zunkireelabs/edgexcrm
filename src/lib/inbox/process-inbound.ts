@@ -21,6 +21,7 @@ import { decryptToken } from "./crypto";
 import { resolveAndStoreAttachments } from "./media";
 import type { InboundMediaDescriptor, InteractiveReply, StatusEventResult } from "./adapters/types";
 import { applyStatusUpdate } from "./status";
+import { requestPersonIfAsked } from "./whatsapp-person-request";
 import { writeSystemNote } from "./claim";
 import { createAuditLog } from "@/lib/api/audit";
 import { sendMessage } from "./send-message";
@@ -288,7 +289,7 @@ async function processOneEvent(
   };
 
   // 1. find-or-create conversation
-  const CONV_COLS = "id, lead_id, unread_count, assigned_to_user_id, assignee_type, ai_autonomy, contact_phone, contact_display_name, meta, external_contact_id";
+  const CONV_COLS = "id, lead_id, unread_count, assigned_to_user_id, assignee_type, ai_autonomy, contact_phone, contact_display_name, meta, external_contact_id, status";
   let { data: existingConv } = await supabase
     .from("conversations")
     .select(CONV_COLS)
@@ -331,10 +332,12 @@ async function processOneEvent(
   let convAssigneeType = "unassigned";
   let convAssignedToUserId: string | null = null;
   let convAiAutonomy = "off";
+  let convStatus = "open";
 
   if (existingConv) {
     const c = existingConv as { id: string; lead_id: string | null; unread_count: number; assigned_to_user_id: string | null; assignee_type: string; ai_autonomy: string };
     convAiAutonomy = c.ai_autonomy;
+    convStatus = (existingConv as { status?: string }).status ?? "open";
     convMeta = ((existingConv as { meta?: Record<string, unknown> | null }).meta ?? {}) as Record<string, unknown>;
     conversationId = c.id;
     currentUnread = c.unread_count;
@@ -397,7 +400,7 @@ async function processOneEvent(
       // May be a race — try to fetch again
       const { data: raceConv } = await supabase
         .from("conversations")
-        .select("id, lead_id, unread_count, assigned_to_user_id, assignee_type, ai_autonomy")
+        .select("id, lead_id, unread_count, assigned_to_user_id, assignee_type, ai_autonomy, status, meta")
         .eq("channel_id", p.channel_id)
         .eq("external_contact_id", p.external_contact_id)
         .maybeSingle();
@@ -407,6 +410,8 @@ async function processOneEvent(
       }
       const r = raceConv as { id: string; lead_id: string | null; unread_count: number; assigned_to_user_id: string | null; assignee_type: string; ai_autonomy: string };
       convAiAutonomy = r.ai_autonomy;
+      convStatus = (raceConv as { status?: string }).status ?? "open";
+      convMeta = (raceConv as { meta?: Record<string, unknown> | null }).meta ?? {};
       conversationId = r.id;
       currentUnread = r.unread_count;
       convLeadId = r.lead_id;
@@ -497,6 +502,16 @@ async function processOneEvent(
         text: p.content_text,
       });
       if (optOutChanged) await confirmOptOut(supabase, p, conversationId, optOut);
+    }
+  }
+
+  // 2a'. WhatsApp: "can I talk to someone". Flags the chat, alerts the team, then tells the student (whatsapp-person-request.ts).
+  if (p.provider === "whatsapp" && !optOut && p.attachments.length === 0) {
+    const flagged = await requestPersonIfAsked(supabase, { tenantId: p.tenant_id, conversationId, channelId: p.channel_id, text: p.content_text });
+    if (flagged) {
+      // Keep our copy current: the bump below may write meta.
+      convMeta = flagged;
+      convStatus = "open";
     }
   }
 
@@ -595,6 +610,9 @@ async function processOneEvent(
       assigneeType: convAssigneeType,
       assignedToUserId: convAssignedToUserId,
       leadId: convLeadId,
+      channelId: p.channel_id,
+      status: convStatus,
+      meta: convMeta,
     });
 
     const preview = p.content_text?.slice(0, 200) ?? "";

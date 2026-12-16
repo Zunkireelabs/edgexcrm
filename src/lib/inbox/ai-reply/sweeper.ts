@@ -16,6 +16,7 @@ import { dispatchVisitorTurn, type VisitorTurn } from "./dispatch";
 import { runProactiveHandoff } from "./handoff";
 import { realHandoffDeps } from "./handoff-deps";
 import { aiReplyPending } from "./scheduler";
+import { sweepPersonRequests } from "@/lib/inbox/whatsapp-person-request";
 
 export const SWEEP_INTERVAL_MS = 60_000;
 export const SWEEP_FIRST_DELAY_MS = 20_000;
@@ -119,10 +120,11 @@ const attempts = new Map<string, { messageId: string; tries: number }>();
 export interface SweepSummary { eventsFound: number; eventsProcessed: number; chatsFound: number; chatsStarted: number; handoffsDue: number; handoffsResumed: number; errors: number }
 
 /** One pass. Never throws. */
-export async function sweepOnce(now: number = Date.now()): Promise<SweepSummary> {
+export async function sweepOnce(now: number = Date.now(), alongside?: (db: Awaited<ReturnType<typeof createServiceClient>>) => void): Promise<SweepSummary> {
   const summary: SweepSummary = { eventsFound: 0, eventsProcessed: 0, chatsFound: 0, chatsStarted: 0, handoffsDue: 0, handoffsResumed: 0, errors: 0 };
   try {
     const db = await createServiceClient();
+    alongside?.(db);
     // Cross-tenant by nature, so every query is limited to the tenants of the one industry that has AI website chat.
     const { data: tenantRows, error: tenantErr } = await db.from("tenants").select("id").eq("industry_id", AI_REPLY_INDUSTRY);
     if (tenantErr) throw new Error(tenantErr.message);
@@ -246,7 +248,8 @@ export function startAiReplySweeper(): boolean {
   if (g.__edgexAiSweeper) return false;
   g.__edgexAiSweeper = true;
   const tick = () => {
-    void sweepOnce().catch(() => {});
+    // WhatsApp's "nobody accepted in five minutes" rides the same timer, for every company; the website steps are untouched.
+    void sweepOnce(Date.now(), (db) => void sweepPersonRequests(Date.now(), db)).catch(() => {});
   };
   setTimeout(tick, SWEEP_FIRST_DELAY_MS);
   setInterval(tick, SWEEP_INTERVAL_MS);

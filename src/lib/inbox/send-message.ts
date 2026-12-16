@@ -291,6 +291,12 @@ export async function sendMessage(input: SendMessageInput): Promise<SendMessageR
     }
   }
 
+  // A person writing on WhatsApp ends the AI for this chat. Saved before the send, so it holds even if the send fails.
+  if (input.author.type === "human_agent" && conversation.provider === "whatsapp" && conversation.ai_autonomy !== "off") {
+    const { error: offErr } = await supabase.from("conversations").update({ ai_autonomy: "off" }).eq("id", input.conversationId).eq("tenant_id", input.tenantId);
+    if (offErr) logger.warn({ conversationId: input.conversationId, err: offErr.message }, "sendMessage: could not switch the AI off for this chat");
+  }
+
   const authorUserId = input.author.type === "human_agent" ? input.author.userId : null;
   const aiMetadata = input.author.type === "ai_agent" ? input.author.aiMetadata : null;
 

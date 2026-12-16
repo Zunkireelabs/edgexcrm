@@ -43,13 +43,15 @@ export async function PATCH(
   const accessToken = typeof b.access_token === "string" ? b.access_token.trim() : undefined;
   const displayName = typeof b.display_name === "string" ? b.display_name.trim() : undefined;
   const wabaId = typeof b.waba_id === "string" ? b.waba_id.trim() : undefined;
+  const acceptRequired = b.accept_required;
 
   const errors: Record<string, string[]> = {};
   if (accessToken !== undefined && !accessToken) errors.access_token = ["Cannot be blank"];
   if (displayName !== undefined && !displayName) errors.display_name = ["Cannot be blank"];
   if (wabaId && !/^\d+$/.test(wabaId)) errors.waba_id = ["Digits only"];
-  if (accessToken === undefined && displayName === undefined && wabaId === undefined) {
-    errors.body = ["Provide access_token, display_name and/or waba_id"];
+  if (acceptRequired !== undefined && typeof acceptRequired !== "boolean") errors.accept_required = ["Must be true or false"];
+  if (accessToken === undefined && displayName === undefined && wabaId === undefined && acceptRequired === undefined) {
+    errors.body = ["Provide access_token, display_name, waba_id and/or accept_required"];
   }
   if (Object.keys(errors).length > 0) return apiValidationError(errors);
 
@@ -57,18 +59,22 @@ export async function PATCH(
 
   const { data: existing } = await db
     .from("inbox_channels")
-    .select("id, meta")
+    .select("id, provider, meta")
     .eq("id", id)
     .maybeSingle();
 
   if (!existing) return apiNotFound("Channel");
+  if (acceptRequired !== undefined && (existing as { provider?: string }).provider !== "whatsapp") {
+    return apiValidationError({ accept_required: ["This setting is for WhatsApp channels only"] });
+  }
 
   const patch: Record<string, unknown> = {};
-  if (wabaId !== undefined) {
-    // Merge into meta (keeps health and any other keys); an empty value clears it.
+  if (wabaId !== undefined || acceptRequired !== undefined) {
+    // Merge into meta (keeps health and any other keys); an empty waba_id clears it.
     const meta = { ...((existing as { meta?: Record<string, unknown> | null }).meta ?? {}) };
     if (wabaId) meta.waba_id = wabaId;
-    else delete meta.waba_id;
+    else if (wabaId !== undefined) delete meta.waba_id;
+    if (acceptRequired !== undefined) meta.accept_required = acceptRequired;
     patch.meta = meta;
   }
   if (displayName !== undefined) patch.display_name = displayName;

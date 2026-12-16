@@ -20,7 +20,7 @@ import { QuickReplyPicker } from "./QuickReplyPicker";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { providerLabel } from "@/lib/inbox/provider-label";
-import { ownerOf, requiresClaim } from "@/lib/inbox/claim-rules";
+import { ownerOf, rowMustAccept } from "@/lib/inbox/claim-rules";
 import { formatDateTime, formatTime } from "@/lib/date";
 import { displayStoredError, isRetryableStoredError } from "@/lib/inbox/meta-errors";
 
@@ -288,7 +288,7 @@ export function MessageThread({
 
   // Website chats must be accepted: "open" = a channel that doesn't need it (unchanged), "waiting" = nobody has it,
   // "mine" = I accepted it, "locked" = someone else did (I can read, not reply).
-  const needsClaim = requiresClaim(conversation.provider as string | null);
+  const needsClaim = rowMustAccept(conversation);
   const owner = ownerOf({
     assignee_type: conversation.assignee_type as string | null,
     assigned_to_user_id: conversation.assigned_to_user_id as string | null,

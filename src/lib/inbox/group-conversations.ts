@@ -1,7 +1,7 @@
 // EDGEX-218: bucket the Open Inbox list by what needs doing. Pure (no network, no database), so it runs in the browser
 // and is unit-tested on its own. Uses the same claim rules and needs-human check as the status tags on each row.
 
-import { ownerOf, requiresClaim } from "./claim-rules";
+import { ownerOf, rowMustAccept } from "./claim-rules";
 import { readNeedsHuman } from "./ai-reply/config";
 
 type Row = Record<string, unknown>;
@@ -24,7 +24,7 @@ const GROUPS: { key: ConversationGroupKey; title: string }[] = [
 
 /** Which group one conversation belongs to. */
 export function conversationGroup(row: Row, currentUserId: string): ConversationGroupKey {
-  if (requiresClaim(row.provider as string | null)) {
+  if (rowMustAccept(row)) {
     const owner = ownerOf({ assignee_type: row.assignee_type as string | null, assigned_to_user_id: row.assigned_to_user_id as string | null });
     if (owner === currentUserId) return "yours";
     if (owner) return "teammates";

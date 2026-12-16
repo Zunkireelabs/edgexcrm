@@ -8,6 +8,7 @@ import { apiUnauthorized, apiSuccess } from "@/lib/api/response";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { isInboxScopeRestricted, resolveInboxLeadScope, restrictedConversationFilter, visibleLeadIdsAmong } from "@/lib/inbox/scope";
 import { canSeeNav } from "@/lib/api/permissions";
+import { acceptRequiredChannelIds } from "@/lib/inbox/claim";
 import { attachLeadStages } from "@/lib/inbox/lead-stage";
 
 export async function GET(request: NextRequest) {
@@ -58,13 +59,16 @@ export async function GET(request: NextRequest) {
     );
     visibleIds = visibleLeadIds;
     // Leads they can see, plus every website chat when they can open the Inbox (those are readable by all Inbox users).
-    restrictedFilter = restrictedConversationFilter(visibleLeadIds, canSeeNav(auth.permissions, "/inbox"));
+    restrictedFilter = restrictedConversationFilter(visibleLeadIds, canSeeNav(auth.permissions, "/inbox"), {
+      userId: auth.userId,
+      channelIds: await acceptRequiredChannelIds(supabase, auth.tenantId),
+    });
     if (restrictedFilter === null) return apiSuccess([]);
   }
 
   let query = supabase
     .from("conversations")
-    .select("*, inbox_channels(id, provider, display_name, external_account_id)")
+    .select("*, inbox_channels(id, provider, display_name, external_account_id, accept_required:meta->accept_required)")
     .eq("tenant_id", auth.tenantId)
     .order("last_message_at", { ascending: false })
     .range(offset, offset + limit - 1);

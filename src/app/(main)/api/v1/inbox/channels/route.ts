@@ -60,6 +60,7 @@ export async function GET() {
       access_token_set: !!row.access_token,
       webhook_url: webhookUrl(row.provider),
       waba_id: typeof row.meta?.waba_id === "string" ? row.meta.waba_id : null,
+      accept_required: row.meta?.accept_required === true,
       health: row.meta?.health ?? null,
       created_at: row.created_at,
       updated_at: row.updated_at,

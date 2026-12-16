@@ -8,7 +8,7 @@ import { MessageThread } from "./MessageThread";
 import type { TemplatePick } from "./TemplatePicker";
 import { ContactPanel } from "./ContactPanel";
 import { HandoverDialog, type HandoverMember } from "./HandoverDialog";
-import { ownerOf, requiresClaim } from "@/lib/inbox/claim-rules";
+import { ownerOf, rowMustAccept } from "@/lib/inbox/claim-rules";
 import { mergeById, mergeUnion, useQuietPoll } from "@/lib/inbox/quiet-refresh";
 import { toast } from "sonner";
 import { ChatTextIcon } from "@/components/icons";
@@ -83,7 +83,7 @@ export function InboxUI({
   const selectedOwnerId = (selectedConv?.assigned_to_user_id as string | null) ?? null;
   // On a website chat only the person handling it (or an admin) may change it. Everyone else reads.
   const canManageSelected =
-    !selectedConv || !requiresClaim(selectedConv.provider as string | null)
+    !selectedConv || !rowMustAccept(selectedConv)
       ? true
       : userRole === "owner" ||
         userRole === "admin" ||

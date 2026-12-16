@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getTenantAdminRecipients } from "@/lib/notifications";
-import { listInboxMemberIds, ownerOf, requiresClaim } from "@/lib/inbox/claim";
+import { channelAcceptRequired, listInboxMemberIds, ownerOf } from "@/lib/inbox/claim";
+import { isWaitingForPerson, isWebsiteChat } from "@/lib/inbox/claim-rules";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Db = SupabaseClient<any>;
@@ -11,6 +12,10 @@ export interface InboundRecipientInput {
   assigneeType: string | null;
   assignedToUserId: string | null;
   leadId: string | null;
+  /** WhatsApp only: the chat's channel, status and meta, to tell whether it is owned or waiting for a person. */
+  channelId?: string | null;
+  status?: string | null;
+  meta?: unknown;
 }
 
 /**
@@ -29,8 +34,16 @@ export async function resolveInboundRecipients(
   const recipients = new Set<string>();
   let title = "New message";
 
-  if (requiresClaim(input.provider)) {
-    const owner = ownerOf({ assignee_type: input.assigneeType, assigned_to_user_id: input.assignedToUserId });
+  const chat = { assignee_type: input.assigneeType, assigned_to_user_id: input.assignedToUserId };
+  const acceptRequired = input.provider === "whatsapp" && (await channelAcceptRequired(db, input.tenantId, input.provider, input.channelId ?? null));
+  if (acceptRequired && ownerOf(chat)) {
+    // Accepted: one voice, so only the owner is told.
+    recipients.add(ownerOf(chat)!);
+  } else if (isWaitingForPerson({ ...chat, provider: input.provider, status: input.status ?? "open", meta: input.meta }, acceptRequired)) {
+    title = "WhatsApp chat · waiting for a counselor";
+    (await listInboxMemberIds(db, input.tenantId)).forEach((id) => recipients.add(id));
+  } else if (isWebsiteChat(input.provider)) {
+    const owner = ownerOf(chat);
     if (owner) {
       recipients.add(owner);
     } else {

@@ -6,8 +6,11 @@ import { NextRequest } from "next/server";
 import { authenticateRequest } from "@/lib/api/auth";
 import { canSeeNav } from "@/lib/api/permissions";
 import { apiUnauthorized, apiForbidden, apiNotFound, apiSuccess, apiError } from "@/lib/api/response";
-import { createServiceClient } from "@/lib/supabase/server";
-import { displayNameFor, ownerOf, requiresClaim, writeSystemNote } from "@/lib/inbox/claim";
+import { createClient, createServiceClient } from "@/lib/supabase/server";
+import { canAccessConversationLead } from "@/lib/inbox/scope";
+import { acceptedRequestMeta, wasRecentlyWaiting } from "@/lib/inbox/whatsapp-person-request";
+import { displayNameFor, ownerOf, writeSystemNote } from "@/lib/inbox/claim";
+import { rowMustAccept } from "@/lib/inbox/claim-rules";
 import { OWNERLESS_FILTER } from "@/lib/inbox/claim-rules";
 
 /** `{ meta }` without the needs_human flag, or nothing when there is no flag (so the update leaves meta alone). */
@@ -34,17 +37,24 @@ export async function POST(
 
   const { data: conv } = await supabase
     .from("conversations")
-    .select("id, provider, channel_id, assignee_type, assigned_to_user_id, meta")
+    .select("id, provider, channel_id, lead_id, status, assignee_type, assigned_to_user_id, meta, inbox_channels(accept_required:meta->accept_required)")
     .eq("id", id)
     .eq("tenant_id", auth.tenantId)
     .maybeSingle();
   if (!conv) return apiNotFound("Conversation");
 
-  const row = conv as { id: string; provider: string; channel_id: string; assignee_type: string; assigned_to_user_id: string | null; meta: Record<string, unknown> | null };
+  const row = conv as { id: string; provider: string; channel_id: string; lead_id: string | null; status: string; assignee_type: string; assigned_to_user_id: string | null; meta: Record<string, unknown> | null };
 
-  // Only channels that need accepting (website chat). Everything else keeps working as before.
-  if (!requiresClaim(row.provider)) {
+  // Only channels that need accepting: the website chat, and WhatsApp with its switch on.
+  if (!rowMustAccept(row)) {
     return apiError("NOT_CLAIMABLE", "This conversation doesn't need to be accepted.", 409);
+  }
+
+  // A WhatsApp chat can only be accepted by someone who can read it, or an id could be guessed. The one exception to
+  // "not found" is losing the race for a chat that was waiting for everyone a moment ago: that person is told who got it.
+  if (row.provider === "whatsapp" && !(await canAccessConversationLead({ user: await createClient(), service: supabase }, auth, row.lead_id, row.provider, row))) {
+    const taker = ownerOf(row);
+    if (!taker || !wasRecentlyWaiting(row.meta, Date.now())) return apiNotFound("Conversation");
   }
 
   const existingOwner = ownerOf(row);
@@ -62,7 +72,7 @@ export async function POST(
   const { data: won } = await supabase
     .from("conversations")
     // Accepting also ends AI replies for this chat and clears the "Needs a human" flag (docs/WEBSITE-CHAT-AI-REPLY-BRIEF.md).
-    .update({ assignee_type: "human", assigned_to_user_id: auth.userId, ai_autonomy: "off", ...withoutNeedsHuman(row.meta) })
+    .update({ assignee_type: "human", assigned_to_user_id: auth.userId, ai_autonomy: "off", ...withoutNeedsHuman(row.provider === "whatsapp" ? acceptedRequestMeta(row.meta) : row.meta) })
     .eq("id", id)
     .eq("tenant_id", auth.tenantId)
     .or(OWNERLESS_FILTER)

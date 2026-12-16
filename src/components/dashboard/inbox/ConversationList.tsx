@@ -12,7 +12,7 @@ import { getInitials, memberInitialsColor, memberTint } from "@/lib/ui/member-gr
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { providerLabel } from "@/lib/inbox/provider-label";
-import { ownerOf, requiresClaim } from "@/lib/inbox/claim-rules";
+import { ownerOf, rowMustAccept } from "@/lib/inbox/claim-rules";
 import { readNeedsHuman } from "@/lib/inbox/ai-reply/config";
 import { formatDate } from "@/lib/date";
 import { ViewSwitch } from "@/components/ui/view-switch";
@@ -272,9 +272,9 @@ const CHANNEL_ICONS: Record<string, { Icon: typeof GlobeIcon; cls: string }> = {
   sandbox: { Icon: FlaskIcon, cls: "text-ds-muted" },
 };
 
-/** The one tag on a website-chat row (same words as before EDGEX-218). Other channels get none. */
+/** The one tag on a row whose chat must be accepted (same words as before EDGEX-218). Other chats get none. */
 function claimTag(conv: ConversationRow, currentUserId: string, ownerNames?: Record<string, string>) {
-  if (!requiresClaim(conv.provider as string)) return null;
+  if (!rowMustAccept(conv)) return null;
   const owner = ownerOf({ assignee_type: conv.assignee_type as string | null, assigned_to_user_id: conv.assigned_to_user_id as string | null });
   const needsHuman = readNeedsHuman(conv.meta) !== null;
   const aiReplying = (conv.ai_autonomy as string | null) === "autonomous";
@@ -306,10 +306,10 @@ function ConversationRowItem({
   const stageName = stage?.name ?? null;
   const tag = claimTag(conv, currentUserId, ownerNames);
   const channel = CHANNEL_ICONS[provider] ?? { Icon: ChatCircleIcon, cls: "text-ds-text" };
-  // Only a website chat nobody owns can be accepted (the claim route enforces the same).
+  // Only a chat that must be accepted and nobody owns can be accepted (the claim route enforces the same).
   const canAccept =
     !!onAccept &&
-    requiresClaim(provider) &&
+    rowMustAccept(conv) &&
     ownerOf({ assignee_type: conv.assignee_type as string | null, assigned_to_user_id: conv.assigned_to_user_id as string | null }) === null;
   const accept = async () => {
     if (!onAccept || accepting) return;
