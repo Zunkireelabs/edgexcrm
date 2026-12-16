@@ -12,6 +12,7 @@ import { INBOX_MEDIA_BUCKET } from "./media";
 import { counselorFirstNameFor } from "./claim";
 import { getStorageProvider } from "@/lib/storage/provider";
 import type { InboxProvider, InboxChannel, InboxConversation, TemplateContent, OutboundMediaRef } from "./adapters/types";
+import { CONTACT_OPTED_OUT, OPT_OUT_CHECK_FAILED, honorsOptOut, isSendBlocked, type RestrictedSend } from "./opt-out";
 import { MetaSendError, formatStoredError, isRetryableStoredError } from "./meta-errors";
 
 /** A retry was asked for a message that isn't a failed, retryable, text-only outbound row of this chat (or was already retried). */
@@ -102,6 +103,8 @@ export interface SendMessageInput {
   ask?: "whatsapp";
   /** Re-send a failed outbound text row of this conversation (its own content_text is sent; `content` is ignored). */
   retryMessageId?: string;
+  /** The one automatic message allowed after STOP: the confirmation of the STOP (or START) itself. */
+  optOutConfirmation?: true;
 }
 
 export interface SendMessageResult {
@@ -125,6 +128,7 @@ interface ConversationRow {
   contact_display_name: string | null;
   lead_id: string | null;
   ai_autonomy: string;
+  meta?: Record<string, unknown> | null;
 }
 
 interface ChannelRow {
@@ -139,6 +143,17 @@ interface ChannelRow {
   meta: Record<string, unknown>;
 }
 
+/**
+ * Is this message covered by STOP? Null = a counselor's own words or a service template picked by a person: never restricted.
+ * A template whose category is unknown counts as marketing, so a gap in the data can never let an offer through.
+ */
+function restrictedKind(input: SendMessageInput, retriedAuthorType: string | null): RestrictedSend | null {
+  if (input.optOutConfirmation) return null;
+  if (input.author.type !== "human_agent" || retriedAuthorType === "ai_agent" || retriedAuthorType === "system") return "automated";
+  if (input.template && !["UTILITY", "AUTHENTICATION"].includes((input.template.category ?? "").toUpperCase())) return "marketing";
+  return null;
+}
+
 export async function sendMessage(input: SendMessageInput): Promise<SendMessageResult> {
   // Where the time goes around the provider post, for one "sendMessage timing" log line (ms since start; ids and numbers only).
   const t0 = Date.now();
@@ -151,7 +166,7 @@ export async function sendMessage(input: SendMessageInput): Promise<SendMessageR
   // Load conversation + channel
   const { data: conv, error: convErr } = await supabase
     .from("conversations")
-    .select("id, tenant_id, channel_id, provider, external_contact_id, contact_phone, contact_display_name, lead_id, ai_autonomy")
+    .select("id, tenant_id, channel_id, provider, external_contact_id, contact_phone, contact_display_name, lead_id, ai_autonomy, meta")
     .eq("id", input.conversationId)
     .eq("tenant_id", input.tenantId)
     .single();
@@ -173,20 +188,22 @@ export async function sendMessage(input: SendMessageInput): Promise<SendMessageR
   const channel = ch as ChannelRow;
 
   // Retry: read the failed row first; refuse files and non-retryable codes. The atomic flip below is the double-click guard.
+  let retriedAuthorType: string | null = null;
   if (input.retryMessageId) {
     const { data: failedRow } = await supabase
       .from("messages")
-      .select("id, content_text, attachments, error")
+      .select("id, content_text, attachments, error, author_type")
       .eq("id", input.retryMessageId)
       .eq("tenant_id", input.tenantId)
       .eq("conversation_id", input.conversationId)
       .eq("direction", "outbound")
       .eq("status", "failed")
       .maybeSingle();
-    const row = failedRow as { content_text: string | null; attachments: unknown[] | null; error: string | null } | null;
+    const row = failedRow as { content_text: string | null; attachments: unknown[] | null; error: string | null; author_type?: string | null } | null;
     if (!row || (row.attachments?.length ?? 0) > 0 || !isRetryableStoredError(row.error)) {
       throw new RetryNotAllowedError();
     }
+    retriedAuthorType = row.author_type ?? null;
     // shortcut: a failed template is retried as its stored text (fine inside the 24 h window; outside, the guard below
     // refuses it clearly). Upgrade when templates are stored with their name + params (Phase 2b).
     input = { ...input, content: row.content_text ?? "", attachment: undefined, template: undefined };
@@ -238,6 +255,29 @@ export async function sendMessage(input: SendMessageInput): Promise<SendMessageR
           ? new Date(new Date(lastInboundTs).getTime() + windowHours * 3600 * 1000).toISOString()
           : null,
       };
+    }
+  }
+
+  // STOP: the one place every WhatsApp message is checked. Runs last before anything is saved or sent.
+  const restricted = honorsOptOut(conversation.provider) ? restrictedKind(input, retriedAuthorType) : null;
+  if (restricted) {
+    const bsuid = conversation.meta?.wa_bsuid;
+    let refused: string | null;
+    try {
+      const blocked = await isSendBlocked(supabase, {
+        tenantId: input.tenantId,
+        provider: conversation.provider,
+        contact: { ...conversation, bsuid: typeof bsuid === "string" ? bsuid : null },
+        kind: restricted,
+      });
+      refused = blocked ? CONTACT_OPTED_OUT : null;
+    } catch (err) {
+      logger.error({ err, conversationId: input.conversationId }, "sendMessage: could not check STOP, nothing was sent");
+      refused = OPT_OUT_CHECK_FAILED;
+    }
+    if (refused) {
+      logger.info({ conversationId: input.conversationId, kind: restricted, refused }, "sendMessage: held back because of STOP");
+      return { messageId: "", providerMessageId: null, status: "failed", error: refused, retryable: false };
     }
   }
 

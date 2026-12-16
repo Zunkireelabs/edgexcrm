@@ -50,6 +50,14 @@ export interface InboundMediaDescriptor {
   filename: string | null;
 }
 
+/** What the person picked on a button or list message. `id` is the value the sender gave that choice. */
+export interface InteractiveReply {
+  kind: "button" | "list";
+  id: string | null;
+  title: string | null;
+  description?: string | null;
+}
+
 export interface NormalizedInbound {
   /** Stable external identifier for the sender (WA-ID / PSID / IGSID) */
   externalContactId: string;
@@ -69,6 +77,8 @@ export interface NormalizedInbound {
   contentText: string | null;
   /** Media descriptors parsed from the payload; empty for a plain text message */
   attachments: InboundMediaDescriptor[];
+  /** Set when the message is a tap on a button or list; `contentText` then holds the choice's title. */
+  interactiveReply?: InteractiveReply | null;
   /** Provider account id the message arrived on (phone_number_id for WA, page id for Messenger).
    *  Used by the Meta webhook to map the payload to the correct inbox_channels row. */
   channelRef: string;
@@ -108,6 +118,8 @@ export interface TemplateComponent {
 export interface TemplateContent {
   name: string;
   languageCode: string;
+  /** Meta's category (UTILITY, MARKETING...). Not sent to Meta; sendMessage() uses it for the marketing opt-out check. */
+  category?: string;
   components?: TemplateComponent[];
 }
 

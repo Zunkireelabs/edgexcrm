@@ -70,6 +70,10 @@ function fakeSupabase(opts: { lastInboundTs: string | null; conversationOverride
             }),
           };
         }
+        if (table === "inbox_opt_outs") {
+          // nobody typed STOP (EDGEX-274); the STOP cases are in send-message.opt-out.test.ts
+          return { select: () => ({ eq: () => ({ eq: () => ({ in: () => Promise.resolve({ data: [], error: null }) }) }) }) };
+        }
         if (table === "messages") {
           return {
             select: () => ({

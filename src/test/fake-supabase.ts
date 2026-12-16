@@ -11,7 +11,14 @@ export interface FakeCall {
   payload?: unknown;
 }
 
-export function fakeSupabase(initial: Record<string, Row[]> = {}) {
+export interface FakeOptions {
+  /** Unique columns per table: inserting the same non-null values again answers Postgres' 23505. */
+  unique?: Record<string, string[]>;
+  /** Return a message to make this call fail, like a database that is down. */
+  fail?: (call: FakeCall) => string | null | undefined;
+}
+
+export function fakeSupabase(initial: Record<string, Row[]> = {}, opts: FakeOptions = {}) {
   const tables: Record<string, Row[]> = Object.fromEntries(Object.entries(initial).map(([k, v]) => [k, v.map((r) => ({ ...r }))]));
   const calls: FakeCall[] = [];
   let nextId = 1;
@@ -49,10 +56,18 @@ export function fakeSupabase(initial: Record<string, Row[]> = {}) {
         return true;
       });
 
-    const run = (): { data: unknown; error: null } => {
-      calls.push({ table, op, filters: [...filters], payload });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const run = (): { data: unknown; error: any } => {
+      const call: FakeCall = { table, op, filters: [...filters], payload };
+      calls.push(call);
+      const failure = opts.fail?.(call);
+      if (failure) return { data: null, error: { message: failure } };
       if (op === "insert") {
         const list = (Array.isArray(payload) ? payload : [payload]) as Row[];
+        const cols = opts.unique?.[table];
+        if (cols && list.some((r) => cols.every((c) => r[c] != null) && rows().some((x) => cols.every((c) => x[c] === r[c])))) {
+          return { data: null, error: { code: "23505", message: "duplicate key value" } };
+        }
         const inserted = list.map((r) => ({ id: `fake-${nextId++}`, ...r }));
         rows().push(...inserted);
         return { data: returning ? inserted : null, error: null };
@@ -82,6 +97,7 @@ export function fakeSupabase(initial: Record<string, Row[]> = {}) {
 
     const one = (strict: boolean) => {
       const res = run();
+      if (res.error) return { data: null, error: res.error };
       const list = (res.data ?? []) as Row[];
       if (list.length === 0) return { data: null, error: strict ? { message: "no rows" } : null };
       return { data: list[0], error: null };
