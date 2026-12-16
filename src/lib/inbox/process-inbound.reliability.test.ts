@@ -145,12 +145,23 @@ describe("inbound reliability", () => {
     expect(f.tables.events[0].status).toBe("completed");
   });
 
-  it("an event is tried 10 times before it is given up", async () => {
-    const f = setup([event("e1")], {}, (c) => (c.table === "messages" && c.op === "insert" ? "db down" : null));
-    for (let i = 0; i < 9; i++) await processInboundEventsByIds(["e1"]);
-    expect(f.tables.events[0]).toMatchObject({ status: "pending", attempts: 9 });
+  it("a long outage doesn't lose the message: it is given up only after 10 tries AND a day", async () => {
+    let down = true;
+    const f = setup([{ ...event("e1"), created_at: new Date().toISOString() }], {}, (c) => (down && c.table === "messages" && c.op === "insert" ? "db down" : null));
+    for (let i = 0; i < 30; i++) await processInboundEventsByIds(["e1"]);
+    expect(f.tables.events[0]).toMatchObject({ status: "pending", attempts: 30 });
+    down = false;
     await processInboundEventsByIds(["e1"]);
-    expect(f.tables.events[0]).toMatchObject({ status: "failed", attempts: 10 });
+    expect(f.tables.events[0].status).toBe("completed");
+    expect(inbound(f)).toHaveLength(1);
+  });
+
+  it("a day-old event that still fails, and a broken one, are given up", async () => {
+    const dayOld = { ...event("e1"), attempts: 9, created_at: new Date(Date.now() - 25 * 3_600_000).toISOString() };
+    const broken = { ...event("e2", { external_contact_id: null }), attempts: 9, created_at: new Date().toISOString() };
+    const f = setup([dayOld, broken], {}, (c) => (c.table === "messages" && c.op === "insert" ? "db down" : null));
+    await processInboundEventsByIds(["e1", "e2"]);
+    expect(f.tables.events.map((e) => e.status)).toEqual(["failed", "failed"]);
   });
 
   it("a button choice is kept with the message", async () => {

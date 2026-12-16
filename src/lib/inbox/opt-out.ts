@@ -88,7 +88,6 @@ export async function saveOptOutCommand(
 
   const existing = await loadRows(db, tenantId, provider, keys);
   const wasStopped = existing.some((r) => r.automated_stopped_at);
-  if (command === "start" && !wasStopped) return false; // never stopped: an ordinary message
 
   const state = {
     automated_stopped_at: command === "stop" ? at : null,
@@ -113,7 +112,8 @@ export async function saveOptOutCommand(
     if (written === 0) return false; // a newer command is already saved
   }
 
-  const missing = command === "stop" ? keys.filter((k) => !existing.some((r) => r.contact_key === k)) : [];
+  // A START from someone who never stopped is remembered too, or an older STOP that arrives late would win over it.
+  const missing = keys.filter((k) => !existing.some((r) => r.contact_key === k));
   if (missing.length > 0) {
     const { error } = await db
       .from("inbox_opt_outs")

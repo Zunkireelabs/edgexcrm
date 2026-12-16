@@ -19,6 +19,11 @@ type MetaProvider = "whatsapp" | "messenger" | "instagram";
 
 const SUPPORTED_PROVIDERS: MetaProvider[] = ["whatsapp", "messenger", "instagram"];
 
+/** Postgres class 22: the value itself is wrong, so the same value fails every time. Anything else may work later. */
+function isBadData(error: { code?: string | null }): boolean {
+  return !!error.code?.startsWith("22");
+}
+
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ provider: string }> }
@@ -77,7 +82,8 @@ export async function POST(
 
   let payload: unknown;
   try {
-    payload = JSON.parse(rawBody.toString("utf8"));
+    // Postgres can't store a NUL character, so one in a message would make every save fail. It is invisible: drop it.
+    payload = JSON.parse(rawBody.toString("utf8"), (_key, v) => (typeof v === "string" ? v.replaceAll("\u0000", "") : v));
   } catch {
     // Malformed body — fast-ack so Meta doesn't retry with the same bad payload
     logger.warn({ provider }, "meta webhook: invalid JSON body");
@@ -125,7 +131,7 @@ export async function POST(
           payload: s,
           status: "pending",
         });
-        if (parkErr) throw new Error(`could not park the status: ${parkErr.message}`);
+        if (parkErr && !isBadData(parkErr)) throw new Error(`could not park the status: ${parkErr.message}`);
       }
     } catch (err) {
       // One bad status must never stop the others or the inbound messages below.
@@ -215,7 +221,10 @@ export async function POST(
       .select("id")
       .single();
 
-    if (error || !inserted) {
+    if (error && isBadData(error)) {
+      // Asking Meta to send the same thing again can't help, and endless 500s could get the webhook switched off.
+      logger.error({ err: error, channelId: ch.id, providerMessageId: msg.providerMessageId }, "meta webhook: the database refuses this message, it is NOT saved");
+    } else if (error || !inserted) {
       logger.error({ err: error, channelId: ch.id }, "meta webhook: failed to enqueue event, asking Meta to retry");
       saveFailed = true;
     } else {

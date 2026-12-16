@@ -67,8 +67,18 @@ describe("STOP and START", () => {
 
   it("START from someone who never stopped is an ordinary message", async () => {
     const f = fakeSupabase();
-    expect(await save(f.db, "start", T(1))).toBe(false);
-    expect(f.tables.inbox_opt_outs ?? []).toHaveLength(0);
+    expect(await save(f.db, "start", T(1))).toBe(false); // nothing changed, so nothing is confirmed
+    expect(await blocked(f.db, "automated")).toBe(false);
+    expect(await blocked(f.db, "marketing")).toBe(false);
+  });
+
+  it("...but it is remembered: an older STOP that arrives late doesn't win", async () => {
+    const f = fakeSupabase();
+    await save(f.db, "start", T(5));
+    expect(await save(f.db, "stop", T(1))).toBe(false);
+    expect(await blocked(f.db, "automated")).toBe(false);
+    expect(await save(f.db, "stop", T(6))).toBe(true); // a newer one still does
+    expect(await blocked(f.db, "marketing")).toBe(true);
   });
 
   it("an older START that arrives late never undoes a newer STOP, and the other way round", async () => {

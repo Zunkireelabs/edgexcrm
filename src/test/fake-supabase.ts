@@ -15,7 +15,7 @@ export interface FakeOptions {
   /** Unique columns per table: inserting the same non-null values again answers Postgres' 23505. */
   unique?: Record<string, string[]>;
   /** Return a message to make this call fail, like a database that is down. */
-  fail?: (call: FakeCall) => string | null | undefined;
+  fail?: (call: FakeCall) => string | { code: string; message: string } | null | undefined;
 }
 
 export function fakeSupabase(initial: Record<string, Row[]> = {}, opts: FakeOptions = {}) {
@@ -40,7 +40,7 @@ export function fakeSupabase(initial: Record<string, Row[]> = {}, opts: FakeOpti
         if (kind === "notnull") return r[col] !== null && r[col] !== undefined;
         if (kind === "gte") return String(r[col]) >= String(v);
         if (kind === "gt") return typeof v === "number" ? Number(r[col]) > v : String(r[col]) > String(v);
-        if (kind === "lt") return String(r[col]) < String(v);
+        if (kind === "lt") return typeof v === "number" ? Number(r[col]) < v : String(r[col]) < String(v);
         if (kind === "lte") return String(r[col]) <= String(v);
         if (kind === "match") return new RegExp(v as string).test(String(r[col] ?? ""));
         if (kind === "or") {
@@ -61,7 +61,7 @@ export function fakeSupabase(initial: Record<string, Row[]> = {}, opts: FakeOpti
       const call: FakeCall = { table, op, filters: [...filters], payload };
       calls.push(call);
       const failure = opts.fail?.(call);
-      if (failure) return { data: null, error: { message: failure } };
+      if (failure) return { data: null, error: typeof failure === "string" ? { message: failure } : failure };
       if (op === "insert") {
         const list = (Array.isArray(payload) ? payload : [payload]) as Row[];
         const cols = opts.unique?.[table];

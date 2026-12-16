@@ -1,15 +1,18 @@
 -- Migration 305: WhatsApp reliability + STOP/START (EDGEX-274)
 --
--- Additive only: one new table, two new nullable columns on messages.
+-- Additive only: one new table, three new nullable columns on messages.
 --   inbox_opt_outs                 who typed STOP. AI/automatic messages and marketing are separate: START clears only the first.
 --                                  Keyed by contact (not by chat), so a second chat of the same person is covered too.
 --   messages.inbound_processing_at set while an inbound message is being processed, NULL once it is finished. A row still set after
 --                                  a crash is picked up again. NULL on every existing row, which reads as "finished".
 --   messages.interactive_reply     what a button or list reply chose: { kind, id, title, description }.
+--   messages.template_category     Meta's category when an outbound message was a template, NULL otherwise. A failed template is
+--                                  retried as plain text, so this is how STOP still recognises an offer.
 --
 -- Expected before/after row counts: inbox_opt_outs: new table, 0 rows. messages: unchanged (0 rows touched).
 -- Rollback: DROP TABLE IF EXISTS inbox_opt_outs;
---           ALTER TABLE messages DROP COLUMN IF EXISTS inbound_processing_at, DROP COLUMN IF EXISTS interactive_reply;
+--           ALTER TABLE messages DROP COLUMN IF EXISTS inbound_processing_at, DROP COLUMN IF EXISTS interactive_reply,
+--             DROP COLUMN IF EXISTS template_category;
 -- Applied: stage HELD (the stage pipeline applies it on merge) / prod HELD (approval-gated pipeline).
 
 BEGIN;
@@ -51,6 +54,7 @@ CREATE POLICY "Service role full access to inbox opt-outs"
 
 ALTER TABLE messages ADD COLUMN IF NOT EXISTS inbound_processing_at TIMESTAMPTZ;
 ALTER TABLE messages ADD COLUMN IF NOT EXISTS interactive_reply JSONB;
+ALTER TABLE messages ADD COLUMN IF NOT EXISTS template_category TEXT;
 
 INSERT INTO public.schema_migrations (version) VALUES ('305_inbox_opt_outs_and_reliability.sql')
   ON CONFLICT (version) DO NOTHING;

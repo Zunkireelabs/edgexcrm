@@ -13,7 +13,7 @@ import { normalizeEmail, normalizePhone } from "@/lib/leads/dedup";
 import { parseStoredPhone } from "@/lib/phone-utils";
 import { NotificationTypes, upsertThreadNotification } from "@/lib/notifications";
 import { resolveInboundRecipients } from "@/lib/inbox/inbound-recipients";
-import { aiReplyServerEnabled, readAiReplyConfig } from "@/lib/inbox/ai-reply/config";
+import { QUICK_INBOUND_ATTEMPTS, aiReplyServerEnabled, readAiReplyConfig } from "@/lib/inbox/ai-reply/config";
 import { dispatchVisitorTurn } from "@/lib/inbox/ai-reply/dispatch";
 import { lagMs, parseProviderTimestamp } from "@/lib/inbox/ai-reply/timing";
 import { updateCallbackTaskContact } from "@/lib/inbox/ai-reply/callback-task";
@@ -43,8 +43,11 @@ const PROCESSING_LEASE_MS = 2 * 60_000;
 /** "Died already": lets the next attempt take over at once, after an error we caught. */
 const LEASE_RELEASED = new Date(0).toISOString();
 
-/** Tries before an inbound event is given up. Retries come about once a minute, so a short database outage never uses them all. */
-const MAX_INBOUND_ATTEMPTS = 10;
+/** Meta already has its "received", so nobody else would ever bring a message back: keep trying for a day (see QUICK_INBOUND_ATTEMPTS). */
+const GIVE_UP_AFTER_MS = 24 * 60 * 60_000;
+
+/** The event itself is broken: trying again can never help. */
+class InvalidEventError extends Error {}
 
 // A BSUID is letters/digits/dots ("NP.1763…"); anything else is never put into a PostgREST filter string.
 const BSUID_SAFE = /^[A-Za-z0-9._-]+$/;
@@ -73,6 +76,7 @@ interface InboundEventPayload {
 interface EventRow {
   id: string;
   tenant_id: string;
+  created_at?: string | null;
   payload: InboundEventPayload;
 }
 
@@ -88,7 +92,7 @@ export async function processInboundEvents(limit = 50): Promise<ProcessResult> {
   // Fetch pending inbox.inbound_received events
   const { data: events, error: fetchErr } = await supabase
     .from("events")
-    .select("id, tenant_id, payload")
+    .select("id, tenant_id, payload, created_at")
     .eq("type", "inbox.inbound_received")
     .eq("status", "pending")
     .order("created_at", { ascending: true })
@@ -115,7 +119,7 @@ export async function processInboundEventsByIds(ids: string[]): Promise<ProcessR
 
   const { data: events, error: fetchErr } = await supabase
     .from("events")
-    .select("id, tenant_id, payload")
+    .select("id, tenant_id, payload, created_at")
     .eq("type", "inbox.inbound_received")
     .eq("status", "pending")
     .in("id", ids);
@@ -212,15 +216,17 @@ async function runEventLoop(
         .eq("id", evt.id)
         .single();
       const attempts = ((current as { attempts?: number } | null)?.attempts ?? 0) + 1;
+      const age = Date.now() - Date.parse(evt.created_at ?? "");
+      const giveUp = attempts >= QUICK_INBOUND_ATTEMPTS && (err instanceof InvalidEventError || !(age < GIVE_UP_AFTER_MS));
       await supabase
         .from("events")
         .update({
           last_error: errMsg,
           attempts,
-          status: attempts >= MAX_INBOUND_ATTEMPTS ? "failed" : "pending",
+          status: giveUp ? "failed" : "pending",
         })
         .eq("id", evt.id);
-      if (attempts >= MAX_INBOUND_ATTEMPTS) logger.error({ eventId: evt.id, attempts }, "processInboundEvents: giving up on an inbound event");
+      if (giveUp) logger.error({ eventId: evt.id, attempts }, "processInboundEvents: giving up on an inbound event");
     }
   }
 
@@ -272,7 +278,7 @@ async function processOneEvent(
   const missing = (["channel_id", "tenant_id", "external_contact_id", "provider_message_id"] as const).filter((k) => !p[k]);
   if (missing.length > 0) {
     // Key names only, never values.
-    throw new Error(`Invalid inbox.inbound_received payload: missing required fields: ${missing.join(", ")}`);
+    throw new InvalidEventError(`Invalid inbox.inbound_received payload: missing required fields: ${missing.join(", ")}`);
   }
 
   const t0 = Date.now();

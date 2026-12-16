@@ -11,7 +11,7 @@ import { logger } from "@/lib/logger";
 import { createServiceClient } from "@/lib/supabase/server";
 import { ownerOf } from "@/lib/inbox/claim-rules";
 import { processInboundEventsByIds } from "@/lib/inbox/process-inbound";
-import { AI_REPLY_INDUSTRY, HANDOFF_AI_RESUME_MS, readNeedsHuman } from "./config";
+import { AI_REPLY_INDUSTRY, HANDOFF_AI_RESUME_MS, QUICK_INBOUND_ATTEMPTS, readNeedsHuman } from "./config";
 import { dispatchVisitorTurn, type VisitorTurn } from "./dispatch";
 import { runProactiveHandoff } from "./handoff";
 import { realHandoffDeps } from "./handoff-deps";
@@ -137,6 +137,7 @@ export async function sweepOnce(now: number = Date.now()): Promise<SweepSummary>
         .eq("type", "inbox.inbound_received")
         .eq("status", "pending")
         .in("tenant_id", tenantIds)
+        .lt("attempts", QUICK_INBOUND_ATTEMPTS) // the rest are left to the 15-minute job, so they can't fill every pass
         .lt("created_at", new Date(now - SWEEP_MIN_AGE_MS).toISOString())
         .gt("created_at", new Date(now - SWEEP_MAX_EVENT_AGE_MS).toISOString())
         .order("created_at", { ascending: true })

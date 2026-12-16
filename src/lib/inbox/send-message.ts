@@ -147,11 +147,21 @@ interface ChannelRow {
  * Is this message covered by STOP? Null = a counselor's own words or a service template picked by a person: never restricted.
  * A template whose category is unknown counts as marketing, so a gap in the data can never let an offer through.
  */
-function restrictedKind(input: SendMessageInput, retriedAuthorType: string | null): RestrictedSend | null {
+function restrictedKind(input: SendMessageInput, retried: RetriedRow | null): RestrictedSend | null {
   if (input.optOutConfirmation) return null;
-  if (input.author.type !== "human_agent" || retriedAuthorType === "ai_agent" || retriedAuthorType === "system") return "automated";
-  if (input.template && !["UTILITY", "AUTHENTICATION"].includes((input.template.category ?? "").toUpperCase())) return "marketing";
-  return null;
+  if (input.author.type !== "human_agent" || retried?.author_type === "ai_agent" || retried?.author_type === "system") return "automated";
+  const category = input.template ? templateCategory(input.template) : retried?.template_category;
+  return category && !["UTILITY", "AUTHENTICATION"].includes(category) ? "marketing" : null;
+}
+
+/** What a retry needs to know about the failed message: a template is re-sent as text, so its category is read from the row. */
+interface RetriedRow {
+  author_type?: string | null;
+  template_category?: string | null;
+}
+
+function templateCategory(t: TemplateContent): string {
+  return t.category?.trim().toUpperCase() || "UNKNOWN";
 }
 
 export async function sendMessage(input: SendMessageInput): Promise<SendMessageResult> {
@@ -188,22 +198,22 @@ export async function sendMessage(input: SendMessageInput): Promise<SendMessageR
   const channel = ch as ChannelRow;
 
   // Retry: read the failed row first; refuse files and non-retryable codes. The atomic flip below is the double-click guard.
-  let retriedAuthorType: string | null = null;
+  let retried: RetriedRow | null = null;
   if (input.retryMessageId) {
     const { data: failedRow } = await supabase
       .from("messages")
-      .select("id, content_text, attachments, error, author_type")
+      .select("id, content_text, attachments, error, author_type, template_category")
       .eq("id", input.retryMessageId)
       .eq("tenant_id", input.tenantId)
       .eq("conversation_id", input.conversationId)
       .eq("direction", "outbound")
       .eq("status", "failed")
       .maybeSingle();
-    const row = failedRow as { content_text: string | null; attachments: unknown[] | null; error: string | null; author_type?: string | null } | null;
+    const row = failedRow as ({ content_text: string | null; attachments: unknown[] | null; error: string | null } & RetriedRow) | null;
     if (!row || (row.attachments?.length ?? 0) > 0 || !isRetryableStoredError(row.error)) {
       throw new RetryNotAllowedError();
     }
-    retriedAuthorType = row.author_type ?? null;
+    retried = row;
     // shortcut: a failed template is retried as its stored text (fine inside the 24 h window; outside, the guard below
     // refuses it clearly). Upgrade when templates are stored with their name + params (Phase 2b).
     input = { ...input, content: row.content_text ?? "", attachment: undefined, template: undefined };
@@ -259,7 +269,7 @@ export async function sendMessage(input: SendMessageInput): Promise<SendMessageR
   }
 
   // STOP: the one place every WhatsApp message is checked. Runs last before anything is saved or sent.
-  const restricted = honorsOptOut(conversation.provider) ? restrictedKind(input, retriedAuthorType) : null;
+  const restricted = honorsOptOut(conversation.provider) ? restrictedKind(input, retried) : null;
   if (restricted) {
     const bsuid = conversation.meta?.wa_bsuid;
     let refused: string | null;
@@ -330,6 +340,7 @@ export async function sendMessage(input: SendMessageInput): Promise<SendMessageR
         status: "queued",
         queued_at: new Date().toISOString(),
         ai_metadata: aiMetadata ?? null,
+        ...(input.template && { template_category: templateCategory(input.template) }),
       })
       .select("id")
       .single();

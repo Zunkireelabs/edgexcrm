@@ -285,7 +285,7 @@ describe("POST /api/webhooks/meta/[provider] — nothing is lost when the databa
     externalContactId: "977980", contactPhone: "+977980", contactDisplayName: null, providerMessageId: id, providerTimestamp: null,
     contentText: "hi", attachments: [], channelRef: "phone-1", ...over,
   });
-  async function post(adapter: Record<string, unknown>, fail?: (c: FakeCall) => string | null, channels = [CHANNEL]) {
+  async function post(adapter: Record<string, unknown>, fail?: (c: FakeCall) => string | { code: string; message: string } | null, channels = [CHANNEL]) {
     getAdapterMock.mockReturnValue(fakeAdapter({ parseInboundEvent: () => [], ...adapter } as never));
     const fake = fakeSupabase({ inbox_channels: channels, messages: [], events: [] }, { fail });
     createServiceClientMock.mockResolvedValue(fake.db);
@@ -321,6 +321,21 @@ describe("POST /api/webhooks/meta/[provider] — nothing is lost when the databa
   it("a number we don't serve, or a payload we can't read, stays 200: sending it again would not help", async () => {
     expect((await post({ parseInboundEvent: () => [message("w1")] }, undefined, [])).res.status).toBe(200);
     expect((await post({ parseInboundEvent: () => { throw new Error("odd payload"); } })).res.status).toBe(200);
+  });
+
+  it("a message the database can never store is logged and acked 200, not resent for days", async () => {
+    const { res } = await post({ parseInboundEvent: () => [message("w1")] }, (c) => (c.op === "insert" ? { code: "22P05", message: "unsupported Unicode escape sequence" } : null));
+    expect(res.status).toBe(200);
+  });
+
+  it("an invisible NUL character is dropped before anything is saved; a typed \\\\u0000 is left alone", async () => {
+    const parse = vi.fn(() => []);
+    getAdapterMock.mockReturnValue(fakeAdapter({ parseInboundEvent: parse } as never));
+    createServiceClientMock.mockResolvedValue(fakeSupabase().db);
+    const raw = JSON.stringify({ a: "he\u0000llo", b: "\\u0000" });
+    const { POST } = await import("./route");
+    await POST({ headers: { get: () => "x" }, arrayBuffer: () => Promise.resolve(new TextEncoder().encode(raw).buffer) } as unknown as NextRequest, { params });
+    expect(parse).toHaveBeenCalledWith({ a: "hello", b: "\\u0000" });
   });
 
   it("a bad signature is refused before anything is read or saved", async () => {

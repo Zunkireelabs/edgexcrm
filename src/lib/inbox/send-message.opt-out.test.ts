@@ -75,6 +75,28 @@ describe("after STOP", () => {
   });
 });
 
+describe("retrying a failed template after STOP (it would go out as plain text)", () => {
+  const retry = () => send({ author: human, retryMessageId: "f1" });
+  it.each(["MARKETING", "UNKNOWN"])("a counselor's failed %s template is held back", async (template_category) => {
+    const f = setup({ automated: true, marketing: true, failed: { author_type: "human_agent", template_category } });
+    await refused(retry(), f);
+    expect(f.tables.messages.find((m) => m.id === "f1")).toMatchObject({ status: "failed" });
+  });
+  it("a failed service template, or the counselor's own failed words, can be retried", async () => {
+    setup({ automated: true, marketing: true, failed: { author_type: "human_agent", template_category: "UTILITY" } });
+    expect((await retry()).status).toBe("sent");
+    setup({ automated: true, marketing: true, failed: { author_type: "human_agent" } });
+    expect((await retry()).status).toBe("sent");
+  });
+  it("a template's category is saved with the message; plain text has none", async () => {
+    const f = setup();
+    await send({ author: human, template: template("marketing") });
+    await send({ author: human, template: template(undefined) });
+    await send({ author: human });
+    expect(f.tables.messages.slice(1).map((m) => m.template_category)).toEqual(["MARKETING", "UNKNOWN", undefined]);
+  });
+});
+
 describe("after START", () => {
   it("automatic messages go out again, marketing does not", async () => {
     const f = setup({ marketing: true });
