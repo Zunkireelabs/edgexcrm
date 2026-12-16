@@ -20,12 +20,28 @@ export function isCreationAudit(
 export interface CreationDetail {
   how?: string | null;
   source?: string | null;
+  /** The person who referred the lead (a check-in referral); said right after the source, instead of "Campaign". */
+  referredBy?: string | null;
   channel?: string | null;
   campaign?: string | null;
   /** What the lead said when asked how they heard of us, already worded (see heardFromLabel). */
   heardFrom?: string | null;
   /** The affiliate the lead came through, already worded: "Name (CODE)", or just the code when the register has no name for it. */
   affiliate?: string | null;
+  /** "not recorded" when no person is on the creation row and the history was really looked at (set by ensureCreationEvent, not by callers). */
+  addedBy?: string | null;
+}
+
+/**
+ * A check-in referral saves the referrer's name in intake_campaign. Only that case (raw channel `check_in` AND raw source `referral`) is
+ * "Referred by"; on any other lead the value can be a real campaign, so it stays "Campaign". Pass the RAW values, not display labels.
+ */
+export function splitReferrer(
+  raw: { medium?: string | null; source?: string | null },
+  campaign: string | null | undefined,
+): { referredBy: string | null; campaign: string | null } {
+  const c = campaign?.trim() || null;
+  return raw.medium === "check_in" && raw.source === "referral" ? { referredBy: c, campaign: null } : { referredBy: null, campaign: c };
 }
 
 /** "Name (CODE)" when the affiliate register knows the code, else the bare code, else null (the lead has no affiliate code). */
@@ -60,16 +76,18 @@ export function creationHow(changes: Record<string, { old: unknown; new: unknown
   return null;
 }
 
-/** "via the X form · Source: Facebook · Heard from: Social media (Instagram) · Affiliate: Name (CODE) · Channel: Paid · Campaign: UK" (each part only when known). null when nothing is known. */
-export function creationDetailText(d: CreationDetail | undefined, includeSource: boolean): string | null {
+/** "via the X form · Source: Facebook · Referred by: Ram · Heard from: Social media (Instagram) · Affiliate: Name (CODE) · Channel: Paid · Campaign: UK · Added by: not recorded" (each part only when known). null when nothing is known. */
+export function creationDetailText(d: CreationDetail | undefined): string | null {
   if (!d) return null;
   const clean = (v: string | null | undefined) => (v && v.trim() ? v.trim() : null);
   const rest = [
-    includeSource && clean(d.source) ? `Source: ${clean(d.source)}` : null,
+    clean(d.source) ? `Source: ${clean(d.source)}` : null,
+    clean(d.referredBy) ? `Referred by: ${clean(d.referredBy)}` : null,
     clean(d.heardFrom) ? `Heard from: ${clean(d.heardFrom)}` : null,
     clean(d.affiliate) ? `Affiliate: ${clean(d.affiliate)}` : null,
     clean(d.channel) ? `Channel: ${clean(d.channel)}` : null,
     clean(d.campaign) ? `Campaign: ${clean(d.campaign)}` : null,
+    clean(d.addedBy) ? `Added by: ${clean(d.addedBy)}` : null,
   ].filter(Boolean).join(" · ");
   const how = clean(d.how);
   if (!how && !rest) return null;
@@ -78,7 +96,13 @@ export function creationDetailText(d: CreationDetail | undefined, includeSource:
 
 export function ensureCreationEvent(
   feed: PreviewActivity[],
-  opts: { createdAt: string; sourceLabel: string | null; detail?: CreationDetail },
+  opts: {
+    createdAt: string;
+    sourceLabel: string | null;
+    detail?: CreationDetail;
+    /** True only when the caller loaded the lead's WHOLE history (or its oldest rows), so "no creation row" really means nobody was recorded. */
+    historyComplete?: boolean;
+  },
 ): PreviewActivity[] {
   const real = feed.filter((e) => e.kind === "created");
   const others = feed.filter((e) => e.kind !== "created");
@@ -88,14 +112,18 @@ export function ensureCreationEvent(
     at: opts.createdAt,
     actor_id: null,
     actor_name: null,
-    source: opts.sourceLabel?.trim() || "Imported",
+    source: null,
     kind: "created",
     verb: CREATION_VERB,
     object: null,
     snippet: null,
   };
-  // When the entry already names the source as its actor (a made-up one, or a form submission with no person), the detail
-  // line leaves "Source:" out so it is not said twice.
-  const sourceIsActor = keep.id === "created-synthetic" || !!keep.source;
-  return [...others, { ...keep, verb: CREATION_VERB, object: creationDetailText(opts.detail, !sourceIsActor) }];
+  if (keep.actor_id) return [...others, { ...keep, verb: CREATION_VERB, object: creationDetailText(opts.detail) }];
+  // No person on it: it reads "Lead created · Source: … · Added by: not recorded" (the source always goes in the detail, never in a person's slot).
+  // "Added by: not recorded" is only true when we saw a creation row without a person, or really looked at the whole history; when the
+  // detail already says how it came in (form, API, integration) there is nothing to add.
+  const d: CreationDetail = { ...opts.detail };
+  if (!d.source?.trim()) d.source = "not recorded";
+  if (!d.how?.trim() && (real.length > 0 || opts.historyComplete)) d.addedBy = "not recorded";
+  return [...others, { ...keep, source: "Lead", verb: "created", object: creationDetailText(d) }];
 }

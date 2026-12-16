@@ -111,12 +111,25 @@ function writePersisted(key: string, encoded: string | null): void {
  *   explicit filter link (bookmarked/shared `?f=...`) always wins over a
  *   saved one — restore only ever fires when the URL is completely bare.
  */
-export function useAdvancedFilters(registry: FieldRegistry, persistKey?: string | null): UseAdvancedFiltersResult {
+export function useAdvancedFilters(
+  registry: FieldRegistry,
+  persistKey?: string | null,
+  /**
+   * `serverProps` (EDGEX-283): for a page whose data comes from SERVER props (Applications' board, title count and filter-error chip).
+   * Its debounced URL write is a `replaceState` (the live URL is right at once) followed by a real `router.replace` of the same URL, so
+   * the server page runs again; a replaceState alone would leave those props stale.
+   * Same 500ms debounce, instant ticks and immediate removals. Nothing is written on unmount (a late navigation would pull the person
+   * back to this page), the pending edit is dropped.
+   */
+  opts?: { serverProps?: boolean },
+): UseAdvancedFiltersResult {
   const searchParams = useSearchParams();
   const pathname = usePathname();
   const router = useRouter();
   const routerRef = useRef(router);
   routerRef.current = router;
+  const serverPropsRef = useRef(!!opts?.serverProps);
+  serverPropsRef.current = !!opts?.serverProps;
 
   const raw = searchParams.get(FILTER_PARAM);
 
@@ -163,7 +176,12 @@ export function useAdvancedFilters(registry: FieldRegistry, persistKey?: string 
     flushedRef.current = true;
     const url = qs ? `${pathnameRef.current}?${qs}` : pathnameRef.current;
     // Leaving server-read scope (EDGEX-259): replaceState alone would leave the server props (e.g. activeListSlug) stale.
-    if (p.navigate) routerRef.current.replace(url, { scroll: false });
+    if (serverPropsRef.current && !p.navigate) {
+      // The router.replace only moves window.location / useSearchParams when its server load commits. Writing the URL first keeps the
+      // filter in it for anything that reads the live URL meanwhile (a sort click during the load must not lose it).
+      window.history.replaceState(null, "", url);
+      routerRef.current.replace(url, { scroll: false });
+    } else if (p.navigate) routerRef.current.replace(url, { scroll: false });
     else window.history.replaceState(null, "", url);
   }, []);
 
@@ -179,6 +197,13 @@ export function useAdvancedFilters(registry: FieldRegistry, persistKey?: string 
     flushers.add(flush);
     return () => {
       flushers.delete(flush);
+      if (serverPropsRef.current) {
+        // A router.replace now would navigate back to this page from wherever the person went: drop the pending write.
+        if (timerRef.current) clearTimeout(timerRef.current);
+        timerRef.current = null;
+        pendingRef.current = null;
+        return;
+      }
       flush(); // never lose a pick on unmount
     };
   }, [flush]);

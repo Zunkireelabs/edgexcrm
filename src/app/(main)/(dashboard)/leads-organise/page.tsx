@@ -3,6 +3,7 @@ import { getCurrentUserTenant, getLeadListsByTenant } from "@/lib/supabase/queri
 import { getFeatureAccess } from "@/industries/_loader";
 import { FEATURES } from "@/industries/_registry";
 import { canAccessList } from "@/lib/api/permissions";
+import { isNewLeadsStage } from "@/lib/leads/master-exclusion";
 import { createServiceClient } from "@/lib/supabase/server";
 import type { LeadList } from "@/types/database";
 import { PageTitle } from "@/components/ui/page-title";
@@ -22,7 +23,8 @@ export default async function LeadsOrganisePage() {
 
   const allLists = await getLeadListsByTenant(tenantData.tenant.id);
   const stagingLists = (allLists as LeadList[]).filter(
-    (l) => l.is_staging && canAccessList(
+    // EDGEX-281: education's New Leads is a stage of All leads, not an Organize card.
+    (l) => l.is_staging && !isNewLeadsStage(tenantData.tenant.industry_id, l) && canAccessList(
       tenantData.permissions,
       l.access as { mode: string; positionIds?: string[] },
       tenantData.positionId,

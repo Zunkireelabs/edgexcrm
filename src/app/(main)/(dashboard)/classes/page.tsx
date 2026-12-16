@@ -210,7 +210,7 @@ export default async function ClassesRoute() {
   }
 
   return (
-    <div className="flex flex-col h-[calc(100vh-90px)]">
+    <div className="flex flex-col h-[calc(100vh_-_90px_-_var(--notification-stack-h,0px))]">
       <ClassesWorkspace
         classes={classes}
         enrollments={enrollments}

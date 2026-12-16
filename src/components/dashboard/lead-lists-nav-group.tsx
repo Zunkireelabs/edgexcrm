@@ -8,7 +8,7 @@ import { NavExpandable } from "@/components/dashboard/nav-primitives";
 import { shellIcon } from "@/components/dashboard/shell-icons";
 
 interface LeadListsNavGroupProps {
-  lists: Pick<LeadList, "id" | "name" | "slug" | "sort_order" | "color">[];
+  lists: (Pick<LeadList, "id" | "name" | "slug"> & Partial<Pick<LeadList, "sort_order" | "color">>)[];
   onNavigate: () => void;
   isAdmin?: boolean;
   collapsed?: boolean;
@@ -16,18 +16,16 @@ interface LeadListsNavGroupProps {
   label?: string;
   /** Start open (education). */
   defaultExpanded?: boolean;
-  /** Extra rows above the stages (education: New Leads). An active one counts as the selected child. */
-  leadingLinks?: { key: string; href: string; label: string; active: boolean; dotColor?: string }[];
 }
 
-export function LeadListsNavGroup({ lists, onNavigate, isAdmin = false, collapsed = false, label = "All Leads", defaultExpanded, leadingLinks = [] }: LeadListsNavGroupProps) {
+export function LeadListsNavGroup({ lists, onNavigate, isAdmin = false, collapsed = false, label = "All Leads", defaultExpanded }: LeadListsNavGroupProps) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const { openSettings } = useSettingsModal();
   const currentList = searchParams.get("list");
 
   const isOnLeads = pathname === "/leads";
-  const hasActiveChild = (isOnLeads && currentList != null) || leadingLinks.some((l) => l.active);
+  const hasActiveChild = isOnLeads && currentList != null;
   const parentActive = isOnLeads && currentList == null;
 
   return (
@@ -41,7 +39,6 @@ export function LeadListsNavGroup({ lists, onNavigate, isAdmin = false, collapse
       hasActiveChild={hasActiveChild}
       defaultExpanded={defaultExpanded}
       links={[
-        ...leadingLinks,
         ...lists.map((l) => ({
           key: l.id,
           href: `/leads?list=${l.slug}`,

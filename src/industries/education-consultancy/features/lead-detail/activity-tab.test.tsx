@@ -29,12 +29,20 @@ describe("ActivityTab", () => {
 
   it("shows the creation event and quoted bodies; a chip narrows the list", () => {
     render(<ActivityTab feed={feed} currentUserId="me" onLog={() => {}} onAddNote={() => {}} />);
-    expect(screen.getByText("created the lead")).toBeTruthy();
+    expect(screen.getByText("created")).toBeTruthy();
     expect(screen.getByText("Prefers Sydney or Melbourne").className).toContain("bg-[#f6f7f9]");
     fireEvent.click(within(screen.getByRole("group", { name: "Filter activity" })).getByRole("button", { name: /^Calls/ }));
     expect(screen.queryByText("Prefers Sydney or Melbourne")).toBeNull();
     expect(screen.getByText("Waiting on parents")).toBeTruthy();
-    expect(screen.queryByText("created the lead")).toBeNull();
+    expect(screen.queryByText("created")).toBeNull();
+  });
+
+  it("a lead nobody recorded reads 'Lead created · Source: Referral · Added by: not recorded', never 'Referral created'", () => {
+    const f = mergeFeed({ notes: [], logged: [], emails: [], audits: [], leadCreatedAt: new Date(2026, 9, 19).toISOString(), sourceLabel: "Referral", auditsComplete: true, nameOf });
+    const { container } = render(<ActivityTab feed={f} currentUserId="me" onLog={() => {}} onAddNote={() => {}} />);
+    const text = (container.textContent ?? "").replace(/\s+/g, " ");
+    expect(text).toContain("Lead created · Source: Referral · Added by: not recorded");
+    expect(text).not.toContain("Referral created");
   });
 
   it("an empty chip shows the empty state with its one button, which logs a call", () => {

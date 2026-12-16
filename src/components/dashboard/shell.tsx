@@ -33,7 +33,7 @@ import type { LeadList } from "@/types/database";
 import { LeadListsNavGroup } from "@/components/dashboard/lead-lists-nav-group";
 import { LeadFunnelNavGroup } from "@/components/dashboard/lead-funnel-nav-group";
 import { LeadsOrganiseNavGroup } from "@/components/dashboard/leads-organise-nav-group";
-import { stageDotColor } from "@/components/dashboard/leads/table/stage-color";
+import { isNewLeadsStage } from "@/lib/leads/master-exclusion";
 import { ArchiveNavLinks } from "@/components/dashboard/archive-nav-links";
 import { ReviewNavBadge } from "@/components/dashboard/orca/review-nav-badge";
 import { requireOrcaAccess } from "@/lib/ai/orca-access";
@@ -184,7 +184,7 @@ interface DashboardShellProps {
   leadScope?: "all" | "own" | "team";
   selectedBranchId?: string | null;
   leadLists?: Pick<LeadList, "id" | "name" | "slug" | "sort_order" | "funnel_key" | "color">[];
-  stagingLists?: Pick<LeadList, "id" | "name" | "slug">[];
+  stagingLists?: Pick<LeadList, "id" | "name" | "slug" | "color">[];
   archiveLists?: Pick<LeadList, "id" | "name" | "slug">[];
   /** Env flag AND tenants.ai_enabled (migration 174) — see src/lib/ai/flag.ts. */
   aiAssistantEnabled?: boolean;
@@ -281,6 +281,21 @@ export function DashboardShell({
 
   const navAllowed = (href: string) => href === "/home" || allowedNavKeys === null || allowedNavKeys.includes(href);
   const isEducation = tenant.industry_id === "education_consultancy";
+  // EDGEX-285: the notification cards' slot. Its height (0 when no card) goes into --notification-stack-h so pages with a fixed
+  // viewport height (/inbox, /classes, Ask Orca) subtract it and keep their bottom edge on screen.
+  const [stackSlot, setStackSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!stackSlot || typeof ResizeObserver === "undefined") return;
+    const root = document.documentElement;
+    const apply = () => root.style.setProperty("--notification-stack-h", `${stackSlot.offsetHeight}px`);
+    apply();
+    const ro = new ResizeObserver(apply);
+    ro.observe(stackSlot);
+    return () => {
+      ro.disconnect();
+      root.style.removeProperty("--notification-stack-h");
+    };
+  }, [stackSlot]);
   const isItAgency = tenant.industry_id === "it_agency";
   const isAdminUser = role === "owner" || role === "admin";
   // Offerings-industry tenants (real_estate, home_moving — see FEATURES.OFFERINGS
@@ -506,8 +521,8 @@ export function DashboardShell({
         (e): e is SidebarItem => !("children" in e) && (e as SidebarItem).href === href
       );
 
-    // EDGEX-265: Admizz asked for New Leads at the top of All leads (same people as the Organize group: navAllowed gate).
-    const newLeadsList = navAllowed("/leads-organise") ? stagingLists.find((l) => l.slug === "new-leads") : undefined;
+    // EDGEX-265/281: New Leads is the first stage of All leads (same people as the Organize group: navAllowed gate).
+    const newLeadsList = navAllowed("/leads-organise") ? stagingLists.find((l) => isNewLeadsStage(tenant.industry_id, l)) : undefined;
     const organiseLists = newLeadsList ? stagingLists.filter((l) => l !== newLeadsList) : stagingLists;
 
     function resolveEntry(key: EducationNavEntryKey): React.ReactNode {
@@ -524,16 +539,12 @@ export function DashboardShell({
           return (
             <Suspense key="lead-lists-nav" fallback={<NavFallback icon={shellIcon("Users")} label="All leads" />}>
               <LeadListsNavGroup
-                lists={leadLists}
+                lists={newLeadsList ? [newLeadsList, ...leadLists] : leadLists}
                 onNavigate={closeMobile}
                 collapsed={rail}
                 isAdmin={isAdminUser}
                 label="All leads"
                 defaultExpanded
-                leadingLinks={newLeadsList ? [{
-                  key: newLeadsList.id, href: "/leads-organise/new-leads", label: newLeadsList.name,
-                  active: pathname === "/leads-organise/new-leads", dotColor: stageDotColor(newLeadsList),
-                }] : []}
               />
             </Suspense>
           );
@@ -1057,7 +1068,7 @@ export function DashboardShell({
             />
 
             {/* Notifications Dropdown */}
-            <NotificationsDropdown />
+            <NotificationsDropdown stack={isEducation ? { slot: stackSlot, tenantId: tenant.id, userId: user.id } : undefined} />
 
             {/* Your menu — avatar button with the usage ring */}
             <UserMenu
@@ -1081,6 +1092,9 @@ export function DashboardShell({
               onLogout={handleLogout}
             />
           </header>
+
+          {/* EDGEX-285 (education): new-notification cards sit HERE, in the page flow, so nothing is covered. */}
+          {isEducation && <div ref={setStackSlot} data-testid="notification-stack-slot" className="shrink-0 print:hidden" />}
 
           {/* Content container - flex layout */}
           <div className="flex-1 min-w-0 overflow-hidden flex">

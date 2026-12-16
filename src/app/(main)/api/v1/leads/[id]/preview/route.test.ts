@@ -9,7 +9,7 @@ const state = vi.hoisted(() => ({
   lead: { id: "lead-1", assigned_to: "someone-else", branch_id: null, form_config_id: null, intake_source: "manual_entry", city: "Kathmandu", created_at: "2026-10-10T00:00:00Z", pre_app_fee_status: "paid", intake_term: null, custom_fields: {} } as Record<string, unknown> | null,
   restricted: false,
   collaborator: false,
-  tables: {} as Record<string, { data: unknown; count?: number }>,
+  tables: {} as Record<string, { data: unknown; count?: number; error?: { message: string } | null }>,
   eqCalls: [] as Array<[string, string, unknown]>,
 }));
 
@@ -33,7 +33,7 @@ scoped.from = (table: string) => {
       const b: Record<string, unknown> = {};
       for (const m of ["select", "neq", "is", "in", "order", "limit"]) b[m] = () => b;
       b.eq = (col: string, val: unknown) => { state.eqCalls.push([table, col, val]); return b; };
-      const result = () => (table === "leads" ? { data: state.lead, error: null } : { data: state.tables[table]?.data ?? null, count: state.tables[table]?.count, error: null });
+      const result = () => (table === "leads" ? { data: state.lead, error: null } : { data: state.tables[table]?.data ?? null, count: state.tables[table]?.count, error: state.tables[table]?.error ?? null });
       b.maybeSingle = async () => result();
       b.then = (res: (v: unknown) => unknown) => Promise.resolve(result()).then(res);
       return b;
@@ -99,9 +99,44 @@ describe("GET /api/v1/leads/:id/preview", () => {
     expect(data.readiness.items).toEqual(["Pre-app fee", "Passport number", "Signed consent"]);
     expect(data.applications.count).toBe(0);
     expect(data.activity.map((a: { id: string }) => a.id)).toEqual(["a-a1", "n-n1", "created-synthetic"])
-    expect(data.activity.at(-1)).toMatchObject({ kind: "created", verb: "created the lead", source: "Manual Entry" });
+    expect(data.activity.at(-1)).toMatchObject({ kind: "created", verb: "created", source: "Lead", object: "· Source: Manual Entry · Added by: not recorded" });
     expect(data).toHaveProperty("source_name");
     expect(data).toHaveProperty("branch_name");
+  });
+
+  describe("who added the lead (EDGEX-282)", () => {
+    const creation = (data: { activity: Array<{ kind: string; source: string | null; verb: string; object: string | null }> }) => {
+      const e = data.activity.find((a) => a.kind === "created")!;
+      return `${e.source} ${e.verb} ${e.object ?? ""}`.trim();
+    };
+    const withLead = (o: Record<string, unknown>) => { state.lead = { ...(state.lead as Record<string, unknown>), ...o }; };
+
+    it("nobody recorded: 'Lead created · Source: Referral · Added by: not recorded', never 'Referral created'", async () => {
+      withLead({ intake_source: "referral" });
+      const { data } = await (await call()).json();
+      expect(creation(data)).toBe("Lead created · Source: Referral · Added by: not recorded");
+      expect(JSON.stringify(data.activity)).not.toContain("Referral created");
+    });
+
+    it("a check-in referral shows 'Referred by', not 'Campaign'", async () => {
+      withLead({ intake_source: "referral", intake_medium: "check_in", intake_campaign: "Ram Sharma" });
+      const { data } = await (await call()).json();
+      expect(creation(data)).toBe("Lead created · Source: Referral · Referred by: Ram Sharma · Channel: Check in · Added by: not recorded");
+    });
+
+    it("a referral that is not a check-in keeps 'Campaign'", async () => {
+      withLead({ intake_source: "referral", intake_medium: "paid", intake_campaign: "Spring promo" });
+      const { data } = await (await call()).json();
+      expect(creation(data)).toContain("Campaign: Spring promo");
+      expect(creation(data)).not.toContain("Referred by");
+    });
+
+    it("a failed audit query: no 'Added by' (we did not really look)", async () => {
+      withLead({ intake_source: "referral" });
+      state.tables.audit_logs = { data: null, error: { message: "boom" } };
+      const { data } = await (await call()).json();
+      expect(creation(data)).toBe("Lead created · Source: Referral");
+    });
   });
 
   describe("affiliate", () => {

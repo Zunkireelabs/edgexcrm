@@ -5,7 +5,7 @@ import { normalizePhoneForStorage } from "@/lib/phone-utils";
 import { getBranchIds, getChecklistCounts, getTaskCounts } from "@/lib/supabase/queries";
 import { authenticateRequest, getClientIp } from "@/lib/api/auth";
 import { resolveTenantTz } from "@/lib/filters/tenant-tz";
-import { canOpenNamedList, masterViewExcludeIds } from "@/lib/leads/master-exclusion";
+import { canOpenNamedList, isNewLeadsStage, masterViewExcludeIds } from "@/lib/leads/master-exclusion";
 import { leadQueryScope, canSeeNav, canAccessList, isSharedPoolList, resolveEffectiveBranch } from "@/lib/api/permissions";
 import { getFeatureAccess } from "@/industries/_loader";
 import { FEATURES } from "@/industries/_registry";
@@ -338,7 +338,7 @@ export async function GET(request: NextRequest) {
       excludeListIds = masterViewExcludeIds(lists, filterTree, (id) => {
         const l = lists.find((x) => x.id === id);
         return !!l && canOpenNamedList(auth, l);
-      });
+      }, (l) => isNewLeadsStage(auth.industryId, l)); // EDGEX-281: same rule as the page
 
       if (listSlug) {
         const targetList = lists.find((l) => l.slug === listSlug);

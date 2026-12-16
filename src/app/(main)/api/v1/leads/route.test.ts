@@ -490,6 +490,44 @@ describe("GET /api/v1/leads — facets=source (dashboard-aggregates review fixes
     expect(rpcParams.p_exclude_list_ids).toBeUndefined();
   });
 
+  // EDGEX-281: the master view (no ?list) shows education's New Leads to owner/admin only; Migration QC stays hidden for everyone.
+  async function excludedInMasterView(role: "owner" | "staff", industryId: string) {
+    const rpcCalls: RpcCall[] = [];
+    getFeatureAccessMock.mockReturnValue(true);
+    authenticateRequestMock.mockResolvedValue(
+      authFixture({ userId: "u-1", role, industryId, permissions: permissions({ leadScope: "all" }) }),
+    );
+    createClientMock.mockResolvedValue({
+      rpc: (name: string, params: unknown, opts: unknown) => {
+        rpcCalls.push([name, params, opts]);
+        return Promise.resolve({ data: [], error: null });
+      },
+    });
+    createServiceClientMock.mockResolvedValue(
+      fakeDbWithLists({
+        leadsCalls: [],
+        lists: [
+          { id: "list-new", slug: "new-leads", is_staging: true },
+          { id: "list-mqc", slug: "migration-qc", is_staging: true },
+          { id: "list-arch", slug: "archive", is_archive: true },
+        ],
+      }),
+    );
+    const { GET } = await import("./route");
+    expect((await GET(fakeReq({ facets: "source" }))).status).toBe(200);
+    const [, rpcParams] = rpcCalls[0] as [string, Record<string, unknown>, unknown];
+    return rpcParams.p_exclude_list_ids;
+  }
+
+  it("EDGEX-281: education owner's All leads no longer excludes New Leads (Migration QC and archives stay hidden)", async () => {
+    expect(await excludedInMasterView("owner", "education_consultancy")).toEqual(["list-mqc", "list-arch"]);
+  });
+
+  it("EDGEX-281: a staff caller still has New Leads excluded, and it_agency's own new-leads slug is untouched", async () => {
+    expect(await excludedInMasterView("staff", "education_consultancy")).toEqual(["list-new", "list-mqc", "list-arch"]);
+    expect(await excludedInMasterView("owner", "it_agency")).toEqual(["list-new", "list-mqc", "list-arch"]);
+  });
+
   it("an RPC error from getSourceFacet surfaces as a 503 apiServiceUnavailable, not an unhandled 500 or empty options", async () => {
     authenticateRequestMock.mockResolvedValue(
       authFixture({
@@ -547,6 +585,10 @@ function fakeDbWithLists(opts: {
       }
       if (table === "lead_branches") {
         return { select: () => ({ eq: () => ({ eq: () => Promise.resolve({ data: [] }) }) }) };
+      }
+      if (table === "tenants") {
+        // education tenants read their follow-up threshold from tenants.config; null config = defaults
+        return { select: () => ({ eq: () => ({ single: () => Promise.resolve({ data: { config: null } }) }) }) };
       }
       throw new Error(`unexpected table ${table}`);
     },
