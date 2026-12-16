@@ -80,4 +80,39 @@ describe("quick reply picker", () => {
     openPicker();
     expect(await screen.findByText("Try again")).toBeInTheDocument();
   });
+  describe("search", () => {
+    const SEARCH = [
+      { id: "s1", title: "Office address", body: "We are at Putalisadak, near the main road, open from morning." },
+      { id: "s2", title: "Fees", body: "See the fee sheet." },
+      { id: "s3", title: "Documents", body: "Fill the form and send the file every evening." }, // f..e..e scattered, no "fee"
+    ];
+    const search = (q: string) => fireEvent.change(screen.getByPlaceholderText("Search quick replies…"), { target: { value: q } });
+    it("shows only replies that really contain the word", async () => {
+      stubFetch(SEARCH);
+      show();
+      openPicker();
+      await screen.findByText("Documents");
+      search("fee");
+      await waitFor(() => expect(screen.queryByText("Documents")).toBeNull());
+      expect(screen.getByText("Fees")).toBeInTheDocument();
+      expect(screen.queryByText("Office address")).toBeNull();
+    });
+    it("matches several words in any order and case, and partial words", async () => {
+      stubFetch(SEARCH);
+      show();
+      openPicker();
+      await screen.findByText("Documents");
+      search("ADDR office");
+      await waitFor(() => expect(screen.queryByText("Fees")).toBeNull());
+      expect(screen.getByText("Office address")).toBeInTheDocument();
+    });
+    it("says No match.", async () => {
+      stubFetch(SEARCH);
+      show();
+      openPicker();
+      await screen.findByText("Documents");
+      search("zzz");
+      expect(await screen.findByText("No match.")).toBeInTheDocument();
+    });
+  });
 });

@@ -19,6 +19,12 @@ interface QuickReplyPickerProps {
   onInsert: (body: string, conversationId: string) => void;
 }
 
+// Every typed word must appear in the title or body (cmdk's default fuzzy filter matches scattered letters).
+const wordFilter = (value: string, search: string) => {
+  const hay = value.toLowerCase();
+  return search.toLowerCase().split(/\s+/).filter(Boolean).every((w) => hay.includes(w)) ? 1 : 0;
+};
+
 export function QuickReplyPicker({ conversationId, disabled, isAdmin, onInsert }: QuickReplyPickerProps) {
   const [open, setOpen] = useState(false);
   const [manage, setManage] = useState(false);
@@ -88,7 +94,7 @@ export function QuickReplyPicker({ conversationId, disabled, isAdmin, onInsert }
               )}
             </div>
           ) : (
-            <Command>
+            <Command filter={wordFilter}>
               <CommandInput placeholder="Search quick replies…" />
               <CommandList>
                 <CommandEmpty>No match.</CommandEmpty>
