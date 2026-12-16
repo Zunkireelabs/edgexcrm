@@ -16,6 +16,8 @@ export interface FakeOptions {
   unique?: Record<string, string[]>;
   /** Return a message to make this call fail, like a database that is down. */
   fail?: (call: FakeCall) => string | { code: string; message: string } | null | undefined;
+  /** Give inserted rows a created_at of now, like the database's default. */
+  stamp?: boolean;
 }
 
 /** Splits "a.eq.1,and(b.eq.2,c.is.null)" at the commas that are not inside brackets. */
@@ -99,7 +101,7 @@ export function fakeSupabase(initial: Record<string, Row[]> = {}, opts: FakeOpti
         if (cols && list.some((r) => cols.every((c) => r[c] != null) && rows().some((x) => cols.every((c) => x[c] === r[c])))) {
           return { data: null, error: { code: "23505", message: "duplicate key value" } };
         }
-        const inserted = list.map((r) => ({ id: `fake-${nextId++}`, ...r }));
+        const inserted = list.map((r) => ({ id: `fake-${nextId++}`, ...(opts.stamp && { created_at: new Date().toISOString() }), ...r }));
         rows().push(...inserted);
         return { data: returning ? inserted : null, error: null };
       }

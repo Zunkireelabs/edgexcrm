@@ -71,20 +71,28 @@ export function acceptedRequestMeta(meta: Meta | null): Meta | null {
   return meta && req ? { ...meta, [REQUEST_KEY]: { ...req, state: "accepted" } } : meta;
 }
 
-/**
- * Called for each inbound WhatsApp text. When it is a request for a person and nobody owns the chat: flags the chat,
- * alerts everyone with the Inbox, then tells the student. Returns the chat's new meta, or null when nothing was done
- * (not a request, switch off, already owned, or already waiting). Throws only if the flag can't be read or saved, so the
- * event is retried.
- */
-export async function requestPersonIfAsked(
-  db: Db,
-  args: { tenantId: string; conversationId: string; channelId: string; text: string | null; now?: number }
-): Promise<Meta | null> {
-  if (!isAskForPerson(args.text)) return null;
-  const { tenantId, conversationId } = args;
-  if (!(await channelAcceptRequired(db, tenantId, "whatsapp", args.channelId))) return null;
+export interface HandOverRequest {
+  tenantId: string;
+  conversationId: string;
+  reason: "asked_for_person" | "out_of_knowledge";
+  /** The exact cause, when the AI is the one handing over (EDGEX-291). */
+  detail?: string;
+  /** What the team reads in the alert, after the student's name. */
+  teamText: string;
+  /** What the student is told, after the alert has gone out. */
+  studentText: string;
+  /** Only hand over while the AI is still on for this chat. If a person, STOP or anything else got there first, do nothing. */
+  onlyWhileAiIsOn?: boolean;
+  now?: number;
+}
 
+/**
+ * Hands a WhatsApp chat to the team: flags it (which switches the AI off and starts the five minutes), alerts everyone with
+ * the Inbox, then tells the student. Always in that order. Returns the chat's new meta, or null when nothing was done (someone
+ * owns it, it is already waiting, or `onlyWhileAiIsOn` and it isn't). Throws only if the flag can't be read or saved.
+ */
+export async function handOverToTeam(db: Db, req: HandOverRequest): Promise<Meta | null> {
+  const { tenantId, conversationId } = req;
   const { data, error } = await db
     .from("conversations")
     .select("status, assignee_type, assigned_to_user_id, meta, contact_display_name, contact_phone")
@@ -97,23 +105,23 @@ export async function requestPersonIfAsked(
   // Already waiting = open AND flagged AND nobody's. A flag left on a closed or snoozed chat is old: this is a new request.
   if (!conv || ownerOf(conv) || (conv.status === "open" && readNeedsHuman(conv.meta))) return null;
 
-  const at = new Date(args.now ?? Date.now()).toISOString();
+  const at = new Date(req.now ?? Date.now()).toISOString();
   // A WhatsApp chat lasts forever: the task from an earlier request must not stop this one getting its own.
   const { [CALLBACK_TASK_META_KEY]: _oldTask, ...kept } = conv.meta ?? {};
   void _oldTask;
-  const meta: Meta = { ...kept, needs_human: { at, reason: "asked_for_person" }, [REQUEST_KEY]: { at, state: "waiting" } };
+  const meta: Meta = { ...kept, needs_human: { at, reason: req.reason, ...(req.detail && { detail: req.detail }) }, [REQUEST_KEY]: { at, state: "waiting" } };
 
   // One conditional write: only while nobody owns it and it isn't already waiting.
-  const { data: flagged, error: flagErr } = await db
+  let write = db
     .from("conversations")
     .update({ status: "open", ai_autonomy: "off", meta })
     .eq("id", conversationId)
     .eq("tenant_id", tenantId)
     .or(OWNERLESS_FILTER)
     // the same rule as above, in the write itself: of two runs at once, the second finds it open and flagged
-    .or("status.neq.open,meta->needs_human.is.null")
-    .select("id")
-    .maybeSingle();
+    .or("status.neq.open,meta->needs_human.is.null");
+  if (req.onlyWhileAiIsOn) write = write.eq("ai_autonomy", "autonomous").eq("status", "open");
+  const { data: flagged, error: flagErr } = await write.select("id").maybeSingle();
   if (flagErr) throw new Error(`Failed to flag a person request: ${flagErr.message}`);
   if (!flagged) return null;
 
@@ -127,7 +135,7 @@ export async function requestPersonIfAsked(
           userId,
           type: NotificationTypes.INBOX_MESSAGE_RECEIVED,
           title: "WhatsApp chat · waiting for a counselor",
-          message: `${who} asked to talk to a counselor`,
+          message: `${who} ${req.teamText}`,
           link: `/inbox?conversation=${conversationId}`,
         })
       )
@@ -136,8 +144,28 @@ export async function requestPersonIfAsked(
     logger.warn({ conversationId, err: err instanceof Error ? err.message : String(err) }, "inbox: the person-request alert failed");
   }
 
-  await sendAutomatic(tenantId, conversationId, ASKED_MESSAGE, "person_request");
+  await sendAutomatic(tenantId, conversationId, req.studentText, req.detail ?? "person_request");
   return meta;
+}
+
+/**
+ * Called for each inbound WhatsApp text. When it is a request for a person and nobody owns the chat, hands the chat to the
+ * team. Returns the chat's new meta, or null when nothing was done (not a request, switch off, already owned or waiting).
+ */
+export async function requestPersonIfAsked(
+  db: Db,
+  args: { tenantId: string; conversationId: string; channelId: string; text: string | null; now?: number }
+): Promise<Meta | null> {
+  if (!isAskForPerson(args.text)) return null;
+  if (!(await channelAcceptRequired(db, args.tenantId, "whatsapp", args.channelId))) return null;
+  return handOverToTeam(db, {
+    tenantId: args.tenantId,
+    conversationId: args.conversationId,
+    reason: "asked_for_person",
+    teamText: "asked to talk to a counselor",
+    studentText: ASKED_MESSAGE,
+    now: args.now,
+  });
 }
 
 /** An automatic message: it goes through sendMessage(), so STOP and the 24-hour window hold it back. Never throws. */

@@ -22,6 +22,7 @@ import { resolveAndStoreAttachments } from "./media";
 import type { InboundMediaDescriptor, InteractiveReply, StatusEventResult } from "./adapters/types";
 import { applyStatusUpdate } from "./status";
 import { requestPersonIfAsked } from "./whatsapp-person-request";
+import { initialWhatsappAi, reopenForAi, resumeAiAfterStart, scheduleWhatsappAiReply } from "./whatsapp-ai";
 import { writeSystemNote } from "./claim";
 import { createAuditLog } from "@/lib/api/audit";
 import { sendMessage } from "./send-message";
@@ -373,7 +374,7 @@ async function processOneEvent(
   } else {
     // Create new conversation; attempt phone-based lead linkage (Decision D)
     const resolvedLeadId = await resolveLeadForContact(supabase, p.tenant_id, p.contact_phone, p.contact_email ?? null);
-    const newAiAutonomy = await initialAiAutonomy(supabase, p.provider, p.channel_id, p.tenant_id);
+    const newAiAutonomy = await initialAiAutonomy(supabase, p, resolvedLeadId, bsuid);
 
     const { data: newConv, error: createErr } = await supabase
       .from("conversations")
@@ -502,13 +503,17 @@ async function processOneEvent(
         text: p.content_text,
       });
       if (optOutChanged) await confirmOptOut(supabase, p, conversationId, optOut);
+      // The STOP message promised "type START to turn automatic replies back on": only when this START really lifted a STOP.
+      if (optOutChanged && optOut === "start") await resumeAiAfterStart(supabase, p.tenant_id, conversationId);
     }
   }
 
   // 2a'. WhatsApp: "can I talk to someone". Flags the chat, alerts the team, then tells the student (whatsapp-person-request.ts).
+  let handedToTeam = false;
   if (p.provider === "whatsapp" && !optOut && p.attachments.length === 0) {
     const flagged = await requestPersonIfAsked(supabase, { tenantId: p.tenant_id, conversationId, channelId: p.channel_id, text: p.content_text });
     if (flagged) {
+      handedToTeam = true;
       // Keep our copy current: the bump below may write meta.
       convMeta = flagged;
       convStatus = "open";
@@ -581,6 +586,13 @@ async function processOneEvent(
     receivedAt: typeof p.received_at === "number" ? p.received_at : undefined,
     createdAtMs: parseProviderTimestamp(p.provider_timestamp),
   });
+  // WhatsApp's own AI reply (whatsapp-ai.ts), only when neither STOP/START nor a request for a person handled this message. It
+  // re-reads everything after two quiet seconds and does nothing unless every switch covers the chat.
+  if (p.provider === "whatsapp" && !handedToTeam && !optOutChanged && optOut !== "stop") {
+    // A closed chat the AI still has is opened first. Not for a reaction: a thumbs-up is nothing to answer.
+    if (convStatus !== "open" && convAiAutonomy === "autonomous" && (p.content_text?.trim() || p.attachments.length > 0) && (await reopenForAi(supabase, p.tenant_id, conversationId))) convStatus = "open";
+    scheduleWhatsappAiReply(p.tenant_id, conversationId);
+  }
   mark("scheduled");
 
   // 3. Bump unread_count + last_message_* (runs alongside step 4). When finishing an earlier run's work, skip it if that run
@@ -708,12 +720,16 @@ async function confirmOptOut(
  */
 async function initialAiAutonomy(
   supabase: Awaited<ReturnType<typeof createServiceClient>>,
-  provider: string,
-  channelId: string,
-  tenantId: string
+  p: InboundEventPayload,
+  leadId: string | null,
+  bsuid: string | null
 ): Promise<"autonomous" | "off"> {
-  if (provider !== "chatwoot" || !aiReplyServerEnabled()) return "off";
-  const { data } = await supabase.from("inbox_channels").select("meta").eq("id", channelId).eq("tenant_id", tenantId).maybeSingle();
+  // WhatsApp has its own switches (whatsapp-ai-config.ts); the website chat's below never turn it on.
+  if (p.provider === "whatsapp") {
+    return initialWhatsappAi(supabase, { tenantId: p.tenant_id, channelId: p.channel_id, externalContactId: p.external_contact_id, contactPhone: p.contact_phone, bsuid, leadId });
+  }
+  if (p.provider !== "chatwoot" || !aiReplyServerEnabled()) return "off";
+  const { data } = await supabase.from("inbox_channels").select("meta").eq("id", p.channel_id).eq("tenant_id", p.tenant_id).maybeSingle();
   return readAiReplyConfig((data as { meta?: unknown } | null)?.meta).enabled ? "autonomous" : "off";
 }
 

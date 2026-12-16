@@ -25,6 +25,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { toast } from "sonner";
+import { WhatsappAiStatus } from "./WhatsappAiStatus";
 
 type ConversationRow = Record<string, unknown>;
 
@@ -370,6 +371,9 @@ export function ContactPanel({ conversation, tenantId, userRole, onConversationU
               {conversation.status as string}
             </Badge>
           </div>
+          {conversation.provider === "whatsapp" && rowMustAccept(conversation) ? (
+            <WhatsappAiStatus conversation={conversation} onChanged={onConversationUpdate} />
+          ) : (
           <div className="flex justify-between items-center">
             <span className="text-muted-foreground">AI mode</span>
             {isWebsiteChat(conversation.provider as string | null) && canManage && (conversation.ai_autonomy === "autonomous" || conversation.ai_autonomy === "off") ? (
@@ -392,6 +396,7 @@ export function ContactPanel({ conversation, tenantId, userRole, onConversationU
               <span className="text-foreground">{conversation.ai_autonomy as string}</span>
             )}
           </div>
+          )}
           {(conversation.meta as { needs_human?: unknown } | null)?.needs_human ? (
             <div className="rounded-md bg-red-50 text-red-800 px-2 py-1" data-needs-human>
               {(conversation.meta as { needs_human?: { reason?: unknown } }).needs_human?.reason === "asked_for_person" ? "They asked to talk to a counselor." : "The AI could not answer this. A person needs to reply."}
