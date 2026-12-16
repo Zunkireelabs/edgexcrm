@@ -17,6 +17,7 @@ import { runProactiveHandoff } from "./handoff";
 import { realHandoffDeps } from "./handoff-deps";
 import { aiReplyPending } from "./scheduler";
 import { sweepPersonRequests } from "@/lib/inbox/whatsapp-person-request";
+import { sweepWhatsappAi } from "@/lib/inbox/whatsapp-ai";
 
 export const SWEEP_INTERVAL_MS = 60_000;
 export const SWEEP_FIRST_DELAY_MS = 20_000;
@@ -249,7 +250,10 @@ export function startAiReplySweeper(): boolean {
   g.__edgexAiSweeper = true;
   const tick = () => {
     // WhatsApp's "nobody accepted in five minutes" rides the same timer, for every company; the website steps are untouched.
-    void sweepOnce(Date.now(), (db) => void sweepPersonRequests(Date.now(), db)).catch(() => {});
+    void sweepOnce(Date.now(), (db) => {
+      void sweepPersonRequests(Date.now(), db);
+      void sweepWhatsappAi(Date.now(), db as Parameters<typeof sweepWhatsappAi>[1]);
+    }).catch(() => {});
   };
   setTimeout(tick, SWEEP_FIRST_DELAY_MS);
   setInterval(tick, SWEEP_INTERVAL_MS);

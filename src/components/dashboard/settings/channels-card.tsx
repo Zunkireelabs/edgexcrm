@@ -13,6 +13,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
+import { WhatsappAiForm } from "./whatsapp-ai-form";
+import type { WhatsappAiConfig } from "@/lib/inbox/whatsapp-ai-config";
 import {
   Dialog,
   DialogContent,
@@ -55,6 +57,8 @@ interface InboxChannel {
   webhook_url: string;
   waba_id: string | null;
   accept_required?: boolean;
+  /** Only in the response for owners and admins. */
+  whatsapp_ai?: WhatsappAiConfig;
   health: ChannelHealth | null;
   created_at: string;
   updated_at: string;
@@ -360,6 +364,9 @@ export function ChannelsCard({ isAdmin = false }: { isAdmin?: boolean } = {}) {
                         <Switch checked={ch.accept_required === true} onCheckedChange={(on) => void setAcceptRequired(ch, on)} data-accept-required />
                         Counselors must accept a chat before replying
                       </label>
+                    )}
+                    {ch.provider === "whatsapp" && isAdmin && ch.whatsapp_ai && (
+                      <WhatsappAiForm key={`${ch.id}-${JSON.stringify(ch.whatsapp_ai)}`} channelId={ch.id} initial={ch.whatsapp_ai} onSaved={() => void load()} apiErrorText={apiErrorText} />
                     )}
                   </div>
                   <div className="flex items-center gap-1 shrink-0">
