@@ -40,12 +40,13 @@ function matchesLogic(row: Row, op: "and" | "or", expr: string): boolean {
   const one = (term: string): boolean => {
     const group = /^(and|or)\((.*)\)$/.exec(term);
     if (group) return matchesLogic(row, group[1] as "and" | "or", group[2]);
-    const m = /^(.+?)\.(eq|in|is|not\.is)\.(.*)$/.exec(term);
+    const m = /^(.+?)\.(eq|neq|in|is|not\.is)\.(.*)$/.exec(term);
     if (!m) throw new Error(`fake-supabase: unsupported filter "${term}"`);
     const [, col, kind, val] = m;
     const got = col.split(/->>?/).reduce<unknown>((x, k) => (x as Row | null | undefined)?.[k], row);
     if (kind === "is") return got === null || got === undefined;
     if (kind === "not.is") return got !== null && got !== undefined;
+    if (kind === "neq") return got !== null && got !== undefined && String(got) !== val;
     if (kind === "in") return val.slice(1, -1).split(",").includes(String(got));
     return String(got) === val;
   };

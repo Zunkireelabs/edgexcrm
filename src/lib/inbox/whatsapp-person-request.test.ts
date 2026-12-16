@@ -34,6 +34,7 @@ vi.mock("@/lib/api/audit", () => ({ createAuditLog: vi.fn(), emitEvent: vi.fn() 
 
 import { isAskForPerson, requestPersonIfAsked, sweepPersonRequests, ASKED_MESSAGE, BUSY_MESSAGE, WAIT_BEFORE_BUSY_MS } from "./whatsapp-person-request";
 import { sendMessage } from "./send-message";
+import { emitEvent } from "@/lib/api/audit";
 import { resolveInboundRecipients } from "./inbound-recipients";
 import { processInboundEventsByIds } from "./process-inbound";
 import { PATCH as patchChat } from "@/app/(main)/api/v1/inbox/conversations/[id]/route";
@@ -98,9 +99,14 @@ describe("what counts as asking for a person", () => {
     "can I talk to someone", "Can I talk to someone?", "I want to speak with a counselor", "call me", "Call me please.", "can you call me",
     "connect me with a counselor", "Connect me to an agent",
     "मान्छेसँग कुरा गर्न चाहन्छु", "malai counselor sanga kura garnu cha", "manche sanga kura garna paincha?",
+    "talk to a counselor", "talk to counselor", "talk to agent", "speak to a human", "I need a counselor", "need counselor", "real person please",
+    "can I speak with your counselor", "can I talk to a counselor about my visa", "hello sir can i talk to counselor", "i want to talk with human",
+    "counselor chahiyo", "malai counselor chahiyo", "counselor sanga kura garna milcha?", "manche sanga kura garna milxa",
+    "मान्छेसंग कुरा गर्न चाहन्छु", "can you call me tomorrow",
   ])("yes: %s", (t) => expect(isAskForPerson(t)).toBe(true));
   it.each([
     "what is the counselor fee", "human resources course", "travel agent course", "I don't want to talk to a counselor",
+    "don't call me", "I already talked to a counselor", "can I become a travel agent",
     "what do they call me", "is there an agent in Pokhara", "hello", "", "   ", null,
   ])("no: %s", (t) => expect(isAskForPerson(t as string | null)).toBe(false));
 });
@@ -156,6 +162,30 @@ describe("when the student asks", () => {
     const f = seed({ chat: { status: "closed" } });
     expect(await ask()).not.toBeNull();
     expect(chat(f).status).toBe("open");
+  });
+  describe.each(["closed", "snoozed"])("a %s chat still carrying the flag from a request nobody accepted", (status) => {
+    const old = () => {
+      const at = new Date(OPEN_NOW - 86_400_000).toISOString();
+      return seed({ chat: { status, meta: { needs_human: { at, reason: "asked_for_person" }, wa_request: { at, state: "busy" }, callback_task_id: "yesterdays-task", wa_bsuid: "NP.1" } } });
+    };
+    it("is a new request: reopened, alerted, answered, new five minutes, new task", async () => {
+      const f = old();
+      expect(await ask("counselor")).not.toBeNull();
+      expect(chat(f)).toMatchObject({ status: "open", meta: { wa_bsuid: "NP.1", needs_human: { at: new Date(OPEN_NOW).toISOString() }, wa_request: { at: new Date(OPEN_NOW).toISOString(), state: "waiting" } } });
+      expect(notify).toHaveBeenCalledTimes(2);
+      expect(sent()).toEqual([ASKED_MESSAGE]);
+      expect(await sweepPersonRequests(OPEN_NOW + WAIT_BEFORE_BUSY_MS - 1_000)).toBe(0);
+      expect(await sweepPersonRequests(after5)).toBe(1);
+      expect(f.tables.tasks).toHaveLength(1);
+      expect(chat(f).meta.callback_task_id).not.toBe("yesterdays-task");
+    });
+    it("two messages at the same moment still flag it once", async () => {
+      old();
+      const results = await Promise.all([ask("counselor"), ask("call me")]);
+      expect(results.filter(Boolean)).toHaveLength(1);
+      expect(notify).toHaveBeenCalledTimes(2);
+      expect(sent()).toEqual([ASKED_MESSAGE]);
+    });
   });
   it("a closed chat stays closed for an ordinary message", async () => {
     const f = seed({ chat: { status: "closed" } });
@@ -219,6 +249,17 @@ describe("five minutes later", () => {
     expect(adapterSend).not.toHaveBeenCalled();
     expect(f.tables.tasks).toHaveLength(0);
     expect(chat(f).meta).toMatchObject({ wa_request: { state: "accepted" } });
+  });
+  it("an Accept that lands after the step took the request, before its send: task, but no 'busy' message", async () => {
+    const f = seed();
+    await ask();
+    adapterSend.mockClear();
+    vi.mocked(emitEvent).mockImplementationOnce((async () => {
+      Object.assign(f.tables.conversations[0], { assignee_type: "human", assigned_to_user_id: U2 });
+    }) as never);
+    expect(await sweepPersonRequests(after5)).toBe(1);
+    expect(f.tables.tasks).toHaveLength(1);
+    expect(adapterSend).not.toHaveBeenCalled();
   });
   it("switch turned off in the meantime: nothing", async () => {
     const f = seed();

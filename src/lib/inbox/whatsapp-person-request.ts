@@ -25,23 +25,30 @@ export const WAIT_BEFORE_BUSY_MS = 5 * 60_000;
 const REQUEST_KEY = "wa_request";
 type RequestState = "waiting" | "busy" | "accepted";
 
-const PERSON = "(someone|somebody|a person|a human|a real person|a counsell?or|counsell?or|an agent|agent|a human agent)";
-// Whole messages only. A word inside a longer question ("what is the counselor fee") is not a request.
+const GREETING = "((hi|hello|hey|namaste|sir|madam|maam|mam|dai|didi|please) )*";
+const PERSON = "((a|an|the|your) )?(real )?(someone|somebody|person|human( agent| being)?|counsell?or|agent)";
+const END = "( please)?( now)?";
+const NP_PERSON = "(manche|manchhe|manxe|counsell?or|agent)";
+// Each pattern must cover the WHOLE message, so a word inside another question ("what is the counselor fee") or a
+// negation ("don't call me") is not a request.
 const REQUESTS: RegExp[] = [
-  /^(please )?(counsell?or|agent|human)( please)?$/,
-  new RegExp(`^(hi |hello )?((can|could|may) i|i want to|i would like to|i need to) (please )?(talk|speak) (to|with) ${PERSON}( please)?$`),
-  new RegExp(`^(hi |hello )?(please |can you |could you )?connect me (with|to) ${PERSON}( please)?$`),
-  /^(hi |hello )?(please |can you |could you |can someone |could someone )?call me( back)?( please)?( now)?$/,
-  /^(म |मलाई )?(मान्छे|काउन्सेलर|काउन्सिलर) ?सँग कुरा गर्न(ु)? ?(चाहन्छु|छ|पाइन्छ|मन छ)$/,
-  /^(ma |malai )?(manche|manchhe|manxe|counsell?or) ?(sanga|sang|sita|sanga nai) kura garn[au] (cha|chha|xa|chahanchu|paincha|painxa|man cha|man xa)$/,
-];
+  `((a|an) )?(real person|human|counsell?or|agent)${END}`,
+  `((can|could|may) i |i want to |i would like to |i d like to |i need to )?(please )?(talk|speak) (to|with) ${PERSON}( about .+)?${END}`,
+  `(i )?(need|want) ((a|an|your) )?(real person|human|counsell?or|agent)( about .+)?${END}`,
+  `((can|could) you )?(please )?connect me (with|to) ${PERSON}${END}`,
+  `((can|could) (you|someone) )?(please )?call me( back)?( please)?( now| today| tomorrow| later| asap)?( please)?`,
+  `(म |मलाई )?(मान्छे|काउन्सेलर|काउन्सिलर) ?(सँग|संग|सित) कुरा गर्न(ु)? ?(चाहन्छु|छ|पाइन्छ|मिल्छ|मन छ)`,
+  `(मलाई )?(काउन्सेलर|काउन्सिलर) चाहियो`,
+  `(ma |malai )?${NP_PERSON} ?(sanga|sang|sita)( nai)? kura garn[au] (cha|chha|xa|chahanchu|paincha|painxa|milcha|milxa|man cha|man xa)`,
+  `(ma |malai )?${NP_PERSON} (chahiyo|chaiyo)`,
+].map((body) => new RegExp(`^${GREETING}(?:${body})$`));
 
 /** Pure. Is this whole message a student asking to talk to a person? */
 export function isAskForPerson(text: string | null | undefined): boolean {
   const t = (text ?? "")
     .normalize("NFC")
     .toLowerCase()
-    .replace(/[​-‍️﻿]/g, "")
+    .replace(/[\u200b-\u200d\ufe0f\ufeff]/g, "")
     .replace(/[\p{P}\p{S}\s]+/gu, " ")
     .trim();
   return t.length > 0 && t.length < 200 && REQUESTS.some((r) => r.test(t));
@@ -80,14 +87,15 @@ export async function requestPersonIfAsked(
 
   const { data, error } = await db
     .from("conversations")
-    .select("assignee_type, assigned_to_user_id, meta, contact_display_name, contact_phone")
+    .select("status, assignee_type, assigned_to_user_id, meta, contact_display_name, contact_phone")
     .eq("id", conversationId)
     .eq("tenant_id", tenantId)
     .eq("provider", "whatsapp")
     .maybeSingle();
   if (error) throw new Error(`Failed to read the chat for a person request: ${error.message}`);
-  const conv = data as { assignee_type: string | null; assigned_to_user_id: string | null; meta: Meta | null; contact_display_name: string | null; contact_phone: string | null } | null;
-  if (!conv || ownerOf(conv) || readNeedsHuman(conv.meta)) return null;
+  const conv = data as { status: string; assignee_type: string | null; assigned_to_user_id: string | null; meta: Meta | null; contact_display_name: string | null; contact_phone: string | null } | null;
+  // Already waiting = open AND flagged AND nobody's. A flag left on a closed or snoozed chat is old: this is a new request.
+  if (!conv || ownerOf(conv) || (conv.status === "open" && readNeedsHuman(conv.meta))) return null;
 
   const at = new Date(args.now ?? Date.now()).toISOString();
   // A WhatsApp chat lasts forever: the task from an earlier request must not stop this one getting its own.
@@ -102,7 +110,8 @@ export async function requestPersonIfAsked(
     .eq("id", conversationId)
     .eq("tenant_id", tenantId)
     .or(OWNERLESS_FILTER)
-    .is("meta->needs_human", null)
+    // the same rule as above, in the write itself: of two runs at once, the second finds it open and flagged
+    .or("status.neq.open,meta->needs_human.is.null")
     .select("id")
     .maybeSingle();
   if (flagErr) throw new Error(`Failed to flag a person request: ${flagErr.message}`);
@@ -197,6 +206,9 @@ export async function sweepPersonRequests(now: number = Date.now(), client?: Db)
         // like messages.inbound_processing_at if it ever shows up.
         const hoursMeta = await hoursMetaFor(db, row.tenant_id, channelMeta);
         await createCallbackTask({ tenantId: row.tenant_id, conversationId: row.id, channelMeta: hoursMeta, now, channel: "whatsapp" });
+        // A counselor may have accepted while the task was being made: "all our counselors are busy" would then be wrong.
+        const { data: latest, error: latestErr } = await db.from("conversations").select("assignee_type, assigned_to_user_id").eq("id", row.id).eq("tenant_id", row.tenant_id).maybeSingle();
+        if (latestErr || !latest || ownerOf(latest as { assignee_type: string | null; assigned_to_user_id: string | null })) continue;
         const hours = readOfficeHours(hoursMeta);
         await sendAutomatic(row.tenant_id, row.id, isOpen(now, hours) ? BUSY_MESSAGE : closedSentence(now, hours), "person_request_busy");
       } catch (err) {

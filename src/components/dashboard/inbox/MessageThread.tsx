@@ -448,9 +448,11 @@ export function MessageThread({
             const isDraft = status === "draft";
             const isOutbound = direction === "outbound";
             const isAi = authorType === "ai_agent";
+            // An automatic WhatsApp message the student got. Only sendMessage() stamps queued_at; a team note has neither.
+            const isAutomatic = isWhatsApp && authorType === "system" && !!(msg.queued_at || msg.provider_message_id);
 
             // A grey team-only line ("Manish accepted this chat"). Never shown to the visitor.
-            if (authorType === "system") {
+            if (authorType === "system" && !isAutomatic) {
               return (
                 <div key={id} className="self-center flex items-center gap-2 text-xs text-muted-foreground my-1 text-center" data-system-note>
                   <span className="h-px w-6 bg-border" />
@@ -474,6 +476,7 @@ export function MessageThread({
                     <span data-ai-label>{isDraft ? "AI suggested" : "AI"}</span>
                   </div>
                 )}
+                {isAutomatic && <div className="text-xs text-muted-foreground mb-0.5" data-automatic-label>Automatic message</div>}
                 {attachments.length > 0 && (
                   <div className="flex flex-col gap-1.5">
                     {attachments.map((att, i) => (
