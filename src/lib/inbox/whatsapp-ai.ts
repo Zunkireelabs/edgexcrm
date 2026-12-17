@@ -219,29 +219,49 @@ export async function loadIfAiMayAnswer(db: Db, tenantId: string, conversationId
   if (!channel) return null;
   if (await stopped(db, tenantId, chat)) return null;
 
-  const { data: rows, error: msgErr } = await db
+  const lines = await readLines(db, tenantId, conversationId);
+  return lines ? { chat, channelMeta: channel.meta, lines } : null;
+}
+
+/** The conversation as the student sees it, newest first (no team notes, nothing that failed to send), or null when it can't be read. */
+async function readLines(db: Db, tenantId: string, conversationId: string): Promise<Line[] | null> {
+  const { data: rows, error } = await db
     .from("messages")
     .select("id, direction, author_type, content_text, created_at, provider_timestamp, status, attachments, ai_metadata, interactive_reply, queued_at, provider_message_id")
     .eq("conversation_id", conversationId)
     .eq("tenant_id", tenantId)
     .order("created_at", { ascending: false })
     .limit(80);
-  if (msgErr) return null;
-  return { chat, channelMeta: channel.meta, lines: ((rows ?? []) as Line[]).filter(reachedTheStudent) };
+  return error ? null : ((rows ?? []) as Line[]).filter(reachedTheStudent);
+}
+
+interface Coverage {
+  channel: { meta: unknown; status: unknown } | null;
+  tenant: { ai_enabled?: unknown; industry_id?: unknown } | null;
+}
+
+/** The channel and company rows the switches are read from. "error" when they can't be read (then nothing may be concluded). */
+async function fetchCoverage(db: Db, tenantId: string, channelId: string): Promise<Coverage | "error"> {
+  const [{ data: channel, error: chErr }, { data: tenant, error: tErr }] = await Promise.all([
+    db.from("inbox_channels").select("meta, status").eq("id", channelId).eq("tenant_id", tenantId).eq("provider", "whatsapp").maybeSingle(),
+    db.from("tenants").select("ai_enabled, industry_id").eq("id", tenantId).maybeSingle(),
+  ]);
+  if (chErr || tErr) return "error";
+  return { channel: channel as Coverage["channel"], tenant: tenant as Coverage["tenant"] };
+}
+
+/** Do the company's AI, the channel and its list of test numbers cover this contact? (The server switch is checked by the callers.) */
+function coverageCovers(c: Coverage, externalContactId: string): { meta: unknown } | null {
+  if (!c.channel || !c.tenant) return null;
+  if (c.tenant.ai_enabled !== true || c.tenant.industry_id !== AI_REPLY_INDUSTRY) return null;
+  return channelCoversContact(c.channel, externalContactId) ? { meta: c.channel.meta } : null;
 }
 
 /** The chat's channel, only if every switch covers this contact and the company has AI on. */
 async function coveringChannel(db: Db, tenantId: string, channelId: string, externalContactId: string): Promise<{ meta: unknown } | null> {
   if (!whatsappAiEnv()) return null;
-  const [{ data: channel, error: chErr }, { data: tenant, error: tErr }] = await Promise.all([
-    db.from("inbox_channels").select("meta, status").eq("id", channelId).eq("tenant_id", tenantId).eq("provider", "whatsapp").maybeSingle(),
-    db.from("tenants").select("ai_enabled, industry_id").eq("id", tenantId).maybeSingle(),
-  ]);
-  if (chErr || tErr || !channel || !tenant) return null;
-  const t = tenant as { ai_enabled?: unknown; industry_id?: unknown };
-  if (t.ai_enabled !== true || t.industry_id !== AI_REPLY_INDUSTRY) return null;
-  const ch = channel as { meta: unknown; status: unknown };
-  return channelCoversContact(ch, externalContactId) ? { meta: ch.meta } : null;
+  const c = await fetchCoverage(db, tenantId, channelId);
+  return c === "error" ? null : coverageCovers(c, externalContactId);
 }
 
 /** Has this person typed STOP? If that can't be read, the answer is yes. */
@@ -417,8 +437,10 @@ export async function runWhatsappAiReply(ev: { tenantId: string; conversationId:
     if (already.length > 0) return handOver(db, ev, "unavailable", question);
 
     const parts = [verdict.answer];
-    if (verdict.basis === "kb") parts.push(verdict.sources[0].url);
-    if (!everything.some((m) => m.status !== "failed")) parts.push(FIRST_REPLY_LINE);
+    // G4: a two-country answer comes from two pages: each link, at most two
+    if (verdict.basis === "kb") parts.push(...[...new Set(verdict.sources.map((s) => s.url))].slice(0, 2));
+    // G3: the AI says what it is again after a day of silence from it, not only the very first time
+    if (!everything.some((m) => m.status !== "failed" && deps.now() - Date.parse(m.created_at) <= 24 * HOUR)) parts.push(FIRST_REPLY_LINE);
 
     // The last check. The channel switch again, then ONE conditional write on the chat row, then the send and nothing between.
     if (!(await coveringChannel(db, ev.tenantId, fresh.chat.channel_id, fresh.chat.external_contact_id))) return { done: "nothing" };
@@ -645,6 +667,80 @@ export async function sweepWhatsappAi(
     }
   } catch (err) {
     logger.warn({ errName: err instanceof Error ? err.name : typeof err }, "whatsapp ai: the restart pass failed");
+  }
+  return out;
+}
+
+// ── when a switch goes off ──────────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * G1: an emergency stop must not leave chats saying "AI replying" with nobody answering. Every WhatsApp chat the AI still has
+ * but no switch covers any more (the server switch, the company's AI, the channel inactive or not covering this number) is
+ * switched to AI off. If its student is waiting for an answer, the chat is flagged for a person (it shows in "Needs you") and the
+ * team is alerted. The student is told nothing, and no five-minute step starts, so nothing is ever sent from here. Runs whether or
+ * not the server switch is on. Owned chats are not touched. A switch that can't be read means nothing is concluded. Never throws.
+ */
+export async function stopWhatsappAiWhereNotCovered(client?: Db, now: number = Date.now()): Promise<{ stopped: number; flagged: number }> {
+  const out = { stopped: 0, flagged: 0 };
+  try {
+    const db = client ?? ((await createServiceClient()) as unknown as Db);
+    const envOn = !!whatsappAiEnv();
+    const { data, error } = await db
+      .from("conversations")
+      .select("id, tenant_id, channel_id, external_contact_id")
+      .eq("provider", "whatsapp")
+      .eq("ai_autonomy", "autonomous")
+      .or(OWNERLESS_FILTER)
+      .limit(500);
+    if (error) throw new Error(error.message);
+
+    const cache = new Map<string, Coverage | "error">();
+    for (const row of (data ?? []) as { id: string; tenant_id: string; channel_id: string; external_contact_id: string }[]) {
+      try {
+        if (envOn) {
+          const key = `${row.tenant_id}|${row.channel_id}`;
+          if (!cache.has(key)) cache.set(key, await fetchCoverage(db, row.tenant_id, row.channel_id));
+          const c = cache.get(key)!;
+          if (c === "error" || coverageCovers(c, row.external_contact_id)) continue;
+        }
+        const { data: off, error: offErr } = await db
+          .from("conversations")
+          .update({ ai_autonomy: "off" })
+          .eq("id", row.id)
+          .eq("tenant_id", row.tenant_id)
+          .eq("provider", "whatsapp")
+          .eq("ai_autonomy", "autonomous")
+          .or(OWNERLESS_FILTER)
+          .select("id")
+          .maybeSingle();
+        if (offErr || !off) continue;
+        out.stopped++;
+
+        const { data: chat } = await db.from("conversations").select("channel_id, status, ai_autonomy, assignee_type, assigned_to_user_id, external_contact_id, contact_phone, meta").eq("id", row.id).eq("tenant_id", row.tenant_id).maybeSingle();
+        if (!chat) continue;
+        const lines = await readLines(db, row.tenant_id, row.id);
+        const waiting = lines && unanswered({ chat: chat as Snapshot["chat"], channelMeta: null, lines }, now);
+        if (!waiting || now - Date.parse(waiting.newest.provider_timestamp ?? waiting.newest.created_at) >= SWEEP_MAX_AGE_MS) continue;
+        const flagged = await handOverToTeam(db, {
+          tenantId: row.tenant_id,
+          conversationId: row.id,
+          reason: "ai_stopped",
+          detail: "ai_stopped",
+          teamText: "is waiting: AI replies were switched off",
+          studentText: null,
+          startFiveMinutes: false,
+          now,
+        });
+        if (flagged) {
+          out.flagged++;
+          await createAuditLog({ tenantId: row.tenant_id, userId: null, action: "inbox.whatsapp_ai_stopped", entityType: "conversation", entityId: row.id, changes: { ai_autonomy: { old: "autonomous", new: "off" } } });
+        }
+      } catch (err) {
+        logger.warn({ conversationId: row.id, errName: err instanceof Error ? err.name : typeof err }, "whatsapp ai: could not stop the AI on a chat");
+      }
+    }
+  } catch (err) {
+    logger.warn({ errName: err instanceof Error ? err.name : typeof err }, "whatsapp ai: the stop pass failed");
   }
   return out;
 }

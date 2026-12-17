@@ -882,6 +882,51 @@ describe("the link must be on the client's own website", () => {
   });
 });
 
+// ── EDGEX-292 G3 and G4 ──────────────────────────────────────────────────────────────────────────────────────────────
+
+describe("G3: the AI says what it is again after a day of silence from it", () => {
+  const earlier = (msAgo: number) => [student("m2", 5_000), ours("a1", msAgo, "ai_agent", "earlier answer", { ai_metadata: { source: "whatsapp_ai", reply_to: "m0" } }), student("m0", msAgo + MIN)];
+  it("23 hours after the last AI answer: no line", async () => {
+    seed({ messages: earlier(23 * HOUR) });
+    await run();
+    expect(sent()).toEqual([`${ANSWER}\n${PAGE}`]);
+  });
+  it("25 hours after the last AI answer: the line again", async () => {
+    seed({ messages: earlier(25 * HOUR) });
+    await run();
+    expect(sent()).toEqual([`${ANSWER}\n${PAGE}\n${FIRST_REPLY_LINE}`]);
+  });
+  it("an answer that failed to send doesn't count as having said it", async () => {
+    seed({ messages: [student("m2", 5_000), ours("a1", 40 * MIN, "ai_agent", "x", { status: "failed", provider_message_id: null, ai_metadata: { source: "whatsapp_ai", reply_to: "m0" } }), student("m0", 41 * MIN)] });
+    await run();
+    expect(sent()[0]).toContain(FIRST_REPLY_LINE);
+  });
+});
+
+describe("G4: each source link of a two-country answer, at most two", () => {
+  const OTHER = "https://admizzeducation.com/answers/canada-pal-requirement-nepali-students";
+  const THIRD = "https://admizzeducation.com/study-in-germany";
+  const answer = (urls: string[]): ServiceVerdict => ({ ok: true, basis: "kb", answer: ANSWER, sources: urls.map((url) => ({ title: "Page", url })) });
+  it("two pages: both links", async () => {
+    seed();
+    ask.mockResolvedValue(answer([PAGE, OTHER]));
+    await run();
+    expect(sent()).toEqual([`${ANSWER}\n${PAGE}\n${OTHER}\n${FIRST_REPLY_LINE}`]);
+  });
+  it("three pages: two links; the same page twice: one", async () => {
+    seed();
+    ask.mockResolvedValue(answer([PAGE, OTHER, THIRD]));
+    await run();
+    expect(sent()[0]).toContain(OTHER);
+    expect(sent()[0]).not.toContain(THIRD);
+    adapterSend.mockClear();
+    seed();
+    ask.mockResolvedValue(answer([PAGE, PAGE]));
+    await run();
+    expect(sent()).toEqual([`${ANSWER}\n${PAGE}\n${FIRST_REPLY_LINE}`]);
+  });
+});
+
 describe("from the webhook to the reply, with the real timer", () => {
   it("three quick messages get one answer, and the same WhatsApp event twice gets one answer", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });

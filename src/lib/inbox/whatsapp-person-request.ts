@@ -74,13 +74,15 @@ export function acceptedRequestMeta(meta: Meta | null): Meta | null {
 export interface HandOverRequest {
   tenantId: string;
   conversationId: string;
-  reason: "asked_for_person" | "out_of_knowledge";
+  reason: "asked_for_person" | "out_of_knowledge" | "ai_stopped";
   /** The exact cause, when the AI is the one handing over (EDGEX-291). */
   detail?: string;
   /** What the team reads in the alert, after the student's name. */
   teamText: string;
-  /** What the student is told, after the alert has gone out. */
-  studentText: string;
+  /** What the student is told, after the alert has gone out. null = nothing is sent (the AI was stopped; the student need not know). */
+  studentText: string | null;
+  /** Start the "nobody accepted in five minutes" step (default). false = no waiting state, so that step never messages the student. */
+  startFiveMinutes?: boolean;
   /** Only hand over while the AI is still on for this chat. If a person, STOP or anything else got there first, do nothing. */
   onlyWhileAiIsOn?: boolean;
   now?: number;
@@ -109,7 +111,7 @@ export async function handOverToTeam(db: Db, req: HandOverRequest): Promise<Meta
   // A WhatsApp chat lasts forever: the task from an earlier request must not stop this one getting its own.
   const { [CALLBACK_TASK_META_KEY]: _oldTask, ...kept } = conv.meta ?? {};
   void _oldTask;
-  const meta: Meta = { ...kept, needs_human: { at, reason: req.reason, ...(req.detail && { detail: req.detail }) }, [REQUEST_KEY]: { at, state: "waiting" } };
+  const meta: Meta = { ...kept, needs_human: { at, reason: req.reason, ...(req.detail && { detail: req.detail }) }, ...(req.startFiveMinutes === false ? {} : { [REQUEST_KEY]: { at, state: "waiting" } }) };
 
   // One conditional write: only while nobody owns it and it isn't already waiting.
   let write = db
@@ -144,7 +146,7 @@ export async function handOverToTeam(db: Db, req: HandOverRequest): Promise<Meta
     logger.warn({ conversationId, err: err instanceof Error ? err.message : String(err) }, "inbox: the person-request alert failed");
   }
 
-  await sendAutomatic(tenantId, conversationId, req.studentText, req.detail ?? "person_request");
+  if (req.studentText !== null) await sendAutomatic(tenantId, conversationId, req.studentText, req.detail ?? "person_request");
   return meta;
 }
 
