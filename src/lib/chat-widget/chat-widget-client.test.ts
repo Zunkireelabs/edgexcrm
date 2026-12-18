@@ -111,6 +111,46 @@ describe("the welcome and the header", () => {
   });
 });
 
+describe("hand-off asks for the missing details, once (EDGEX-280)", () => {
+  const startHandoff = async (ask: string, contact: Record<string, unknown> = {}) => {
+    load().init({ ...CONFIG, contact: { when: "after", order: ["name", "country", "phone"], ...contact } });
+    click(q(".launcher"));
+    typeAndSend("I'd like to talk to a counselor");
+    await flush();
+    aiReply(101, "Sure, let me connect you.", { zk_ask: ask });
+    await vi.advanceTimersByTimeAsync(6000);
+  };
+  const texts = () => qa(".m.a").map((m) => m.textContent);
+
+  it("name_phone: asks for the name, then the number, with the lead-in line", async () => {
+    await startHandoff("name_phone");
+    expect(texts()).toContain("Before I do, can you share your name and phone number, so the counselor can reach you?");
+    await answer("Your name", "Sita");
+    await vi.advanceTimersByTimeAsync(600);
+    expect(q('select[aria-label="Country code"]')).not.toBeNull(); // the number comes next, without another AI answer
+  });
+
+  it("asks only the field that is missing", async () => {
+    await startHandoff("phone");
+    expect(texts()).toContain("Before I do, can you share your phone number, so the counselor can reach you?");
+    expect(q('input[aria-label="Your name"]')).toBeNull();
+  });
+
+  it("skipping ends it: the number is not asked after a skipped name, and nothing else is asked later", async () => {
+    await startHandoff("name_phone");
+    click(sendBtn("Skip"));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(q('select[aria-label="Country code"]')).toBeNull();
+    expect(qa(".askrow")).toHaveLength(0);
+  });
+
+  it("asks even when the visitor skipped a question earlier (the one exception)", async () => {
+    window.localStorage.setItem("zk-chat:v2:" + INBOX, JSON.stringify({ messages: [], visitor: null, askStopped: true, expiresAt: Date.now() + 1e9 }));
+    await startHandoff("name");
+    expect(q('input[aria-label="Your name"]')).not.toBeNull();
+  });
+});
+
 describe("who a message is from", () => {
   const chatAfter = async () => {
     load().init({ ...CONFIG, contact: { when: "after" } });

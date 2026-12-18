@@ -40,6 +40,26 @@ describe("runAiReply", () => {
     expect(d.markHandoff).not.toHaveBeenCalled();
   });
 
+  it("the counselor row's message always hands over, without asking the AI (EDGEX-280)", async () => {
+    const d = deps({}, state({ lines: [{ author_type: "customer", content_text: "I'd like to talk to a counselor" }] }));
+    expect(await runAiReply(ev, d)).toMatchObject({ done: "handed_over", reason: "asked_for_person" });
+    expect(d.ask).not.toHaveBeenCalled();
+    expect(d.markHandoff).toHaveBeenCalledWith(expect.objectContaining({ reason: "asked_for_person" }));
+  });
+
+  it("a hand-off asks only for the details the chat is missing, once, under the hand-off message", async () => {
+    const needsHuman = { answer: "x", needsHuman: true, reason: "asked_for_person" as const };
+    const unknown = deps({ ask: vi.fn().mockResolvedValue(needsHuman) });
+    await runAiReply(ev, unknown);
+    expect(unknown.sendAi).toHaveBeenCalledWith(expect.objectContaining({ kind: "handoff", ask: "name_phone" }));
+    const known = deps(
+      { ask: vi.fn().mockResolvedValue(needsHuman) },
+      state({ conversation: { provider: "chatwoot", status: "open", ai_autonomy: "autonomous", assignee_type: "unassigned", assigned_to_user_id: null, contact_display_name: "Sita", contact_phone: "+9779800000000" } })
+    );
+    await runAiReply(ev, known);
+    expect(known.sendAi).toHaveBeenCalledWith(expect.not.objectContaining({ ask: expect.anything() }));
+  });
+
   it("sends nothing (and does not even ask the AI) when a rule says skip", async () => {
     for (const st of [
       state({ tenant: { ai_enabled: false, industry_id: "education_consultancy" } }),

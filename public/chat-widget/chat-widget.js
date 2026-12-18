@@ -85,6 +85,8 @@
     unavailableText: "We couldn't reach the team. Please try again.",
   };
 
+  // What the server may tell the widget to ask under a message: the call-back number, or the details a hand-off still needs.
+  var ASK_KINDS = ["whatsapp", "name", "phone", "name_phone"];
   var STORAGE_KEY = "zk-chat:v2";
   var CONN_KEY = "zk-chat:v2:conn";
   var MUTE_KEY = "zk-chat:v2:mute";
@@ -636,7 +638,7 @@
         var sender = attrs && typeof attrs.zk_sender === "string" ? cut(attrs.zk_sender, 40) : "";
         if (sender) out.sender = sender.split(/\s+/)[0];
       }
-      if (attrs && attrs.zk_ask === "whatsapp") out.ask = "whatsapp";
+      if (attrs && typeof attrs.zk_ask === "string" && ASK_KINDS.indexOf(attrs.zk_ask) >= 0) out.ask = attrs.zk_ask;
       if (blocks.length) out.blocks = blocks;
       if (files.length) out.files = files;
       return out;
@@ -1137,6 +1139,8 @@
         ding();
         // "We'll call you back": the server wants a number, so the WhatsApp question comes right under that message.
         if (reply.ask === "whatsapp") askField("phone");
+        // A hand-off that still needs a name and/or number: ask just those, once, even if the visitor skipped a question before.
+        else if (reply.ask === "name" || reply.ask === "phone" || reply.ask === "name_phone") askHandoff(reply.ask === "name_phone" ? ["name", "phone"] : [reply.ask]);
         // A "share your details" card from the AI asks the next question, and so does each AI answer: one question per answer.
         else if (blocks.some(function (b) { return b.type === "lead_form"; })) askNext();
         else if (cfg.contact.when === "after" && (reply.ai === true || !isReal)) window.setTimeout(askNext, 700);
@@ -1177,10 +1181,22 @@
       return state.messages.filter(function (x) { return x.kind === "ask" && x.status === "open"; })[0] || null;
     }
     /** Ask one question as an Admizz AI message with an input under it. Skipped when already known or already open. */
-    function askField(field) {
+    function askField(field, text) {
       if (knownField(field)) return;
       if (state.messages.some(function (x) { return x.kind === "ask" && x.field === field && x.status === "open"; })) return;
-      pushMessage({ from: "agent", kind: "ask", field: field, status: "open", ai: true, text: askText(field) });
+      pushMessage({ from: "agent", kind: "ask", field: field, status: "open", ai: true, text: text || askText(field) });
+    }
+    var HANDOFF_ASK_TEXT = {
+      name_phone: "Before I do, can you share your name and phone number, so the counselor can reach you?",
+      name: "Before I do, can you share your name?",
+      phone: "Before I do, can you share your phone number, so the counselor can reach you?",
+    };
+    /** The hand-off asks for the details it still needs, one at a time, and only once: skipping ends it (the visitor is connected anyway). */
+    function askHandoff(fields) {
+      var todo = fields.filter(function (f) { return !knownField(f); });
+      if (!todo.length) return;
+      state.handoffQueue = todo.slice(1);
+      askField(todo[0], HANDOFF_ASK_TEXT[todo.length === 2 ? "name_phone" : todo[0]]);
     }
     /** The next question not yet answered or skipped. Nothing once the visitor skipped one (except the hand-off ask). */
     function askNext() {
@@ -1212,6 +1228,9 @@
         renderMessages();
       }
       save();
+      var queued = value && state.handoffQueue && state.handoffQueue.length ? state.handoffQueue.shift() : null;
+      if (!value) state.handoffQueue = [];
+      if (queued) window.setTimeout(function () { askField(queued); }, 450);
     }
     /** The question and its input. Re-drawn with every message, so what is typed is kept in m.draft. */
     function askView(m) {
