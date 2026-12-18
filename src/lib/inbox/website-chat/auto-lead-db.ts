@@ -3,6 +3,7 @@ import type { createServiceClient } from "@/lib/supabase/server";
 import { logger } from "@/lib/logger";
 import { resolveLeadPipelineAndStage } from "@/lib/leads/pipeline-resolution";
 import { canonicalizeDestinationsForTenant } from "@/lib/leads/destination-catalog";
+import { enterIntakeStage, runNewLeadSideEffects } from "@/lib/leads/new-lead-side-effects";
 import type { AutoLeadDeps } from "./auto-lead";
 
 type Db = Awaited<ReturnType<typeof createServiceClient>>;
@@ -46,7 +47,35 @@ export function websiteChatLeadDeps(db: Db, tenantId: string, conversationId: st
         })
         .select("id")
         .single();
-      if (!error && lead) return (lead as { id: string }).id;
+      if (!error && lead) {
+        const leadId = (lead as { id: string }).id;
+        // Only a lead made here (not one found by the idempotency key below, not an existing one linked) gets the form-lead side effects.
+        try {
+          const listId = (intake as { id: string } | null)?.id ?? null;
+          const { data: tenant } = await db.from("tenants").select("industry_id").eq("id", tenantId).maybeSingle();
+          await enterIntakeStage(db, { tenantId, industryId: (tenant as { industry_id?: string | null } | null)?.industry_id, leadId, listId, log: logger });
+          runNewLeadSideEffects(db, {
+            tenantId,
+            leadId,
+            assignedTo: null,
+            firstName: fields.first_name,
+            lastName: fields.last_name ?? null,
+            email: fields.email ?? null,
+            phone: fields.phone ?? null,
+            stageId: resolved.stageId,
+            listId,
+            source: "Website / Chat",
+            intakeSource: fields.intake_source ?? null,
+            intakeMedium: fields.intake_medium ?? null,
+            audit: { changes: { source: { old: null, new: "website_chat" } } },
+            eventPayload: { source: "website_chat", conversation_id: conversationId },
+            log: logger,
+          });
+        } catch (err) {
+          logger.warn({ conversationId, err: err instanceof Error ? err.message : String(err) }, "Website chat lead side effects failed (non-fatal)");
+        }
+        return leadId;
+      }
       if (error?.code === "23505") {
         const { data: existing } = await db.from("leads").select("id").eq("tenant_id", tenantId).eq("idempotency_key", key).is("deleted_at", null).maybeSingle();
         if (existing) return (existing as { id: string }).id;
