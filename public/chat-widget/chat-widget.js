@@ -30,20 +30,17 @@
     // The AI's name, shown on its messages and in the header. Counselors show their own first name (or counselorName).
     aiName: "Admizz AI",
     counselorName: "Admizz counselor",
-    // ONE line when the chat opens. "" = none.
-    welcome: "Hi! I'm Admizz AI. Ask me anything about studying abroad.",
-    // The "Ask us anything" box at the bottom of Home. (Older sites may still pass startCard / topicsTitle: they are ignored on Home.)
-    askCard: { title: "Ask us anything", sub: "Pick a popular topic or type your own question", placeholder: "Type your question…" },
-    team: [{ initials: "A", color: "#31429C" }],
+    // The line under the greeting on the opening screen.
+    hint: "Ask us anything, or choose a topic below.",
+    // The last row of the opening screen. Tapping it sends `message` as the visitor and starts the hand-off to a counselor.
+    counselor: { title: "Talk to a counselor", sub: "We'll connect you with our team", message: "I'd like to talk to a counselor" },
     agent: { name: "Admizz AI", initials: "AI" },
     online: true,
     onlineTitle: "Online",
-    onlineSub: "",
     offlineTitle: "Away",
-    offlineSub: "Leave a message and we'll reply as soon as we can",
+    // Starter topics on the opening screen: a plain string, or { title, sub, icon, message } (icon: cap, bank, globe, award, doc, user).
     topics: [],
-    link: null, // { label, sub, url }: one highlighted action at the top of Home, for example "Book a consultation"
-    composerPlaceholder: "Write a message…",
+    composerPlaceholder: "Type your message…",
     // A short soft sound when a team member's reply arrives (real connections only), with a mute button in the chat header that the
     // visitor's browser remembers. It plays only while the page is open and visible, and only after the visitor has clicked something,
     // because browsers block sound before that. enabled: false removes the sound and the button.
@@ -53,10 +50,10 @@
     guide: {
       // Right after the contact form (when the form comes first and no question was typed yet).
       afterDetails: "",
-      // Tappable topics under that message (the same list as the home screen). false = none.
+      // Tappable topics under that message (the same list as the opening screen). false = none.
       topics: true,
       // Hint inside the message box while waiting for the first question.
-      composerHint: "Ask your question here…",
+      composerHint: "Type your question…",
       // There is no "after send" line any more: EdgeX sends the one holding message itself, so a site-set guide.afterSend is ignored.
     },
     // The short contact form that gives the team a way to reach the visitor (it becomes a lead).
@@ -159,10 +156,12 @@
     close: ["M6 6l12 12M18 6L6 18"],
     arrow: ["M5 12h14M13 6l6 6-6 6"],
     chevron: ["M9 6l6 6-6 6"],
-    back: ["M15 5l-7 7 7 7"],
-    home: ["M4 11l8-7 8 7v9H4z"],
-    msgs: ["M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"],
-    link: ["M7 3v4M17 3v4M3.5 9h17M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"],
+    cap: ["M22 10v6M2 10l10-5 10 5-10 5z", "M6 12v5c3 3 9 3 12 0v-5"],
+    bank: ["M3 22h18M6 18v-7M10 18v-7M14 18v-7M18 18v-7", "M12 2 20 7H4z"],
+    globe: ["M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z", "M3 12h18", "M12 3a14 14 0 0 1 0 18 14 14 0 0 1 0-18z"],
+    award: ["M12 15a6 6 0 1 0 0-12 6 6 0 0 0 0 12z", "M8.5 14 7 22l5-3 5 3-1.5-8"],
+    doc: ["M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z", "M14 3v5h5", "M9 13h6M9 17h6"],
+    user: ["M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2", "M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"],
     soundOn: ["M11 5L6 9H3v6h3l5 4V5z", "M15.5 8.5a5 5 0 0 1 0 7", "M18.5 6a9 9 0 0 1 0 12"],
     soundOff: ["M11 5L6 9H3v6h3l5 4V5z", "M16 9l5 6M21 9l-5 6"],
     expand: ["M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z", "M15 5v14"],
@@ -183,6 +182,18 @@
   /** Puts the visitor's name into a guidance text: "Thanks{name}!" becomes "Thanks, Sneha!" or "Thanks!". */
   function fill(text, name) {
     return String(text).replace("{name}", name ? ", " + name : "");
+  }
+
+  /** Starter topics as { title, sub, icon, message }. A plain string is a title that is also the message. */
+  function normalizeTopics(list) {
+    return (Array.isArray(list) ? list : [])
+      .map(function (t) {
+        if (typeof t === "string") return { title: t, sub: "", icon: "", message: t };
+        if (!t || typeof t.title !== "string") return null;
+        return { title: t.title, sub: t.sub || "", icon: t.icon || "", message: t.message || t.title };
+      })
+      .filter(Boolean)
+      .slice(0, 6);
   }
 
   function uid() {
@@ -769,55 +780,40 @@
       // the round bubble would sit on top of the send button in the wide window, so it is hidden while expanded and open (the header has its own close button)
       ".zk.expanded.open .launcher{display:none}",
       ".tbtns{display:flex;align-items:center;gap:8px}",
-      // wide window (desktop): plain background; the Home content (booking card, ask box) and the hero text sit in a centred 720px column, the hero color stays full width
-      "@media (min-width:668px){.zk.expanded .panel{background:" + CHAT_BG + "}.zk.expanded .list{background:transparent}",
-      ".zk.expanded .hero{padding-left:max(22px,calc((100% - 720px) / 2 + 6px));padding-right:max(22px,calc((100% - 720px) / 2 + 6px))}.zk.expanded .home{padding-left:max(16px,calc((100% - 720px) / 2));padding-right:max(16px,calc((100% - 720px) / 2))}}",
+      // wide window (desktop): plain background; the header is slim, and the messages, starters and message box sit in a centred 720px column
+      "@media (min-width:668px){.zk.expanded .panel{background:" + CHAT_BG + "}",
+      ".zk.expanded .hero,.zk.expanded .hero.slim{padding:16px 18px 16px max(22px,calc((100% - 720px) / 2 + 6px));padding-right:max(18px,calc((100% - 720px) / 2 + 6px))}.zk.expanded .hero h2,.zk.expanded .hero .hsub{display:none}",
+      ".zk.expanded .msgs{padding-left:max(14px,calc((100% - 720px) / 2));padding-right:max(14px,calc((100% - 720px) / 2))}.zk.expanded .composer{padding-left:max(12px,calc((100% - 720px) / 2));padding-right:max(12px,calc((100% - 720px) / 2))}",
+      ".zk.expanded .tl{display:none}.zk.expanded .welcome{display:flex}}",
       // phones: the panel is already full screen, so there is no expand button and the expanded class changes nothing (these rules come last and win)
       "@media (max-width:667px){.panel,.zk.expanded .panel,.zk.expanded.open .panel{right:0;left:0;top:0;bottom:0;width:100%;height:100%;border-radius:0;transform:none}.zk.open .launcher{display:none}.xpand,.backdrop{display:none!important}}",
       "@media (prefers-reduced-motion:reduce){.panel,.zk.open .panel,.launcher,.backdrop,.zk.expanded.open .backdrop{transition:none}.typing i{animation:none}}",
-      // home
-      ".hero{background:linear-gradient(160deg,var(--primary) 0%,var(--primary2) 100%);color:#fff;padding:20px 22px 66px;position:relative;overflow:hidden;flex:none}",
+      // opening screen
+      ".hero{background:linear-gradient(160deg,var(--primary) 0%,var(--primary2) 100%);color:#fff;padding:20px 22px 22px;position:relative;overflow:hidden;flex:none}",
       ".hero:after{content:'';position:absolute;right:-60px;top:-50px;width:200px;height:200px;border-radius:50%;background:radial-gradient(circle,rgba(253,237,34,.20),rgba(253,237,34,0) 68%);pointer-events:none}",
       ".hero>*{position:relative;z-index:1}",
-      ".top{display:flex;align-items:center;justify-content:space-between;margin-bottom:22px;min-height:30px}",
-      ".top img{height:26px;display:block;max-width:60%}.top .name{font-weight:700;font-size:16px}",
+      ".top{display:flex;align-items:center;justify-content:space-between;min-height:30px}",
+      ".top img{height:30px;display:block;max-width:60%}.top .name{font-weight:700;font-size:16px}",
       ".xbtn{width:32px;height:32px;border-radius:50%;background:rgba(255,255,255,.16);color:#fff;display:flex;align-items:center;justify-content:center}.xbtn:hover{background:rgba(255,255,255,.26)}",
-      ".hero h2{font-size:26px;line-height:1.15;font-weight:700;letter-spacing:-.2px}",
-      ".team{display:flex;align-items:center;gap:10px;margin-top:16px}",
-      ".stack{display:flex}.stack span{width:30px;height:30px;border-radius:50%;border:2px solid var(--primary);margin-left:-8px;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;color:#fff}.stack span:first-child{margin-left:0}",
-      ".team small{font-size:12px;line-height:1.3;color:rgba(255,255,255,.9)}.team small b{display:block;font-weight:600}",
-      ".dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--green);margin-right:6px;vertical-align:middle}.dot.off{background:#9AA3B5}",
-      // the body color starts below the 40px that the booking card overlaps on the hero; the ask box is pushed to the bottom (above the tabs)
-      ".home{flex:1;overflow-y:auto;padding:0 16px 12px;margin-top:-40px;position:relative;z-index:2;display:flex;flex-direction:column;background:linear-gradient(to bottom,transparent 40px," + CHAT_BG + " 40px)}.home>*{flex:none}",
-      ".arrow{width:38px;height:38px;border-radius:50%;background:var(--primary);color:var(--accent);display:flex;align-items:center;justify-content:center;flex:none}",
-      ".chips{display:flex;flex-wrap:wrap;gap:8px}",
-      ".chip{font-size:12.5px;font-weight:600;color:var(--primary);background:#EEF1FB;border:0;border-radius:99px;padding:7px 13px;transition:background .15s}.chip:hover{background:#DDE3F7}",
-      ".linkrow{display:flex;align-items:center;gap:12px;background:#fff;border-radius:18px;padding:14px 16px;text-decoration:none;color:inherit;box-shadow:0 10px 28px rgba(0,19,83,.14),0 0 0 1px rgba(0,19,83,.05);transition:transform .15s ease,box-shadow .15s ease}.linkrow:hover{transform:translateY(-2px);box-shadow:0 14px 32px rgba(0,19,83,.18),0 0 0 1px rgba(0,19,83,.06)}",
-      ".linkrow i{width:34px;height:34px;border-radius:10px;background:var(--accent);color:var(--primary);display:flex;align-items:center;justify-content:center;flex:none}",
-      ".linkrow .lt{flex:1;min-width:0}.linkrow b{display:block;font-size:14px}.linkrow small{font-size:12px;color:var(--mute)}.linkrow .chev{color:#9AA3B5;display:flex;flex:none}",
-      ".ask{margin-top:auto;padding-top:16px}.ask>div.box{background:#fff;border:1px solid var(--line);border-radius:16px;padding:16px;box-shadow:0 4px 16px rgba(0,19,83,.07)}",
-      ".ask b{display:block;font-size:15.5px}.ask .sub{display:block;font-size:12.5px;color:var(--mute);margin-top:2px}.ask .chips{margin-top:12px}",
-      ".askin{display:flex;align-items:center;gap:8px;margin-top:12px;background:#F2F4FB;border-radius:99px;padding:4px 4px 4px 14px}",
-      ".askin input{flex:1;min-width:0;border:0;background:transparent;font:inherit;font-size:13.5px;color:var(--ink);padding:7px 0;outline:0}.askin input::placeholder{color:#8B94A8}",
-      ".askin .arrow{width:34px;height:34px;transition:opacity .15s}.askin .arrow[disabled]{opacity:.45;cursor:default}",
-      // bottom nav + footer
-      ".nav{display:flex;border-top:1px solid var(--line);background:#fff;flex:none}",
-      ".nav button{flex:1;padding:9px 0 6px;text-align:center;font-size:11px;font-weight:600;color:#8B94A8;display:flex;flex-direction:column;align-items:center;gap:2px}.nav button.on{color:var(--primary)}",
+      ".hero h2{font-size:26px;line-height:1.15;font-weight:700;letter-spacing:-.2px;margin-top:18px}.hsub{font-size:13px;color:rgba(255,255,255,.82);margin-top:8px}",
+      ".hero.slim{padding:16px 18px 16px 22px}.hero.slim h2,.hero.slim .hsub{display:none}",
+      ".msgs.opening{justify-content:flex-start;padding-top:12px;padding-bottom:12px}",
+      ".starts{flex:1;display:flex;flex-direction:column;min-height:0}",
+      ".tl{background:#fff;border:1px solid var(--line);border-radius:16px;overflow:hidden;flex:1;display:flex;flex-direction:column;box-shadow:0 1px 3px rgba(0,19,83,.05)}",
+      ".tr{display:flex;align-items:center;gap:12px;padding:9px 14px;border-top:1px solid #EEF0F6;flex:1 1 auto;min-height:46px;width:100%;transition:background .15s}.tr:first-child{border-top:0}.tr:hover{background:var(--soft)}",
+      ".tr i,.tc i{width:30px;height:30px;border-radius:10px;background:#EEF1FB;color:var(--primary);display:flex;align-items:center;justify-content:center;flex:none}",
+      ".tr span{flex:1;min-width:0}.tr b{display:block;font-size:13px;font-weight:600}.tr small{display:block;font-size:11.5px;color:var(--mute)}.tr em{color:#A8AFBF;display:flex}",
+      ".cta i{background:var(--accent)}",
+      ".welcome{display:none;flex:1;flex-direction:column;justify-content:center;gap:22px}",
+      ".welcome h2{font-size:28px;font-weight:700;letter-spacing:-.3px;color:var(--primary);text-align:center;line-height:1.2}.welcome p{color:var(--mute);text-align:center;margin-top:-14px;font-size:14px}",
+      ".tg{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}",
+      ".tc{background:#fff;border:1px solid var(--line);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:3px;box-shadow:0 1px 3px rgba(0,19,83,.05);transition:background .15s}.tc:hover{background:var(--soft)}.tc i{width:34px;height:34px;margin-bottom:6px}",
+      ".tc b{display:block;font-size:14px;font-weight:600}.tc small{display:block;font-size:12px;color:var(--mute)}",
+      ".tc.cta{grid-column:1/-1;flex-direction:row;align-items:center;gap:12px;padding:13px 16px}.tc.cta i{margin:0}.tc.cta span{flex:1}",
+      "@media (max-width:667px){.tr{padding:14px}}",
       ".pw{text-align:center;font-size:10.5px;color:#9AA3B5;padding:0 0 9px;background:#fff;flex:none}",
-      // messages list tab
-      ".list{flex:1;overflow-y:auto;padding:20px 16px;background:#fff}",
-      ".list h3{font-size:20px;font-weight:700;color:var(--ink);margin:2px 4px 14px}",
-      ".convo{width:100%;display:flex;align-items:center;gap:12px;background:var(--soft);border-radius:16px;padding:13px 14px}.convo:hover{background:#EEF0FB}",
       ".av{width:38px;height:38px;border-radius:50%;background:var(--accent);color:var(--primary);font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center;flex:none;position:relative}",
-      ".av.on:after{content:'';position:absolute;right:-1px;bottom:-1px;width:11px;height:11px;border-radius:50%;background:var(--green);border:2px solid #fff}",
-      ".convo b{display:block;font-size:13.5px}.convo small{display:block;font-size:12px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:230px}",
-      ".empty{text-align:center;color:var(--mute);padding:40px 20px}.empty b{display:block;color:var(--ink);font-size:15px;margin-bottom:4px}",
-      ".btn{display:inline-block;margin-top:14px;background:var(--primary);color:#fff;font-weight:700;font-size:13px;padding:10px 18px;border-radius:99px}",
       // chat
-      ".bar{background:linear-gradient(160deg,var(--primary),var(--primary2));color:#fff;padding:14px 14px 14px 10px;display:flex;align-items:center;gap:8px;flex:none}",
-      ".bar .iconbtn{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff}.bar .iconbtn:hover{background:rgba(255,255,255,.16)}",
-      ".bar .av{border:2px solid rgba(255,255,255,.0)}.bar .av.on:after{border-color:var(--primary)}",
-      ".bar b{display:block;font-size:14.5px}.bar small{font-size:11.5px;opacity:.88}.bar .grow{flex:1;min-width:0}",
       ".msgs{flex:1;overflow-y:auto;background:" + CHAT_BG + ";padding:16px 14px;display:flex;flex-direction:column;gap:10px;scroll-behavior:smooth}",
       ".day{align-self:center;font-size:11px;color:#8B94A8;font-weight:600}",
       ".row{display:flex;align-items:flex-end;gap:8px}.row.v{justify-content:flex-end}",
@@ -964,10 +960,11 @@
       btn.setAttribute("aria-label", muted ? cfg.sound.unmuteLabel : cfg.sound.muteLabel);
       btn.setAttribute("aria-pressed", String(muted));
       btn.textContent = "";
-      btn.appendChild(svg(muted ? ICON.soundOff : ICON.soundOn, 18));
+      btn.appendChild(svg(muted ? ICON.soundOff : ICON.soundOn, 15));
     }
 
-    var state = { open: false, view: "home", messages: [], typing: false, quick: [], visitor: null, unread: false, pending: null };
+    var topics = normalizeTopics(cfg.topics);
+    var state = { open: false, view: "chat", messages: [], typing: false, quick: [], visitor: null, unread: false, pending: null };
     // Kept in this browser for 7 days (localStorage, shared by every tab), per inbox, so a new tab continues the same chat.
     var storeKey = STORAGE_KEY + (cfg.connection && cfg.connection.inbox ? ":" + cfg.connection.inbox : "");
     var savedChat = readKept(storeKey, STORAGE_KEY);
@@ -1002,6 +999,7 @@
     zk.appendChild(live);
 
     var msgsEl = null;
+    var heroEl = null;
     var inputEl = null;
     var sendBtn = null;
 
@@ -1148,7 +1146,7 @@
     function guideAfterDetails() {
       if (!isReal || cfg.contact.when !== "before" || !cfg.guide.afterDetails) return;
       if (state.messages.some(function (x) { return x.guide === "afterDetails"; })) return;
-      state.quick = cfg.guide.topics === false ? [] : (cfg.topics || []).slice(0, 6);
+      state.quick = cfg.guide.topics === false ? [] : topics.map(function (t) { return t.message; });
       pushMessage({ from: "agent", kind: "text", guide: "afterDetails", text: fill(cfg.guide.afterDetails, state.visitor && state.visitor.name) });
     }
 
@@ -1289,143 +1287,64 @@
     // ----- views
     function render() {
       panel.textContent = "";
-      msgsEl = inputEl = sendBtn = null;
-      if (state.view === "chat") renderChat();
-      else if (state.view === "messages") renderMessagesTab();
-      else renderHome();
+      msgsEl = inputEl = sendBtn = heroEl = null;
+      renderChat();
     }
 
-    function teamLine() {
-      return el("div", { class: "team" }, [
-        el("div", { class: "stack" }, cfg.team.map(function (t) { return el("span", { style: "background:" + t.color, text: t.initials }); })),
-        el("small", null, [
-          el("b", null, [el("span", { class: "dot" + (cfg.online ? "" : " off") }), cfg.online ? cfg.onlineTitle : cfg.offlineTitle]),
-          cfg.online ? cfg.onlineSub : cfg.offlineSub,
+    /** The opening screen is shown until the first message exists. */
+    function isOpening() {
+      return state.messages.length === 0;
+    }
+
+    /** The starter topics and the counselor row, drawn twice: a list (small window, phone) and cards (wide window). CSS shows one. */
+    function startersView() {
+      var rows = topics.map(function (t) { return { title: t.title, sub: t.sub, icon: ICON[t.icon] || ICON.chat, go: function () { sendVisitor(t.message); } }; });
+      var c = cfg.counselor;
+      var counselor = c && c.title ? { title: c.title, sub: c.sub || "", icon: ICON.user, cta: true, go: function () { sendVisitor(c.message || c.title); } } : null;
+      var all = rows.concat(counselor ? [counselor] : []);
+      function item(cls, r, size) {
+        return el("button", { type: "button", class: cls + (r.cta ? " cta" : ""), onclick: r.go }, [
+          el("i", null, [svg(r.icon, size)]),
+          el("span", null, [el("b", { text: r.title }), r.sub ? el("small", { text: r.sub }) : null]),
+          cls === "tr" ? el("em", { "aria-hidden": "true" }, [svg(ICON.chevron, 15)]) : null,
+        ]);
+      }
+      return el("div", { class: "starts" }, [
+        all.length ? el("div", { class: "tl" }, all.map(function (r) { return item("tr", r, 17); })) : null,
+        el("div", { class: "welcome" }, [
+          el("h2", { text: cfg.greeting }),
+          cfg.hint ? el("p", { text: cfg.hint }) : null,
+          el("div", { class: "tg" }, all.map(function (r) { return item("tc", r, 18); })),
         ]),
       ]);
     }
 
-    function footer(active) {
-      return [
-        el("nav", { class: "nav", "aria-label": "Chat sections" }, [
-          el("button", { type: "button", class: active === "home" ? "on" : "", "aria-current": active === "home" ? "page" : null, onclick: function () { setView("home"); } }, [svg(ICON.home, 20), "Home"]),
-          el("button", { type: "button", class: active === "messages" ? "on" : "", "aria-current": active === "messages" ? "page" : null, onclick: function () { setView("messages"); } }, [svg(ICON.msgs, 20), "Messages"]),
-        ]),
-        el("div", { class: "pw", text: "Powered by " + cfg.poweredBy }),
-      ];
-    }
-
-    function renderHome() {
-      var b = cfg.brand;
-      panel.appendChild(
-        el("div", { class: "hero" }, [
-          el("div", { class: "top" }, [
-            b.logo ? el("img", { src: b.logo, alt: b.name }) : el("span", { class: "name", text: b.name }),
-            el("div", { class: "tbtns" }, [
-              expandBtn("xbtn", 14),
-              el("button", { type: "button", class: "xbtn", "aria-label": "Close chat", onclick: close }, [svg(ICON.close, 14)]),
-            ]),
-          ]),
-          el("h2", { text: cfg.greeting }),
-          teamLine(),
-        ])
-      );
-      var home = el("div", { class: "home" });
-      if (cfg.link && cfg.link.url) {
-        home.appendChild(
-          el("a", { class: "linkrow", href: cfg.link.url, target: "_blank", rel: "noopener" }, [
-            el("i", null, [svg(ICON.link, 17)]),
-            el("div", { class: "lt" }, [el("b", { text: cfg.link.label }), el("small", { text: cfg.link.sub || "" })]),
-            el("span", { class: "chev", "aria-hidden": "true" }, [svg(ICON.chevron, 18)]),
-          ])
-        );
-      }
-      var ac = cfg.askCard;
-      var askInput = el("input", { type: "text", "aria-label": ac.title, placeholder: ac.placeholder, maxlength: "2000", autocomplete: "off" });
-      var askBtn = el("button", { type: "button", class: "arrow", "aria-label": "Send message", disabled: true }, [svg(ICON.arrow, 16)]);
-      // Same path as the chat composer's send: open the chat, then sendVisitor (details-card gate, retry, token refresh all live there).
-      function askSubmit() {
-        var v = askInput.value;
-        if (!v.trim()) return;
-        setView("chat");
-        sendVisitor(v);
-        focusChat(); // the details form's first field when it is needed, else the message box
-      }
-      askInput.addEventListener("input", function () { askBtn.disabled = !askInput.value.trim(); });
-      askInput.addEventListener("keydown", function (e) {
-        if (e.key === "Enter" && !e.isComposing) {
-          e.preventDefault();
-          askSubmit();
-        }
-      });
-      askBtn.addEventListener("click", askSubmit);
-      home.appendChild(
-        el("div", { class: "ask" }, [
-          el("div", { class: "box" }, [
-            el("b", { text: ac.title }),
-            el("span", { class: "sub", text: ac.sub }),
-            cfg.topics.length
-              ? el("div", { class: "chips" }, cfg.topics.map(function (t) {
-                  return el("button", { type: "button", class: "chip", text: t, onclick: function () { setView("chat"); sendVisitor(t); } });
-                }))
-              : null,
-            el("div", { class: "askin" }, [askInput, askBtn]),
-          ]),
-        ])
-      );
-      panel.appendChild(home);
-      footer("home").forEach(function (n) { panel.appendChild(n); });
-    }
-
-    function renderMessagesTab() {
-      var list = el("div", { class: "list" }, [el("h3", { text: "Messages" })]);
-      var last = state.messages.filter(function (m) { return m.kind === "text"; }).slice(-1)[0];
-      if (last) {
-        list.appendChild(
-          el("button", { type: "button", class: "convo", onclick: function () { setView("chat"); } }, [
-            el("div", { class: "av" + (cfg.online ? " on" : ""), text: cfg.agent.initials }),
-            el("div", { style: "min-width:0" }, [el("b", { text: cfg.agent.name }), el("small", { text: (last.from === "visitor" ? "You: " : "") + last.text })]),
-          ])
-        );
-      } else {
-        list.appendChild(
-          el("div", { class: "empty" }, [
-            el("b", { text: "No messages yet" }),
-            "Start a conversation and your messages will show up here.",
-            el("div", null, [el("button", { type: "button", class: "btn", text: "Start a conversation", onclick: function () { setView("chat"); } })]),
-          ])
-        );
-      }
-      panel.appendChild(list);
-      footer("messages").forEach(function (n) { panel.appendChild(n); });
-    }
-
     function renderChat() {
-      panel.appendChild(
-        el("div", { class: "bar" }, [
-          el("button", { type: "button", class: "iconbtn", "aria-label": "Back", onclick: function () { setView("home"); } }, [svg(ICON.back, 20)]),
-          el("div", { class: "av" + (cfg.online ? " on" : ""), text: "AI" }),
-          el("div", { class: "grow" }, [
-            el("b", { text: cfg.aiName }),
-            el("small", { text: cfg.online ? cfg.onlineTitle : cfg.offlineTitle }),
+      heroEl = el("div", { class: "hero" }, [
+        el("div", { class: "top" }, [
+          cfg.brand.logo ? el("img", { src: cfg.brand.logo, alt: cfg.brand.name }) : el("span", { class: "name", text: cfg.brand.name }),
+          el("div", { class: "tbtns" }, [
+            soundOn
+              ? el(
+                  "button",
+                  {
+                    type: "button",
+                    class: "xbtn",
+                    "aria-label": muted ? cfg.sound.unmuteLabel : cfg.sound.muteLabel,
+                    "aria-pressed": String(muted),
+                    onclick: function (e) { toggleSound(e.currentTarget); },
+                  },
+                  [svg(muted ? ICON.soundOff : ICON.soundOn, 15)]
+                )
+              : null,
+            expandBtn("xbtn", 14),
+            el("button", { type: "button", class: "xbtn", "aria-label": "Close chat", onclick: close }, [svg(ICON.close, 14)]),
           ]),
-          soundOn
-            ? el(
-                "button",
-                {
-                  type: "button",
-                  class: "iconbtn",
-                  "aria-label": muted ? cfg.sound.unmuteLabel : cfg.sound.muteLabel,
-                  "aria-pressed": String(muted),
-                  onclick: function (e) { toggleSound(e.currentTarget); },
-                },
-                [svg(muted ? ICON.soundOff : ICON.soundOn, 18)]
-              )
-            : null,
-          expandBtn("iconbtn", 18),
-          el("button", { type: "button", class: "iconbtn", "aria-label": "Close chat", onclick: close }, [svg(ICON.close, 18)]),
-        ])
-      );
+        ]),
+        el("h2", { text: cfg.greeting }),
+        cfg.hint ? el("p", { class: "hsub", text: cfg.hint }) : null,
+      ]);
+      panel.appendChild(heroEl);
       msgsEl = el("div", { class: "msgs", role: "log", "aria-label": "Conversation" });
       panel.appendChild(msgsEl);
 
@@ -1455,14 +1374,6 @@
       panel.appendChild(el("div", { class: "composer" }, [inputEl, sendBtn]));
       panel.appendChild(el("div", { class: "pw", text: "Powered by " + cfg.poweredBy }));
 
-      if (!state.messages.length) {
-        // A short welcome so the screen is never empty.
-        // One short line, from Admizz AI. Nothing else is said until the visitor writes.
-        if (cfg.welcome) {
-          state.messages.push({ id: uid(), ts: Date.now(), from: "agent", kind: "text", ai: true, text: cfg.welcome });
-          save();
-        }
-      }
       if (needsDetails()) ensureDetailsCard();
       renderMessages();
       refreshComposer();
@@ -1481,6 +1392,13 @@
       if (!msgsEl) return;
       var nearBottom = msgsEl.scrollHeight - msgsEl.scrollTop - msgsEl.clientHeight < 80;
       msgsEl.textContent = "";
+      var opening = isOpening();
+      msgsEl.classList.toggle("opening", opening);
+      if (heroEl) heroEl.classList.toggle("slim", !opening);
+      if (opening) {
+        msgsEl.appendChild(startersView());
+        return;
+      }
       msgsEl.appendChild(el("div", { class: "day", text: "Today" }));
       state.messages.forEach(function (m, i) {
         if (m.kind === "details") return msgsEl.appendChild(detailsCard(m));

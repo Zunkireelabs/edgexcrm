@@ -17,11 +17,8 @@ const root = () => document.getElementById("zk-chat-host")!.shadowRoot!;
 const q = <T extends Element>(sel: string) => root().querySelector(sel) as T | null;
 const qa = <T extends Element>(sel: string) => Array.from(root().querySelectorAll(sel)) as T[];
 const click = (el: Element | null) => (el as HTMLElement).click();
-// The Home screen has no "Start a conversation" card any more: open the chat from the Messages tab (its button, or the existing conversation).
-const openChat = () => {
-  click(root().querySelectorAll(".nav button")[1] ?? null);
-  click(q(".convo") ?? q(".btn"));
-};
+// The widget opens straight into the chat (EDGEX-280: no Home or Messages screen), so there is nothing to click.
+const openChat = () => {};
 const text = () => root().textContent ?? "";
 
 const INBOX = "AbCdEfGhIjKlMnOpQrStUvWx";
@@ -84,8 +81,6 @@ function typeAndSend(t: string) {
 async function chat(first = "Hello") {
   load().init(CONFIG);
   click(q(".launcher"));
-  click(root().querySelectorAll(".nav button")[1] ?? null);
-  click(q(".convo") ?? q(".btn"));
   for (const [sel, v] of [['input[aria-label="Your name"]', "Sneha"], ['input[aria-label="WhatsApp number"]', "9800000000"], ['input[aria-label="Email"]', "s@example.com"]] as const) {
     const el = q<HTMLInputElement>(sel);
     if (el) el.value = v;
@@ -104,8 +99,6 @@ function reload() {
 /** After a reload the widget starts on the home view: open the bubble and go to the conversation. */
 function reopenChat() {
   click(q(".launcher"));
-  click(root().querySelectorAll(".nav button")[1] ?? null);
-  click(q(".convo") ?? q(".btn"));
 }
 const reply = (id: number, content: string | null, extra: Partial<Msg> = {}) => thread.push({ id, message_type: 1, content, ...extra });
 
@@ -349,21 +342,6 @@ describe("is the team in? (status check)", () => {
     await flush();
     expect(statusCalls()).toHaveLength(1);
   });
-  it("online:false shows the away header from the start", async () => {
-    statusReply = { status: 200, json: { data: { online: false } } };
-    load().init(CONFIG);
-    click(q(".launcher"));
-    await flush();
-    const away = text();
-    statusReply = { status: 200, json: { data: { online: true } } };
-    document.body.innerHTML = "";
-    delete (window as unknown as { ZunkireeChat?: unknown }).ZunkireeChat;
-    window.localStorage.clear();
-    load().init(CONFIG);
-    click(q(".launcher"));
-    await flush();
-    expect(away).not.toBe(text());
-  });
   it("a failed or odd answer keeps the default and does not throw", async () => {
     for (const r of [{ status: 500, json: {} }, { status: 200, json: { data: { online: "yes" } } }, { status: 200, json: "junk" }]) {
       statusReply = r;
@@ -452,7 +430,7 @@ describe("range_slider (the yearly budget)", () => {
 describe("expand button (wide window, every screen)", () => {
   const zk = () => q<HTMLElement>(".zk")!;
   const KEY = "zk-chat:v2:expanded";
-  it("the home hero has it, left of the close button; clicking toggles the class, aria-pressed, label and saved key", () => {
+  it("the opening header has it, left of the close button; clicking toggles the class, aria-pressed, label and saved key", () => {
     load().init(CONFIG);
     click(q(".launcher"));
     const btns = qa<HTMLButtonElement>(".hero .tbtns button");
@@ -469,17 +447,16 @@ describe("expand button (wide window, every screen)", () => {
     expect(zk().classList.contains("expanded")).toBe(false);
     expect(window.localStorage.getItem(KEY)).toBe("0");
   });
-  it("the chat header has it too, left of the close button, and the two stay in step; the conversation is untouched", async () => {
+  it("the chat header has it too, left of the close button, and the conversation is untouched", async () => {
     await chat();
-    const btns = Array.from(q(".bar")!.querySelectorAll("button"));
+    const btns = qa<HTMLButtonElement>(".hero .tbtns button");
     const xi = btns.findIndex((b) => b.classList.contains("xpand"));
     expect(xi).toBeGreaterThan(-1);
     expect(btns[xi + 1].getAttribute("aria-label")).toBe("Close chat");
+    expect(q(".hero")!.classList.contains("slim")).toBe(true);
     click(btns[xi]);
     expect(zk().classList.contains("expanded")).toBe(true);
     expect(text()).toContain("Hello");
-    click(q('.bar [aria-label="Back"]'));
-    expect(zk().classList.contains("expanded")).toBe(true); // expanded applies on the home screen too
     expect(q(".hero .xpand")!.getAttribute("aria-pressed")).toBe("true");
   });
   it("a saved '1' opens expanded on the home screen after a reload; closing and reopening keeps the size", () => {
@@ -517,16 +494,15 @@ describe("expand button (wide window, every screen)", () => {
     expect(css.indexOf(".zk.expanded .panel{left:50%")).toBeLessThan(mobileAt);
     expect(css).toContain("@media (prefers-reduced-motion:reduce){.panel,.zk.open .panel,.launcher,.backdrop,.zk.expanded.open .backdrop{transition:none}");
   });
-  it("expanded (desktop only): plain background, and the Home content + hero text sit in a centred 720px column", () => {
+  it("expanded (desktop only): plain background, a slim header, and the messages, starters and message box sit in a centred 720px column", () => {
     load().init(CONFIG);
     const css = q("style")!.textContent ?? "";
-    expect(css).toContain("@media (min-width:668px){.zk.expanded .panel{background:#F7F8FA}.zk.expanded .list{background:transparent}");
-    expect(css).toContain(".zk.expanded .home{padding-left:max(16px,calc((100% - 720px) / 2));padding-right:max(16px,calc((100% - 720px) / 2))}");
-    expect(css).toContain(".zk.expanded .hero{padding-left:max(22px,calc((100% - 720px) / 2 + 6px))");
-    const at = css.indexOf(".zk.expanded .home{padding-left");
+    expect(css).toContain("@media (min-width:668px){.zk.expanded .panel{background:#F7F8FA}");
+    expect(css).toContain(".zk.expanded .hero h2,.zk.expanded .hero .hsub{display:none}");
+    expect(css).toContain(".zk.expanded .msgs{padding-left:max(14px,calc((100% - 720px) / 2));padding-right:max(14px,calc((100% - 720px) / 2))}");
+    expect(css).toContain(".zk.expanded .tl{display:none}.zk.expanded .welcome{display:flex}");
+    const at = css.indexOf(".zk.expanded .msgs{padding-left");
     expect(css.lastIndexOf("@media (min-width:668px){", at)).toBeGreaterThan(css.lastIndexOf("@media (max-width:667px)", at));
-    expect(css).not.toContain(".zk.expanded .home .linkrow{margin-top:auto");
-    expect(css).not.toContain(".zk.expanded .home .sec");
     expect(css).toContain("height:min(620px,calc(100vh - 48px));");
     expect(css).not.toContain("500px");
   });

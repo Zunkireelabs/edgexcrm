@@ -17,11 +17,8 @@ const load = (): Chat => {
 const root = () => document.getElementById("zk-chat-host")!.shadowRoot!;
 const q = <T extends Element>(sel: string) => root().querySelector(sel) as T | null;
 const click = (el: Element | null) => (el as HTMLElement).click();
-// The Home screen has no "Start a conversation" card any more: open the chat from the Messages tab (its button, or the existing conversation).
-const openChat = () => {
-  click(root().querySelectorAll(".nav button")[1] ?? null);
-  click(q(".convo") ?? q(".btn"));
-};
+// The widget opens straight into the chat (EDGEX-280: no Home or Messages screen), so there is nothing to click.
+const openChat = () => {};
 
 const INBOX = "AbCdEfGhIjKlMnOpQrStUvWx";
 const CONFIG = {
@@ -392,7 +389,7 @@ describe("guidance for the visitor", () => {
   it("by default says nothing extra after the first message (EdgeX sends the one holding message itself)", async () => {
     await chat({ name: "Sneha", phone: "9800000000" });
     expect(text()).not.toContain("Got it!");
-    expect(hint()).toBe("Write a message…");
+    expect(hint()).toBe("Type your message…");
   });
 
   it("ignores a site-set afterSend: no extra line after the first message", async () => {
@@ -400,7 +397,7 @@ describe("guidance for the visitor", () => {
     typeAndSend("Hello there");
     await flush();
     expect(text()).not.toContain("Got it!");
-    expect(hint()).toBe("Write a message…");
+    expect(hint()).toBe("Type your message…");
   });
 
   it("never says 'got it' when the message did not go through", async () => {
@@ -408,17 +405,6 @@ describe("guidance for the visitor", () => {
     await chat({ name: "Sneha", phone: "9800000000" });
     expect(text()).toContain("We couldn't reach the team");
     expect(text()).not.toContain("Got it!");
-  });
-
-  it("a visitor who asked first (typed or tapped before sharing details) is not asked again what they want", async () => {
-    load().init({ ...WITH_TOPICS, guide: { afterSend: "Got it! Custom line." } });
-    click(q(".launcher"));
-    click(root().querySelectorAll(".chip")[0]); // "Study in the UK" from the home screen, held until the form is sent
-    fillForm({ name: "Sneha", phone: "9800000000" });
-    await flush();
-    expect(text()).not.toContain("What would you like to know?");
-    expect(calls.find((c) => c.url.endsWith("/messages"))!.body).toMatchObject({ content: "Study in the UK" });
-    expect(count("Got it! Custom line.")).toBe(0);
   });
 
   it("the wording and the topics can be changed or switched off", async () => {
@@ -445,7 +431,7 @@ describe("guidance for the visitor", () => {
     await vi.advanceTimersByTimeAsync(3000);
     expect(text()).not.toContain("What would you like to know?");
     expect(text()).not.toContain("Got it!");
-    expect(hint()).toBe("Write a message…");
+    expect(hint()).toBe("Type your message…");
   });
 
   it("stays quiet when the form comes after the first answer (the visitor already asked)", async () => {
@@ -511,8 +497,8 @@ describe("notification sound", () => {
   const notes = () => FakeAudio.instances.reduce((n, a) => n + a.started, 0);
   const win = () => window as unknown as { AudioContext?: unknown };
   const text = () => root().textContent ?? "";
-  const muteButton = () => q<HTMLButtonElement>('.bar button[aria-label="Mute notification sound"]');
-  const unmuteButton = () => q<HTMLButtonElement>('.bar button[aria-label="Turn on notification sound"]');
+  const muteButton = () => q<HTMLButtonElement>('.hero button[aria-label="Mute notification sound"]');
+  const unmuteButton = () => q<HTMLButtonElement>('.hero button[aria-label="Turn on notification sound"]');
   const reply = (id: number, content = "Hello from the team") => outgoing.push({ id, message_type: 1, content });
 
   beforeEach(() => {
@@ -635,35 +621,5 @@ describe("notification sound", () => {
     expect(text()).toContain("Good choice");
     expect(muteButton()).toBeNull();
     expect(FakeAudio.instances).toHaveLength(0);
-  });
-});
-
-describe("online / away from the session (office hours)", () => {
-  const text = () => root().textContent ?? "";
-  const withOnline = (online: unknown) => (c: Call) =>
-    c.url.endsWith("/api/public/chat/session") ? { json: { data: { ...SESSION.data, ...(online === undefined ? {} : { online }) } } } : defaultHandler(c);
-
-  it("shows the team as away when the server says online:false", async () => {
-    handler = withOnline(false);
-    await chat();
-    expect(text()).toContain("Away");
-    expect(text()).not.toContain("Online");
-  });
-  it("stays online when the server says online:true", async () => {
-    handler = withOnline(true);
-    await chat();
-    expect(text()).toContain("Online");
-    expect(text()).not.toContain("Away");
-  });
-  it("does not fail, and stays online, when an older server sends no online field", async () => {
-    handler = withOnline(undefined);
-    await chat();
-    expect(text()).toContain("Online");
-    expect(calls.some((c) => c.url.endsWith("/messages") && c.method === "POST")).toBe(true); // the message still went through
-  });
-  it("ignores a value that is not a real true/false", async () => {
-    handler = withOnline("no");
-    await chat();
-    expect(text()).toContain("Online");
   });
 });

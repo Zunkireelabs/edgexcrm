@@ -17,11 +17,8 @@ const root = () => document.getElementById("zk-chat-host")!.shadowRoot!;
 const q = <T extends Element>(sel: string) => root().querySelector(sel) as T | null;
 const qa = <T extends Element>(sel: string) => Array.from(root().querySelectorAll(sel)) as T[];
 const click = (el: Element | null) => (el as HTMLElement).click();
-// The Home screen has no "Start a conversation" card any more: open the chat from the Messages tab (its button, or the existing conversation).
-const openChat = () => {
-  click(root().querySelectorAll(".nav button")[1] ?? null);
-  click(q(".convo") ?? q(".btn"));
-};
+// The widget opens straight into the chat (EDGEX-280: no Home or Messages screen), so there is nothing to click.
+const openChat = () => {};
 const text = () => root().textContent ?? "";
 
 const INBOX = "AbCdEfGhIjKlMnOpQrStUvWx";
@@ -103,30 +100,14 @@ async function answer(label: string, value: string) {
 }
 
 describe("the welcome and the header", () => {
-  it("opens with ONE line from Admizz AI and nothing else", async () => {
+  it("opens with no chat bubble: the greeting and the starters carry the first screen", async () => {
     load().init({ ...CONFIG, contact: { when: "after" } });
     click(q(".launcher"));
     openChat();
-    expect(qa(".m.a").map((m) => m.textContent)).toEqual(["Hi! I'm Admizz AI. Ask me anything about studying abroad."]);
+    expect(qa(".m.a")).toHaveLength(0);
     expect(text()).not.toContain("Thanks for reaching out");
-    expect(text()).not.toContain("What would you like to know");
-  });
-  it("the header says Admizz AI with a short Online / Away, never 'typically replies'", async () => {
-    load().init({ ...CONFIG, contact: { when: "after" } });
-    click(q(".launcher"));
-    openChat();
-    expect(q(".bar b")!.textContent).toBe("Admizz AI");
-    expect(q(".bar small")!.textContent).toBe("Online");
-    expect(text()).not.toMatch(/typically repl/i);
-    document.body.innerHTML = "";
-    delete (window as unknown as { ZunkireeChat?: unknown }).ZunkireeChat;
-    window.localStorage.clear();
-    statusReply = { status: 200, json: { data: { online: false } } };
-    load().init({ ...CONFIG, contact: { when: "after" } });
-    click(q(".launcher"));
-    await flush();
-    openChat();
-    expect(q(".bar small")!.textContent).toBe("Away");
+    expect(text()).not.toContain("typically repl");
+    expect(q(".hero h2")).not.toBeNull();
   });
 });
 
@@ -179,8 +160,8 @@ describe("who a message is from", () => {
     await chatAfter();
     reply(101, "Hi! I'm Admizz AI. Here is your answer.");
     await vi.advanceTimersByTimeAsync(5000);
-    // the only "Admizz AI" label is the widget's own welcome line; the unflagged reply is labeled as a counselor
-    expect(metas().filter((m) => m.startsWith("Admizz AI · "))).toHaveLength(1);
+    // the widget no longer says anything itself; the unflagged reply is labeled as a counselor
+    expect(metas().filter((m) => m.startsWith("Admizz AI · "))).toHaveLength(0);
     expect(metas().pop()!.startsWith("Admizz counselor · ")).toBe(true);
   });
   it("history keeps the labels: AI and counselor messages after a reload", async () => {
