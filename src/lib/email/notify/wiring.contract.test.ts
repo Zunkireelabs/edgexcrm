@@ -11,11 +11,6 @@ const count = (src: string, needle: string) => src.split(needle).length - 1;
 
 const ROUTES: { name: string; file: string; mustComeAfter: string }[] = [
   {
-    name: "public form submit",
-    file: "src/app/api/public/submit/[tenantSlug]/[formSlug]/route.ts",
-    mustComeAfter: "void processFormSmsAutoresponder(\n    formConfig as FormConfig,\n    { ...leadPayload, id: leadId } as Lead,",
-  },
-  {
     name: "POST /leads",
     file: "src/app/(main)/api/v1/leads/route.ts",
     mustComeAfter: 'log.error({ err }, "Email rule on create failed")',
@@ -35,4 +30,22 @@ describe("new-lead admin email wiring", () => {
       expect(src.indexOf("dispatchNotificationEmail(newLeadEvent")).toBeGreaterThan(src.indexOf(r.mustComeAfter));
     });
   }
+});
+
+// The public form route and the website-chat lead (EDGEX-280) share ONE helper that sends the email: each calls it once, from its
+// brand-new-insert path only, and the helper dispatches the email exactly once.
+describe("new-lead admin email wiring (shared helper)", () => {
+  it("the helper dispatches the email exactly once", () => {
+    expect(count(read("src/lib/leads/new-lead-side-effects.ts"), "dispatchNotificationEmail(newLeadEvent")).toBe(1);
+  });
+  it("public form submit calls it once, after the idempotency / dedupe early-returns", () => {
+    const src = read("src/app/api/public/submit/[tenantSlug]/[formSlug]/route.ts");
+    expect(count(src, "runNewLeadSideEffects(supabase")).toBe(1);
+    expect(src.indexOf("runNewLeadSideEffects(supabase")).toBeGreaterThan(src.indexOf("Idempotency key race"));
+  });
+  it("the website chat calls it once, only for the lead it just inserted", () => {
+    const src = read("src/lib/inbox/website-chat/auto-lead-db.ts");
+    expect(count(src, "runNewLeadSideEffects(db")).toBe(1);
+    expect(src.indexOf("runNewLeadSideEffects(db")).toBeLessThan(src.indexOf("23505"));
+  });
 });
