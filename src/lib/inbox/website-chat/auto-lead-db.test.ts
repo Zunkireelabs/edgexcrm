@@ -37,7 +37,7 @@ function fakeDb(results: { insert?: { data: unknown; error: unknown }; reselect?
   return { db: { from } as never, calls };
 }
 
-const fields = { first_name: "Asha", last_name: "Rai", phone: "+9779800000000", email: null, intake_source: "website", intake_medium: "chat", countries: ["UK"] };
+const fields = { first_name: "Asha", last_name: "Rai", phone: "+9779800000000", intake_source: "website", intake_medium: "chat", countries: ["UK"] };
 
 beforeEach(() => vi.clearAllMocks());
 

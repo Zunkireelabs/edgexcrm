@@ -16,7 +16,8 @@ import { decryptToken } from "@/lib/inbox/crypto";
 import { parseChatwootChannelRef } from "@/lib/inbox/chatwoot-api";
 import { lagMs, parseProviderTimestamp } from "@/lib/inbox/ai-reply/timing";
 import { processInboundEventsByIds } from "@/lib/inbox/process-inbound";
-import { chatwootAdapter, chatwootChannelRefFromPayload, rememberChatwootConversation, verifyChatwootSignature } from "@/lib/inbox/adapters/chatwoot";
+import { chatwootAdapter, chatwootChannelRefFromPayload, parseChatwootContactUpdated, rememberChatwootConversation, verifyChatwootSignature, type ChatwootContactUpdate } from "@/lib/inbox/adapters/chatwoot";
+import { applyChatwootContactUpdate } from "@/lib/inbox/website-chat/contact-updated";
 
 const UNAUTHORIZED = () => NextResponse.json({ error: "Invalid signature" }, { status: 401 });
 
@@ -54,6 +55,10 @@ export async function POST(request: NextRequest) {
     );
     return NextResponse.json({ received: true }, { status: 200 });
   }
+
+  // EDGEX-280: contact_updated carries no inbox id (only the account), so it finds its channels by account and is verified against each.
+  const contactUpdate = parseChatwootContactUpdated(payload);
+  if (contactUpdate) return handleContactUpdated(request, rawBody, contactUpdate);
 
   const channelRef = chatwootChannelRefFromPayload(payload);
   if (!channelRef) return UNAUTHORIZED();
@@ -163,4 +168,36 @@ export async function POST(request: NextRequest) {
   }
 
   return NextResponse.json({ received: true, enqueued: enqueuedEventIds.length }, { status: 200 });
+}
+
+async function handleContactUpdated(request: NextRequest, rawBody: Buffer, contact: ChatwootContactUpdate) {
+  const supabase = await createServiceClient();
+  const { data } = await supabase
+    .from("inbox_channels")
+    .select("id, tenant_id, provider, status, meta")
+    .eq("provider", "chatwoot")
+    .eq("status", "active")
+    .like("external_account_id", `${contact.accountId}:%`);
+
+  let verifiedAny = false;
+  for (const channel of (data ?? []) as ChatwootChannelRow[]) {
+    if (!channel.meta?.webhook_secret_enc) continue;
+    let secret: string;
+    try {
+      secret = decryptToken(channel.meta.webhook_secret_enc);
+    } catch (err) {
+      logger.error({ err, channelId: channel.id }, "chatwoot webhook: cannot decrypt channel secret");
+      continue;
+    }
+    const verified = verifyChatwootSignature({
+      rawBody,
+      timestampHeader: request.headers.get("x-chatwoot-timestamp"),
+      signatureHeader: request.headers.get("x-chatwoot-signature"),
+      secret,
+    });
+    if (!verified) continue;
+    verifiedAny = true;
+    await applyChatwootContactUpdate(supabase, channel, contact);
+  }
+  return verifiedAny ? NextResponse.json({ received: true, enqueued: 0 }, { status: 200 }) : UNAUTHORIZED();
 }

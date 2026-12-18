@@ -17,6 +17,7 @@ import { QUICK_INBOUND_ATTEMPTS, aiReplyServerEnabled, readAiReplyConfig } from 
 import { dispatchVisitorTurn } from "@/lib/inbox/ai-reply/dispatch";
 import { lagMs, parseProviderTimestamp } from "@/lib/inbox/ai-reply/timing";
 import { updateCallbackTaskContact } from "@/lib/inbox/ai-reply/callback-task";
+import { isAnonymousVisitorHandle } from "./lead-from-conversation";
 import { ensureWebsiteChatLead, type AutoLeadConversation } from "./website-chat/auto-lead";
 import { websiteChatLeadDeps } from "./website-chat/auto-lead-db";
 import { decryptToken } from "./crypto";
@@ -433,26 +434,8 @@ async function processOneEvent(
 
   // EDGEX-280: a website chat with name + country + phone/email gets a lead (or links to the one that matches). Never blocks the message.
   if (p.provider === "chatwoot" && !convLeadId) {
-    try {
-      const { data: fresh } = await supabase
-        .from("conversations")
-        .select("id, lead_id, provider, contact_display_name, contact_phone, meta")
-        .eq("id", conversationId)
-        .eq("tenant_id", p.tenant_id)
-        .maybeSingle();
-      if (fresh) {
-        const f = fresh as unknown as AutoLeadConversation;
-        const leadId = await ensureWebsiteChatLead(
-          f,
-          websiteChatLeadDeps(supabase, p.tenant_id, f.id, () =>
-            resolveLeadForContact(supabase, p.tenant_id, f.contact_phone, typeof f.meta?.contact_email === "string" ? f.meta.contact_email : null)
-          )
-        );
-        if (leadId) convLeadId = leadId;
-      }
-    } catch (err) {
-      logger.warn({ conversationId, err: err instanceof Error ? err.message : String(err) }, "Website chat auto lead failed (non-fatal)");
-    }
+    const leadId = await ensureLeadForConversation(supabase, p.tenant_id, conversationId);
+    if (leadId) convLeadId = leadId;
   }
 
   mark("conversation");
@@ -846,6 +829,33 @@ export async function resolveLeadForContact(
   return resolveLeadByEmail(supabase, tenantId, rawEmail);
 }
 
+/** EDGEX-280: re-reads the chat and, when it has name + country + phone/email, links or creates its lead. Returns the lead id, or null. Never throws. */
+export async function ensureLeadForConversation(
+  supabase: Awaited<ReturnType<typeof createServiceClient>>,
+  tenantId: string,
+  conversationId: string
+): Promise<string | null> {
+  try {
+    const { data: fresh } = await supabase
+      .from("conversations")
+      .select("id, lead_id, provider, contact_display_name, contact_phone, meta")
+      .eq("id", conversationId)
+      .eq("tenant_id", tenantId)
+      .maybeSingle();
+    if (!fresh) return null;
+    const f = fresh as unknown as AutoLeadConversation;
+    return await ensureWebsiteChatLead(
+      f,
+      websiteChatLeadDeps(supabase, tenantId, f.id, () =>
+        resolveLeadForContact(supabase, tenantId, f.contact_phone, typeof f.meta?.contact_email === "string" ? f.meta.contact_email : null)
+      )
+    );
+  } catch (err) {
+    logger.warn({ conversationId, err: err instanceof Error ? err.message : String(err) }, "Website chat auto lead failed (non-fatal)");
+    return null;
+  }
+}
+
 export interface ContactRow {
   id: string;
   contact_phone: string | null;
@@ -865,7 +875,8 @@ export async function refreshContactDetails(
     const email = p.contact_email?.trim() || null;
     const patch: Record<string, unknown> = {};
     if (phone && !conv.contact_phone) patch.contact_phone = phone;
-    if (name && !conv.contact_display_name) patch.contact_display_name = name;
+    // A website visitor starts as Chatwoot's generated handle; the name they type replaces it.
+    if (name && (!conv.contact_display_name || (isAnonymousVisitorHandle(conv.contact_display_name) && !isAnonymousVisitorHandle(name)))) patch.contact_display_name = name;
     const country = p.contact_country?.trim() || null;
     if ((email && !conv.meta?.contact_email) || (country && !conv.meta?.contact_country)) {
       patch.meta = { ...(conv.meta ?? {}), ...(email && !conv.meta?.contact_email ? { contact_email: email } : {}), ...(country && !conv.meta?.contact_country ? { contact_country: country } : {}) };
