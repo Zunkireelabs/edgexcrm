@@ -70,6 +70,8 @@ export interface NormalizedInbound {
   contactBsuid?: string | null;
   /** Email the visitor gave, when the provider has one (web chat). Optional so existing adapters are unchanged. */
   contactEmail?: string | null;
+  /** What the website-chat visitor typed as their country (a contact custom attribute); absent elsewhere. */
+  contactCountry?: string | null;
   /** External message ID for idempotency */
   providerMessageId: string;
   /** ISO timestamp from provider (may be absent) */

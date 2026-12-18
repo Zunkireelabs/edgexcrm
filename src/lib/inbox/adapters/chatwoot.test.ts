@@ -90,6 +90,7 @@ describe("chatwootAdapter.parseInboundEvent", () => {
       contactPhone: "+9779800000001",
       contactDisplayName: "Sita Rai",
       contactEmail: "sita@example.test",
+      contactCountry: null,
       providerMessageId: "25",
       providerTimestamp: "2026-11-18T12:51:33.785Z",
       contentText: "Hi, I want to study in the UK",
@@ -103,6 +104,13 @@ describe("chatwootAdapter.parseInboundEvent", () => {
     expect(msg.contactEmail).toBeNull();
     expect(msg.contactPhone).toBeNull();
     expect(msg.contactDisplayName).toBe("cold-glitter-91");
+  });
+
+  it("reads the country the visitor typed from the contact's custom attributes (EDGEX-280)", () => {
+    const [msg] = chatwootAdapter.parseInboundEvent(visitorMessage({ sender: { id: 6, name: "Sita Rai", custom_attributes: { country: " UK and Australia " } } }));
+    expect(msg.contactCountry).toBe("UK and Australia");
+    const [other] = chatwootAdapter.parseInboundEvent(visitorMessage({ sender: { id: 6, name: "Sita Rai", custom_attributes: { country: 5 } } }));
+    expect(other.contactCountry).toBeNull();
   });
 
   it("ignores Chatwoot's own prompts, agent replies and private notes", () => {
@@ -411,6 +419,7 @@ describe("API-type inbox webhook (branded widget)", () => {
         contactPhone: "+9779800000000",
         contactDisplayName: "Test Visitor",
         contactEmail: "v@example.com",
+        contactCountry: null,
         providerMessageId: "321",
         providerTimestamp: "2026-11-22T03:10:00.000Z",
         contentText: "hello from the widget",

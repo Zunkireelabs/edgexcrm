@@ -77,6 +77,7 @@ interface ChatwootSender {
   name?: string | null;
   email?: string | null;
   phone_number?: string | null;
+  custom_attributes?: { country?: unknown } | null;
 }
 
 interface ChatwootMessageCreated {
@@ -153,6 +154,7 @@ export const chatwootAdapter: ChannelAdapter = {
         contactPhone: nonEmpty(event.sender?.phone_number),
         contactDisplayName: nonEmpty(event.sender?.name),
         contactEmail: nonEmpty(event.sender?.email),
+        contactCountry: nonEmpty(typeof event.sender?.custom_attributes?.country === "string" ? event.sender.custom_attributes.country.slice(0, 120) : null),
         providerMessageId: String(event.id),
         providerTimestamp: nonEmpty(event.created_at),
         contentText: text,

@@ -32,7 +32,7 @@ type Call = { method: string; url: string; body: Record<string, unknown> | null;
 let calls: Call[];
 let statusCalls: Call[];
 let statusHandler: (call: Call) => { status?: number; json?: unknown };
-let outgoing: Array<{ id: number; message_type: number; content: string }>;
+let outgoing: Array<{ id: number; message_type: number; content: string; content_attributes?: Record<string, unknown> }>;
 let handler: (call: Call) => { status?: number; json?: unknown } | undefined;
 
 const SESSION = { data: { chatwootBaseUrl: "https://inbox.example.com", inboxIdentifier: INBOX, identifier: "vis-1", identifierHash: "hash-1" } };

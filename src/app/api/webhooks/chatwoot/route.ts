@@ -132,6 +132,7 @@ export async function POST(request: NextRequest) {
           external_contact_id: msg.externalContactId,
           contact_phone: msg.contactPhone,
           contact_email: msg.contactEmail ?? null,
+          contact_country: msg.contactCountry ?? null,
           contact_display_name: msg.contactDisplayName,
           provider_message_id: msg.providerMessageId,
           provider_timestamp: msg.providerTimestamp,
