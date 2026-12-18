@@ -203,6 +203,29 @@ describe("hand-off asks first, then connects (EDGEX-280 follow-up)", () => {
   });
 });
 
+describe("an AI answer's [title](link) is a clickable title link (EDGEX-298)", () => {
+  const RAW = "Read [UK Student Visa Bank Balance from Nepal](https://admizzeducation.com/answers/uk-bank) (checked October 2026) or [x](javascript:alert(1)) or <b>bold</b>";
+  it("links https titles safely and leaves everything else as plain text", async () => {
+    load().init({ ...CONFIG, contact: { when: "after" } });
+    click(q(".launcher"));
+    typeAndSend("visa bank balance?");
+    await flush();
+    aiReply(101, RAW);
+    await vi.advanceTimersByTimeAsync(5000);
+    const links = qa(".m.a a");
+    expect(links).toHaveLength(1);
+    expect(links[0].getAttribute("href")).toBe("https://admizzeducation.com/answers/uk-bank");
+    expect(links[0].getAttribute("target")).toBe("_blank");
+    expect(links[0].getAttribute("rel")).toBe("noopener noreferrer");
+    expect(links[0].textContent).toBe("UK Student Visa Bank Balance from Nepal");
+    const bubble = qa(".m.a").find((b) => b.querySelector("a"))!;
+    expect(bubble.textContent).toContain("(checked October 2026)");
+    expect(bubble.textContent).toContain("[x](javascript:alert(1))");
+    expect(bubble.textContent).toContain("<b>bold</b>");
+    expect(bubble.querySelector("b")).toBeNull();
+  });
+});
+
 describe("who a message is from", () => {
   const chatAfter = async () => {
     load().init({ ...CONFIG, contact: { when: "after" } });

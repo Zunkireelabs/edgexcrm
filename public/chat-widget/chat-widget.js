@@ -760,6 +760,27 @@
     };
   }
 
+  /** An AI answer's "[title](https://…)" becomes a title link. https only, built with DOM nodes (never innerHTML). Returns the children for the bubble. */
+  function linkParts(text) {
+    var out = [];
+    var re = /\[([^\]\n]{1,200})\]\((https:\/\/[^\s)]{1,500})\)/g;
+    var last = 0;
+    var m;
+    while ((m = re.exec(text))) {
+      var url = null;
+      try {
+        var u = new URL(m[2]);
+        if (u.protocol === "https:" && u.hostname) url = u.href;
+      } catch (e) { /* not a safe link: stays plain text */ }
+      if (!url) continue;
+      if (m.index > last) out.push(text.slice(last, m.index));
+      out.push(el("a", { href: url, target: "_blank", rel: "noopener noreferrer", class: "lnk", text: m[1] }));
+      last = m.index + m[0].length;
+    }
+    if (last < text.length) out.push(text.slice(last));
+    return out.length ? out : [text];
+  }
+
   // ---------------------------------------------------------------- styles
   function styles(cfg) {
     var b = cfg.brand;
@@ -829,6 +850,7 @@
       ".row{display:flex;align-items:flex-end;gap:8px}.row.v{justify-content:flex-end}",
       ".row .av{width:26px;height:26px;font-size:10.5px}",
       ".m{max-width:78%;font-size:13.5px;line-height:1.42;padding:10px 13px;border-radius:18px;white-space:pre-wrap;overflow-wrap:anywhere}",
+      ".m .lnk{color:var(--primary);font-weight:600;text-decoration:underline;text-underline-offset:2px;word-break:break-word}",
       ".m.a{background:#fff;color:var(--ink);border-bottom-left-radius:6px;box-shadow:0 1px 3px rgba(0,19,83,.08)}",
       ".m.v{background:var(--primary);color:#fff;border-bottom-right-radius:6px}",
       ".meta{font-size:10.5px;color:#8B94A8;margin:-4px 4px 0 34px}.meta.v{margin:-4px 4px 0 0;align-self:flex-end}",
@@ -1482,7 +1504,7 @@
         if (m.text || (!blocks.length && !files.length)) {
           var row = el("div", { class: "row" + (mine ? " v" : "") }, [
             !mine ? el("div", { class: "av", text: avatarText(m) }) : null,
-            el("div", { class: "m " + (mine ? "v" : "a"), text: m.text }),
+            mine ? el("div", { class: "m v", text: m.text }) : el("div", { class: "m a" }, linkParts(m.text || "")),
           ]);
           msgsEl.appendChild(row);
         }
