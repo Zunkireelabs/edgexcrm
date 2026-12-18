@@ -982,10 +982,11 @@
       state.messages = savedChat.messages.filter(function (m) { return m && m.kind !== "failed"; });
       state.visitor = savedChat.visitor || null;
       state.askStopped = savedChat.askStopped === true;
+      state.held = savedChat.held || null;
     }
     function save() {
       // A "Try again" notice is never kept: it only makes sense on the page where the send failed.
-      writeKept(storeKey, { messages: state.messages.filter(function (m) { return m.kind !== "failed"; }).slice(-80), visitor: state.visitor, askStopped: state.askStopped === true });
+      writeKept(storeKey, { messages: state.messages.filter(function (m) { return m.kind !== "failed"; }).slice(-80), visitor: state.visitor, askStopped: state.askStopped === true, held: state.held || null });
     }
 
     var host = el("div", { id: "zk-chat-host" });
@@ -1135,8 +1136,16 @@
         var blocks = cleanBlocks(reply.blocks);
         var files = cleanFiles(reply.files);
         // Cards with no words of their own: draw the cards only, no empty bubble.
-        pushMessage({ from: "agent", kind: "text", ai: reply.ai === true ? true : undefined, sender: reply.sender || undefined, text: reply.text, blocks: blocks.length ? blocks : undefined, files: files.length ? files : undefined });
-        ding();
+        var msg = { from: "agent", kind: "text", ai: reply.ai === true ? true : undefined, sender: reply.sender || undefined, text: reply.text, blocks: blocks.length ? blocks : undefined, files: files.length ? files : undefined };
+        // A hand-off that still needs details asks FIRST: the "passed to our counselors / closed / busy" message waits until the visitor answers or skips.
+        var handoffFields = reply.ask === "name_phone" ? ["name", "phone"] : reply.ask === "name" || reply.ask === "phone" ? [reply.ask] : [];
+        if (handoffFields.some(function (f) { return !knownField(f); })) {
+          state.held = msg;
+          save();
+        } else {
+          pushMessage(msg);
+          ding();
+        }
         // "We'll call you back": the server wants a number, so the WhatsApp question comes right under that message.
         if (reply.ask === "whatsapp") askField("phone");
         // A hand-off that still needs a name and/or number: ask just those, once, even if the visitor skipped a question before.
@@ -1187,9 +1196,9 @@
       pushMessage({ from: "agent", kind: "ask", field: field, status: "open", ai: true, text: text || askText(field) });
     }
     var HANDOFF_ASK_TEXT = {
-      name_phone: "Before I do, can you share your name and phone number, so the counselor can reach you?",
-      name: "Before I do, can you share your name?",
-      phone: "Before I do, can you share your phone number, so the counselor can reach you?",
+      name_phone: "Before I connect you with a counselor, can you share your name and phone number, so they can reach you?",
+      name: "Before I connect you with a counselor, can you share your name?",
+      phone: "Before I connect you with a counselor, can you share your phone number, so they can reach you?",
     };
     /** The hand-off asks for the details it still needs, one at a time, and only once: skipping ends it (the visitor is connected anyway). */
     function askHandoff(fields) {
@@ -1197,6 +1206,14 @@
       if (!todo.length) return;
       state.handoffQueue = todo.slice(1);
       askField(todo[0], HANDOFF_ASK_TEXT[todo.length === 2 ? "name_phone" : todo[0]]);
+    }
+    /** Shows the hand-off message that waited for the details question (see agentMessage). */
+    function releaseHeld() {
+      if (!state.held || openAsk()) return;
+      var m = state.held;
+      state.held = null;
+      pushMessage(m);
+      ding();
     }
     /** The next question not yet answered or skipped. Nothing once the visitor skipped one (except the hand-off ask). */
     function askNext() {
@@ -1231,7 +1248,11 @@
       var queued = value && state.handoffQueue && state.handoffQueue.length ? state.handoffQueue.shift() : null;
       if (!value) state.handoffQueue = [];
       if (queued) window.setTimeout(function () { askField(queued); }, 450);
+      else window.setTimeout(releaseHeld, 450);
     }
+    // A page reload while a hand-off message waited with no open question: show it now.
+    window.setTimeout(releaseHeld, 0);
+
     /** The question and its input. Re-drawn with every message, so what is typed is kept in m.draft. */
     function askView(m) {
       var rows = [el("div", { class: "row" }, [el("div", { class: "av", text: "AI" }), el("div", { class: "m a", text: m.text })])];
@@ -1319,6 +1340,12 @@
       }
       state.quick = [];
       unlockAudio();
+      if (state.held) { // typing instead of answering: the hand-off message must not stay hidden
+        state.held.ts = Date.now();
+        var waiting = state.held;
+        state.held = null;
+        pushMessage(waiting);
+      }
       pushMessage({ from: "visitor", kind: "text", text: text });
       refreshComposer(); // the "type your question" hint only belongs before the first question
       if (state.bot) return; // the hidden form field was filled: show it as sent, deliver nothing
