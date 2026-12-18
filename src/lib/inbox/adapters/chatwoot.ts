@@ -77,6 +77,7 @@ interface ChatwootSender {
   name?: string | null;
   email?: string | null;
   phone_number?: string | null;
+  custom_attributes?: { country?: unknown } | null;
 }
 
 interface ChatwootMessageCreated {
@@ -107,6 +108,33 @@ export function chatwootChannelRefFromPayload(payload: unknown): string | null {
   const inboxId = event?.inbox?.id;
   if (accountId == null || inboxId == null) return null;
   return chatwootChannelRef(accountId, inboxId);
+}
+
+/** Chatwoot's `contact_updated` webhook: the contact's fields at the top level and NO inbox id, so the channel is found by account id. */
+export interface ChatwootContactUpdate {
+  accountId: string;
+  contactId: string;
+  name: string | null;
+  email: string | null;
+  phone: string | null;
+  country: string | null;
+}
+
+export function parseChatwootContactUpdated(payload: unknown): ChatwootContactUpdate | null {
+  const e = payload as {
+    event?: string;
+    id?: number | string;
+    name?: string | null;
+    email?: string | null;
+    phone_number?: string | null;
+    custom_attributes?: { country?: unknown } | null;
+    account?: { id?: number | string };
+  } | null;
+  if (e?.event !== "contact_updated" || e.id == null || e.account?.id == null) return null;
+  const accountId = String(e.account.id);
+  if (!/^\d+$/.test(accountId)) return null; // goes into a LIKE pattern
+  const country = typeof e.custom_attributes?.country === "string" ? e.custom_attributes.country.slice(0, 120) : null;
+  return { accountId, contactId: String(e.id), name: nonEmpty(e.name), email: nonEmpty(e.email), phone: nonEmpty(e.phone_number), country: nonEmpty(country) };
 }
 
 function nonEmpty(value: string | number | null | undefined): string | null {
@@ -153,6 +181,7 @@ export const chatwootAdapter: ChannelAdapter = {
         contactPhone: nonEmpty(event.sender?.phone_number),
         contactDisplayName: nonEmpty(event.sender?.name),
         contactEmail: nonEmpty(event.sender?.email),
+        contactCountry: nonEmpty(typeof event.sender?.custom_attributes?.country === "string" ? event.sender.custom_attributes.country.slice(0, 120) : null),
         providerMessageId: String(event.id),
         providerTimestamp: nonEmpty(event.created_at),
         contentText: text,

@@ -17,11 +17,8 @@ const root = () => document.getElementById("zk-chat-host")!.shadowRoot!;
 const q = <T extends Element>(sel: string) => root().querySelector(sel) as T | null;
 const qa = <T extends Element>(sel: string) => Array.from(root().querySelectorAll(sel)) as T[];
 const click = (el: Element | null) => (el as HTMLElement).click();
-// The Home screen has no "Start a conversation" card any more: open the chat from the Messages tab (its button, or the existing conversation).
-const openChat = () => {
-  click(root().querySelectorAll(".nav button")[1] ?? null);
-  click(q(".convo") ?? q(".btn"));
-};
+// The widget opens straight into the chat (EDGEX-280: no Home or Messages screen), so there is nothing to click.
+const openChat = () => {};
 const text = () => root().textContent ?? "";
 
 const INBOX = "AbCdEfGhIjKlMnOpQrStUvWx";
@@ -103,30 +100,54 @@ async function answer(label: string, value: string) {
 }
 
 describe("the welcome and the header", () => {
-  it("opens with ONE line from Admizz AI and nothing else", async () => {
+  it("opens with no chat bubble: the greeting and the starters carry the first screen", async () => {
     load().init({ ...CONFIG, contact: { when: "after" } });
     click(q(".launcher"));
     openChat();
-    expect(qa(".m.a").map((m) => m.textContent)).toEqual(["Hi! I'm Admizz AI. Ask me anything about studying abroad."]);
+    expect(qa(".m.a")).toHaveLength(0);
     expect(text()).not.toContain("Thanks for reaching out");
-    expect(text()).not.toContain("What would you like to know");
+    expect(text()).not.toContain("typically repl");
+    expect(q(".hero h2")).not.toBeNull();
   });
-  it("the header says Admizz AI with a short Online / Away, never 'typically replies'", async () => {
-    load().init({ ...CONFIG, contact: { when: "after" } });
+});
+
+describe("hand-off asks for the missing details, once (EDGEX-280)", () => {
+  const startHandoff = async (ask: string, contact: Record<string, unknown> = {}) => {
+    load().init({ ...CONFIG, contact: { when: "after", order: ["name", "country", "phone"], ...contact } });
     click(q(".launcher"));
-    openChat();
-    expect(q(".bar b")!.textContent).toBe("Admizz AI");
-    expect(q(".bar small")!.textContent).toBe("Online");
-    expect(text()).not.toMatch(/typically repl/i);
-    document.body.innerHTML = "";
-    delete (window as unknown as { ZunkireeChat?: unknown }).ZunkireeChat;
-    window.localStorage.clear();
-    statusReply = { status: 200, json: { data: { online: false } } };
-    load().init({ ...CONFIG, contact: { when: "after" } });
-    click(q(".launcher"));
+    typeAndSend("I'd like to talk to a counselor");
     await flush();
-    openChat();
-    expect(q(".bar small")!.textContent).toBe("Away");
+    aiReply(101, "Sure, let me connect you.", { zk_ask: ask });
+    await vi.advanceTimersByTimeAsync(6000);
+  };
+  const texts = () => qa(".m.a").map((m) => m.textContent);
+
+  it("name_phone: asks for the name, then the number, with the lead-in line", async () => {
+    await startHandoff("name_phone");
+    expect(texts()).toContain("Before I do, can you share your name and phone number, so the counselor can reach you?");
+    await answer("Your name", "Sita");
+    await vi.advanceTimersByTimeAsync(600);
+    expect(q('select[aria-label="Country code"]')).not.toBeNull(); // the number comes next, without another AI answer
+  });
+
+  it("asks only the field that is missing", async () => {
+    await startHandoff("phone");
+    expect(texts()).toContain("Before I do, can you share your phone number, so the counselor can reach you?");
+    expect(q('input[aria-label="Your name"]')).toBeNull();
+  });
+
+  it("skipping ends it: the number is not asked after a skipped name, and nothing else is asked later", async () => {
+    await startHandoff("name_phone");
+    click(sendBtn("Skip"));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(q('select[aria-label="Country code"]')).toBeNull();
+    expect(qa(".askrow")).toHaveLength(0);
+  });
+
+  it("asks even when the visitor skipped a question earlier (the one exception)", async () => {
+    window.localStorage.setItem("zk-chat:v2:" + INBOX, JSON.stringify({ messages: [], visitor: null, askStopped: true, expiresAt: Date.now() + 1e9 }));
+    await startHandoff("name");
+    expect(q('input[aria-label="Your name"]')).not.toBeNull();
   });
 });
 
@@ -179,8 +200,8 @@ describe("who a message is from", () => {
     await chatAfter();
     reply(101, "Hi! I'm Admizz AI. Here is your answer.");
     await vi.advanceTimersByTimeAsync(5000);
-    // the only "Admizz AI" label is the widget's own welcome line; the unflagged reply is labeled as a counselor
-    expect(metas().filter((m) => m.startsWith("Admizz AI · "))).toHaveLength(1);
+    // the widget no longer says anything itself; the unflagged reply is labeled as a counselor
+    expect(metas().filter((m) => m.startsWith("Admizz AI · "))).toHaveLength(0);
     expect(metas().pop()!.startsWith("Admizz counselor · ")).toBe(true);
   });
   it("history keeps the labels: AI and counselor messages after a reload", async () => {
@@ -209,6 +230,12 @@ describe("details, asked in the chat one at a time", () => {
     await vi.advanceTimersByTimeAsync(1000);
   };
   const asked = () => qa(".m.a").map((m) => m.textContent).filter((t) => /^What's your/.test(t ?? ""));
+  let nextId = 200;
+  // One question comes after each AI answer, so the next one needs another AI answer.
+  const anotherAnswer = async () => {
+    aiReply(nextId++, "Another answer");
+    await vi.advanceTimersByTimeAsync(7000);
+  };
 
   it("after the first AI answer it asks the name, as Admizz AI, with Skip", async () => {
     await start();
@@ -220,27 +247,37 @@ describe("details, asked in the chat one at a time", () => {
     await start();
     await answer("Your name", "Sneha");
     expect(patches()).toEqual([{ identifier: "vis-1", identifier_hash: "hash-1", name: "Sneha" }]);
+    expect(asked()).toEqual(["What's your name?"]); // not back to back
+    await anotherAnswer();
     expect(asked()).toEqual(["What's your name?", "What's your email?"]);
   });
   it("email is validated; a wrong one stays open and sends nothing", async () => {
     await start();
     await answer("Your name", "Sneha");
+    await anotherAnswer();
     q<HTMLInputElement>('input[aria-label="Your email"]')!.value = "nope";
     click(sendBtn());
     expect(q(".err")!.textContent).toContain("valid email");
     expect(patches()).toHaveLength(1);
   });
-  it("skipping saves nothing and moves on; skipping all three ends the questions", async () => {
+  it("skipping saves nothing and ends the questions", async () => {
     await start();
-    for (let i = 0; i < 3; i++) {
-      click(sendBtn("Skip"));
-      await vi.advanceTimersByTimeAsync(600);
-    }
+    click(sendBtn("Skip"));
+    await vi.advanceTimersByTimeAsync(600);
     expect(patches()).toHaveLength(0);
     expect(sendBtn("Skip")).toBeNull();
-    aiReply(102, "Another answer");
-    await vi.advanceTimersByTimeAsync(7000);
-    expect(asked()).toHaveLength(3);
+    await anotherAnswer();
+    expect(asked()).toHaveLength(1);
+  });
+  it("the country is sent as a custom attribute of the same contact", async () => {
+    load().init({ ...CONFIG, contact: { when: "after", order: ["country"] } });
+    click(q(".launcher"));
+    typeAndSend("Hello");
+    await flush();
+    aiReply(101, "Here is an answer");
+    await vi.advanceTimersByTimeAsync(6000);
+    await answer("Country", "UK and Australia");
+    expect(patches()).toEqual([{ identifier: "vis-1", identifier_hash: "hash-1", custom_attributes: { country: "UK and Australia" } }]);
   });
   it("fields the visitor already shared are not asked again", async () => {
     window.localStorage.setItem("zk-chat:v2:" + INBOX, JSON.stringify({ messages: [], visitor: { name: "Sneha", email: "", phone: "" }, asked: false, expiresAt: Date.now() + 1e9 }));

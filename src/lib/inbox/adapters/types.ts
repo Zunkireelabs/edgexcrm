@@ -70,6 +70,8 @@ export interface NormalizedInbound {
   contactBsuid?: string | null;
   /** Email the visitor gave, when the provider has one (web chat). Optional so existing adapters are unchanged. */
   contactEmail?: string | null;
+  /** What the website-chat visitor typed as their country (a contact custom attribute); absent elsewhere. */
+  contactCountry?: string | null;
   /** External message ID for idempotency */
   providerMessageId: string;
   /** ISO timestamp from provider (may be absent) */
@@ -154,8 +156,8 @@ export interface SendMessageContent {
   aiAuthored?: boolean;
   /** First name of the counselor who wrote the message (plain text, max 40). The website chat shows it; never a name guessed from the provider. */
   senderName?: string;
-  /** Ask the visitor for this detail right under the message (the widget shows the question). Only "whatsapp" so far. */
-  ask?: "whatsapp";
+  /** Ask the visitor for this detail right under the message (the widget shows the question). */
+  ask?: WidgetAsk;
 }
 
 export interface SendResult {
@@ -237,3 +239,6 @@ export interface ChannelAdapter {
     db: import("@supabase/supabase-js").SupabaseClient<any>;
   }): Promise<string | null>;
 }
+
+/** What the widget can be told to ask under a message: the WhatsApp number (call-back), or the details a hand-off still needs. */
+export type WidgetAsk = "whatsapp" | "name" | "phone" | "name_phone";

@@ -6,7 +6,8 @@ import { describe, expect, it } from "vitest";
 // single-lead creation sites below; anything else asking for an assignment fails this test until it is reviewed here.
 const ALLOWED = [
   "src/app/(main)/api/v1/leads/route.ts",
-  "src/app/api/public/submit/[tenantSlug]/[formSlug]/route.ts",
+  // the public form route and the website-chat lead both go through this one helper (EDGEX-280)
+  "src/lib/leads/new-lead-side-effects.ts",
   "src/app/(main)/api/v1/integrations/crm/leads/route.ts",
 ];
 

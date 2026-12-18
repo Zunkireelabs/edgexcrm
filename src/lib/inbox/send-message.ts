@@ -11,7 +11,7 @@ import { messagePreview } from "./message-preview";
 import { INBOX_MEDIA_BUCKET } from "./media";
 import { counselorFirstNameFor } from "./claim";
 import { getStorageProvider } from "@/lib/storage/provider";
-import type { InboxProvider, InboxChannel, InboxConversation, TemplateContent, OutboundMediaRef } from "./adapters/types";
+import type { WidgetAsk, InboxProvider, InboxChannel, InboxConversation, TemplateContent, OutboundMediaRef } from "./adapters/types";
 import { CONTACT_OPTED_OUT, OPT_OUT_CHECK_FAILED, honorsOptOut, isSendBlocked, type RestrictedSend } from "./opt-out";
 import { MetaSendError, formatStoredError, isRetryableStoredError } from "./meta-errors";
 
@@ -100,7 +100,7 @@ export interface SendMessageInput {
   /** With richBlocks: the answer's own words only (the widget draws the cards under it). `content` stays the full plain text. */
   richText?: string;
   /** Ask the visitor for this detail under the message (website chat only; ignored by every other channel). */
-  ask?: "whatsapp";
+  ask?: WidgetAsk;
   /** Re-send a failed outbound text row of this conversation (its own content_text is sent; `content` is ignored). */
   retryMessageId?: string;
   /** The one automatic message allowed after STOP: the confirmation of the STOP (or START) itself. */

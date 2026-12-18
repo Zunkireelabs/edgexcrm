@@ -15,7 +15,6 @@ import {
   apiServiceUnavailable,
 } from "@/lib/api/response";
 import { checkRateLimit, INTEGRATION_LIMIT } from "@/lib/api/rate-limit";
-import { createAuditLog, emitEvent } from "@/lib/api/audit";
 import { createRequestLogger } from "@/lib/logger";
 import {
   upsertThreadNotification,
@@ -40,9 +39,7 @@ import { syncOriginMembership } from "@/lib/leads/branch-membership";
 import { processEmailForwardRules } from "@/lib/email/email-forward";
 import { processFormAutoresponder } from "@/lib/email/form-autoresponder";
 import { processFormSmsAutoresponder } from "@/lib/sms/form-autoresponder";
-import { dispatchNotificationEmail, newLeadEvent } from "@/lib/email/notify";
 import { buildLeadAnswerRows } from "@/lib/email/notify/events/new-lead-answers";
-import { assignDisplayIds } from "@/lib/leads/assign-display-ids";
 import {
   extractDestinationsFromCustomFields,
   normalizeDestinations,
@@ -50,12 +47,11 @@ import {
   resolveDegreeLevel,
 } from "@/lib/leads/destination-normalize";
 import { normalizePhoneForStorage } from "@/lib/phone-utils";
-import { requestSmartAssignment } from "@/industries/education-consultancy/features/home/server/assignment/request";
+import { enterIntakeStage, runNewLeadSideEffects } from "@/lib/leads/new-lead-side-effects";
 import {
   resolveEmailField,
   foldUnknownFieldsIntoCustomFields,
 } from "@/lib/leads/submission-normalize";
-import { onLeadsEnteredStageSafe } from "@/industries/_shared/features/outreach/lib/stage-auto-enroll";
 
 const CORS_STATIC_HEADERS = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
@@ -590,29 +586,14 @@ export async function POST(
 
   log.info({ leadId: lead.id }, "Lead created via public API");
 
-  // Stage auto-enroll: a lead created straight into a stage starts that stage's sequences (best-effort).
-  if (routedListId) {
-    await onLeadsEnteredStageSafe({ tenantId: tenant.id, leadIds: [lead.id], fromListId: null, toListId: routedListId });
-  }
-
-  // Assign display ID for education leads (best-effort; routedListId = null when no intake list).
-  if (tenant.industry_id === "education_consultancy") {
-    void assignDisplayIds({
-      supabase,
-      tenantId: tenant.id,
-      industryId: tenant.industry_id,
-      destinationListId: routedListId,
-      leadIds: [lead.id],
-    }).catch((err) => log.error({ err }, "assignDisplayIds on public create failed"));
-  }
+  // Stage auto-enroll + display id (best-effort; shared with the website-chat lead).
+  await enterIntakeStage(supabase, { tenantId: tenant.id, industryId: tenant.industry_id, leadId: lead.id, listId: routedListId, log });
 
   // Sync origin branch membership (no-op now; Part B wires the default branch)
   void syncOriginMembership(supabase, tenant.id, lead.id, publicFormBranchId, null).catch(() => {});
 
   // Record submission + fire-and-forget: audit + event + notifications
   const leadId = lead.id;
-  const tenantForNotify = tenant;
-  const leadPayloadForNotify = leadPayload;
 
   let submissionId: string | undefined;
   try {
@@ -670,96 +651,17 @@ export async function POST(
     });
   }
 
-  // Smart assignment (only when the tenant turned it on, only for a lead created unassigned). Non-blocking.
-  void requestSmartAssignment({ tenantId: tenant.id, leadId, assignedTo: (lead as { assigned_to?: string | null }).assigned_to });
-
-  Promise.all([
-    // lead.created audit suppressed when lead.submission was recorded (A4: combined display)
-    submissionId
-      ? Promise.resolve()
-      : createAuditLog({
-          tenantId: tenant.id,
-          userId: null,
-          action: "lead.created",
-          entityType: "lead",
-          entityId: leadId,
-          changes: {
-            source: { old: null, new: "public_api" },
-            integration_key: { old: null, new: authResult.context.integrationKeyId },
-          },
-          ipAddress: ip,
-          userAgent,
-          requestId,
-        }),
-    emitEvent({
-      tenantId: tenant.id,
-      type: "lead.created",
-      entityType: "lead",
-      entityId: leadId,
-      payload: {
-        source: "public_api",
-        form_slug: formSlug,
-        integration_key_id: authResult.context.integrationKeyId,
-      },
-      requestId,
-    }),
-    (async () => {
-      try {
-        const fn = leadPayloadForNotify.first_name as string | null;
-        const ln = leadPayloadForNotify.last_name as string | null;
-        const leadName = `${fn || ""} ${ln || ""}`.trim() || "A lead";
-        const adminIds = await getTenantAdminRecipients(supabase, tenantForNotify.id);
-        await Promise.all(
-          adminIds.map((adminId) =>
-            upsertThreadNotification({
-              tenantId: tenantForNotify.id,
-              userId: adminId,
-              type: NotificationTypes.LEAD_CREATED,
-              title: "New lead",
-              message: leadName,
-              link: `/leads/${leadId}`,
-            })
-          )
-        );
-      } catch (err) {
-        log.error({ err }, "Failed to create lead.created notification");
-      }
-    })(),
-  ]);
-
-  void processEmailForwardRules({
-    tenantId: tenant.id,
-    lead: {
-      id: leadId,
-      first_name: leadPayload.first_name as string | null,
-      last_name: leadPayload.last_name as string | null,
-      email: leadPayload.email as string | null,
-      phone: leadPayload.phone as string | null,
-    } as Lead,
-    newStageId: resolved.stageId,
-  }).catch((err) => log.error({ err }, "Email rule on create failed"));
-
-  void processFormAutoresponder(
-    formConfig as FormConfig,
-    { ...leadPayload, id: leadId } as Lead,
-    { isResubmission: false, tenant: { name: tenant.name } }
-  ).catch(() => {});
-  void processFormSmsAutoresponder(
-    formConfig as FormConfig,
-    { ...leadPayload, id: leadId } as Lead,
-    { isResubmission: false }
-  ).catch(() => {});
-
-  // Email every Owner/Admin that a new lead landed in the New Lead (intake) stage. Only this brand-new-insert path
-  // calls it (the dedupe / idempotency-replay paths return earlier); a form routed to another stage is skipped inside
-  // the event, and the ledger makes a repeat harmless. Never blocks or fails the submission.
-  void dispatchNotificationEmail(newLeadEvent, {
+  // Smart assignment, audit, event, admin notification, email rules and the new-lead email: shared with the website-chat lead.
+  runNewLeadSideEffects(supabase, {
     tenantId: tenant.id,
     leadId,
+    assignedTo: (lead as { assigned_to?: string | null }).assigned_to ?? null,
     firstName: leadPayload.first_name as string | null,
     lastName: leadPayload.last_name as string | null,
     email: leadPayload.email as string | null,
     phone: leadPayload.phone as string | null,
+    stageId: resolved.stageId,
+    listId: routedListId,
     source: (formConfig as FormConfig).name || "Web form",
     intakeSource: leadPayload.intake_source as string | null | undefined,
     intakeMedium: leadPayload.intake_medium as string | null | undefined,
@@ -771,9 +673,31 @@ export async function POST(
         return [];
       }
     })(),
-    listId: routedListId,
-    isFinal: true,
-  }).catch(() => {});
+    // lead.created audit suppressed when lead.submission was recorded (A4: combined display)
+    audit: {
+      skip: Boolean(submissionId),
+      changes: {
+        source: { old: null, new: "public_api" },
+        integration_key: { old: null, new: authResult.context.integrationKeyId },
+      },
+      ipAddress: ip,
+      userAgent,
+    },
+    eventPayload: { source: "public_api", form_slug: formSlug, integration_key_id: authResult.context.integrationKeyId },
+    requestId,
+    log,
+  });
+
+  void processFormAutoresponder(
+    formConfig as FormConfig,
+    { ...leadPayload, id: leadId } as Lead,
+    { isResubmission: false, tenant: { name: tenant.name } }
+  ).catch(() => {});
+  void processFormSmsAutoresponder(
+    formConfig as FormConfig,
+    { ...leadPayload, id: leadId } as Lead,
+    { isResubmission: false }
+  ).catch(() => {});
 
   return cors(apiSuccess({ lead_id: leadId }, 201));
 }
