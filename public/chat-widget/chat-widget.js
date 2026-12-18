@@ -468,6 +468,16 @@
 
   // ---------------------------------------------------------------- real transport (Chatwoot API inbox, signed by EdgeX)
   /** Chatwoot only accepts international numbers ("+97798..."). Returns "" when we cannot make one. */
+  /** What the visitor typed, as Chatwoot custom attributes (contact_phone is the +country number; whatsapp_as_typed is a number we could not read). */
+  function contactAttributes(d, e164) {
+    var a = {};
+    if (d.country) a.country = d.country;
+    if (d.email) a.contact_email = d.email;
+    if (e164) a.contact_phone = e164;
+    else if (d.phone) a.whatsapp_as_typed = d.phone;
+    return a;
+  }
+
   function toE164(raw, defaultCode) {
     var d = String(raw || "").replace(/[^\d+]/g, "");
     if (!d) return "";
@@ -576,23 +586,16 @@
         // Older servers do not send "online": only a real true/false changes the header (office hours, see ai-reply/office-hours.ts).
         if (typeof s.online === "boolean" && hooks && hooks.online) hooks.online(s.online);
         var base = String(s.chatwootBaseUrl).replace(/\/+$/, "");
-        function createContact(withPhone) {
+        function createContact() {
           var body = { identifier: s.identifier, identifier_hash: s.identifierHash };
           if (visitor.name) body.name = visitor.name;
-          if (visitor.email) body.email = visitor.email;
-          var attrs = {};
-          if (visitor.country) attrs.country = visitor.country;
-          if (withPhone && phone) body.phone_number = phone;
-          else if (visitor.phone) attrs.whatsapp_as_typed = visitor.phone;
+          // Phone and email travel as custom attributes, never as Chatwoot's own phone/email fields: Chatwoot merges (or silently drops) a contact
+          // whose phone or email another contact already has, which moved a returning visitor's new chat into the old one (EDGEX-297).
+          var attrs = contactAttributes({ email: visitor.email, phone: visitor.phone, country: visitor.country }, phone);
           if (Object.keys(attrs).length) body.custom_attributes = attrs;
           return request("POST", chatwootPath(base, "/contacts"), body);
         }
-        // A phone number Chatwoot rejects must not stop the chat: retry once without it, keeping what was typed.
-        return createContact(true)
-          .catch(function (err) {
-            if (err.status === 422 && phone) return createContact(false);
-            throw err;
-          })
+        return createContact()
           .then(function (contact) {
             return request("POST", chatwootPath(base, "/contacts/" + encodeURIComponent(contact.source_id) + "/conversations"), { identifier_hash: s.identifierHash }).then(function (conv) {
               saved = { inbox: conn.inbox, base: base, identifier: s.identifier, hash: s.identifierHash, sourceId: contact.source_id, convId: conv.id, lastId: 0 };
@@ -749,15 +752,30 @@
         if (!saved) return; // the details are used when the first message creates the contact
         var body = { identifier: saved.identifier, identifier_hash: saved.hash };
         if (d.name) body.name = d.name;
-        if (d.email) body.email = d.email;
-        var phone = toE164(d.phone, cfg.contact.defaultCountryCode);
-        if (phone) body.phone_number = phone;
-        if (d.country) body.custom_attributes = { country: d.country }; // the same way an unusable number travels (whatsapp_as_typed)
-        if (!body.name && !body.email && !body.phone_number && !body.custom_attributes) return;
+        var attrs = contactAttributes(d, toE164(d.phone, cfg.contact.defaultCountryCode)); // never native phone_number / email: see createContact
+        if (Object.keys(attrs).length) body.custom_attributes = attrs;
+        if (!body.name && !body.custom_attributes) return;
         // Saved one field at a time as the visitor answers, so someone who stops after their name still counts. No chat message about it.
         request("PATCH", chatwootPath(saved.base, "/contacts/" + encodeURIComponent(saved.sourceId)), body).catch(function () { /* they can still chat; EdgeX learns the details from the next message */ });
       },
     };
+  }
+
+  /** An AI answer's "[title](https://…)" becomes a title link. https only, built with DOM nodes (never innerHTML). Returns the children for the bubble. */
+  function linkParts(text) {
+    var out = [];
+    var re = /\[([^\]\n]{1,200})\]\((https:\/\/[^\s)]{1,500})\)/g;
+    var last = 0;
+    var m;
+    while ((m = re.exec(text))) {
+      var url = /^https:\/\/[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:\d+)?([\/?#]|$)/i.test(m[2]) ? m[2] : null; // https only
+      if (!url) continue;
+      if (m.index > last) out.push(text.slice(last, m.index));
+      out.push(el("a", { href: url, target: "_blank", rel: "noopener noreferrer", class: "lnk", text: m[1] }));
+      last = m.index + m[0].length;
+    }
+    if (last < text.length) out.push(text.slice(last));
+    return out.length ? out : [text];
   }
 
   // ---------------------------------------------------------------- styles
@@ -829,6 +847,7 @@
       ".row{display:flex;align-items:flex-end;gap:8px}.row.v{justify-content:flex-end}",
       ".row .av{width:26px;height:26px;font-size:10.5px}",
       ".m{max-width:78%;font-size:13.5px;line-height:1.42;padding:10px 13px;border-radius:18px;white-space:pre-wrap;overflow-wrap:anywhere}",
+      ".m .lnk{color:var(--primary);font-weight:600;text-decoration:underline;text-underline-offset:2px;word-break:break-word}",
       ".m.a{background:#fff;color:var(--ink);border-bottom-left-radius:6px;box-shadow:0 1px 3px rgba(0,19,83,.08)}",
       ".m.v{background:var(--primary);color:#fff;border-bottom-right-radius:6px}",
       ".meta{font-size:10.5px;color:#8B94A8;margin:-4px 4px 0 34px}.meta.v{margin:-4px 4px 0 0;align-self:flex-end}",
@@ -982,10 +1001,11 @@
       state.messages = savedChat.messages.filter(function (m) { return m && m.kind !== "failed"; });
       state.visitor = savedChat.visitor || null;
       state.askStopped = savedChat.askStopped === true;
+      state.held = savedChat.held || null;
     }
     function save() {
       // A "Try again" notice is never kept: it only makes sense on the page where the send failed.
-      writeKept(storeKey, { messages: state.messages.filter(function (m) { return m.kind !== "failed"; }).slice(-80), visitor: state.visitor, askStopped: state.askStopped === true });
+      writeKept(storeKey, { messages: state.messages.filter(function (m) { return m.kind !== "failed"; }).slice(-80), visitor: state.visitor, askStopped: state.askStopped === true, held: state.held || null });
     }
 
     var host = el("div", { id: "zk-chat-host" });
@@ -1135,8 +1155,16 @@
         var blocks = cleanBlocks(reply.blocks);
         var files = cleanFiles(reply.files);
         // Cards with no words of their own: draw the cards only, no empty bubble.
-        pushMessage({ from: "agent", kind: "text", ai: reply.ai === true ? true : undefined, sender: reply.sender || undefined, text: reply.text, blocks: blocks.length ? blocks : undefined, files: files.length ? files : undefined });
-        ding();
+        var msg = { from: "agent", kind: "text", ai: reply.ai === true ? true : undefined, sender: reply.sender || undefined, text: reply.text, blocks: blocks.length ? blocks : undefined, files: files.length ? files : undefined };
+        // A hand-off that still needs details asks FIRST: the "passed to our counselors / closed / busy" message waits until the visitor answers or skips.
+        var handoffFields = reply.ask === "name_phone" ? ["name", "phone"] : reply.ask === "name" || reply.ask === "phone" ? [reply.ask] : [];
+        if (handoffFields.some(function (f) { return !knownField(f); })) {
+          state.held = msg;
+          save();
+        } else {
+          pushMessage(msg);
+          ding();
+        }
         // "We'll call you back": the server wants a number, so the WhatsApp question comes right under that message.
         if (reply.ask === "whatsapp") askField("phone");
         // A hand-off that still needs a name and/or number: ask just those, once, even if the visitor skipped a question before.
@@ -1187,9 +1215,9 @@
       pushMessage({ from: "agent", kind: "ask", field: field, status: "open", ai: true, text: text || askText(field) });
     }
     var HANDOFF_ASK_TEXT = {
-      name_phone: "Before I do, can you share your name and phone number, so the counselor can reach you?",
-      name: "Before I do, can you share your name?",
-      phone: "Before I do, can you share your phone number, so the counselor can reach you?",
+      name_phone: "Before I connect you with a counselor, can you share your name and phone number, so they can reach you?",
+      name: "Before I connect you with a counselor, can you share your name?",
+      phone: "Before I connect you with a counselor, can you share your phone number, so they can reach you?",
     };
     /** The hand-off asks for the details it still needs, one at a time, and only once: skipping ends it (the visitor is connected anyway). */
     function askHandoff(fields) {
@@ -1197,6 +1225,14 @@
       if (!todo.length) return;
       state.handoffQueue = todo.slice(1);
       askField(todo[0], HANDOFF_ASK_TEXT[todo.length === 2 ? "name_phone" : todo[0]]);
+    }
+    /** Shows the hand-off message that waited for the details question (see agentMessage). */
+    function releaseHeld() {
+      if (!state.held || openAsk()) return;
+      var m = state.held;
+      state.held = null;
+      pushMessage(m);
+      ding();
     }
     /** The next question not yet answered or skipped. Nothing once the visitor skipped one (except the hand-off ask). */
     function askNext() {
@@ -1231,7 +1267,11 @@
       var queued = value && state.handoffQueue && state.handoffQueue.length ? state.handoffQueue.shift() : null;
       if (!value) state.handoffQueue = [];
       if (queued) window.setTimeout(function () { askField(queued); }, 450);
+      else window.setTimeout(releaseHeld, 450);
     }
+    // A page reload while a hand-off message waited with no open question: show it now.
+    window.setTimeout(releaseHeld, 0);
+
     /** The question and its input. Re-drawn with every message, so what is typed is kept in m.draft. */
     function askView(m) {
       var rows = [el("div", { class: "row" }, [el("div", { class: "av", text: "AI" }), el("div", { class: "m a", text: m.text })])];
@@ -1319,6 +1359,12 @@
       }
       state.quick = [];
       unlockAudio();
+      if (state.held) { // typing instead of answering: the hand-off message must not stay hidden
+        state.held.ts = Date.now();
+        var waiting = state.held;
+        state.held = null;
+        pushMessage(waiting);
+      }
       pushMessage({ from: "visitor", kind: "text", text: text });
       refreshComposer(); // the "type your question" hint only belongs before the first question
       if (state.bot) return; // the hidden form field was filled: show it as sent, deliver nothing
@@ -1455,7 +1501,7 @@
         if (m.text || (!blocks.length && !files.length)) {
           var row = el("div", { class: "row" + (mine ? " v" : "") }, [
             !mine ? el("div", { class: "av", text: avatarText(m) }) : null,
-            el("div", { class: "m " + (mine ? "v" : "a"), text: m.text }),
+            mine ? el("div", { class: "m v", text: m.text }) : el("div", { class: "m a" }, linkParts(m.text || "")),
           ]);
           msgsEl.appendChild(row);
         }
