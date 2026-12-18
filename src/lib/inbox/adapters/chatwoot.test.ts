@@ -7,6 +7,7 @@ import {
   rememberChatwootConversation,
   chatwootChannelRef,
   chatwootChannelRefFromPayload,
+  parseChatwootContactUpdated,
   verifyChatwootSignature,
 } from "./chatwoot";
 
@@ -111,6 +112,33 @@ describe("chatwootAdapter.parseInboundEvent", () => {
     expect(msg.contactCountry).toBe("UK and Australia");
     const [other] = chatwootAdapter.parseInboundEvent(visitorMessage({ sender: { id: 6, name: "Sita Rai", custom_attributes: { country: 5 } } }));
     expect(other.contactCountry).toBeNull();
+  });
+
+  it("reads the phone and email from custom attributes first, then Chatwoot's own fields for old widgets (EDGEX-297)", () => {
+    const [fromAttrs] = chatwootAdapter.parseInboundEvent(
+      visitorMessage({ sender: { id: 6, name: "Sita", custom_attributes: { contact_phone: " +9779800000000 ", contact_email: "sita@example.test" } } })
+    );
+    expect(fromAttrs.contactPhone).toBe("+9779800000000");
+    expect(fromAttrs.contactEmail).toBe("sita@example.test");
+    const [old] = chatwootAdapter.parseInboundEvent(visitorMessage({ sender: { id: 6, name: "Sita", phone_number: "+9779811111111", email: "old@example.test" } }));
+    expect(old.contactPhone).toBe("+9779811111111");
+    expect(old.contactEmail).toBe("old@example.test");
+    const [both] = chatwootAdapter.parseInboundEvent(
+      visitorMessage({ sender: { id: 6, name: "Sita", phone_number: "+9779811111111", custom_attributes: { contact_phone: "+9779800000000", contact_phone_x: 1 } } })
+    );
+    expect(both.contactPhone).toBe("+9779800000000");
+    const [junk] = chatwootAdapter.parseInboundEvent(visitorMessage({ sender: { id: 6, name: "Sita", custom_attributes: { contact_phone: 5, contact_email: {} } } }));
+    expect(junk.contactPhone).toBeNull();
+    expect(junk.contactEmail).toBeNull();
+  });
+
+  it("contact_updated reads the same custom attributes, with the same fallback", () => {
+    const base = { event: "contact_updated", id: 77, name: "Asha", account: { id: 3 } };
+    expect(parseChatwootContactUpdated({ ...base, custom_attributes: { contact_phone: "+9779800000000", contact_email: "a@example.test", country: "UK" } })).toMatchObject({
+      phone: "+9779800000000", email: "a@example.test", country: "UK",
+    });
+    expect(parseChatwootContactUpdated({ ...base, phone_number: "+9779811111111", email: "old@example.test" })).toMatchObject({ phone: "+9779811111111", email: "old@example.test", country: null });
+    expect(parseChatwootContactUpdated({ ...base, event: "contact_created" })).toBeNull();
   });
 
   it("ignores Chatwoot's own prompts, agent replies and private notes", () => {

@@ -468,6 +468,16 @@
 
   // ---------------------------------------------------------------- real transport (Chatwoot API inbox, signed by EdgeX)
   /** Chatwoot only accepts international numbers ("+97798..."). Returns "" when we cannot make one. */
+  /** What the visitor typed, as Chatwoot custom attributes (contact_phone is the +country number; whatsapp_as_typed is a number we could not read). */
+  function contactAttributes(d, e164) {
+    var a = {};
+    if (d.country) a.country = d.country;
+    if (d.email) a.contact_email = d.email;
+    if (e164) a.contact_phone = e164;
+    else if (d.phone) a.whatsapp_as_typed = d.phone;
+    return a;
+  }
+
   function toE164(raw, defaultCode) {
     var d = String(raw || "").replace(/[^\d+]/g, "");
     if (!d) return "";
@@ -576,23 +586,16 @@
         // Older servers do not send "online": only a real true/false changes the header (office hours, see ai-reply/office-hours.ts).
         if (typeof s.online === "boolean" && hooks && hooks.online) hooks.online(s.online);
         var base = String(s.chatwootBaseUrl).replace(/\/+$/, "");
-        function createContact(withPhone) {
+        function createContact() {
           var body = { identifier: s.identifier, identifier_hash: s.identifierHash };
           if (visitor.name) body.name = visitor.name;
-          if (visitor.email) body.email = visitor.email;
-          var attrs = {};
-          if (visitor.country) attrs.country = visitor.country;
-          if (withPhone && phone) body.phone_number = phone;
-          else if (visitor.phone) attrs.whatsapp_as_typed = visitor.phone;
+          // Phone and email travel as custom attributes, never as Chatwoot's own phone/email fields: Chatwoot merges (or silently drops) a contact
+          // whose phone or email another contact already has, which moved a returning visitor's new chat into the old one (EDGEX-297).
+          var attrs = contactAttributes({ email: visitor.email, phone: visitor.phone, country: visitor.country }, phone);
           if (Object.keys(attrs).length) body.custom_attributes = attrs;
           return request("POST", chatwootPath(base, "/contacts"), body);
         }
-        // A phone number Chatwoot rejects must not stop the chat: retry once without it, keeping what was typed.
-        return createContact(true)
-          .catch(function (err) {
-            if (err.status === 422 && phone) return createContact(false);
-            throw err;
-          })
+        return createContact()
           .then(function (contact) {
             return request("POST", chatwootPath(base, "/contacts/" + encodeURIComponent(contact.source_id) + "/conversations"), { identifier_hash: s.identifierHash }).then(function (conv) {
               saved = { inbox: conn.inbox, base: base, identifier: s.identifier, hash: s.identifierHash, sourceId: contact.source_id, convId: conv.id, lastId: 0 };
@@ -749,11 +752,9 @@
         if (!saved) return; // the details are used when the first message creates the contact
         var body = { identifier: saved.identifier, identifier_hash: saved.hash };
         if (d.name) body.name = d.name;
-        if (d.email) body.email = d.email;
-        var phone = toE164(d.phone, cfg.contact.defaultCountryCode);
-        if (phone) body.phone_number = phone;
-        if (d.country) body.custom_attributes = { country: d.country }; // the same way an unusable number travels (whatsapp_as_typed)
-        if (!body.name && !body.email && !body.phone_number && !body.custom_attributes) return;
+        var attrs = contactAttributes(d, toE164(d.phone, cfg.contact.defaultCountryCode)); // never native phone_number / email: see createContact
+        if (Object.keys(attrs).length) body.custom_attributes = attrs;
+        if (!body.name && !body.custom_attributes) return;
         // Saved one field at a time as the visitor answers, so someone who stops after their name still counts. No chat message about it.
         request("PATCH", chatwootPath(saved.base, "/contacts/" + encodeURIComponent(saved.sourceId)), body).catch(function () { /* they can still chat; EdgeX learns the details from the next message */ });
       },
@@ -767,11 +768,7 @@
     var last = 0;
     var m;
     while ((m = re.exec(text))) {
-      var url = null;
-      try {
-        var u = new URL(m[2]);
-        if (u.protocol === "https:" && u.hostname) url = u.href;
-      } catch (e) { /* not a safe link: stays plain text */ }
+      var url = /^https:\/\/[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:\d+)?([\/?#]|$)/i.test(m[2]) ? m[2] : null; // https only
       if (!url) continue;
       if (m.index > last) out.push(text.slice(last, m.index));
       out.push(el("a", { href: url, target: "_blank", rel: "noopener noreferrer", class: "lnk", text: m[1] }));

@@ -451,7 +451,7 @@ describe("the country-code phone field", () => {
     await setup();
     select().value = "1"; // India
     await send("098765 43210");
-    expect(patches().pop()).toMatchObject({ phone_number: "+919876543210" });
+    expect(patches().pop()).toMatchObject({ custom_attributes: { contact_phone: "+919876543210" } });
   });
   it("Other: the visitor types the code", async () => {
     await setup();
@@ -459,12 +459,12 @@ describe("the country-code phone field", () => {
     select().dispatchEvent(new Event("change"));
     q<HTMLInputElement>('input[aria-label^="Country code, for example"]')!.value = "+49";
     await send("1512345678");
-    expect(patches().pop()).toMatchObject({ phone_number: "+491512345678" });
+    expect(patches().pop()).toMatchObject({ custom_attributes: { contact_phone: "+491512345678" } });
   });
   it("a number typed with its own + is kept", async () => {
     await setup();
     await send("+44 7700 900123");
-    expect(patches().pop()).toMatchObject({ phone_number: "+447700900123" });
+    expect(patches().pop()).toMatchObject({ custom_attributes: { contact_phone: "+447700900123" } });
   });
   it.each(["12345", "1234567890123", "abc", ""])("refuses a bad length or junk: %j (nothing saved, question stays open)", async (typed) => {
     await setup();
