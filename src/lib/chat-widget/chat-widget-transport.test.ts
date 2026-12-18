@@ -306,14 +306,18 @@ describe("spam trap and details", () => {
     typeAndSend("Hi");
     await flush();
     // The first answer arrives and the questions start in the chat, one at a time; each answer is its own signed update of the same contact.
-    outgoing = [{ id: 101, message_type: 1, content: "Hello!" }];
+    const aiAnswer = (id: number) => ({ id, message_type: 1, content: "Hello!", content_attributes: { zk_ai: true } });
+    outgoing = [aiAnswer(101)];
     await vi.advanceTimersByTimeAsync(5000);
     await vi.advanceTimersByTimeAsync(1000);
     calls.length = 0;
+    let nextId = 102;
     const answer = async (label: string, value: string) => {
       q<HTMLInputElement>(`input[aria-label="${label}"]`)!.value = value;
       click(Array.from(root().querySelectorAll(".askrow button")).find((b) => b.textContent === "Send") ?? null);
       await vi.advanceTimersByTimeAsync(600);
+      outgoing = [...outgoing, aiAnswer(nextId++)]; // the next question comes after the next AI answer
+      await vi.advanceTimersByTimeAsync(7000);
     };
     await answer("Your name", "Sneha");
     await answer("Your email", "s@example.com");
@@ -440,7 +444,7 @@ describe("guidance for the visitor", () => {
     openChat();
     typeAndSend("Hi");
     await flush();
-    outgoing = [{ id: 101, message_type: 1, content: "Hello!" }];
+    outgoing = [{ id: 101, message_type: 1, content: "Hello!", content_attributes: { zk_ai: true } }];
     await vi.advanceTimersByTimeAsync(5000);
     await vi.advanceTimersByTimeAsync(1000);
     await vi.advanceTimersByTimeAsync(1000);

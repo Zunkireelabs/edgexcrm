@@ -231,6 +231,12 @@ describe("contact details, asked in the chat one at a time", () => {
     vi.advanceTimersByTime(2000 + 800);
   }
   const askText = () => qa(".m.a").map((m) => m.textContent);
+  // One question comes after each answer, so the next one needs another message from the visitor.
+  const askAnother = () => {
+    type("more");
+    click(q(".send"));
+    vi.advanceTimersByTime(2000 + 800);
+  };
 
   it("after the first answer, asks the name as Admizz AI with an input and a Skip link, and no form card", () => {
     reachFirstQuestion();
@@ -241,34 +247,71 @@ describe("contact details, asked in the chat one at a time", () => {
     expect(q('input[aria-label="Email"]')).toBeNull();
   });
 
-  it("goes name, then email, then WhatsApp, one at a time", () => {
+  it("goes name, then email, then WhatsApp, one question after each answer", () => {
     reachFirstQuestion();
     expect(askText().filter((t) => /^What's your/.test(t ?? ""))).toEqual(["What's your name?"]);
     q<HTMLInputElement>('input[aria-label="Your name"]')!.value = "Sneha";
     click(byText(".askrow button", "Send") ?? null);
     vi.advanceTimersByTime(600);
     expect(qa(".m.v").pop()!.textContent).toBe("Sneha");
+    expect(askText().filter((t) => /^What's your/.test(t ?? ""))).toEqual(["What's your name?"]); // not back to back
+    askAnother();
     expect(askText().filter((t) => /^What's your/.test(t ?? ""))).toEqual(["What's your name?", "What's your email?"]);
     q<HTMLInputElement>('input[aria-label="Your email"]')!.value = "s@example.com";
     click(byText(".askrow button", "Send") ?? null);
     vi.advanceTimersByTime(600);
+    askAnother();
     expect(askText().filter((t) => /^What's your/.test(t ?? ""))).toEqual(["What's your name?", "What's your email?", "What's your WhatsApp number?"]);
     expect(q('select[aria-label="Country code"]')).not.toBeNull();
   });
 
-  it("Skip moves on without saving, and skipping all three ends the questions", () => {
+  it("the order and the wording come from the config; country is a plain text question", () => {
+    load().init({ ...CONFIG, contact: { when: "after", order: ["name", "country", "phone"], ask: { name: "By the way, what's your name?" } } });
+    click(q(".launcher"));
+    type("uk");
+    click(q(".send"));
+    vi.advanceTimersByTime(2800);
+    expect(askText()).toContain("By the way, what's your name?");
+    q<HTMLInputElement>('input[aria-label="Your name"]')!.value = "Sita";
+    click(byText(".askrow button", "Send") ?? null);
+    vi.advanceTimersByTime(600);
+    askAnother();
+    expect(askText()).toContain("Which country are you interested in?");
+    q<HTMLInputElement>('input[aria-label="Country"]')!.value = "UK and Australia";
+    click(byText(".askrow button", "Send") ?? null);
+    vi.advanceTimersByTime(600);
+    askAnother();
+    expect(askText()).toContain("What's your WhatsApp number?");
+    expect(qa(".m.a").some((m) => m.textContent === "What's your email?")).toBe(false); // email is off
+  });
+
+  it("never asks a field that is already known", () => {
+    load().init({ ...CONFIG, contact: { when: "after", order: ["name", "country"] } });
+    click(q(".launcher"));
+    type("uk");
+    click(q(".send"));
+    vi.advanceTimersByTime(2800);
+    q<HTMLInputElement>('input[aria-label="Your name"]')!.value = "Sita";
+    click(byText(".askrow button", "Send") ?? null);
+    vi.advanceTimersByTime(600);
+    askAnother();
+    q<HTMLInputElement>('input[aria-label="Country"]')!.value = "UK";
+    click(byText(".askrow button", "Send") ?? null);
+    vi.advanceTimersByTime(600);
+    askAnother();
+    expect(qa(".askrow")).toHaveLength(0);
+    expect(askText().filter((t) => /^(What's your|Which country)/.test(t ?? ""))).toHaveLength(2);
+  });
+
+  it("Skip saves nothing and ends the questions", () => {
     reachFirstQuestion();
-    for (let i = 0; i < 3; i++) {
-      click(byText(".askrow button", "Skip") ?? null);
-      vi.advanceTimersByTime(600);
-    }
+    click(byText(".askrow button", "Skip") ?? null);
+    vi.advanceTimersByTime(600);
     expect(qa(".askrow")).toHaveLength(0);
     expect(qa(".m.v").map((m) => m.textContent)).toEqual(["uk"]);
-    vi.advanceTimersByTime(2000);
-    type("another question");
-    click(q(".send"));
-    vi.advanceTimersByTime(2000 + 800);
-    expect(askText().filter((t) => /^What's your/.test(t ?? ""))).toHaveLength(3); // never asked again
+    askAnother();
+    askAnother();
+    expect(askText().filter((t) => /^What's your/.test(t ?? ""))).toHaveLength(1); // never asked again
   });
 
   it("a bad email is refused with a message and stays open; the name cannot be empty", () => {
@@ -278,6 +321,7 @@ describe("contact details, asked in the chat one at a time", () => {
     q<HTMLInputElement>('input[aria-label="Your name"]')!.value = "S";
     click(byText(".askrow button", "Send") ?? null);
     vi.advanceTimersByTime(600);
+    askAnother();
     q<HTMLInputElement>('input[aria-label="Your email"]')!.value = "not-an-email";
     click(byText(".askrow button", "Send") ?? null);
     expect(q(".err")!.textContent).toContain("valid email");

@@ -64,6 +64,10 @@
       // Prefix for numbers typed without one (for example "+977"), because Chatwoot only accepts international numbers.
       defaultCountryCode: "",
       when: "after",
+      // The questions asked in the chat (when: "after"), in this order, one after each answer: name, country, email, phone.
+      order: ["name", "email", "phone"],
+      // Optional wording per question, e.g. { name: "By the way, what's your name?" }.
+      ask: {},
       introBefore: "Before we start, how can we reach you?",
       introAfter: "How can we reach you?",
       holdNote: "Add your details to send your message.",
@@ -574,8 +578,11 @@
           var body = { identifier: s.identifier, identifier_hash: s.identifierHash };
           if (visitor.name) body.name = visitor.name;
           if (visitor.email) body.email = visitor.email;
+          var attrs = {};
+          if (visitor.country) attrs.country = visitor.country;
           if (withPhone && phone) body.phone_number = phone;
-          else if (visitor.phone) body.custom_attributes = { whatsapp_as_typed: visitor.phone };
+          else if (visitor.phone) attrs.whatsapp_as_typed = visitor.phone;
+          if (Object.keys(attrs).length) body.custom_attributes = attrs;
           return request("POST", chatwootPath(base, "/contacts"), body);
         }
         // A phone number Chatwoot rejects must not stop the chat: retry once without it, keeping what was typed.
@@ -743,7 +750,8 @@
         if (d.email) body.email = d.email;
         var phone = toE164(d.phone, cfg.contact.defaultCountryCode);
         if (phone) body.phone_number = phone;
-        if (!body.name && !body.email && !body.phone_number) return;
+        if (d.country) body.custom_attributes = { country: d.country }; // the same way an unusable number travels (whatsapp_as_typed)
+        if (!body.name && !body.email && !body.phone_number && !body.custom_attributes) return;
         // Saved one field at a time as the visitor answers, so someone who stops after their name still counts. No chat message about it.
         request("PATCH", chatwootPath(saved.base, "/contacts/" + encodeURIComponent(saved.sourceId)), body).catch(function () { /* they can still chat; EdgeX learns the details from the next message */ });
       },
@@ -971,11 +979,11 @@
     if (savedChat && Array.isArray(savedChat.messages)) {
       state.messages = savedChat.messages.filter(function (m) { return m && m.kind !== "failed"; });
       state.visitor = savedChat.visitor || null;
-      state.asked = savedChat.asked === true;
+      state.askStopped = savedChat.askStopped === true;
     }
     function save() {
       // A "Try again" notice is never kept: it only makes sense on the page where the send failed.
-      writeKept(storeKey, { messages: state.messages.filter(function (m) { return m.kind !== "failed"; }).slice(-80), visitor: state.visitor, asked: state.asked === true });
+      writeKept(storeKey, { messages: state.messages.filter(function (m) { return m.kind !== "failed"; }).slice(-80), visitor: state.visitor, askStopped: state.askStopped === true });
     }
 
     var host = el("div", { id: "zk-chat-host" });
@@ -1129,9 +1137,9 @@
         ding();
         // "We'll call you back": the server wants a number, so the WhatsApp question comes right under that message.
         if (reply.ask === "whatsapp") askField("phone");
-        // A "share your details" card from the AI starts the questions, and so does the first answer: once per chat.
-        else if (blocks.some(function (b) { return b.type === "lead_form"; })) startDetailsFlow();
-        else if (cfg.contact.when === "after") window.setTimeout(startDetailsFlow, 700);
+        // A "share your details" card from the AI asks the next question, and so does each AI answer: one question per answer.
+        else if (blocks.some(function (b) { return b.type === "lead_form"; })) askNext();
+        else if (cfg.contact.when === "after" && (reply.ai === true || !isReal)) window.setTimeout(askNext, 700);
       },
     };
     transport.start(state, hooks);
@@ -1150,9 +1158,17 @@
       pushMessage({ from: "agent", kind: "text", guide: "afterDetails", text: fill(cfg.guide.afterDetails, state.visitor && state.visitor.name) });
     }
 
-    // ---- details, asked in the chat one at a time (name, then email, then WhatsApp), each skippable, each saved at once.
-    var ASK_ORDER = ["name", "email", "phone"];
-    var ASK_TEXT = { name: "What's your name?", email: "What's your email?", phone: "What's your WhatsApp number?" };
+    // ---- details, asked in the chat one at a time (the order is cfg.contact.order), one after each AI answer, each skippable, each saved at once.
+    var ASK_FIELDS = ["name", "country", "email", "phone"];
+    var ASK_TEXT = { name: "What's your name?", country: "Which country are you interested in?", email: "What's your email?", phone: "What's your WhatsApp number?" };
+    function askOrder() {
+      var o = Array.isArray(cfg.contact.order) ? cfg.contact.order : [];
+      return o.filter(function (f) { return ASK_FIELDS.indexOf(f) >= 0; });
+    }
+    function askText(field) {
+      var t = cfg.contact.ask && cfg.contact.ask[field];
+      return typeof t === "string" && t ? t : ASK_TEXT[field];
+    }
 
     function knownField(f) {
       return !!(state.visitor && state.visitor[f]);
@@ -1164,33 +1180,28 @@
     function askField(field) {
       if (knownField(field)) return;
       if (state.messages.some(function (x) { return x.kind === "ask" && x.field === field && x.status === "open"; })) return;
-      pushMessage({ from: "agent", kind: "ask", field: field, status: "open", ai: true, text: ASK_TEXT[field] });
+      pushMessage({ from: "agent", kind: "ask", field: field, status: "open", ai: true, text: askText(field) });
     }
-    /** The next question not yet answered or skipped in this flow. */
+    /** The next question not yet answered or skipped. Nothing once the visitor skipped one (except the hand-off ask). */
     function askNext() {
-      if (openAsk()) return;
-      for (var i = 0; i < ASK_ORDER.length; i++) {
-        var f = ASK_ORDER[i];
+      if (openAsk() || state.bot || state.askStopped) return;
+      var order = askOrder();
+      for (var i = 0; i < order.length; i++) {
+        var f = order[i];
         if (knownField(f)) continue;
         if (state.messages.some(function (x) { return x.kind === "ask" && x.field === f; })) continue; // answered or skipped already
         askField(f);
         return;
       }
     }
-    /** The questions start at most once per chat. Skipping all three means no more asking (except the callback request). */
-    function startDetailsFlow() {
-      if (state.asked || state.bot) return;
-      state.asked = true;
-      save();
-      askNext();
-    }
     function answerAsk(m, value) {
       if (m.status !== "open") return;
       m.status = value ? "done" : "skipped";
+      if (!value) state.askStopped = true; // skipping a question ends the asking
       m.draft = "";
       if (value) {
         var shown = value;
-        if (!state.visitor) state.visitor = { name: "", phone: "", email: "" };
+        if (!state.visitor) state.visitor = { name: "", phone: "", email: "", country: "" };
         state.visitor[m.field] = value;
         var part = {};
         part[m.field] = value;
@@ -1200,7 +1211,7 @@
         save();
         renderMessages();
       }
-      window.setTimeout(askNext, 450);
+      save();
     }
     /** The question and its input. Re-drawn with every message, so what is typed is kept in m.draft. */
     function askView(m) {
@@ -1208,15 +1219,27 @@
       if (m.status !== "open") return rows;
       var err = el("div", { class: "err", role: "alert" });
       var phone = m.field === "phone" ? phoneField(cfg.contact.defaultCountryCode, "WhatsApp number", function () { submit(); }) : null;
+      var isEmail = m.field === "email";
+      var isCountry = m.field === "country";
       var input = phone
         ? phone.input
-        : el("input", { type: m.field === "email" ? "email" : "text", autocomplete: m.field === "email" ? "email" : "name", "aria-label": m.field === "email" ? "Your email" : "Your name", placeholder: m.field === "email" ? "you@example.com" : "Your name", maxlength: m.field === "email" ? "200" : "120" });
+        : el("input", {
+            type: isEmail ? "email" : "text",
+            autocomplete: isEmail ? "email" : isCountry ? "country-name" : "name",
+            "aria-label": isEmail ? "Your email" : isCountry ? "Country" : "Your name",
+            placeholder: isEmail ? "you@example.com" : isCountry ? "For example: UK, Australia" : "Your name",
+            maxlength: isEmail ? "200" : "120",
+          });
       if (m.draft) input.value = m.draft;
       input.addEventListener("input", function () { m.draft = input.value; });
       function submit() {
         var v = input.value.trim();
         if (m.field === "name") {
           if (!v) return void (err.textContent = "Please type your name, or skip.");
+          return answerAsk(m, v.slice(0, 120));
+        }
+        if (isCountry) {
+          if (!v) return void (err.textContent = "Please type a country, or skip.");
           return answerAsk(m, v.slice(0, 120));
         }
         if (m.field === "email") {

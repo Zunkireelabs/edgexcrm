@@ -190,6 +190,12 @@ describe("details, asked in the chat one at a time", () => {
     await vi.advanceTimersByTimeAsync(1000);
   };
   const asked = () => qa(".m.a").map((m) => m.textContent).filter((t) => /^What's your/.test(t ?? ""));
+  let nextId = 200;
+  // One question comes after each AI answer, so the next one needs another AI answer.
+  const anotherAnswer = async () => {
+    aiReply(nextId++, "Another answer");
+    await vi.advanceTimersByTimeAsync(7000);
+  };
 
   it("after the first AI answer it asks the name, as Admizz AI, with Skip", async () => {
     await start();
@@ -201,27 +207,37 @@ describe("details, asked in the chat one at a time", () => {
     await start();
     await answer("Your name", "Sneha");
     expect(patches()).toEqual([{ identifier: "vis-1", identifier_hash: "hash-1", name: "Sneha" }]);
+    expect(asked()).toEqual(["What's your name?"]); // not back to back
+    await anotherAnswer();
     expect(asked()).toEqual(["What's your name?", "What's your email?"]);
   });
   it("email is validated; a wrong one stays open and sends nothing", async () => {
     await start();
     await answer("Your name", "Sneha");
+    await anotherAnswer();
     q<HTMLInputElement>('input[aria-label="Your email"]')!.value = "nope";
     click(sendBtn());
     expect(q(".err")!.textContent).toContain("valid email");
     expect(patches()).toHaveLength(1);
   });
-  it("skipping saves nothing and moves on; skipping all three ends the questions", async () => {
+  it("skipping saves nothing and ends the questions", async () => {
     await start();
-    for (let i = 0; i < 3; i++) {
-      click(sendBtn("Skip"));
-      await vi.advanceTimersByTimeAsync(600);
-    }
+    click(sendBtn("Skip"));
+    await vi.advanceTimersByTimeAsync(600);
     expect(patches()).toHaveLength(0);
     expect(sendBtn("Skip")).toBeNull();
-    aiReply(102, "Another answer");
-    await vi.advanceTimersByTimeAsync(7000);
-    expect(asked()).toHaveLength(3);
+    await anotherAnswer();
+    expect(asked()).toHaveLength(1);
+  });
+  it("the country is sent as a custom attribute of the same contact", async () => {
+    load().init({ ...CONFIG, contact: { when: "after", order: ["country"] } });
+    click(q(".launcher"));
+    typeAndSend("Hello");
+    await flush();
+    aiReply(101, "Here is an answer");
+    await vi.advanceTimersByTimeAsync(6000);
+    await answer("Country", "UK and Australia");
+    expect(patches()).toEqual([{ identifier: "vis-1", identifier_hash: "hash-1", custom_attributes: { country: "UK and Australia" } }]);
   });
   it("fields the visitor already shared are not asked again", async () => {
     window.localStorage.setItem("zk-chat:v2:" + INBOX, JSON.stringify({ messages: [], visitor: { name: "Sneha", email: "", phone: "" }, asked: false, expiresAt: Date.now() + 1e9 }));
