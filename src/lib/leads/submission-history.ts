@@ -1,10 +1,25 @@
 // Pure, dependency-free helpers for deriving "every distinct answer this lead
 // has ever given" for a custom_fields key across repeat form submissions.
-// Deliberately has zero imports so it's safe to use from both server and
+// Deliberately has only type imports so it's safe to use from both server and
 // client components (unlike dedup.ts, which pulls in server-only clients).
+
+import type { FormConfig } from "@/types/database";
 
 export interface LeadSubmissionSnapshot {
   custom_fields: Record<string, unknown> | null;
+  id?: string;
+  form_config_id?: string | null;
+  created_at?: string;
+  first_name?: string | null;
+  last_name?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  city?: string | null;
+  country?: string | null;
+  /** The body as sent: the only place a submission keeps lead-column answers such as destinations or study level. */
+  raw_payload?: Record<string, unknown> | null;
+  /** The form's current name and fields (for labels); null for manual / API submissions. */
+  form?: Pick<FormConfig, "name" | "steps"> | null;
 }
 
 // Collects every distinct, non-empty string value ever recorded for `key`,

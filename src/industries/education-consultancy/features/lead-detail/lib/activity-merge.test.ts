@@ -79,7 +79,7 @@ describe("mergeFeed", () => {
       audits: [audit({ id: "a1", action: "lead.submission", user_id: null as unknown as string, created_at: at(10, 19, 9),
         changes: { is_first: { old: null, new: true }, form_name: { old: null, new: "Registration Form" }, created_via: { old: null, new: "public_form" } } })],
     });
-    expect(feed.find((f) => f.kind === "created")?.object).toBe("via the Registration Form form · Source: Website form · Affiliate: Ram Traders (RAM01)");
+    expect(feed.find((f) => f.kind === "created")?.object).toBe("via the Registration Form · Source: Website form · Affiliate: Ram Traders (RAM01)");
   });
 
   it("the creation entry says how the lead heard of us, after the source and before the affiliate", () => {
@@ -88,7 +88,7 @@ describe("mergeFeed", () => {
       audits: [audit({ id: "a1", action: "lead.submission", user_id: null as unknown as string, created_at: at(10, 19, 9),
         changes: { is_first: { old: null, new: true }, form_name: { old: null, new: "Registration Form" }, created_via: { old: null, new: "public_form" } } })],
     });
-    expect(feed.find((f) => f.kind === "created")?.object).toBe("via the Registration Form form · Source: Website form · Heard from: Student referral (Ram Sharma) · Affiliate: Ram Traders (RAM01)");
+    expect(feed.find((f) => f.kind === "created")?.object).toBe("via the Registration Form · Source: Website form · Heard from: Student referral (Ram Sharma) · Affiliate: Ram Traders (RAM01)");
   });
 
   it("no affiliate: the creation entry is unchanged", () => {
@@ -97,7 +97,7 @@ describe("mergeFeed", () => {
       audits: [audit({ id: "a1", action: "lead.submission", user_id: null as unknown as string, created_at: at(10, 19, 9),
         changes: { is_first: { old: null, new: true }, form_name: { old: null, new: "Registration Form" }, created_via: { old: null, new: "public_form" } } })],
     });
-    expect(feed.find((f) => f.kind === "created")?.object).toBe("via the Registration Form form · Source: Website form");
+    expect(feed.find((f) => f.kind === "created")?.object).toBe("via the Registration Form · Source: Website form");
   });
 
   it("a lead added by hand says so", () => {

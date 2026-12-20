@@ -81,7 +81,12 @@ function asRecord(v: unknown): Record<string, unknown> {
   return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
 }
 
-export function buildLeadAnswerRows(formConfig: FormConfig | null, lead: Record<string, unknown>): LeadAnswerRow[] {
+/** `limit: null` (the lead page) returns every row with its full value; the default (the email) caps and clips. */
+export function buildLeadAnswerRows(
+  formConfig: FormConfig | null,
+  lead: Record<string, unknown>,
+  { limit = MAX_ROWS }: { limit?: number | null } = {},
+): LeadAnswerRow[] {
   const rows: LeadAnswerRow[] = [];
   try {
     const custom = asRecord(lead?.custom_fields);
@@ -91,7 +96,7 @@ export function buildLeadAnswerRows(formConfig: FormConfig | null, lead: Record<
       shown.add(name);
       if (SHOWN_ELSEWHERE.has(name) || isAttribution(name) || isEmpty(raw)) return;
       const value = formatValue(raw, options);
-      if (value) rows.push({ label: label.trim() || humanizeKey(name), value: clip(value) });
+      if (value) rows.push({ label: label.trim() || humanizeKey(name), value: limit === null ? value : clip(value) });
     };
 
     const steps = Array.isArray(formConfig?.steps) ? formConfig!.steps : null;
@@ -120,8 +125,8 @@ export function buildLeadAnswerRows(formConfig: FormConfig | null, lead: Record<
     // Never stop the email: return whatever was built before the bad shape.
   }
 
-  if (rows.length > MAX_ROWS) {
-    const kept = rows.slice(0, MAX_ROWS - 1);
+  if (limit !== null && rows.length > limit) {
+    const kept = rows.slice(0, limit - 1);
     const extra = rows.length - kept.length;
     return [...kept, { label: "More", value: `${extra} more answer${extra === 1 ? "" : "s"} in EdgeX` }];
   }

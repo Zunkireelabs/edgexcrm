@@ -1,6 +1,7 @@
 "use client";
 
 import { humanizeIntakeValue } from "@/components/dashboard/lead/activities/lead-activity-labels";
+import type { LeadSubmissionSnapshot } from "@/lib/leads/submission-history";
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
@@ -59,6 +60,7 @@ export interface MiddleColumnProps {
   checklists: LeadChecklist[];
   onChecklistsChange: (c: LeadChecklist[]) => void;
   audits: LeadActivity[];
+  submissionHistory?: LeadSubmissionSnapshot[];
   stages: PipelineStage[];
   leadLists: LeadList[];
   tenantId: string;
@@ -249,7 +251,7 @@ export const MiddleColumn = forwardRef<MiddleColumnHandle, MiddleColumnProps>(fu
         )}
 
         {activeTab === "activity" && (
-          <ActivityTab feed={feed} currentUserId={currentUserId} onLog={(t) => { setLogType(t); setLogOpen(true); }} onAddNote={goNote} onCheckIn={p.checkInActive ? p.onOpenCheckIn : undefined} />
+          <ActivityTab submissionHistory={p.submissionHistory} feed={feed} currentUserId={currentUserId} onLog={(t) => { setLogType(t); setLogOpen(true); }} onAddNote={goNote} onCheckIn={p.checkInActive ? p.onOpenCheckIn : undefined} />
         )}
 
         {activeTab === "tasks" && (

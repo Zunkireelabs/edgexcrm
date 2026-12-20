@@ -857,13 +857,20 @@ export async function getLeadSubmissionHistory(
   const supabase = await createServiceClient();
   const { data, error } = await supabase
     .from("lead_submissions")
-    .select("custom_fields")
+    .select("id, form_config_id, created_at, first_name, last_name, email, phone, city, country, custom_fields, raw_payload")
     .eq("lead_id", leadId)
     .eq("tenant_id", tenantId)
     .order("created_at", { ascending: true });
 
   if (error) throw error;
-  return (data as LeadSubmissionSnapshot[]) || [];
+  const rows = (data as LeadSubmissionSnapshot[]) || [];
+
+  const formIds = [...new Set(rows.map((r) => r.form_config_id).filter((id): id is string => !!id))];
+  if (formIds.length === 0) return rows;
+  // A separate query, not an embed. A failure here only costs the form's labels, never the lead page.
+  const { data: forms } = await supabase.from("form_configs").select("id, name, steps").eq("tenant_id", tenantId).in("id", formIds);
+  const byId = new Map((forms ?? []).map((f) => [f.id as string, { name: f.name, steps: f.steps } as LeadSubmissionSnapshot["form"]]));
+  return rows.map((r) => ({ ...r, form: byId.get(r.form_config_id ?? "") ?? null }));
 }
 
 export async function getApplicationActivity(applicationId: string, tenantId: string): Promise<LeadActivity[]> {
