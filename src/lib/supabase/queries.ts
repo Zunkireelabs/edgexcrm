@@ -866,11 +866,18 @@ export async function getLeadSubmissionHistory(
   const rows = (data as LeadSubmissionSnapshot[]) || [];
 
   const formIds = [...new Set(rows.map((r) => r.form_config_id).filter((id): id is string => !!id))];
-  if (formIds.length === 0) return rows;
   // A separate query, not an embed. A failure here only costs the form's labels, never the lead page.
-  const { data: forms } = await supabase.from("form_configs").select("id, name, steps").eq("tenant_id", tenantId).in("id", formIds);
+  const { data: forms } = formIds.length
+    ? await supabase.from("form_configs").select("id, name, steps").eq("tenant_id", tenantId).in("id", formIds)
+    : { data: [] };
   const byId = new Map((forms ?? []).map((f) => [f.id as string, { name: f.name, steps: f.steps } as LeadSubmissionSnapshot["form"]]));
-  return rows.map((r) => ({ ...r, form: byId.get(r.form_config_id ?? "") ?? null }));
+  return rows.map((r) => {
+    const form = byId.get(r.form_config_id ?? "") ?? null;
+    // These rows reach the browser: keep only the raw keys the form asks, never the rest of the posted body.
+    const asked = new Set((form?.steps ?? []).flatMap((s) => s?.fields ?? []).map((f) => f?.name));
+    const raw = form && r.raw_payload ? Object.fromEntries(Object.entries(r.raw_payload).filter(([k]) => asked.has(k))) : null;
+    return { ...r, raw_payload: raw, form };
+  });
 }
 
 export async function getApplicationActivity(applicationId: string, tenantId: string): Promise<LeadActivity[]> {
