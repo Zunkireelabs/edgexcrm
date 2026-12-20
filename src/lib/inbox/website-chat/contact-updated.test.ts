@@ -8,6 +8,7 @@ vi.mock("@/lib/inbox/ai-reply/callback-task", () => ({ updateCallbackTaskContact
 vi.mock("@/lib/logger", () => ({ logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 
 import { applyChatwootContactUpdate } from "./contact-updated";
+import { parseChatwootContactUpdated } from "../adapters/chatwoot";
 
 type Row = Record<string, unknown>;
 
@@ -100,6 +101,19 @@ describe("applyChatwootContactUpdate", () => {
     await applyChatwootContactUpdate(memoryDb(t), channel, full);
     expect(t.leads).toHaveLength(1);
     expect(t.conversations[0].lead_id).toBe("old");
+  });
+
+  it("EDGEX-297: a returning visitor's phone (sent as a custom attribute, so Chatwoot never merged them) links the lead that phone already has", async () => {
+    const t = world();
+    t.leads.push({ id: "old", tenant_id: "t1", phone: "+9779800000000", is_final: true, deleted_at: null });
+    // The webhook exactly as Chatwoot now sends it: a NEW contact (id 77) with the details only in custom attributes.
+    const update = parseChatwootContactUpdated({
+      event: "contact_updated", id: 77, name: "Test Edgex280", email: null, phone_number: null,
+      custom_attributes: { country: "UK", contact_phone: "+9779800000000" }, account: { id: 3 },
+    })!;
+    await applyChatwootContactUpdate(memoryDb(t), channel, update);
+    expect(t.conversations[0]).toMatchObject({ contact_display_name: "Test Edgex280", lead_id: "old" }); // this chat, its own name, the existing lead
+    expect(t.leads).toHaveLength(1); // no duplicate
   });
 
   it("never touches another tenant's or another channel's chat", async () => {

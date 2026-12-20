@@ -108,6 +108,25 @@ describe("an AI answer keeps its lines", () => {
   it("the website chat's bubbles are as they were", () => expect(bubble("chatwoot")).not.toHaveClass("whitespace-pre-wrap"));
 });
 
+describe("an AI answer's [title](link) shows as a title link (EDGEX-298)", () => {
+  const raw = "See [UK Student Visa Bank Balance from Nepal](https://admizzeducation.com/answers/uk-bank) (checked October 2026) and [bad](javascript:alert(1))";
+  const show2 = (author: string) =>
+    render(<MessageThread conversation={conv({ provider: "chatwoot" })} messages={[{ id: "m1", direction: "outbound", author_type: author, content_text: raw, attachments: [], status: "sent", created_at: new Date().toISOString() }]} loading={false} currentUserId="me" userRole="staff" onSend={vi.fn()} onApproveDraft={vi.fn()} onRetry={vi.fn()} />).container;
+  it("an AI message links the title, opens in a new tab, and keeps the unsafe one as plain text", () => {
+    const c = show2("ai_agent");
+    const links = c.querySelectorAll("a[href]");
+    expect(links).toHaveLength(1);
+    expect(links[0]).toHaveAttribute("href", "https://admizzeducation.com/answers/uk-bank");
+    expect(links[0]).toHaveAttribute("rel", "noopener noreferrer");
+    expect(links[0]).toHaveTextContent("UK Student Visa Bank Balance from Nepal");
+    expect(c.textContent).toContain("(checked October 2026)");
+    expect(c.textContent).toContain("[bad](javascript:alert(1))");
+  });
+  it("a person's message is left exactly as typed", () => {
+    expect(show2("user").querySelectorAll("a[href]")).toHaveLength(0);
+  });
+});
+
 describe("WhatsappAiForm", () => {
   const off = { mode: "off" as const, siteId: "", siteHost: "", testNumbers: [] };
   const on = { mode: "test" as const, siteId: "admizz-test", siteHost: "admizzeducation.com", testNumbers: ["9779800000001", "919800000001"] };

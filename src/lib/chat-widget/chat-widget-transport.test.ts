@@ -128,7 +128,7 @@ describe("the real transport", () => {
       `POST /public/api/v1/inboxes/${INBOX}/contacts/src-1/conversations/5/messages`,
     ]);
     expect(calls[0].body).toEqual({ inbox: INBOX });
-    expect(calls[1].body).toEqual({ identifier: "vis-1", identifier_hash: "hash-1", name: "Sneha", email: "s@example.com", phone_number: "+9779800000000" });
+    expect(calls[1].body).toEqual({ identifier: "vis-1", identifier_hash: "hash-1", name: "Sneha", custom_attributes: { contact_email: "s@example.com", contact_phone: "+9779800000000" } });
     expect(calls[2].body).toEqual({ identifier_hash: "hash-1" });
     expect(calls[3].body).toEqual({ content: "Hello there", identifier_hash: "hash-1" });
     // No cookies or credentials are ever sent with these cross-site calls.
@@ -150,7 +150,8 @@ describe("the real transport", () => {
     ["turns 00 into +", "0044 7700 900123", "+447700900123"],
   ])("phone: %s", async (_name, typed, expected) => {
     await chat({ name: "A", phone: typed });
-    expect(calls[1].body).toMatchObject({ phone_number: expected });
+    expect(calls[1].body).toMatchObject({ custom_attributes: { contact_phone: expected } });
+    expect(calls[1].body).not.toHaveProperty("phone_number");
   });
 
   it("a number that cannot be made international is refused in the form, and nothing is sent", async () => {
@@ -164,13 +165,14 @@ describe("the real transport", () => {
     expect(calls).toHaveLength(0);
   });
 
-  it("retries once without the number when Chatwoot rejects it, and the chat still goes through", async () => {
-    handler = (c) => (c.url.endsWith("/contacts") && c.body?.phone_number ? { status: 422, json: {} } : defaultHandler(c));
-    await chat({ name: "A", phone: "9800000000" });
-    expect(trail().filter((t) => t.endsWith("/contacts"))).toHaveLength(2);
-    expect(calls[2].body).not.toHaveProperty("phone_number");
-    expect(trail().at(-1)).toMatch(/\/messages$/);
+  it("never sends Chatwoot's own phone_number or email fields (EDGEX-297: Chatwoot would merge or drop the contact)", async () => {
+    await chat({ name: "A", phone: "9800000000", email: "a@example.com" });
+    for (const c of calls.filter((x) => x.url.endsWith("/contacts"))) {
+      expect(c.body).not.toHaveProperty("phone_number");
+      expect(c.body).not.toHaveProperty("email");
+    }
   });
+
 });
 
 describe("receiving replies", () => {
@@ -326,8 +328,8 @@ describe("spam trap and details", () => {
     expect(patches.every((c) => c.url.endsWith("/contacts/src-1"))).toBe(true);
     expect(patches.map((c) => c.body)).toEqual([
       { identifier: "vis-1", identifier_hash: "hash-1", name: "Sneha" },
-      { identifier: "vis-1", identifier_hash: "hash-1", email: "s@example.com" },
-      { identifier: "vis-1", identifier_hash: "hash-1", phone_number: "+9779800000000" },
+      { identifier: "vis-1", identifier_hash: "hash-1", custom_attributes: { contact_email: "s@example.com" } },
+      { identifier: "vis-1", identifier_hash: "hash-1", custom_attributes: { contact_phone: "+9779800000000" } },
     ]);
     expect(root().textContent).not.toContain("A counselor will reach you soon"); // saved quietly, no extra chat line
   });

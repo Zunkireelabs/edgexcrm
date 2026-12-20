@@ -1,5 +1,6 @@
 "use client";
 
+import { splitMarkdownLinks } from "@/lib/inbox/markdown-links";
 import { useState, useRef, useEffect, useLayoutEffect, useMemo } from "react";
 import {
   PaperPlaneTiltIcon,
@@ -499,7 +500,19 @@ export function MessageThread({
                         : "bg-muted text-foreground"
                     )}
                   >
-                    {content}
+                    {isAi ? (
+                      splitMarkdownLinks(content).map((part, i) =>
+                        part.url ? (
+                          <a key={i} href={part.url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">
+                            {part.text}
+                          </a>
+                        ) : (
+                          part.text
+                        )
+                      )
+                    ) : (
+                      content
+                    )}
                   </div>
                 )}
                 {!content && attachments.length === 0 && (
