@@ -207,3 +207,13 @@ describe("heard from on the creation line", () => {
     expect(creationDetailText({ how: "manually", heardFrom: " " })).toBe("manually");
   });
 });
+
+describe("creationHow: a form already named '… Form'", () => {
+  const via = (name: string) => creationHow({ form_name: { old: null, new: name } });
+  it("does not repeat the word", () => {
+    expect(via("Test Prep Form")).toBe("via the Test Prep Form");
+    expect(via("Inquiry FORM")).toBe("via the Inquiry FORM");
+    expect(via("Contact")).toBe("via the Contact form");
+    expect(via("Platform")).toBe("via the Platform form");
+  });
+});

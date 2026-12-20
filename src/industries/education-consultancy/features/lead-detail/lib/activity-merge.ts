@@ -13,6 +13,8 @@ import type { PreviewActivity } from "../../record-preview/use-preview-data";
 export type FeedItem = PreviewActivity & {
   /** Files shown (and opened) under the entry: application notes and "added a document" rows. */
   files?: FeedFile[];
+  /** The form submission behind a "created" / "submission" entry, when the audit row names it. */
+  submissionId?: string | null;
 };
 
 export type ChipId = "all" | "calls" | "notes" | "emails" | "stage" | "checkins";
@@ -161,6 +163,7 @@ export function mergeFeed(i: FeedInputs): FeedItem[] {
     items.push({
       id: `audit-${a.id}`, at: a.created_at, actor_id: a.user_id, actor_name: i.nameOf(a.user_id), source: null,
       kind, verb: d.verb, object: d.object, snippet: null,
+      submissionId: (a.changes?.submission_id?.new as string | undefined) ?? null,
     });
   }
 

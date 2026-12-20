@@ -137,3 +137,12 @@ describe("buildLeadAnswerRows — limits and safety", () => {
     expect(buildLeadAnswerRows(undefined as unknown as FormConfig, {} as Record<string, unknown>)).toEqual([]);
   });
 });
+
+describe("buildLeadAnswerRows — limit: null (the lead page)", () => {
+  it("returns every row with its full value", () => {
+    const custom = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`k${i}`, "x".repeat(500)]));
+    const rows = buildLeadAnswerRows(null, { custom_fields: custom }, { limit: null });
+    expect(rows).toHaveLength(20);
+    expect(rows[19].value).toHaveLength(500);
+  });
+});

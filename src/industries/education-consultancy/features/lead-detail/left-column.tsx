@@ -12,6 +12,8 @@ import { leadWorkGates } from "./lib/work-gates";
 import type { Lead, LeadList, PipelineStage } from "@/types/database";
 import { usePreviewData } from "../record-preview/use-preview-data";
 import { DetailsList } from "./details";
+import { FormAnswers } from "./form-answers";
+import type { LeadSubmissionSnapshot } from "@/lib/leads/submission-history";
 import { StageCard } from "./stage-card";
 import { FeePopover } from "./fee-popover";
 import type { LeadFile } from "./lead-file";
@@ -28,6 +30,7 @@ type Actions = ReturnType<typeof useLeadActions>;
 
 export interface LeftColumnProps {
   lead: Lead;
+  submissionHistory?: LeadSubmissionSnapshot[];
   actions: Actions;
   stages: PipelineStage[];
   leadLists: LeadList[];
@@ -240,6 +243,7 @@ export function LeftColumn(p: LeftColumnProps) {
         <button type="button" onClick={() => p.onEditProfile()} className="rounded-[4px] text-[13px] text-[#6b6f76] outline-none hover:text-[#101112] focus-visible:ring-2 focus-visible:ring-[#266df0]/50">Edit profile</button>
       </div>
       <DetailsList {...detailsProps} part="rest" />
+      <FormAnswers history={p.submissionHistory} customFields={lead.custom_fields} />
 
       {/* Profile */}
       {profile && (
