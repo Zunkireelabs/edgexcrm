@@ -54,9 +54,25 @@ describe("resolveLeadBranch", () => {
       formDefaultBranchId: "janakpur-branch",
     });
     expect(result).toBe("janakpur-branch");
-    // The DB fallback must not even be queried once a candidate resolved —
-    // proves the form default short-circuits before hitting the tenant default.
-    expect(db.from).not.toHaveBeenCalled();
+    // Only the existence check of the form's branch runs; the tenant default is never needed.
+    expect(db.from).toHaveBeenCalledTimes(1);
+  });
+
+  it("form's default branch no longer exists (hard-deleted) -> tenant default, not the dead id", async () => {
+    let calls: Array<[string, unknown]> = [];
+    const all: Array<[string, unknown]> = [];
+    const chain: Record<string, unknown> = {
+      select: () => ((calls = []), chain),
+      eq: (col: string, val: unknown) => (calls.push([col, val]), all.push([col, val]), chain),
+      limit: () => chain,
+      // the lookup by id finds nothing; the is_default lookup finds Global
+      maybeSingle: () => Promise.resolve({ data: calls.some(([c]) => c === "id") ? null : { id: "tenant-default-branch" } }),
+    };
+    const db = { from: vi.fn(() => chain) } as unknown as Parameters<typeof resolveLeadBranch>[0];
+    const result = await resolveLeadBranch(db, { tenantId: "tenant-1", formDefaultBranchId: "deleted-branch" });
+    expect(result).toBe("tenant-default-branch");
+    expect(all).toContainEqual(["id", "deleted-branch"]);
+    expect(all).toContainEqual(["tenant_id", "tenant-1"]);
   });
 
   it("falls back to the tenant's default branch when nothing else resolved — unchanged behavior for forms with no default_branch_id set", async () => {
