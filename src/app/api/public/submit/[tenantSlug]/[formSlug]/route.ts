@@ -36,6 +36,7 @@ import { canonicalizeDestinationsForTenant } from "@/lib/leads/destination-catal
 import { normalizeLegacyCategory, resolveSubmitAttribution } from "@/lib/leads/source-mapping";
 import { resolveLeadPipelineAndStage } from "@/lib/leads/pipeline-resolution";
 import { syncOriginMembership } from "@/lib/leads/branch-membership";
+import { resolveLeadBranch } from "@/lib/leads/branch-resolution";
 import { processEmailForwardRules } from "@/lib/email/email-forward";
 import { processFormAutoresponder } from "@/lib/email/form-autoresponder";
 import { processFormSmsAutoresponder } from "@/lib/sms/form-autoresponder";
@@ -468,16 +469,11 @@ export async function POST(
   }
 
   // ── 11. Insert lead ──
-  // Resolve the tenant's default branch for branch inheritance on new public-form inserts.
-  // Uses the is_default column added in migration 060.
-  const { data: defaultBranch } = await supabase
-    .from("branches")
-    .select("id")
-    .eq("tenant_id", tenant.id)
-    .eq("is_default", true)
-    .limit(1)
-    .maybeSingle();
-  const publicFormBranchId: string | null = defaultBranch?.id ?? null;
+  // The form's own branch (form builder "Branch routing") wins; otherwise the tenant default (Global).
+  const publicFormBranchId: string | null = await resolveLeadBranch(supabase, {
+    tenantId: tenant.id,
+    formDefaultBranchId: formConfig.attribution?.default_branch_id || null,
+  });
 
   const submitAttribution = resolveSubmitAttribution({
     body,
