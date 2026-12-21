@@ -146,3 +146,13 @@ describe("buildLeadAnswerRows — limit: null (the lead page)", () => {
     expect(rows[19].value).toHaveLength(500);
   });
 });
+
+describe("buildLeadAnswerRows — no flags (EDGEX-241)", () => {
+  it("strips a flag from a value and skips a flag-only value", () => {
+    const f = form(field({ name: "c", label: "Countries" }), field({ name: "x", label: "Flag" }));
+    expect(buildLeadAnswerRows(f, { c: "🇬🇧 UK", x: "🇬🇧" })).toEqual([{ label: "Countries", value: "UK" }]);
+  });
+  it("keeps the line breaks of a multi-line answer", () => {
+    expect(buildLeadAnswerRows(form(field({ name: "m", label: "Message" })), { m: "line 1\nline 2 🇬🇧" })).toEqual([{ label: "Message", value: "line 1\nline 2" }]);
+  });
+});

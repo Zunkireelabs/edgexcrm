@@ -880,6 +880,13 @@ export async function getLeadSubmissionHistory(
   });
 }
 
+// The form a lead came in through, for labelling its answers when it has no saved submission. A failure only costs the labels.
+export async function getLeadForm(formConfigId: string, tenantId: string): Promise<LeadSubmissionSnapshot["form"]> {
+  const supabase = await createServiceClient();
+  const { data } = await supabase.from("form_configs").select("name, steps").eq("id", formConfigId).eq("tenant_id", tenantId).maybeSingle();
+  return (data as LeadSubmissionSnapshot["form"]) ?? null;
+}
+
 export async function getApplicationActivity(applicationId: string, tenantId: string): Promise<LeadActivity[]> {
   const supabase = await createServiceClient();
   const [logsResult, notesResult] = await Promise.all([

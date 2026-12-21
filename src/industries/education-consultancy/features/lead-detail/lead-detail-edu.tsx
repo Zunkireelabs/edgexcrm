@@ -42,6 +42,7 @@ export interface LeadDetailEduProps {
   checklists: LeadChecklist[];
   activities: LeadActivity[];
   submissionHistory?: LeadSubmissionSnapshot[];
+  leadForm?: LeadSubmissionSnapshot["form"];
   stages: PipelineStage[];
   tenant: Tenant;
   role: string;
@@ -83,7 +84,7 @@ export interface LeadDetailEduProps {
  */
 export function LeadDetailEdu(props: LeadDetailEduProps) {
   const {
-    memberNames = {}, notes: initialNotes, checklists: initialChecklists, activities, submissionHistory, stages, tenant, role, userId,
+    memberNames = {}, notes: initialNotes, checklists: initialChecklists, activities, submissionHistory, leadForm, stages, tenant, role, userId,
     leadScope, bypassQualification = false, canAssign = false, canEditLeads = false, assignableMembers = [], stageScopedAssignees = null,
     nextPositionMembers = [], revertTargetUserId = null, revertTargetName = null, revertTargetMembers = [], canMoveWithoutChain = false,
     stageAssigneeMap = {}, canManageApplications, canManageApplicationPanel, canEnroll, leadLists = [], activeLeadLists = [],
@@ -349,7 +350,7 @@ export function LeadDetailEdu(props: LeadDetailEduProps) {
         {/* Left 320 */}
         <aside aria-label="Lead" className="max-[430px]:contents w-[320px] flex-none overflow-y-auto [scrollbar-color:#d0d3d7_transparent] [scrollbar-width:thin] border-r border-[#e8e9eb] max-[767px]:w-full max-[767px]:overflow-visible max-[767px]:border-r-0">
           <LeftColumn
-            lead={props.lead} submissionHistory={submissionHistory} actions={actions} stages={stages} leadLists={leadLists} activeLeadLists={activeLeadLists} userId={userId} memberNames={memberNames}
+            lead={props.lead} submissionHistory={submissionHistory} leadForm={leadForm} actions={actions} stages={stages} leadLists={leadLists} activeLeadLists={activeLeadLists} userId={userId} memberNames={memberNames}
             isAdmin={isAdmin} leadScope={leadScope} canEdit={canEdit} isEditor={isEditor} canAssign={canAssign} canMoveWithoutChain={canMoveWithoutChain}
             revertTargetUserId={revertTargetUserId} consentEnabled={consentEnabled} consentSigned={consentSignedState}
             assignableMembers={assignableMembers} stageScopedAssignees={stageScopedAssignees} roster={roster}

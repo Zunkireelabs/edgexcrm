@@ -33,6 +33,11 @@ function isAttribution(name: string): boolean {
   return name.startsWith("intake_") || name.startsWith("utm_");
 }
 
+/** Flags / emoji out (EDGEX-241); line breaks stay, only runs of spaces and tabs collapse. */
+function stripFlags(s: string): string {
+  return s.replace(/[\p{Regional_Indicator}\p{Extended_Pictographic}\u200D\uFE0E\uFE0F]/gu, "").replace(/[ \t]+/g, " ").trim();
+}
+
 /** `preferred_intake` / `preferredIntake` -> "Preferred intake". */
 export function humanizeKey(key: string): string {
   const spaced = key
@@ -60,9 +65,9 @@ function formatPrimitive(v: unknown, options?: { label: string; value: string }[
   const s = v.trim();
   if (!s) return null;
   const opt = options?.find((o) => o.value === s);
-  if (opt?.label?.trim()) return opt.label.trim();
+  if (opt?.label?.trim()) return stripFlags(opt.label) || null;
   if (UUID_RE.test(s)) return null; // an internal id (e.g. entity_select) means nothing to the reader
-  return s;
+  return stripFlags(s) || null; // no flags anywhere (EDGEX-241); a flag-only value is empty
 }
 
 function formatValue(v: unknown, options?: { label: string; value: string }[]): string | null {
