@@ -103,6 +103,8 @@ describe("Reply (education): the light branded look", () => {
   it("shows a logo header and a signature + footer around the editor, no marketplace, and sends reply_style branded", async () => {
     renderDialog(replyProps());
     const frame = await screen.findByTestId("reply-frame");
+    expect(screen.getByTestId("reply-message").className).toContain("min-h-[320px]");
+    expect(screen.getByTestId("reply-message").parentElement!.className).toContain("overflow-y-auto");
     expect(within(frame).getByTestId("reply-header").innerHTML).toContain("https://cdn.example.com/logo.png");
     const footer = within(frame).getByTestId("reply-footer").innerHTML;
     expect(footer).toContain("Manish Sharma");

@@ -18,7 +18,7 @@ export function TemplateComposeBody({
 }) {
   const patch = (p: Partial<TemplateState>) => setState((s) => ({ ...s, ...p }));
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2" data-testid="template-compose-body">
+    <div className="flex min-h-[320px] min-w-0 flex-1 flex-col gap-2" data-testid="template-compose-body">
       <TemplateLiveEmail state={state} onChange={patch} brand={brand} facts={facts} values={values} senderName={senderName} />
       {state.ctaLabel.trim() && (
         <div className="flex shrink-0 items-center gap-2">
