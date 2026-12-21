@@ -476,9 +476,9 @@ export function ComposeEmailDialog({
           <DialogTitle>{isReply ? "Reply" : "New email"}</DialogTitle>
         </DialogHeader>
 
-        <div className={cn("flex-1 py-2", galleryOn ? "flex min-h-0 flex-col gap-3 overflow-hidden [&>*:not([data-testid=template-compose-body])]:shrink-0" : brandedReplyOn ? "flex min-h-0 flex-col gap-3 overflow-hidden [&>*:not([data-testid=reply-message])]:shrink-0" : "space-y-3 overflow-y-auto")}>
+        <div className={cn("flex-1 py-2", galleryOn ? "flex min-h-0 flex-col gap-3 overflow-y-auto [&>*:not([data-testid=template-compose-body])]:shrink-0" : brandedReplyOn ? "flex min-h-0 flex-col gap-3 overflow-y-auto [&>*:not([data-testid=reply-message])]:shrink-0" : "space-y-3 overflow-y-auto")}>
           {/* From / To / Cc / Bcc / Subject. With the gallery: From and To side by side, the rest full width, to leave room for the email. */}
-          <div className={galleryOn || brandedReplyOn ? "grid shrink-0 grid-cols-2 gap-x-3 gap-y-2 max-[640px]:grid-cols-1 [&>*:nth-child(n+3)]:col-span-2 max-[640px]:[&>*:nth-child(n+3)]:col-span-1" : "space-y-3"}>
+          <div className={galleryOn || brandedReplyOn ? "grid shrink-0 grid-cols-2 gap-x-3 gap-y-2 max-[640px]:grid-cols-1 [&>*:nth-child(n+3):not([data-half])]:col-span-2 max-[640px]:[&>*:nth-child(n+3):not([data-half])]:col-span-1" : "space-y-3"}>
           {/* From */}
           <div className="space-y-1.5">
             <Label className="text-xs text-muted-foreground">From</Label>
@@ -563,7 +563,7 @@ export function ComposeEmailDialog({
           {/* Cc / Bcc (fresh compose only) */}
           {!isReply && showCcBcc && (
             <>
-              <div className="space-y-1.5">
+              <div className="space-y-1.5" data-half>
                 <Label className="text-xs text-muted-foreground">Cc</Label>
                 <Input
                   placeholder="cc@example.com"
@@ -571,7 +571,7 @@ export function ComposeEmailDialog({
                   onChange={(e) => setCc(e.target.value)}
                 />
               </div>
-              <div className="space-y-1.5">
+              <div className="space-y-1.5" data-half>
                 <Label className="text-xs text-muted-foreground">Bcc</Label>
                 <Input
                   placeholder="bcc@example.com"
@@ -619,7 +619,7 @@ export function ComposeEmailDialog({
           ) : galleryOn && tplBrand && tplSenderInfo ? (
             <TemplateComposeBody state={tpl} setState={setTpl} brand={tplBrand} facts={tplData?.facts ?? {}} values={tplValues} senderName={tplSender} />
           ) : (
-          <div className={cn("space-y-1.5", brandedReplyOn && "flex min-h-0 flex-1 flex-col")} data-testid={brandedReplyOn ? "reply-message" : undefined}>
+          <div className={cn("space-y-1.5", brandedReplyOn && "flex min-h-[320px] flex-1 flex-col")} data-testid={brandedReplyOn ? "reply-message" : undefined}>
             <div className="flex items-center justify-between">
               <Label className="text-xs text-muted-foreground">Message</Label>
               {replyLookAvailable && (
