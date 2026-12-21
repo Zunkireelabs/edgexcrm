@@ -82,6 +82,19 @@ describe("ready-made email gallery in the New email pop-up", () => {
     expect(screen.getByTestId("template-dialog").className).toContain("100dvh-48px");
   });
 
+  it("keeps room to write on short screens: body has a minimum height, the column scrolls, Cc and Bcc share a row", async () => {
+    renderDialog();
+    await chooseFrom(NO_REPLY_LABEL);
+    const body = await screen.findByTestId("template-compose-body");
+    expect(body.className).toContain("min-h-[320px]");
+    expect(body.parentElement!.className).toContain("overflow-y-auto");
+    fireEvent.click(screen.getByRole("button", { name: "Cc Bcc" }));
+    for (const ph of ["cc@example.com", "bcc@example.com"]) {
+      expect(screen.getByPlaceholderText(ph).parentElement).toHaveAttribute("data-half");
+    }
+    expect(screen.getByPlaceholderText("Subject").parentElement).not.toHaveAttribute("data-half");
+  });
+
   it("is hidden for a non-education tenant and for a reply", async () => {
     const { unmount } = renderDialog({ industryId: "construction" });
     await chooseFrom(NO_REPLY_LABEL);

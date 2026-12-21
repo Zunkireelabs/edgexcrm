@@ -4,7 +4,7 @@
 // Same shape as holding.ts: every outside action comes in through `deps`.
 
 import { logger } from "@/lib/logger";
-import { ownerOf, requiresClaim } from "@/lib/inbox/claim-rules";
+import { isWebsiteChat, ownerOf } from "@/lib/inbox/claim-rules";
 import { AI_REPLY_INDUSTRY, readAiReplyConfig } from "./config";
 import { autoMessageText } from "./messages";
 import type { AiReplyDeps, ChatState } from "./run";
@@ -25,7 +25,7 @@ export type AttachmentDecision = { send: true } | { send: false; reason: Attachm
 export function decideAttachmentAck(state: ChatState): AttachmentDecision {
   const skip = (reason: AttachmentSkipReason): AttachmentDecision => ({ send: false, reason });
   if (state.tenant.industry_id !== AI_REPLY_INDUSTRY) return skip("wrong_industry");
-  if (!requiresClaim(state.conversation.provider)) return skip("not_website_chat");
+  if (!isWebsiteChat(state.conversation.provider)) return skip("not_website_chat");
   if (state.conversation.status !== "open") return skip("not_open");
   if (ownerOf(state.conversation)) return skip("human_owns_chat");
   if (state.lastAuthorType !== "customer") return skip("visitor_not_last");

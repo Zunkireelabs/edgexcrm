@@ -41,6 +41,8 @@ interface PendingChat {
   ai_replying?: boolean;
   /** The AI handed this chat over: a person is needed. */
   needs_human?: boolean;
+  /** Set for a chat that is not from the website, e.g. "WhatsApp". */
+  channel?: string;
 }
 
 function ago(iso: string | null): string {
@@ -268,7 +270,7 @@ export function IncomingChatPopup({ tenantId }: { tenantId: string }) {
           <div key={chat.id} role="alert" className="rounded-xl border bg-white p-3 shadow-lg flex flex-col gap-1.5" data-chat-card>
             <div className="flex items-center justify-between text-[11px] font-semibold text-muted-foreground">
               <span className={cn("flex items-center gap-1.5", chat.needs_human && "text-red-600")} data-chat-kind={chat.needs_human ? "needs-human" : chat.ai_replying ? "ai-replying" : "new"}>
-                <ChatTextIcon className="h-3.5 w-3.5" /> {chat.needs_human ? "Needs a human" : "New website chat"}
+                <ChatTextIcon className="h-3.5 w-3.5" /> {chat.channel ? `${chat.channel} · Needs a human` : chat.needs_human ? "Needs a human" : "New website chat"}
                 {!chat.needs_human && chat.ai_replying && (
                   <span className="rounded-full bg-blue-100 px-1.5 py-px text-[10px] font-medium normal-case tracking-normal text-blue-800">AI is replying</span>
                 )}

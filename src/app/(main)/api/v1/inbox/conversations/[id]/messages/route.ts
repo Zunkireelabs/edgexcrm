@@ -15,6 +15,7 @@ import {
 } from "@/lib/api/response";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { sendMessage, RetryNotAllowedError, type OutboundAttachmentInput } from "@/lib/inbox/send-message";
+import { CONTACT_OPTED_OUT, OPT_OUT_CHECK_FAILED } from "@/lib/inbox/opt-out";
 import { getAdapter } from "@/lib/inbox/adapters";
 import type { InboxChannel } from "@/lib/inbox/adapters/types";
 import { decryptToken } from "@/lib/inbox/crypto";
@@ -248,6 +249,12 @@ export async function POST(
       `The 24-hour reply window closed${closed}. WhatsApp only allows an approved template now.`,
       422
     );
+  }
+  if (result.error === CONTACT_OPTED_OUT) {
+    return apiError(CONTACT_OPTED_OUT, "This person typed STOP, so marketing templates can't be sent to them. You can still write to them yourself.", 422);
+  }
+  if (result.error === OPT_OUT_CHECK_FAILED) {
+    return apiError(OPT_OUT_CHECK_FAILED, "We couldn't check if this person typed STOP, so nothing was sent. Please try again.", 503);
   }
   if (result.status === "failed") {
     return apiError("SEND_FAILED", result.error ?? "Message not sent", 502, {

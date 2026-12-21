@@ -6,6 +6,7 @@ import {
   getLeadChecklists,
   getLeadActivity,
   getLeadSubmissionHistory,
+  getLeadForm,
   getPipelineStages,
   getLeadListsByTenant,
   getListPipeline,
@@ -77,6 +78,11 @@ export default async function LeadDetailPage({
     // Fetch lists when either feature is enabled (both rely on list positions)
     (hasLeadLists || hasClasses) ? getLeadListsByTenant(tenantData.tenant.id) : Promise.resolve([] as LeadList[]),
   ]);
+
+  const leadFormId = (lead as unknown as { form_config_id?: string | null }).form_config_id;
+  const leadForm = tenantData.tenant.industry_id === "education_consultancy" && submissionHistory.length === 0 && leadFormId
+    ? await getLeadForm(leadFormId, tenantData.tenant.id)
+    : null;
 
   const entity = entityResult.data as TenantEntity | null;
   const industry = industryResult.data as Industry | null;
@@ -304,6 +310,7 @@ export default async function LeadDetailPage({
         checklists={checklists}
         activities={activities}
         submissionHistory={submissionHistory}
+        leadForm={leadForm}
         stages={stages}
         tenant={tenantData.tenant}
         role={tenantData.role}

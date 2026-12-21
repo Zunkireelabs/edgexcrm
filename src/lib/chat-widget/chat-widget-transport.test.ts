@@ -17,11 +17,8 @@ const load = (): Chat => {
 const root = () => document.getElementById("zk-chat-host")!.shadowRoot!;
 const q = <T extends Element>(sel: string) => root().querySelector(sel) as T | null;
 const click = (el: Element | null) => (el as HTMLElement).click();
-// The Home screen has no "Start a conversation" card any more: open the chat from the Messages tab (its button, or the existing conversation).
-const openChat = () => {
-  click(root().querySelectorAll(".nav button")[1] ?? null);
-  click(q(".convo") ?? q(".btn"));
-};
+// The widget opens straight into the chat (EDGEX-280: no Home or Messages screen), so there is nothing to click.
+const openChat = () => {};
 
 const INBOX = "AbCdEfGhIjKlMnOpQrStUvWx";
 const CONFIG = {
@@ -35,7 +32,7 @@ type Call = { method: string; url: string; body: Record<string, unknown> | null;
 let calls: Call[];
 let statusCalls: Call[];
 let statusHandler: (call: Call) => { status?: number; json?: unknown };
-let outgoing: Array<{ id: number; message_type: number; content: string }>;
+let outgoing: Array<{ id: number; message_type: number; content: string; content_attributes?: Record<string, unknown> }>;
 let handler: (call: Call) => { status?: number; json?: unknown } | undefined;
 
 const SESSION = { data: { chatwootBaseUrl: "https://inbox.example.com", inboxIdentifier: INBOX, identifier: "vis-1", identifierHash: "hash-1" } };
@@ -131,7 +128,7 @@ describe("the real transport", () => {
       `POST /public/api/v1/inboxes/${INBOX}/contacts/src-1/conversations/5/messages`,
     ]);
     expect(calls[0].body).toEqual({ inbox: INBOX });
-    expect(calls[1].body).toEqual({ identifier: "vis-1", identifier_hash: "hash-1", name: "Sneha", email: "s@example.com", phone_number: "+9779800000000" });
+    expect(calls[1].body).toEqual({ identifier: "vis-1", identifier_hash: "hash-1", name: "Sneha", custom_attributes: { contact_email: "s@example.com", contact_phone: "+9779800000000" } });
     expect(calls[2].body).toEqual({ identifier_hash: "hash-1" });
     expect(calls[3].body).toEqual({ content: "Hello there", identifier_hash: "hash-1" });
     // No cookies or credentials are ever sent with these cross-site calls.
@@ -153,7 +150,8 @@ describe("the real transport", () => {
     ["turns 00 into +", "0044 7700 900123", "+447700900123"],
   ])("phone: %s", async (_name, typed, expected) => {
     await chat({ name: "A", phone: typed });
-    expect(calls[1].body).toMatchObject({ phone_number: expected });
+    expect(calls[1].body).toMatchObject({ custom_attributes: { contact_phone: expected } });
+    expect(calls[1].body).not.toHaveProperty("phone_number");
   });
 
   it("a number that cannot be made international is refused in the form, and nothing is sent", async () => {
@@ -167,13 +165,14 @@ describe("the real transport", () => {
     expect(calls).toHaveLength(0);
   });
 
-  it("retries once without the number when Chatwoot rejects it, and the chat still goes through", async () => {
-    handler = (c) => (c.url.endsWith("/contacts") && c.body?.phone_number ? { status: 422, json: {} } : defaultHandler(c));
-    await chat({ name: "A", phone: "9800000000" });
-    expect(trail().filter((t) => t.endsWith("/contacts"))).toHaveLength(2);
-    expect(calls[2].body).not.toHaveProperty("phone_number");
-    expect(trail().at(-1)).toMatch(/\/messages$/);
+  it("never sends Chatwoot's own phone_number or email fields (EDGEX-297: Chatwoot would merge or drop the contact)", async () => {
+    await chat({ name: "A", phone: "9800000000", email: "a@example.com" });
+    for (const c of calls.filter((x) => x.url.endsWith("/contacts"))) {
+      expect(c.body).not.toHaveProperty("phone_number");
+      expect(c.body).not.toHaveProperty("email");
+    }
   });
+
 });
 
 describe("receiving replies", () => {
@@ -309,14 +308,18 @@ describe("spam trap and details", () => {
     typeAndSend("Hi");
     await flush();
     // The first answer arrives and the questions start in the chat, one at a time; each answer is its own signed update of the same contact.
-    outgoing = [{ id: 101, message_type: 1, content: "Hello!" }];
+    const aiAnswer = (id: number) => ({ id, message_type: 1, content: "Hello!", content_attributes: { zk_ai: true } });
+    outgoing = [aiAnswer(101)];
     await vi.advanceTimersByTimeAsync(5000);
     await vi.advanceTimersByTimeAsync(1000);
     calls.length = 0;
+    let nextId = 102;
     const answer = async (label: string, value: string) => {
       q<HTMLInputElement>(`input[aria-label="${label}"]`)!.value = value;
       click(Array.from(root().querySelectorAll(".askrow button")).find((b) => b.textContent === "Send") ?? null);
       await vi.advanceTimersByTimeAsync(600);
+      outgoing = [...outgoing, aiAnswer(nextId++)]; // the next question comes after the next AI answer
+      await vi.advanceTimersByTimeAsync(7000);
     };
     await answer("Your name", "Sneha");
     await answer("Your email", "s@example.com");
@@ -325,8 +328,8 @@ describe("spam trap and details", () => {
     expect(patches.every((c) => c.url.endsWith("/contacts/src-1"))).toBe(true);
     expect(patches.map((c) => c.body)).toEqual([
       { identifier: "vis-1", identifier_hash: "hash-1", name: "Sneha" },
-      { identifier: "vis-1", identifier_hash: "hash-1", email: "s@example.com" },
-      { identifier: "vis-1", identifier_hash: "hash-1", phone_number: "+9779800000000" },
+      { identifier: "vis-1", identifier_hash: "hash-1", custom_attributes: { contact_email: "s@example.com" } },
+      { identifier: "vis-1", identifier_hash: "hash-1", custom_attributes: { contact_phone: "+9779800000000" } },
     ]);
     expect(root().textContent).not.toContain("A counselor will reach you soon"); // saved quietly, no extra chat line
   });
@@ -392,7 +395,7 @@ describe("guidance for the visitor", () => {
   it("by default says nothing extra after the first message (EdgeX sends the one holding message itself)", async () => {
     await chat({ name: "Sneha", phone: "9800000000" });
     expect(text()).not.toContain("Got it!");
-    expect(hint()).toBe("Write a message…");
+    expect(hint()).toBe("Type your message…");
   });
 
   it("ignores a site-set afterSend: no extra line after the first message", async () => {
@@ -400,7 +403,7 @@ describe("guidance for the visitor", () => {
     typeAndSend("Hello there");
     await flush();
     expect(text()).not.toContain("Got it!");
-    expect(hint()).toBe("Write a message…");
+    expect(hint()).toBe("Type your message…");
   });
 
   it("never says 'got it' when the message did not go through", async () => {
@@ -408,17 +411,6 @@ describe("guidance for the visitor", () => {
     await chat({ name: "Sneha", phone: "9800000000" });
     expect(text()).toContain("We couldn't reach the team");
     expect(text()).not.toContain("Got it!");
-  });
-
-  it("a visitor who asked first (typed or tapped before sharing details) is not asked again what they want", async () => {
-    load().init({ ...WITH_TOPICS, guide: { afterSend: "Got it! Custom line." } });
-    click(q(".launcher"));
-    click(root().querySelectorAll(".chip")[0]); // "Study in the UK" from the home screen, held until the form is sent
-    fillForm({ name: "Sneha", phone: "9800000000" });
-    await flush();
-    expect(text()).not.toContain("What would you like to know?");
-    expect(calls.find((c) => c.url.endsWith("/messages"))!.body).toMatchObject({ content: "Study in the UK" });
-    expect(count("Got it! Custom line.")).toBe(0);
   });
 
   it("the wording and the topics can be changed or switched off", async () => {
@@ -445,7 +437,7 @@ describe("guidance for the visitor", () => {
     await vi.advanceTimersByTimeAsync(3000);
     expect(text()).not.toContain("What would you like to know?");
     expect(text()).not.toContain("Got it!");
-    expect(hint()).toBe("Write a message…");
+    expect(hint()).toBe("Type your message…");
   });
 
   it("stays quiet when the form comes after the first answer (the visitor already asked)", async () => {
@@ -454,7 +446,7 @@ describe("guidance for the visitor", () => {
     openChat();
     typeAndSend("Hi");
     await flush();
-    outgoing = [{ id: 101, message_type: 1, content: "Hello!" }];
+    outgoing = [{ id: 101, message_type: 1, content: "Hello!", content_attributes: { zk_ai: true } }];
     await vi.advanceTimersByTimeAsync(5000);
     await vi.advanceTimersByTimeAsync(1000);
     await vi.advanceTimersByTimeAsync(1000);
@@ -511,8 +503,8 @@ describe("notification sound", () => {
   const notes = () => FakeAudio.instances.reduce((n, a) => n + a.started, 0);
   const win = () => window as unknown as { AudioContext?: unknown };
   const text = () => root().textContent ?? "";
-  const muteButton = () => q<HTMLButtonElement>('.bar button[aria-label="Mute notification sound"]');
-  const unmuteButton = () => q<HTMLButtonElement>('.bar button[aria-label="Turn on notification sound"]');
+  const muteButton = () => q<HTMLButtonElement>('.hero button[aria-label="Mute notification sound"]');
+  const unmuteButton = () => q<HTMLButtonElement>('.hero button[aria-label="Turn on notification sound"]');
   const reply = (id: number, content = "Hello from the team") => outgoing.push({ id, message_type: 1, content });
 
   beforeEach(() => {
@@ -635,35 +627,5 @@ describe("notification sound", () => {
     expect(text()).toContain("Good choice");
     expect(muteButton()).toBeNull();
     expect(FakeAudio.instances).toHaveLength(0);
-  });
-});
-
-describe("online / away from the session (office hours)", () => {
-  const text = () => root().textContent ?? "";
-  const withOnline = (online: unknown) => (c: Call) =>
-    c.url.endsWith("/api/public/chat/session") ? { json: { data: { ...SESSION.data, ...(online === undefined ? {} : { online }) } } } : defaultHandler(c);
-
-  it("shows the team as away when the server says online:false", async () => {
-    handler = withOnline(false);
-    await chat();
-    expect(text()).toContain("Away");
-    expect(text()).not.toContain("Online");
-  });
-  it("stays online when the server says online:true", async () => {
-    handler = withOnline(true);
-    await chat();
-    expect(text()).toContain("Online");
-    expect(text()).not.toContain("Away");
-  });
-  it("does not fail, and stays online, when an older server sends no online field", async () => {
-    handler = withOnline(undefined);
-    await chat();
-    expect(text()).toContain("Online");
-    expect(calls.some((c) => c.url.endsWith("/messages") && c.method === "POST")).toBe(true); // the message still went through
-  });
-  it("ignores a value that is not a real true/false", async () => {
-    handler = withOnline("no");
-    await chat();
-    expect(text()).toContain("Online");
   });
 });

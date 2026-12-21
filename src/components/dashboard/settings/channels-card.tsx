@@ -12,6 +12,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
+import { WhatsappAiForm } from "./whatsapp-ai-form";
+import type { WhatsappAiConfig } from "@/lib/inbox/whatsapp-ai-config";
 import {
   Dialog,
   DialogContent,
@@ -53,6 +56,9 @@ interface InboxChannel {
   access_token_set: boolean;
   webhook_url: string;
   waba_id: string | null;
+  accept_required?: boolean;
+  /** Only in the response for owners and admins. */
+  whatsapp_ai?: WhatsappAiConfig;
   health: ChannelHealth | null;
   created_at: string;
   updated_at: string;
@@ -232,6 +238,22 @@ export function ChannelsCard({ isAdmin = false }: { isAdmin?: boolean } = {}) {
   }
 
   // Read-only check, or (with a PIN) register the number first. Either way the card then shows the latest health.
+  async function setAcceptRequired(ch: InboxChannel, on: boolean) {
+    const show = (value: boolean) => setChannels((list) => list.map((c) => (c.id === ch.id ? { ...c, accept_required: value } : c)));
+    show(on);
+    try {
+      const res = await fetch(`/api/v1/inbox/channels/${ch.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ accept_required: on }),
+      });
+      if (!res.ok) throw new Error(apiErrorText(await res.json().catch(() => null), "Couldn't save this setting"));
+    } catch (err) {
+      show(!on);
+      toast.error(err instanceof Error ? err.message : "Couldn't save this setting");
+    }
+  }
+
   async function verify(ch: InboxChannel, registerPin?: string): Promise<boolean> {
     setCheckingId(ch.id);
     try {
@@ -337,6 +359,15 @@ export function ChannelsCard({ isAdmin = false }: { isAdmin?: boolean } = {}) {
                         : "not set"}
                     </p>
                     {ch.provider === "whatsapp" && <HealthRows ch={ch} />}
+                    {ch.provider === "whatsapp" && isAdmin && (
+                      <label className="flex items-center gap-2 text-xs">
+                        <Switch checked={ch.accept_required === true} onCheckedChange={(on) => void setAcceptRequired(ch, on)} data-accept-required />
+                        Counselors must accept a chat before replying
+                      </label>
+                    )}
+                    {ch.provider === "whatsapp" && isAdmin && ch.whatsapp_ai && (
+                      <WhatsappAiForm key={`${ch.id}-${JSON.stringify(ch.whatsapp_ai)}`} channelId={ch.id} initial={ch.whatsapp_ai} onSaved={() => void load()} apiErrorText={apiErrorText} />
+                    )}
                   </div>
                   <div className="flex items-center gap-1 shrink-0">
                     {ch.provider === "whatsapp" && (

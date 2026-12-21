@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { NextRequest } from "next/server";
-import { fakeSupabase } from "@/test/fake-supabase";
+import { fakeSupabase, type FakeCall } from "@/test/fake-supabase";
 
 // S2-B (docs/WHATSAPP-GOLIVE-SONNET-BRIEF.md): the webhook used to only enqueue an
 // inbox.inbound_received event and fast-ack — nothing drained the queue until the */15
@@ -179,7 +179,7 @@ describe("POST /api/webhooks/meta/[provider] — S2-B near-instant inbound", () 
     expect(afterMock).not.toHaveBeenCalled();
   });
 
-  it("a failed event insert is not scheduled for processing", async () => {
+  it("a failed event insert is answered 500 so Meta sends it again, and nothing is scheduled (EDGEX-274)", async () => {
     getAdapterMock.mockReturnValue(fakeAdapter());
     const { db } = fakeDb({ insertFails: true });
     createServiceClientMock.mockResolvedValue(db);
@@ -188,7 +188,7 @@ describe("POST /api/webhooks/meta/[provider] — S2-B near-instant inbound", () 
     const res = await POST(fakeReq(), { params });
     const body = (await res.json()) as { received: boolean; enqueued: number };
 
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(500);
     expect(body.enqueued).toBe(0);
     expect(afterMock).not.toHaveBeenCalled();
   });
@@ -275,5 +275,78 @@ describe("POST /api/webhooks/meta/[provider] — status callbacks (EDGEX-264)", 
     expect(res.status).toBe(200);
     expect(fake.tables.events).toHaveLength(1);
     expect(fake.tables.events[0]).toMatchObject({ type: "inbox.status_pending", entity_id: "ch1", payload: s });
+  });
+});
+
+// EDGEX-274: we only tell Meta "received" when everything in the delivery is saved. A 500 makes Meta send it again.
+describe("POST /api/webhooks/meta/[provider] — nothing is lost when the database fails", () => {
+  const CHANNEL = { id: "ch1", tenant_id: "t1", provider: "whatsapp", external_account_id: "phone-1", status: "active" };
+  const message = (id: string, over: Record<string, unknown> = {}) => ({
+    externalContactId: "977980", contactPhone: "+977980", contactDisplayName: null, providerMessageId: id, providerTimestamp: null,
+    contentText: "hi", attachments: [], channelRef: "phone-1", ...over,
+  });
+  async function post(adapter: Record<string, unknown>, fail?: (c: FakeCall) => string | { code: string; message: string } | null, channels = [CHANNEL]) {
+    getAdapterMock.mockReturnValue(fakeAdapter({ parseInboundEvent: () => [], ...adapter } as never));
+    const fake = fakeSupabase({ inbox_channels: channels, messages: [], events: [] }, { fail });
+    createServiceClientMock.mockResolvedValue(fake.db);
+    const { POST } = await import("./route");
+    return { res: await POST(fakeReq(), { params }), fake };
+  }
+  beforeEach(() => {
+    getAdapterMock.mockReset();
+    createServiceClientMock.mockReset();
+    afterMock.mockReset();
+  });
+
+  it("the channel can't be looked up → 500, not a silent drop", async () => {
+    const { res, fake } = await post({ parseInboundEvent: () => [message("w1")] }, (c) => (c.table === "inbox_channels" ? "db down" : null));
+    expect(res.status).toBe(500);
+    expect(fake.tables.events).toHaveLength(0);
+  });
+
+  it("one of two messages can't be saved → 500, and the saved one is still processed now", async () => {
+    let inserts = 0;
+    const { res, fake } = await post({ parseInboundEvent: () => [message("w1"), message("w2")] }, (c) => (c.op === "insert" && ++inserts === 2 ? "db down" : null));
+    expect(res.status).toBe(500);
+    expect(fake.tables.events).toHaveLength(1);
+    expect(afterMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("a delivery status that can't be saved → 500, even with no message in the delivery", async () => {
+    const status = { providerMessageId: "w9", status: "read", timestamp: null, channelRef: "phone-1" };
+    const { res } = await post({ parseStatusEvent: () => [status] }, (c) => (c.table === "events" ? "db down" : null));
+    expect(res.status).toBe(500);
+  });
+
+  it("a number we don't serve, or a payload we can't read, stays 200: sending it again would not help", async () => {
+    expect((await post({ parseInboundEvent: () => [message("w1")] }, undefined, [])).res.status).toBe(200);
+    expect((await post({ parseInboundEvent: () => { throw new Error("odd payload"); } })).res.status).toBe(200);
+  });
+
+  it("a message the database can never store is logged and acked 200, not resent for days", async () => {
+    const { res } = await post({ parseInboundEvent: () => [message("w1")] }, (c) => (c.op === "insert" ? { code: "22P05", message: "unsupported Unicode escape sequence" } : null));
+    expect(res.status).toBe(200);
+  });
+
+  it("an invisible NUL character is dropped before anything is saved; a typed \\\\u0000 is left alone", async () => {
+    const parse = vi.fn(() => []);
+    getAdapterMock.mockReturnValue(fakeAdapter({ parseInboundEvent: parse } as never));
+    createServiceClientMock.mockResolvedValue(fakeSupabase().db);
+    const raw = JSON.stringify({ a: "he\u0000llo", b: "\\u0000" });
+    const { POST } = await import("./route");
+    await POST({ headers: { get: () => "x" }, arrayBuffer: () => Promise.resolve(new TextEncoder().encode(raw).buffer) } as unknown as NextRequest, { params });
+    expect(parse).toHaveBeenCalledWith({ a: "hello", b: "\\u0000" });
+  });
+
+  it("a bad signature is refused before anything is read or saved", async () => {
+    const { res, fake } = await post({ verifySignature: () => false, parseInboundEvent: () => [message("w1")] });
+    expect(res.status).toBe(403);
+    expect(fake.calls).toHaveLength(0);
+  });
+
+  it("the button choice and the number's own tenant go into the queue", async () => {
+    const choice = { kind: "button", id: "STOP", title: "Stop" };
+    const { fake } = await post({ parseInboundEvent: () => [message("w1", { interactiveReply: choice })] });
+    expect(fake.tables.events[0]).toMatchObject({ tenant_id: "t1", payload: { interactive_reply: choice, tenant_id: "t1" } });
   });
 });

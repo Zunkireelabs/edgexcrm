@@ -11,7 +11,52 @@ export interface FakeCall {
   payload?: unknown;
 }
 
-export function fakeSupabase(initial: Record<string, Row[]> = {}) {
+export interface FakeOptions {
+  /** Unique columns per table: inserting the same non-null values again answers Postgres' 23505. */
+  unique?: Record<string, string[]>;
+  /** Return a message to make this call fail, like a database that is down. */
+  fail?: (call: FakeCall) => string | { code: string; message: string } | null | undefined;
+  /** Give inserted rows a created_at of now, like the database's default. */
+  stamp?: boolean;
+}
+
+/** Splits "a.eq.1,and(b.eq.2,c.is.null)" at the commas that are not inside brackets. */
+function splitTerms(expr: string): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let from = 0;
+  for (let i = 0; i < expr.length; i++) {
+    if (expr[i] === "(") depth++;
+    else if (expr[i] === ")") depth--;
+    else if (expr[i] === "," && depth === 0) {
+      out.push(expr.slice(from, i));
+      from = i + 1;
+    }
+  }
+  out.push(expr.slice(from));
+  return out;
+}
+
+/** The part of PostgREST's or() syntax this app uses: and()/or() groups, eq, in, is.null, not.is.null, and JSON paths. */
+function matchesLogic(row: Row, op: "and" | "or", expr: string): boolean {
+  const one = (term: string): boolean => {
+    const group = /^(and|or)\((.*)\)$/.exec(term);
+    if (group) return matchesLogic(row, group[1] as "and" | "or", group[2]);
+    const m = /^(.+?)\.(eq|neq|in|is|not\.is)\.(.*)$/.exec(term);
+    if (!m) throw new Error(`fake-supabase: unsupported filter "${term}"`);
+    const [, col, kind, val] = m;
+    const got = col.split(/->>?/).reduce<unknown>((x, k) => (x as Row | null | undefined)?.[k], row);
+    if (kind === "is") return got === null || got === undefined;
+    if (kind === "not.is") return got !== null && got !== undefined;
+    if (kind === "neq") return got !== null && got !== undefined && String(got) !== val;
+    if (kind === "in") return val.slice(1, -1).split(",").includes(String(got));
+    return String(got) === val;
+  };
+  const terms = splitTerms(expr);
+  return op === "and" ? terms.every(one) : terms.some(one);
+}
+
+export function fakeSupabase(initial: Record<string, Row[]> = {}, opts: FakeOptions = {}) {
   const tables: Record<string, Row[]> = Object.fromEntries(Object.entries(initial).map(([k, v]) => [k, v.map((r) => ({ ...r }))]));
   const calls: FakeCall[] = [];
   let nextId = 1;
@@ -25,35 +70,38 @@ export function fakeSupabase(initial: Record<string, Row[]> = {}) {
     const orders: { col: string; asc: boolean }[] = [];
     let limit: number | null = null;
 
-    const matches = (r: Row) =>
+    // "meta->a->>b" reads a key inside a JSON column, like PostgREST.
+    const read = (r: Row, col: string): unknown =>
+      col.includes("->") ? col.split(/->>?/).reduce<unknown>((v, k) => (v as Row | null | undefined)?.[k], r) : r[col];
+    const matches = (row: Row) =>
       filters.every(([kind, col, v]) => {
+        const r = col.includes("->") ? ({ [col]: read(row, col) } as Row) : row;
         if (kind === "eq") return r[col] === v;
         if (kind === "in") return (v as unknown[]).includes(r[col]);
         if (kind === "isnull") return r[col] === null || r[col] === undefined;
         if (kind === "notnull") return r[col] !== null && r[col] !== undefined;
         if (kind === "gte") return String(r[col]) >= String(v);
         if (kind === "gt") return typeof v === "number" ? Number(r[col]) > v : String(r[col]) > String(v);
-        if (kind === "lt") return String(r[col]) < String(v);
+        if (kind === "lt") return typeof v === "number" ? Number(r[col]) < v : String(r[col]) < String(v);
         if (kind === "lte") return String(r[col]) <= String(v);
         if (kind === "match") return new RegExp(v as string).test(String(r[col] ?? ""));
-        if (kind === "or") {
-          // "col.eq.val,meta->>key.eq.val" — equality terms only; "meta->>key" reads a key of a JSON column
-          return (v as string).split(",").some((t) => {
-            const [c, , ...rest] = t.split(".");
-            const want = rest.join(".");
-            const [base, key] = c.split("->>");
-            const got = key ? (r[base] as Row | null | undefined)?.[key] : r[base];
-            return String(got) === want;
-          });
-        }
+        if (kind === "or") return matchesLogic(row, "or", v as string);
         return true;
       });
 
-    const run = (): { data: unknown; error: null } => {
-      calls.push({ table, op, filters: [...filters], payload });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const run = (): { data: unknown; error: any } => {
+      const call: FakeCall = { table, op, filters: [...filters], payload };
+      calls.push(call);
+      const failure = opts.fail?.(call);
+      if (failure) return { data: null, error: typeof failure === "string" ? { message: failure } : failure };
       if (op === "insert") {
         const list = (Array.isArray(payload) ? payload : [payload]) as Row[];
-        const inserted = list.map((r) => ({ id: `fake-${nextId++}`, ...r }));
+        const cols = opts.unique?.[table];
+        if (cols && list.some((r) => cols.every((c) => r[c] != null) && rows().some((x) => cols.every((c) => x[c] === r[c])))) {
+          return { data: null, error: { code: "23505", message: "duplicate key value" } };
+        }
+        const inserted = list.map((r) => ({ id: `fake-${nextId++}`, ...(opts.stamp && { created_at: new Date().toISOString() }), ...r }));
         rows().push(...inserted);
         return { data: returning ? inserted : null, error: null };
       }
@@ -82,6 +130,7 @@ export function fakeSupabase(initial: Record<string, Row[]> = {}) {
 
     const one = (strict: boolean) => {
       const res = run();
+      if (res.error) return { data: null, error: res.error };
       const list = (res.data ?? []) as Row[];
       if (list.length === 0) return { data: null, error: strict ? { message: "no rows" } : null };
       return { data: list[0], error: null };
@@ -144,6 +193,10 @@ export function fakeSupabase(initial: Record<string, Row[]> = {}) {
       },
       or(expr: string) {
         filters.push(["or", "", expr]);
+        return q;
+      },
+      range(from: number, to: number) {
+        limit = to - from + 1;
         return q;
       },
       order(col: string, opts?: { ascending?: boolean }) {

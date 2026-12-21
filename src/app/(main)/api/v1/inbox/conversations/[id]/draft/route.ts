@@ -15,6 +15,7 @@ import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { sendMessage } from "@/lib/inbox/send-message";
 import { canAccessConversationLead } from "@/lib/inbox/scope";
 import { replyLock } from "@/lib/inbox/claim";
+import { rowAcceptRequired } from "@/lib/inbox/claim-rules";
 
 export async function POST(
   request: NextRequest,
@@ -29,7 +30,7 @@ export async function POST(
   // Verify conversation access
   const { data: conv } = await supabase
     .from("conversations")
-    .select("id, tenant_id, lead_id, provider, assignee_type, assigned_to_user_id")
+    .select("id, tenant_id, lead_id, channel_id, provider, status, assignee_type, assigned_to_user_id, meta, inbox_channels(accept_required:meta->accept_required)")
     .eq("id", id)
     .eq("tenant_id", auth.tenantId)
     .maybeSingle();
@@ -41,14 +42,18 @@ export async function POST(
     { user: userClient, service: supabase },
     auth,
     (conv as { lead_id: string | null }).lead_id,
-    (conv as { provider: string | null }).provider
+    (conv as { provider: string | null }).provider,
+    conv as { channel_id: string | null; status: string | null; assignee_type: string | null; assigned_to_user_id: string | null; meta: unknown }
   );
   if (!canAccess) return apiForbidden();
 
   // Website chats: only the person who accepted the chat may send (approve) a reply.
   const locked = await replyLock(
     supabase,
-    conv as { provider: string | null; assignee_type: string | null; assigned_to_user_id: string | null },
+    {
+      ...(conv as { provider: string | null; assignee_type: string | null; assigned_to_user_id: string | null }),
+      accept_required: rowAcceptRequired(conv),
+    },
     auth.userId
   );
   if (locked) return locked;

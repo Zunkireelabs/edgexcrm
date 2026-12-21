@@ -31,9 +31,20 @@ export async function resolveLeadBranch(
     formDefaultBranchId?: string | null;
   }
 ): Promise<string | null> {
-  const resolved =
-    args.explicitBranchId ?? args.cookieBranchId ?? args.callerBranchId ?? args.formDefaultBranchId ?? null;
-  if (resolved) return resolved;
+  const upstream = args.explicitBranchId ?? args.cookieBranchId ?? args.callerBranchId ?? null;
+  if (upstream) return upstream;
+
+  // A form can still point at a branch that was hard-deleted; inserting it would fail the FK and
+  // lose the submission, so fall through to the tenant default when it no longer exists.
+  if (args.formDefaultBranchId) {
+    const { data: formBranch } = await supabase
+      .from("branches")
+      .select("id")
+      .eq("id", args.formDefaultBranchId)
+      .eq("tenant_id", args.tenantId)
+      .maybeSingle();
+    if (formBranch) return args.formDefaultBranchId;
+  }
 
   const { data: defaultBranch } = await supabase
     .from("branches")

@@ -15,6 +15,7 @@ import {
 import { scopedClient } from "@/lib/supabase/scoped";
 import { encryptToken } from "@/lib/inbox/crypto";
 import { checkWhatsAppHealth } from "@/lib/inbox/whatsapp-health";
+import { readWhatsappAiConfig } from "@/lib/inbox/whatsapp-ai-config";
 
 // Meta codes that mean the details themselves are wrong: a bad token (0, 190) or a bad phone number ID (100).
 const BAD_DETAILS_CODES = new Set([0, 190, 100]);
@@ -60,6 +61,9 @@ export async function GET() {
       access_token_set: !!row.access_token,
       webhook_url: webhookUrl(row.provider),
       waba_id: typeof row.meta?.waba_id === "string" ? row.meta.waba_id : null,
+      accept_required: row.meta?.accept_required === true,
+      // The test numbers are real phone numbers: this list is readable by every team member, so admins only.
+      ...(row.provider === "whatsapp" && requireAdmin(auth) && { whatsapp_ai: readWhatsappAiConfig(row.meta) }),
       health: row.meta?.health ?? null,
       created_at: row.created_at,
       updated_at: row.updated_at,

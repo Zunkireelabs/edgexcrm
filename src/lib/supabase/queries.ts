@@ -857,13 +857,34 @@ export async function getLeadSubmissionHistory(
   const supabase = await createServiceClient();
   const { data, error } = await supabase
     .from("lead_submissions")
-    .select("custom_fields")
+    .select("id, form_config_id, created_at, first_name, last_name, email, phone, city, country, custom_fields, raw_payload")
     .eq("lead_id", leadId)
     .eq("tenant_id", tenantId)
     .order("created_at", { ascending: true });
 
   if (error) throw error;
-  return (data as LeadSubmissionSnapshot[]) || [];
+  const rows = (data as LeadSubmissionSnapshot[]) || [];
+
+  const formIds = [...new Set(rows.map((r) => r.form_config_id).filter((id): id is string => !!id))];
+  // A separate query, not an embed. A failure here only costs the form's labels, never the lead page.
+  const { data: forms } = formIds.length
+    ? await supabase.from("form_configs").select("id, name, steps").eq("tenant_id", tenantId).in("id", formIds)
+    : { data: [] };
+  const byId = new Map((forms ?? []).map((f) => [f.id as string, { name: f.name, steps: f.steps } as LeadSubmissionSnapshot["form"]]));
+  return rows.map((r) => {
+    const form = byId.get(r.form_config_id ?? "") ?? null;
+    // These rows reach the browser: keep only the raw keys the form asks, never the rest of the posted body.
+    const asked = new Set((form?.steps ?? []).flatMap((s) => s?.fields ?? []).map((f) => f?.name));
+    const raw = form && r.raw_payload ? Object.fromEntries(Object.entries(r.raw_payload).filter(([k]) => asked.has(k))) : null;
+    return { ...r, raw_payload: raw, form };
+  });
+}
+
+// The form a lead came in through, for labelling its answers when it has no saved submission. A failure only costs the labels.
+export async function getLeadForm(formConfigId: string, tenantId: string): Promise<LeadSubmissionSnapshot["form"]> {
+  const supabase = await createServiceClient();
+  const { data } = await supabase.from("form_configs").select("name, steps").eq("id", formConfigId).eq("tenant_id", tenantId).maybeSingle();
+  return (data as LeadSubmissionSnapshot["form"]) ?? null;
 }
 
 export async function getApplicationActivity(applicationId: string, tenantId: string): Promise<LeadActivity[]> {

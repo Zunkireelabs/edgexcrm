@@ -7,7 +7,7 @@
 // Same shape as holding.ts: every outside action comes in through `deps`, so the rules are unit-tested without a network or database.
 
 import { logger } from "@/lib/logger";
-import { ownerOf, requiresClaim } from "@/lib/inbox/claim-rules";
+import { isWebsiteChat, ownerOf } from "@/lib/inbox/claim-rules";
 import {
   AI_REPLY_INDUSTRY,
   HANDOFF_AI_RESUME_MS,
@@ -42,7 +42,7 @@ export function decideHandoffFollowup(serverEnabled: boolean, state: ChatState, 
   const needs = readNeedsHuman(state.conversationMeta);
   if (!needs) return notHanded;
   if (state.tenant.industry_id !== AI_REPLY_INDUSTRY) return notHanded;
-  if (!requiresClaim(state.conversation.provider) || state.conversation.status !== "open") return notHanded;
+  if (!isWebsiteChat(state.conversation.provider) || state.conversation.status !== "open") return notHanded;
   if (ownerOf(state.conversation)) return notHanded;                // a counselor owns it: the existing rules apply
   if (!opts.proactive && state.lastAuthorType !== "customer") return notHanded;
   const cfg = readAiReplyConfig(state.channelMeta);

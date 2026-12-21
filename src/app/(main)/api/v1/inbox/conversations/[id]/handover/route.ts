@@ -5,10 +5,12 @@
 import { NextRequest } from "next/server";
 import { authenticateRequest, requireAdmin } from "@/lib/api/auth";
 import { apiUnauthorized, apiNotFound, apiSuccess, apiError, apiValidationError } from "@/lib/api/response";
-import { createServiceClient } from "@/lib/supabase/server";
+import { createClient, createServiceClient } from "@/lib/supabase/server";
+import { canAccessConversationLead } from "@/lib/inbox/scope";
 import { createNotification, NotificationTypes } from "@/lib/notifications";
 import { logger } from "@/lib/logger";
-import { displayNameFor, memberCanOpenInbox, ownerOf, requiresClaim, writeSystemNote } from "@/lib/inbox/claim";
+import { displayNameFor, memberCanOpenInbox, ownerOf, writeSystemNote } from "@/lib/inbox/claim";
+import { rowMustAccept } from "@/lib/inbox/claim-rules";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -30,19 +32,25 @@ export async function POST(
 
   const { data: conv } = await supabase
     .from("conversations")
-    .select("id, provider, channel_id, assignee_type, assigned_to_user_id, contact_display_name, contact_phone")
+    .select("id, provider, channel_id, lead_id, status, assignee_type, assigned_to_user_id, meta, contact_display_name, contact_phone, inbox_channels(accept_required:meta->accept_required)")
     .eq("id", id)
     .eq("tenant_id", auth.tenantId)
     .maybeSingle();
   if (!conv) return apiNotFound("Conversation");
 
   const row = conv as {
-    id: string; provider: string; channel_id: string; assignee_type: string; assigned_to_user_id: string | null;
+    id: string; provider: string; channel_id: string; lead_id: string | null; status: string; meta: unknown;
+    assignee_type: string; assigned_to_user_id: string | null;
     contact_display_name: string | null; contact_phone: string | null;
   };
 
-  if (!requiresClaim(row.provider)) {
+  if (!rowMustAccept(row)) {
     return apiError("NOT_CLAIMABLE", "This conversation doesn't use accept and hand-over.", 409);
+  }
+
+  // A WhatsApp chat this person can't read doesn't exist for them (the errors below would name its owner).
+  if (row.provider === "whatsapp" && !(await canAccessConversationLead({ user: await createClient(), service: supabase }, auth, row.lead_id, row.provider, row))) {
+    return apiNotFound("Conversation");
   }
 
   const owner = ownerOf(row);
@@ -70,7 +78,7 @@ export async function POST(
   // Move it only while it still belongs to the owner we just read, so two people acting at once can't both win.
   const { data: moved } = await supabase
     .from("conversations")
-    .update({ assignee_type: "human", assigned_to_user_id: toUserId })
+    .update({ assignee_type: "human", assigned_to_user_id: toUserId, ...(row.provider === "whatsapp" && { ai_autonomy: "off" }) })
     .eq("id", id)
     .eq("tenant_id", auth.tenantId)
     .eq("assignee_type", "human")
@@ -109,7 +117,7 @@ export async function POST(
         tenantId: auth.tenantId,
         userId: toUserId,
         type: NotificationTypes.INBOX_ASSIGNED,
-        title: "A website chat was handed to you",
+        title: row.provider === "whatsapp" ? "A WhatsApp chat was handed to you" : "A website chat was handed to you",
         message: `${actorName} handed you the chat with ${contactName}`,
         link: `/inbox?conversation=${id}`,
       });

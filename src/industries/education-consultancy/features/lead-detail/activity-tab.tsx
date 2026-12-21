@@ -15,6 +15,9 @@ import {
 import { openFeedDocument } from "@/components/dashboard/lead/activities/open-feed-document";
 import { EmptyState } from "./ui";
 import { rememberOrigin } from "./focus-origin";
+import { AnswerRows } from "./form-answers";
+import { matchSubmission, submissionDetail } from "./lib/form-answers";
+import type { LeadSubmissionSnapshot } from "@/lib/leads/submission-history";
 
 const BORDERED = "inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-[8px] bg-white px-2 text-[14px] font-medium leading-5 text-[#101112] shadow-[inset_0_0_0_1px_#e8e9eb] outline-none hover:bg-[#f6f7f9] focus-visible:ring-2 focus-visible:ring-[#266df0]/50 [&_svg]:size-[14px]";
 const MENU_ITEM = "h-8 gap-2 rounded-[8px] px-2 text-[14px] font-medium";
@@ -31,7 +34,10 @@ function kindIcon(kind: string): ReactNode {
   }
 }
 
-function Row({ it, currentUserId, last }: { it: FeedItem; currentUserId: string; last: boolean }) {
+function Row({ it, currentUserId, last, history }: { it: FeedItem; currentUserId: string; last: boolean; history?: LeadSubmissionSnapshot[] }) {
+  const [open, setOpen] = useState(false);
+  const submission = it.kind === "created" || it.kind === "submission" ? matchSubmission(it, history) : null;
+  const detail = submission ? submissionDetail(submission) : null;
   const person = !!it.actor_id;
   const actor = person ? (it.actor_id === currentUserId ? "You" : it.actor_name ?? "Someone") : it.source ?? "System";
   const verb = it.verb.charAt(0).toLowerCase() + it.verb.slice(1);
@@ -46,15 +52,31 @@ function Row({ it, currentUserId, last }: { it: FeedItem; currentUserId: string;
         {!last && <span aria-hidden data-connector className="mt-0.5 w-px flex-1 bg-[#eeeff1]" />}
       </div>
       <div className={cn("min-w-0 flex-1", last ? "pb-1.5" : "pb-3")}>
-        <div className="flex gap-1.5 text-[14px] leading-5">
-          <span className="min-w-0 flex-1">
-            <b className="font-medium">{actor}</b>{" "}
-            <em className="not-italic text-black/[.63]">{verb}</em>
-            {it.object ? <> {it.object}</> : null}
-            {!QUOTE_KINDS.has(it.kind) && it.snippet && !(it.kind === "appdoc" && it.files?.length) ? <em className="not-italic text-black/[.63]"> · “{it.snippet}”</em> : null}
-          </span>
-          <span className="flex-none text-[12px] font-medium leading-5 text-black/50">{clock(it.at)}</span>
-        </div>
+        {(() => {
+          const line = (
+            <>
+              <span className="min-w-0 flex-1">
+                <b className="font-medium">{actor}</b>{" "}
+                <em className="not-italic text-black/[.63]">{verb}</em>
+                {it.object ? <> {it.object}</> : null}
+                {!QUOTE_KINDS.has(it.kind) && it.snippet && !(it.kind === "appdoc" && it.files?.length) ? <em className="not-italic text-black/[.63]"> · “{it.snippet}”</em> : null}
+                {detail && <span aria-hidden className="text-black/50"> {open ? "▾" : "▸"}</span>}
+              </span>
+              <span className="flex-none text-[12px] font-medium leading-5 text-black/50">{clock(it.at)}</span>
+            </>
+          );
+          return detail ? (
+            <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex w-full gap-1.5 rounded-[4px] text-left text-[14px] leading-5 outline-none focus-visible:ring-2 focus-visible:ring-[#266df0]/50">{line}</button>
+          ) : (
+            <div className="flex gap-1.5 text-[14px] leading-5">{line}</div>
+          );
+        })()}
+        {detail && open && (
+          <div className="mt-1.5 rounded-[8px] bg-[#f6f7f9] px-1 py-1">
+            <AnswerRows rows={detail.rows} />
+            <div className="px-1.5 pb-1 pt-0.5 text-[12px] leading-4 text-black/50">{detail.footer}</div>
+          </div>
+        )}
         {QUOTE_KINDS.has(it.kind) && it.snippet && (
           <div className="mt-1.5 whitespace-pre-wrap break-words rounded-[8px] bg-[#f6f7f9] px-2.5 py-2 text-[13px] font-normal leading-[18px] text-[#2b2d2f]">{it.snippet}</div>
         )}
@@ -87,8 +109,9 @@ const EMPTY: Record<Exclude<ChipId, "all">, { title: string; line: string }> = {
 };
 
 /** Activity tab (EDGEX-153): header + Filter + Log activity, filter chips with counts, ONE merged timeline grouped by day. */
-export function ActivityTab({ feed, currentUserId, onLog, onAddNote, onCheckIn }: {
+export function ActivityTab({ feed, currentUserId, onLog, onAddNote, onCheckIn, submissionHistory }: {
   feed: FeedItem[] | null;
+  submissionHistory?: LeadSubmissionSnapshot[];
   currentUserId: string;
   onLog: (t: ActivityType) => void;
   onAddNote: () => void;
@@ -159,7 +182,7 @@ export function ActivityTab({ feed, currentUserId, onLog, onAddNote, onCheckIn }
         groups.map((g) => (
           <div key={g.label}>
             <div className="mx-1 mb-1.5 mt-4 text-[12px] font-medium leading-4 text-black/50">{g.label}</div>
-            {g.items.map((it, i) => <Row key={it.id} it={it} currentUserId={currentUserId} last={i === g.items.length - 1} />)}
+            {g.items.map((it, i) => <Row key={it.id} history={submissionHistory} it={it} currentUserId={currentUserId} last={i === g.items.length - 1} />)}
           </div>
         ))
       )}

@@ -5,6 +5,8 @@ import { logger } from "@/lib/logger";
 import { decideAiReply, type SkipReason } from "./decide";
 import { AI_RESUME_LINE, readAiReplyConfig, type NeedsHumanReason } from "./config";
 import { autoMessageText } from "./messages";
+import { handoffAsk, isCounselorRequest } from "./handoff-ask";
+import type { WidgetAsk } from "../adapters/types";
 import { buildQuestion, type ChatLine } from "./question";
 import { shrinkBlocks, type ZkBlock } from "./blocks";
 import { isSearchTimeout, type AskInput, type SearchAnswer } from "./search-client";
@@ -47,7 +49,7 @@ export interface AiReplyDeps {
   ask(input: AskInput): Promise<SearchAnswer>;
   sendAi(args: { tenantId: string; conversationId: string; text: string; kind: "answer" | "handoff" | "holding" | "failure" | "handoff_wait" | "attachment" | "busy"; reason: NeedsHumanReason | null; siteId: string;
     /** Show this question under the message in the widget (only "whatsapp"). */
-    ask?: "whatsapp";
+    ask?: WidgetAsk;
     /** Cards for the widget only: handed to the channel adapter, never stored in EdgeX. */
     richBlocks?: ZkBlock[];
     /** With richBlocks: the answer's own words, without the cards' fallback lines. */
@@ -114,8 +116,9 @@ export async function runAiReply(ev: { tenantId: string; conversationId: string 
   const base = { url: deps.env!.url, key: deps.env!.key, siteId: channelConfig.siteId, sessionId: ev.conversationId, question };
   const timing: RunTiming = { searchMs: null, mode: null, sendMs: null };
   const searchStart = Date.now();
-  let answer: SearchAnswer | null = null;
-  if (deps.rich) {
+  // The "Talk to a counselor" row always hands over: no search, no wording guesses.
+  let answer: SearchAnswer | null = isCounselorRequest(question) ? { answer: "", needsHuman: true, reason: "asked_for_person", blocks: [] } : null;
+  if (deps.rich && !answer) {
     timing.mode = "rich";
     try {
       answer = await deps.ask({ ...base, rich: true, timeoutMs: deps.richTimeoutMs });
@@ -155,7 +158,9 @@ export async function runAiReply(ev: { tenantId: string; conversationId: string 
     const reason = answer.reason ?? "out_of_knowledge";
     const sendStart = Date.now();
     try {
-      await deps.sendAi({ ...ev, text: autoMessageText("handoff", state.channelMeta), kind: "handoff", reason, siteId: channelConfig.siteId });
+      // Missing name or phone: the widget asks for just those, once, right under this message. A visitor who skips is connected anyway.
+      const ask = handoffAsk(state.conversation, state.conversationMeta);
+      await deps.sendAi({ ...ev, text: autoMessageText("handoff", state.channelMeta), kind: "handoff", reason, siteId: channelConfig.siteId, ...(ask ? { ask } : {}) });
     } catch (err) {
       logger.warn({ conversationId: ev.conversationId, err: err instanceof Error ? err.message : String(err) }, "AI reply: hand-off message was not sent");
     }

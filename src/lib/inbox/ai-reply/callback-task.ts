@@ -23,18 +23,23 @@ export interface CallbackContact {
   name: string | null;
   phone: string | null;
   email: string | null;
+  /** Which chat the call-back is for. Missing = the website chat. */
+  channel?: "whatsapp";
 }
 
 /** Pure. "Call back Sneha (website chat)", else the phone, else "a website visitor". */
 export function callbackTaskTitle(c: CallbackContact): string {
-  const who = c.name?.trim() || c.phone?.trim() || "a website visitor";
-  return `Call back ${who} (website chat)`.slice(0, 255);
+  const wa = c.channel === "whatsapp";
+  const who = c.name?.trim() || c.phone?.trim() || (wa ? "a WhatsApp student" : "a website visitor");
+  return `Call back ${who} (${wa ? "WhatsApp" : "website chat"})`.slice(0, 255);
 }
 
 /** Pure. What the counselor needs: who, how to reach them, and the chat to open. */
 export function callbackTaskDescription(c: CallbackContact, chatLink: string): string {
   const lines = [
-    "The visitor was told: \"All our counselors are busy right now. We'll call you back.\"",
+    c.channel === "whatsapp"
+      ? "The student asked for a counselor on WhatsApp and nobody accepted the chat in time."
+      : "The visitor was told: \"All our counselors are busy right now. We'll call you back.\"",
     `Name: ${c.name?.trim() || "not shared yet"}`,
     `WhatsApp / phone: ${c.phone?.trim() || "not shared yet (the chat asked for it)"}`,
     ...(c.email?.trim() ? [`Email: ${c.email.trim()}`] : []),
@@ -60,6 +65,7 @@ export interface CallbackTaskArgs {
   conversationId: string;
   channelMeta: unknown;
   now: number;
+  channel?: "whatsapp";
 }
 
 export type CallbackTaskResult =
@@ -117,7 +123,7 @@ export async function createCallbackTask(args: CallbackTaskArgs): Promise<Callba
       }
     }
 
-    const contact: CallbackContact = { name, phone, email };
+    const contact: CallbackContact = { name, phone, email, ...(args.channel && { channel: args.channel }) };
     const { data: task, error } = await db
       .from("tasks")
       .insert({
@@ -144,13 +150,13 @@ export async function createCallbackTask(args: CallbackTaskArgs): Promise<Callba
     await db.from("conversations").update({ meta: { ...meta, [CALLBACK_TASK_META_KEY]: taskId } }).eq("id", conversationId).eq("tenant_id", tenantId);
 
     await Promise.all([
-      emitEvent({ tenantId, type: "task.created", entityType: "task", entityId: taskId, payload: { source: "website_chat_callback", conversation_id: conversationId } }),
+      emitEvent({ tenantId, type: "task.created", entityType: "task", entityId: taskId, payload: { source: args.channel === "whatsapp" ? "whatsapp_callback" : "website_chat_callback", conversation_id: conversationId } }),
       // A system action: no user.
-      createAuditLog({ tenantId, userId: null, action: "task.created", entityType: "task", entityId: taskId, changes: { source: { old: null, new: "website_chat_callback" }, conversation_id: { old: null, new: conversationId }, assignee_id: { old: null, new: assigneeId } } }),
+      createAuditLog({ tenantId, userId: null, action: "task.created", entityType: "task", entityId: taskId, changes: { source: { old: null, new: args.channel === "whatsapp" ? "whatsapp_callback" : "website_chat_callback" }, conversation_id: { old: null, new: conversationId }, assignee_id: { old: null, new: assigneeId } } }),
     ]);
     if (assigneeId) {
       void createNotificationsExcept(null, [
-        { tenantId, userId: assigneeId, type: NotificationTypes.TASK_ASSIGNED, title: "Call back a website visitor", message: callbackTaskTitle(contact), link: `/tasks/${taskId}` },
+        { tenantId, userId: assigneeId, type: NotificationTypes.TASK_ASSIGNED, title: args.channel === "whatsapp" ? "Call back a WhatsApp student" : "Call back a website visitor", message: callbackTaskTitle(contact), link: `/tasks/${taskId}` },
       ]);
     }
     return { status: "created", taskId, assigneeId };
@@ -164,7 +170,8 @@ export async function createCallbackTask(args: CallbackTaskArgs): Promise<Callba
 export async function updateCallbackTaskContact(tenantId: string, conversationId: string, contact: CallbackContact): Promise<boolean> {
   try {
     const db = await createServiceClient();
-    const { data } = await db.from("conversations").select("meta").eq("id", conversationId).eq("tenant_id", tenantId).maybeSingle();
+    const { data } = await db.from("conversations").select("meta, provider").eq("id", conversationId).eq("tenant_id", tenantId).maybeSingle();
+    if ((data as { provider?: string } | null)?.provider === "whatsapp") contact = { ...contact, channel: "whatsapp" };
     const taskId = (data as { meta: Meta | null } | null)?.meta?.[CALLBACK_TASK_META_KEY];
     if (typeof taskId !== "string" || !taskId) return false;
     const { error } = await db

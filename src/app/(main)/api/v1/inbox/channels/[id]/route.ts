@@ -14,6 +14,7 @@ import {
 import { scopedClient } from "@/lib/supabase/scoped";
 import { encryptToken } from "@/lib/inbox/crypto";
 import { createRequestLogger } from "@/lib/logger";
+import { channelCoversContact, parseWhatsappAiSettings, readWhatsappAiConfig } from "@/lib/inbox/whatsapp-ai-config";
 
 export async function PATCH(
   request: NextRequest,
@@ -43,13 +44,20 @@ export async function PATCH(
   const accessToken = typeof b.access_token === "string" ? b.access_token.trim() : undefined;
   const displayName = typeof b.display_name === "string" ? b.display_name.trim() : undefined;
   const wabaId = typeof b.waba_id === "string" ? b.waba_id.trim() : undefined;
+  const acceptRequired = b.accept_required;
+  let whatsappAi: ReturnType<typeof parseWhatsappAiSettings> | null = null;
+  if (b.whatsapp_ai !== undefined) {
+    whatsappAi = parseWhatsappAiSettings(b.whatsapp_ai);
+    if (!whatsappAi.ok) return apiValidationError(whatsappAi.errors);
+  }
 
   const errors: Record<string, string[]> = {};
   if (accessToken !== undefined && !accessToken) errors.access_token = ["Cannot be blank"];
   if (displayName !== undefined && !displayName) errors.display_name = ["Cannot be blank"];
   if (wabaId && !/^\d+$/.test(wabaId)) errors.waba_id = ["Digits only"];
-  if (accessToken === undefined && displayName === undefined && wabaId === undefined) {
-    errors.body = ["Provide access_token, display_name and/or waba_id"];
+  if (acceptRequired !== undefined && typeof acceptRequired !== "boolean") errors.accept_required = ["Must be true or false"];
+  if (accessToken === undefined && displayName === undefined && wabaId === undefined && acceptRequired === undefined && !whatsappAi) {
+    errors.body = ["Provide access_token, display_name, waba_id and/or accept_required"];
   }
   if (Object.keys(errors).length > 0) return apiValidationError(errors);
 
@@ -57,18 +65,37 @@ export async function PATCH(
 
   const { data: existing } = await db
     .from("inbox_channels")
-    .select("id, meta")
+    .select("id, provider, meta")
     .eq("id", id)
     .maybeSingle();
 
   if (!existing) return apiNotFound("Channel");
+  if (acceptRequired !== undefined && (existing as { provider?: string }).provider !== "whatsapp") {
+    return apiValidationError({ accept_required: ["This setting is for WhatsApp channels only"] });
+  }
+
+  const existingMeta = (existing as { meta?: Record<string, unknown> | null }).meta ?? {};
+  if (whatsappAi && (existing as { provider?: string }).provider !== "whatsapp") {
+    return apiValidationError({ whatsapp_ai: ["This setting is for WhatsApp channels only"] });
+  }
+  const acceptWillBe = typeof acceptRequired === "boolean" ? acceptRequired : existingMeta.accept_required === true;
+  const aiModeWillBe = whatsappAi?.ok ? whatsappAi.value.mode : readWhatsappAiConfig(existingMeta).mode;
+  if (aiModeWillBe === "test" && !acceptWillBe) {
+    return apiValidationError(
+      whatsappAi
+        ? { whatsapp_ai: ["Turn on \"Counselors must accept a chat before replying\" first. The AI hands chats to counselors, and that is how they take them."] }
+        : { accept_required: ["Turn off AI replies on WhatsApp first. The AI hands chats to counselors, and that is how they take them."] }
+    );
+  }
 
   const patch: Record<string, unknown> = {};
-  if (wabaId !== undefined) {
-    // Merge into meta (keeps health and any other keys); an empty value clears it.
+  if (wabaId !== undefined || acceptRequired !== undefined || whatsappAi) {
+    // Merge into meta (keeps health and any other keys); an empty waba_id clears it.
     const meta = { ...((existing as { meta?: Record<string, unknown> | null }).meta ?? {}) };
     if (wabaId) meta.waba_id = wabaId;
-    else delete meta.waba_id;
+    else if (wabaId !== undefined) delete meta.waba_id;
+    if (acceptRequired !== undefined) meta.accept_required = acceptRequired;
+    if (whatsappAi?.ok) meta.whatsapp_ai = whatsappAi.value;
     patch.meta = meta;
   }
   if (displayName !== undefined) patch.display_name = displayName;
@@ -91,6 +118,29 @@ export async function PATCH(
   if (error) {
     log.error({ err: error, channelId: id }, "inbox channel update: failed");
     return apiInternalError();
+  }
+
+  // Switching AI replies off, or taking a number off the list, takes the AI out of those chats too. Otherwise they would keep
+  // saying "AI replying" with nobody answering.
+  if (whatsappAi?.ok) {
+    let offError: unknown = null;
+    if (whatsappAi.value.mode === "off") {
+      ({ error: offError } = await db.from("conversations").update({ ai_autonomy: "off" }).eq("channel_id", id).eq("ai_autonomy", "autonomous"));
+    } else {
+      const { data: chats, error: readError } = await db.from("conversations").select("id, external_contact_id").eq("channel_id", id).eq("ai_autonomy", "autonomous");
+      offError = readError;
+      // status "active": the question here is only who is on the list, not whether the number is connected right now
+      const gone = ((chats ?? []) as unknown as { id: string; external_contact_id: string }[])
+        .filter((c) => !channelCoversContact({ status: "active", meta: patch.meta }, c.external_contact_id))
+        .map((c) => c.id);
+      if (!offError && gone.length > 0) {
+        ({ error: offError } = await db.from("conversations").update({ ai_autonomy: "off" }).eq("channel_id", id).eq("ai_autonomy", "autonomous").in("id", gone));
+      }
+    }
+    if (offError) {
+      log.error({ err: offError, channelId: id }, "inbox channel update: AI is off, but its chats could not be switched off");
+      return apiInternalError();
+    }
   }
 
   return apiSuccess({ channel: data });

@@ -40,7 +40,7 @@ export async function GET(
 
   const { data: conv } = await supabase
     .from("conversations")
-    .select("id, lead_id, provider")
+    .select("id, lead_id, channel_id, provider, status, assignee_type, assigned_to_user_id, meta, inbox_channels(accept_required:meta->accept_required)")
     .eq("id", conversationId)
     .eq("tenant_id", auth.tenantId)
     .maybeSingle();
@@ -51,7 +51,8 @@ export async function GET(
     { user: userClient, service: supabase },
     auth,
     (conv as { lead_id: string | null }).lead_id,
-    (conv as { provider: string | null }).provider
+    (conv as { provider: string | null }).provider,
+    conv as { channel_id: string | null; status: string | null; assignee_type: string | null; assigned_to_user_id: string | null; meta: unknown }
   );
   if (!canAccess) return apiForbidden();
 

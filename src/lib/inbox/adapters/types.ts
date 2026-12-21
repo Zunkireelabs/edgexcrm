@@ -50,6 +50,15 @@ export interface InboundMediaDescriptor {
   filename: string | null;
 }
 
+/** What the person picked on a button or list message. `id` is the value the sender gave that choice. */
+export interface InteractiveReply {
+  /** "unreadable" is not a choice: a location, contact card or other type with nothing to read. `contentText` is then our label for it. */
+  kind: "button" | "list" | "unreadable";
+  id: string | null;
+  title: string | null;
+  description?: string | null;
+}
+
 export interface NormalizedInbound {
   /** Stable external identifier for the sender (WA-ID / PSID / IGSID) */
   externalContactId: string;
@@ -61,6 +70,8 @@ export interface NormalizedInbound {
   contactBsuid?: string | null;
   /** Email the visitor gave, when the provider has one (web chat). Optional so existing adapters are unchanged. */
   contactEmail?: string | null;
+  /** What the website-chat visitor typed as their country (a contact custom attribute); absent elsewhere. */
+  contactCountry?: string | null;
   /** External message ID for idempotency */
   providerMessageId: string;
   /** ISO timestamp from provider (may be absent) */
@@ -69,6 +80,8 @@ export interface NormalizedInbound {
   contentText: string | null;
   /** Media descriptors parsed from the payload; empty for a plain text message */
   attachments: InboundMediaDescriptor[];
+  /** Set when the message is a tap on a button or list; `contentText` then holds the choice's title. */
+  interactiveReply?: InteractiveReply | null;
   /** Provider account id the message arrived on (phone_number_id for WA, page id for Messenger).
    *  Used by the Meta webhook to map the payload to the correct inbox_channels row. */
   channelRef: string;
@@ -108,6 +121,8 @@ export interface TemplateComponent {
 export interface TemplateContent {
   name: string;
   languageCode: string;
+  /** Meta's category (UTILITY, MARKETING...). Not sent to Meta; sendMessage() uses it for the marketing opt-out check. */
+  category?: string;
   components?: TemplateComponent[];
 }
 
@@ -141,8 +156,8 @@ export interface SendMessageContent {
   aiAuthored?: boolean;
   /** First name of the counselor who wrote the message (plain text, max 40). The website chat shows it; never a name guessed from the provider. */
   senderName?: string;
-  /** Ask the visitor for this detail right under the message (the widget shows the question). Only "whatsapp" so far. */
-  ask?: "whatsapp";
+  /** Ask the visitor for this detail right under the message (the widget shows the question). */
+  ask?: WidgetAsk;
 }
 
 export interface SendResult {
@@ -224,3 +239,6 @@ export interface ChannelAdapter {
     db: import("@supabase/supabase-js").SupabaseClient<any>;
   }): Promise<string | null>;
 }
+
+/** What the widget can be told to ask under a message: the WhatsApp number (call-back), or the details a hand-off still needs. */
+export type WidgetAsk = "whatsapp" | "name" | "phone" | "name_phone";

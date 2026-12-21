@@ -14,6 +14,8 @@ import {
 import { getFeatureAccess } from "@/industries/_loader";
 import { FEATURES } from "@/industries/_registry";
 import { hasProspectQualification, canBypassProspectQualification } from "@/lib/leads/prospect-qualification";
+import { assignmentBranchTarget, branchMoveOnAssignment } from "@/lib/leads/branch-resolution";
+import { syncOriginMembership } from "@/lib/leads/branch-membership";
 import { addLeadCollaborator } from "@/lib/leads/collaborators";
 import { createAuditLog } from "@/lib/api/audit";
 import { touchLeadUpdatedAt } from "@/lib/leads/touch-updated-at";
@@ -39,7 +41,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
   // user with check-in access can log a visit for any lead in the tenant.
   const { data: lead } = await supabase
     .from("leads")
-    .select("id, list_id, assigned_to, tags, archived_at, deleted_at, see_gpa, see_institution, see_passed_year, plus_two_gpa, plus_two_institution, plus_two_passed_year, bachelor_gpa, bachelor_institution, bachelor_passed_year, masters_gpa, masters_institution, masters_passed_year, ielts_score, pte_score, toefl_score, sat_score, gre_gmat_score")
+    .select("id, list_id, branch_id, assigned_to, tags, archived_at, deleted_at, see_gpa, see_institution, see_passed_year, plus_two_gpa, plus_two_institution, plus_two_passed_year, bachelor_gpa, bachelor_institution, bachelor_passed_year, masters_gpa, masters_institution, masters_passed_year, ielts_score, pte_score, toefl_score, sat_score, gre_gmat_score")
     .eq("id", id)
     .eq("tenant_id", auth.tenantId)
     .is("deleted_at", null)
@@ -151,7 +153,17 @@ export async function POST(request: NextRequest, context: RouteContext) {
       const updatePayload: Record<string, unknown> = {
         updated_at: new Date().toISOString(),
       };
-      if (newAssigned !== lead.assigned_to) updatePayload.assigned_to = newAssigned;
+      if (newAssigned !== lead.assigned_to) {
+        updatePayload.assigned_to = newAssigned;
+        // A Global lead becomes the assignee's branch lead (same rule as apply-lead-patch).
+        if (newAssigned) {
+          const moveTo = branchMoveOnAssignment(
+            lead.branch_id,
+            await assignmentBranchTarget(supabase, auth.tenantId, newAssigned),
+          );
+          if (moveTo) updatePayload.branch_id = moveTo;
+        }
+      }
 
       let targetListName: string | null = null;
       if (targetSlug) {
@@ -194,6 +206,15 @@ export async function POST(request: NextRequest, context: RouteContext) {
         if (triageError) {
           logger.error({ err: triageError, leadId: id }, "Failed to apply check-in triage");
         } else {
+          if (updatePayload.assigned_to !== undefined || updatePayload.branch_id !== undefined) {
+            await syncOriginMembership(
+              supabase,
+              auth.tenantId,
+              id,
+              (updatePayload.branch_id as string | undefined) ?? lead.branch_id ?? null,
+              (updatePayload.assigned_to as string | null | undefined) ?? lead.assigned_to ?? null,
+            );
+          }
           // Stage auto-enroll: the front desk moved the lead into a stage (best-effort, never fails the check-in).
           if (updatePayload.list_id !== undefined && updatePayload.list_id !== (lead.list_id ?? null)) {
             await onLeadsEnteredStageSafe({
@@ -323,6 +344,13 @@ export async function POST(request: NextRequest, context: RouteContext) {
             stage_changed_at: new Date().toISOString(),
             ...extraPayload,
           };
+          if (typeof extraPayload.assigned_to === "string") {
+            const moveTo = branchMoveOnAssignment(
+              lead.branch_id,
+              await assignmentBranchTarget(supabase, auth.tenantId, extraPayload.assigned_to),
+            );
+            if (moveTo) promotePayload.branch_id = moveTo;
+          }
 
           if (target.pipeline_id) {
             const landing = await getPipelineLandingStage(supabase, target.pipeline_id);
@@ -349,6 +377,15 @@ export async function POST(request: NextRequest, context: RouteContext) {
           if (promoteError) {
             logger.error({ err: promoteError, leadId: id }, "Failed to auto-promote lead on check-in");
           } else {
+            if (promotePayload.assigned_to !== undefined || promotePayload.branch_id !== undefined) {
+              await syncOriginMembership(
+                supabase,
+                auth.tenantId,
+                id,
+                (promotePayload.branch_id as string | undefined) ?? lead.branch_id ?? null,
+                (promotePayload.assigned_to as string | null | undefined) ?? lead.assigned_to ?? null,
+              );
+            }
             await onLeadsEnteredStageSafe({
               tenantId: auth.tenantId,
               leadIds: [id],

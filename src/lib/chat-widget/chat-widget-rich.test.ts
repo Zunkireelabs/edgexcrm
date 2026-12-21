@@ -17,11 +17,8 @@ const root = () => document.getElementById("zk-chat-host")!.shadowRoot!;
 const q = <T extends Element>(sel: string) => root().querySelector(sel) as T | null;
 const qa = <T extends Element>(sel: string) => Array.from(root().querySelectorAll(sel)) as T[];
 const click = (el: Element | null) => (el as HTMLElement).click();
-// The Home screen has no "Start a conversation" card any more: open the chat from the Messages tab (its button, or the existing conversation).
-const openChat = () => {
-  click(root().querySelectorAll(".nav button")[1] ?? null);
-  click(q(".convo") ?? q(".btn"));
-};
+// The widget opens straight into the chat (EDGEX-280: no Home or Messages screen), so there is nothing to click.
+const openChat = () => {};
 
 const INBOX = "AbCdEfGhIjKlMnOpQrStUvWx";
 const CONFIG = {

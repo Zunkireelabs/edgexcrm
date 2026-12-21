@@ -86,13 +86,13 @@ describe("renderText / buildTemplateContent", () => {
   });
   it("buildTemplateContent sends trimmed text params per component", () => {
     expect(buildTemplateContent(intake(), params)).toEqual({
-      name: "intake", languageCode: "en",
+      name: "intake", languageCode: "en", category: "MARKETING",
       components: [
         { type: "header", parameters: [{ type: "text", text: "Ram" }] },
         { type: "body", parameters: [{ type: "text", text: "UK" }, { type: "text", text: "Monday" }] },
       ],
     });
-    expect(buildTemplateContent(supportedOf("hello").supported[0], { header: [], body: [] })).toEqual({ name: "hello_world", languageCode: "en_US" });
+    expect(buildTemplateContent(supportedOf("hello").supported[0], { header: [], body: [] })).toEqual({ name: "hello_world", languageCode: "en_US", category: "UTILITY" });
   });
 });
 

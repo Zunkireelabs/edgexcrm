@@ -17,11 +17,8 @@ const root = () => document.getElementById("zk-chat-host")!.shadowRoot!;
 const q = <T extends Element>(sel: string) => root().querySelector(sel) as T | null;
 const qa = <T extends Element>(sel: string) => Array.from(root().querySelectorAll(sel)) as T[];
 const click = (el: Element | null) => (el as HTMLElement).click();
-// The Home screen has no "Start a conversation" card any more: open the chat from the Messages tab (its button, or the existing conversation).
-const openChat = () => {
-  click(root().querySelectorAll(".nav button")[1] ?? null);
-  click(q(".convo") ?? q(".btn"));
-};
+// The widget opens straight into the chat (EDGEX-280: no Home or Messages screen), so there is nothing to click.
+const openChat = () => {};
 const text = () => root().textContent ?? "";
 
 const INBOX = "AbCdEfGhIjKlMnOpQrStUvWx";
@@ -103,30 +100,129 @@ async function answer(label: string, value: string) {
 }
 
 describe("the welcome and the header", () => {
-  it("opens with ONE line from Admizz AI and nothing else", async () => {
+  it("opens with no chat bubble: the greeting and the starters carry the first screen", async () => {
     load().init({ ...CONFIG, contact: { when: "after" } });
     click(q(".launcher"));
     openChat();
-    expect(qa(".m.a").map((m) => m.textContent)).toEqual(["Hi! I'm Admizz AI. Ask me anything about studying abroad."]);
+    expect(qa(".m.a")).toHaveLength(0);
     expect(text()).not.toContain("Thanks for reaching out");
-    expect(text()).not.toContain("What would you like to know");
+    expect(text()).not.toContain("typically repl");
+    expect(q(".hero h2")).not.toBeNull();
   });
-  it("the header says Admizz AI with a short Online / Away, never 'typically replies'", async () => {
-    load().init({ ...CONFIG, contact: { when: "after" } });
+});
+
+describe("hand-off asks for the missing details, once (EDGEX-280)", () => {
+  const startHandoff = async (ask: string, contact: Record<string, unknown> = {}) => {
+    load().init({ ...CONFIG, contact: { when: "after", order: ["name", "country", "phone"], ...contact } });
     click(q(".launcher"));
-    openChat();
-    expect(q(".bar b")!.textContent).toBe("Admizz AI");
-    expect(q(".bar small")!.textContent).toBe("Online");
-    expect(text()).not.toMatch(/typically repl/i);
-    document.body.innerHTML = "";
-    delete (window as unknown as { ZunkireeChat?: unknown }).ZunkireeChat;
-    window.localStorage.clear();
-    statusReply = { status: 200, json: { data: { online: false } } };
-    load().init({ ...CONFIG, contact: { when: "after" } });
-    click(q(".launcher"));
+    typeAndSend("I'd like to talk to a counselor");
     await flush();
-    openChat();
-    expect(q(".bar small")!.textContent).toBe("Away");
+    aiReply(101, "Sure, let me connect you.", { zk_ask: ask });
+    await vi.advanceTimersByTimeAsync(6000);
+  };
+  const texts = () => qa(".m.a").map((m) => m.textContent);
+
+  it("name_phone: asks for the name, then the number, with the lead-in line", async () => {
+    await startHandoff("name_phone");
+    expect(texts()).toContain("Before I connect you with a counselor, can you share your name and phone number, so they can reach you?");
+    await answer("Your name", "Sita");
+    await vi.advanceTimersByTimeAsync(600);
+    expect(q('select[aria-label="Country code"]')).not.toBeNull(); // the number comes next, without another AI answer
+  });
+
+  it("asks only the field that is missing", async () => {
+    await startHandoff("phone");
+    expect(texts()).toContain("Before I connect you with a counselor, can you share your phone number, so they can reach you?");
+    expect(q('input[aria-label="Your name"]')).toBeNull();
+  });
+
+  it("skipping ends it: the number is not asked after a skipped name, and nothing else is asked later", async () => {
+    await startHandoff("name_phone");
+    click(sendBtn("Skip"));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(q('select[aria-label="Country code"]')).toBeNull();
+    expect(qa(".askrow")).toHaveLength(0);
+  });
+
+  it("asks even when the visitor skipped a question earlier (the one exception)", async () => {
+    window.localStorage.setItem("zk-chat:v2:" + INBOX, JSON.stringify({ messages: [], visitor: null, askStopped: true, expiresAt: Date.now() + 1e9 }));
+    await startHandoff("name");
+    expect(q('input[aria-label="Your name"]')).not.toBeNull();
+  });
+});
+
+describe("hand-off asks first, then connects (EDGEX-280 follow-up)", () => {
+  const CLOSED = "I've passed your question to our counselors. We're closed now. A counselor will reply from 10:00 AM on Sunday (Nepal time).";
+  const OPEN_HOURS = "I've passed your question to our counselors. Someone will be with you shortly.";
+  const start = async (message: string, ask: string) => {
+    load().init({ ...CONFIG, contact: { when: "after", order: ["name", "country", "phone"] } });
+    click(q(".launcher"));
+    typeAndSend("I'd like to talk to a counselor");
+    await flush();
+    aiReply(101, message, { zk_ask: ask });
+    await vi.advanceTimersByTimeAsync(6000);
+  };
+  const texts = () => qa(".m.a").map((m) => m.textContent ?? "");
+
+  for (const [label, message] of [["out of hours", CLOSED], ["in office hours", OPEN_HOURS]] as const) {
+    it(`${label}: the details question shows first and the hand-off message waits`, async () => {
+      await start(message, "name_phone");
+      expect(texts().some((t) => t.includes("Before I connect you with a counselor"))).toBe(true);
+      expect(texts()).not.toContain(message);
+    });
+    it(`${label}: the message appears after the visitor answers both questions`, async () => {
+      await start(message, "name_phone");
+      await answer("Your name", "Sita");
+      await vi.advanceTimersByTimeAsync(600);
+      expect(texts()).not.toContain(message); // the number is still to come
+      expect(q('select[aria-label="Country code"]')).not.toBeNull();
+    });
+    it(`${label}: skipping shows the message right after`, async () => {
+      await start(message, "name_phone");
+      click(sendBtn("Skip"));
+      await vi.advanceTimersByTimeAsync(1000);
+      const t = texts();
+      expect(t).toContain(message);
+      expect(t.findIndex((x) => x.includes("Before I connect you"))).toBeLessThan(t.indexOf(message));
+    });
+  }
+
+  it("nothing missing: the message shows at once, no question", async () => {
+    window.localStorage.setItem("zk-chat:v2:" + INBOX, JSON.stringify({ messages: [], visitor: { name: "Sita", phone: "+9779800000000", email: "", country: "" }, expiresAt: Date.now() + 1e9 }));
+    await start(CLOSED, "name");
+    expect(texts()).toContain(CLOSED);
+    expect(qa(".askrow")).toHaveLength(0);
+  });
+
+  it("a visitor who types instead of answering still gets the message", async () => {
+    await start(CLOSED, "name");
+    expect(texts()).not.toContain(CLOSED);
+    typeAndSend("hello?");
+    await vi.advanceTimersByTimeAsync(600);
+    expect(texts()).toContain(CLOSED);
+  });
+});
+
+describe("an AI answer's [title](link) is a clickable title link (EDGEX-298)", () => {
+  const RAW = "Read [UK Student Visa Bank Balance from Nepal](https://admizzeducation.com/answers/uk-bank) (checked October 2026) or [x](javascript:alert(1)) or <b>bold</b>";
+  it("links https titles safely and leaves everything else as plain text", async () => {
+    load().init({ ...CONFIG, contact: { when: "after" } });
+    click(q(".launcher"));
+    typeAndSend("visa bank balance?");
+    await flush();
+    aiReply(101, RAW);
+    await vi.advanceTimersByTimeAsync(5000);
+    const links = qa(".m.a a");
+    expect(links).toHaveLength(1);
+    expect(links[0].getAttribute("href")).toBe("https://admizzeducation.com/answers/uk-bank");
+    expect(links[0].getAttribute("target")).toBe("_blank");
+    expect(links[0].getAttribute("rel")).toBe("noopener noreferrer");
+    expect(links[0].textContent).toBe("UK Student Visa Bank Balance from Nepal");
+    const bubble = qa(".m.a").find((b) => b.querySelector("a"))!;
+    expect(bubble.textContent).toContain("(checked October 2026)");
+    expect(bubble.textContent).toContain("[x](javascript:alert(1))");
+    expect(bubble.textContent).toContain("<b>bold</b>");
+    expect(bubble.querySelector("b")).toBeNull();
   });
 });
 
@@ -179,8 +275,8 @@ describe("who a message is from", () => {
     await chatAfter();
     reply(101, "Hi! I'm Admizz AI. Here is your answer.");
     await vi.advanceTimersByTimeAsync(5000);
-    // the only "Admizz AI" label is the widget's own welcome line; the unflagged reply is labeled as a counselor
-    expect(metas().filter((m) => m.startsWith("Admizz AI · "))).toHaveLength(1);
+    // the widget no longer says anything itself; the unflagged reply is labeled as a counselor
+    expect(metas().filter((m) => m.startsWith("Admizz AI · "))).toHaveLength(0);
     expect(metas().pop()!.startsWith("Admizz counselor · ")).toBe(true);
   });
   it("history keeps the labels: AI and counselor messages after a reload", async () => {
@@ -209,6 +305,12 @@ describe("details, asked in the chat one at a time", () => {
     await vi.advanceTimersByTimeAsync(1000);
   };
   const asked = () => qa(".m.a").map((m) => m.textContent).filter((t) => /^What's your/.test(t ?? ""));
+  let nextId = 200;
+  // One question comes after each AI answer, so the next one needs another AI answer.
+  const anotherAnswer = async () => {
+    aiReply(nextId++, "Another answer");
+    await vi.advanceTimersByTimeAsync(7000);
+  };
 
   it("after the first AI answer it asks the name, as Admizz AI, with Skip", async () => {
     await start();
@@ -220,27 +322,37 @@ describe("details, asked in the chat one at a time", () => {
     await start();
     await answer("Your name", "Sneha");
     expect(patches()).toEqual([{ identifier: "vis-1", identifier_hash: "hash-1", name: "Sneha" }]);
+    expect(asked()).toEqual(["What's your name?"]); // not back to back
+    await anotherAnswer();
     expect(asked()).toEqual(["What's your name?", "What's your email?"]);
   });
   it("email is validated; a wrong one stays open and sends nothing", async () => {
     await start();
     await answer("Your name", "Sneha");
+    await anotherAnswer();
     q<HTMLInputElement>('input[aria-label="Your email"]')!.value = "nope";
     click(sendBtn());
     expect(q(".err")!.textContent).toContain("valid email");
     expect(patches()).toHaveLength(1);
   });
-  it("skipping saves nothing and moves on; skipping all three ends the questions", async () => {
+  it("skipping saves nothing and ends the questions", async () => {
     await start();
-    for (let i = 0; i < 3; i++) {
-      click(sendBtn("Skip"));
-      await vi.advanceTimersByTimeAsync(600);
-    }
+    click(sendBtn("Skip"));
+    await vi.advanceTimersByTimeAsync(600);
     expect(patches()).toHaveLength(0);
     expect(sendBtn("Skip")).toBeNull();
-    aiReply(102, "Another answer");
-    await vi.advanceTimersByTimeAsync(7000);
-    expect(asked()).toHaveLength(3);
+    await anotherAnswer();
+    expect(asked()).toHaveLength(1);
+  });
+  it("the country is sent as a custom attribute of the same contact", async () => {
+    load().init({ ...CONFIG, contact: { when: "after", order: ["country"] } });
+    click(q(".launcher"));
+    typeAndSend("Hello");
+    await flush();
+    aiReply(101, "Here is an answer");
+    await vi.advanceTimersByTimeAsync(6000);
+    await answer("Country", "UK and Australia");
+    expect(patches()).toEqual([{ identifier: "vis-1", identifier_hash: "hash-1", custom_attributes: { country: "UK and Australia" } }]);
   });
   it("fields the visitor already shared are not asked again", async () => {
     window.localStorage.setItem("zk-chat:v2:" + INBOX, JSON.stringify({ messages: [], visitor: { name: "Sneha", email: "", phone: "" }, asked: false, expiresAt: Date.now() + 1e9 }));
@@ -339,7 +451,7 @@ describe("the country-code phone field", () => {
     await setup();
     select().value = "1"; // India
     await send("098765 43210");
-    expect(patches().pop()).toMatchObject({ phone_number: "+919876543210" });
+    expect(patches().pop()).toMatchObject({ custom_attributes: { contact_phone: "+919876543210" } });
   });
   it("Other: the visitor types the code", async () => {
     await setup();
@@ -347,12 +459,12 @@ describe("the country-code phone field", () => {
     select().dispatchEvent(new Event("change"));
     q<HTMLInputElement>('input[aria-label^="Country code, for example"]')!.value = "+49";
     await send("1512345678");
-    expect(patches().pop()).toMatchObject({ phone_number: "+491512345678" });
+    expect(patches().pop()).toMatchObject({ custom_attributes: { contact_phone: "+491512345678" } });
   });
   it("a number typed with its own + is kept", async () => {
     await setup();
     await send("+44 7700 900123");
-    expect(patches().pop()).toMatchObject({ phone_number: "+447700900123" });
+    expect(patches().pop()).toMatchObject({ custom_attributes: { contact_phone: "+447700900123" } });
   });
   it.each(["12345", "1234567890123", "abc", ""])("refuses a bad length or junk: %j (nothing saved, question stays open)", async (typed) => {
     await setup();

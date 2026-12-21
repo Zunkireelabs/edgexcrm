@@ -71,12 +71,23 @@ export function verifyChatwootSignature(input: VerifyChatwootSignatureInput): bo
   return timingSafeEqual(provided, expected);
 }
 
+/** What the widget stores on the contact. Phone and email live here, not in Chatwoot's own fields, because Chatwoot merges contacts that share those (EDGEX-297). */
+interface ChatwootContactAttributes {
+  country?: unknown;
+  contact_phone?: unknown;
+  contact_email?: unknown;
+}
+
+const attr = (a: ChatwootContactAttributes | null | undefined, key: "country" | "contact_phone" | "contact_email", max: number): string | null =>
+  typeof a?.[key] === "string" ? nonEmpty((a[key] as string).slice(0, max)) : null;
+
 // The subset of Chatwoot's `message_created` webhook that we read.
 interface ChatwootSender {
   id?: number | string;
   name?: string | null;
   email?: string | null;
   phone_number?: string | null;
+  custom_attributes?: ChatwootContactAttributes | null;
 }
 
 interface ChatwootMessageCreated {
@@ -107,6 +118,39 @@ export function chatwootChannelRefFromPayload(payload: unknown): string | null {
   const inboxId = event?.inbox?.id;
   if (accountId == null || inboxId == null) return null;
   return chatwootChannelRef(accountId, inboxId);
+}
+
+/** Chatwoot's `contact_updated` webhook: the contact's fields at the top level and NO inbox id, so the channel is found by account id. */
+export interface ChatwootContactUpdate {
+  accountId: string;
+  contactId: string;
+  name: string | null;
+  email: string | null;
+  phone: string | null;
+  country: string | null;
+}
+
+export function parseChatwootContactUpdated(payload: unknown): ChatwootContactUpdate | null {
+  const e = payload as {
+    event?: string;
+    id?: number | string;
+    name?: string | null;
+    email?: string | null;
+    phone_number?: string | null;
+    custom_attributes?: ChatwootContactAttributes | null;
+    account?: { id?: number | string };
+  } | null;
+  if (e?.event !== "contact_updated" || e.id == null || e.account?.id == null) return null;
+  const accountId = String(e.account.id);
+  if (!/^\d+$/.test(accountId)) return null; // goes into a LIKE pattern
+  return {
+    accountId,
+    contactId: String(e.id),
+    name: nonEmpty(e.name),
+    email: attr(e.custom_attributes, "contact_email", 200) ?? nonEmpty(e.email),
+    phone: attr(e.custom_attributes, "contact_phone", 40) ?? nonEmpty(e.phone_number),
+    country: attr(e.custom_attributes, "country", 120),
+  };
 }
 
 function nonEmpty(value: string | number | null | undefined): string | null {
@@ -150,9 +194,11 @@ export const chatwootAdapter: ChannelAdapter = {
     return [
       {
         externalContactId: String(senderId),
-        contactPhone: nonEmpty(event.sender?.phone_number),
+        // custom attributes first (the widget's way since EDGEX-297); Chatwoot's own fields still count for widgets cached before that
+        contactPhone: attr(event.sender?.custom_attributes, "contact_phone", 40) ?? nonEmpty(event.sender?.phone_number),
         contactDisplayName: nonEmpty(event.sender?.name),
-        contactEmail: nonEmpty(event.sender?.email),
+        contactEmail: attr(event.sender?.custom_attributes, "contact_email", 200) ?? nonEmpty(event.sender?.email),
+        contactCountry: attr(event.sender?.custom_attributes, "country", 120),
         providerMessageId: String(event.id),
         providerTimestamp: nonEmpty(event.created_at),
         contentText: text,

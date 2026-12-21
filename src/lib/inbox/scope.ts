@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { leadQueryScope, type LeadQueryScope, type ResolvedPermissions } from "@/lib/api/permissions";
 import { visibleLeadsBase } from "@/lib/leads/visibility-query";
-import { CLAIM_PROVIDERS, requiresClaim } from "@/lib/inbox/claim";
+import { everyoneMaySee, isWebsiteChat, ownerOf, rowAcceptRequired, OWNERLESS_FILTER } from "@/lib/inbox/claim-rules";
 import { canSeeNav } from "@/lib/api/permissions";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -86,12 +86,22 @@ export async function canAccessConversationLead(
   auth: InboxScopeAuth,
   leadId: string | null,
   provider?: string | null,
+  /** The chat's own row, read with its channel's switch embedded. Only WhatsApp needs it; without it a WhatsApp chat gets the plain lead rule (fails closed). */
+  chat?: { channel_id: string | null; status: string | null; assignee_type: string | null; assigned_to_user_id: string | null; meta: unknown },
 ): Promise<boolean> {
   const scope = resolveInboxLeadScope(auth);
   if (!isInboxScopeRestricted(scope)) return true;
-  // Website chats (the ones that must be accepted) are readable by EVERY Inbox user, whoever the lead belongs to:
-  // that is what lets the first free person see a waiting chat and accept it. Other channels keep the lead rules.
-  if (requiresClaim(provider) && canSeeNav(auth.permissions, "/inbox")) return true;
+  if (canSeeNav(auth.permissions, "/inbox")) {
+    // Website chats are readable by EVERY Inbox user, whoever the lead belongs to: that is what lets the first free person
+    // see a waiting chat and accept it.
+    if (isWebsiteChat(provider)) return true;
+    // WhatsApp, only with its channel's switch on: a chat waiting for a person is readable by everyone, and the person
+    // who accepted it keeps it. Every other WhatsApp chat keeps the lead rule below.
+    if (provider === "whatsapp" && chat) {
+      const acceptRequired = rowAcceptRequired(chat);
+      if (acceptRequired && (ownerOf(chat) === auth.userId || everyoneMaySee({ provider, ...chat }, acceptRequired))) return true;
+    }
+  }
   if (!leadId) return false;
   const ids = await visibleLeadIdsAmong(clients, auth.tenantId, scope, [leadId]);
   return ids.length > 0;
@@ -103,10 +113,23 @@ export async function canAccessConversationLead(
  * the two can never show different sets. `visibleLeadIds` may be empty; the website-chat part still applies.
  * Returns null when the viewer would see nothing (no visible leads and no Inbox access), so callers can skip the query.
  */
-export function restrictedConversationFilter(visibleLeadIds: string[], canOpenInbox: boolean): string | null {
+export function restrictedConversationFilter(
+  visibleLeadIds: string[],
+  canOpenInbox: boolean,
+  /** WhatsApp channels with the "must accept" switch on (acceptRequiredChannelIds), and who is looking. */
+  whatsapp?: { userId: string; channelIds: string[] },
+): string | null {
   const parts: string[] = [];
   if (visibleLeadIds.length > 0) parts.push(`lead_id.in.(${visibleLeadIds.join(",")})`);
-  if (canOpenInbox) parts.push(`provider.in.(${[...CLAIM_PROVIDERS].join(",")})`);
+  if (canOpenInbox) {
+    parts.push("provider.in.(chatwoot)");
+    if (whatsapp && whatsapp.channelIds.length > 0) {
+      const on = `provider.eq.whatsapp,channel_id.in.(${whatsapp.channelIds.join(",")})`;
+      // the same two cases as canAccessConversationLead: mine, or waiting for a person
+      parts.push(`and(${on},assignee_type.eq.human,assigned_to_user_id.eq.${whatsapp.userId})`);
+      parts.push(`and(${on},status.eq.open,meta->needs_human->>at.not.is.null,or(${OWNERLESS_FILTER}))`);
+    }
+  }
   return parts.length > 0 ? parts.join(",") : null;
 }
 

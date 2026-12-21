@@ -20,18 +20,14 @@ const root = () => document.getElementById("zk-chat-host")!.shadowRoot!;
 const q = <T extends Element>(sel: string) => root().querySelector(sel) as T | null;
 const qa = (sel: string) => Array.from(root().querySelectorAll(sel));
 const click = (el: Element | null) => (el as HTMLElement).click();
-// The Home screen has no "Start a conversation" card any more: open the chat from the Messages tab (its button, or the existing conversation).
-const openChat = () => {
-  click(root().querySelectorAll(".nav button")[1] ?? null);
-  click(q(".convo") ?? q(".btn"));
-};
+// The widget opens straight into the chat (EDGEX-280: no Home or Messages screen), so there is nothing to click.
+const openChat = () => {};
 const byText = (sel: string, text: string) => qa(sel).find((e) => e.textContent?.includes(text)) as HTMLElement | undefined;
 
 const CONFIG = {
   brand: { name: "Admizz Education", logo: "/logo-dark.webp" },
   greeting: "Hi there, how can we help you study abroad?",
-  topics: ["Study in the UK", "Visa help"],
-  link: { label: "Book a free consultation", sub: "Pick a time", url: "/register" },
+  topics: ["Study in the UK", { title: "Visa help", sub: "Documents, interview", icon: "doc", message: "I need visa help" }],
   agent: { name: "Admizz counselors", initials: "AE" },
 };
 
@@ -78,22 +74,34 @@ describe("loading", () => {
   });
 });
 
-describe("home screen", () => {
-  it("shows the brand, greeting, team status, topics and the highlighted link", () => {
+describe("opening screen", () => {
+  it("shows the brand, greeting, hint, the topics as a list and the counselor row last", () => {
     load().init(CONFIG);
     click(q(".launcher"));
     expect(q(".hero img")!.getAttribute("src")).toBe("/logo-dark.webp");
     expect(q(".hero h2")!.textContent).toBe("Hi there, how can we help you study abroad?");
-    expect(qa(".chip").map((c) => c.textContent)).toEqual(["Study in the UK", "Visa help"]);
-    expect(q<HTMLAnchorElement>(".linkrow")!.getAttribute("href")).toBe("/register");
-    expect(q(".linkrow")!.getAttribute("rel")).toBe("noopener");
+    expect(q(".hero .hsub")!.textContent).toBe("Ask us anything, or choose a topic below.");
+    const rows = qa(".tl .tr");
+    expect(rows.map((r) => r.querySelector("b")!.textContent)).toEqual(["Study in the UK", "Visa help", "Talk to a counselor"]);
+    expect(rows[1].querySelector("small")!.textContent).toBe("Documents, interview");
+    expect(rows[2].classList.contains("cta")).toBe(true);
+    expect(rows[0].querySelector("svg")).not.toBeNull();
   });
 
-  it("says the team is away when it is not online", () => {
-    load().init({ ...CONFIG, online: false });
+  it("has no team line, booking card, Home/Messages tabs or back arrow", () => {
+    load().init({ ...CONFIG, online: false, team: [{ initials: "A", color: "#000" }], link: { label: "Book", url: "/register" } });
     click(q(".launcher"));
-    expect(q(".team small")!.textContent).toContain("Away");
-    expect(q(".dot")!.classList.contains("off")).toBe(true);
+    for (const sel of [".team", ".linkrow", ".nav", ".ask", ".iconbtn"]) expect(q(sel), sel).toBeNull();
+    expect(root().textContent).not.toContain("Away");
+    expect(root().textContent).not.toContain("Messages");
+  });
+
+  it("draws the same topics a second time as cards for the wide window, counselor card last", () => {
+    load().init(CONFIG);
+    click(q(".launcher"));
+    expect(qa(".welcome .tc b").map((b) => b.textContent)).toEqual(["Study in the UK", "Visa help", "Talk to a counselor"]);
+    expect(q(".welcome .tc:last-child")!.classList.contains("cta")).toBe(true);
+    expect(q(".welcome h2")!.textContent).toBe("Hi there, how can we help you study abroad?");
   });
 
   it("shows the brand name when there is no logo", () => {
@@ -102,18 +110,52 @@ describe("home screen", () => {
     expect(q(".hero img")).toBeNull();
     expect(q(".hero .name")!.textContent).toBe("Acme");
   });
+
+  it("tapping a topic sends its message and the list goes away", () => {
+    load().init(CONFIG);
+    click(q(".launcher"));
+    click(byText(".tl .tr", "Visa help") ?? null);
+    expect(qa(".m.v").map((m) => m.textContent)).toEqual(["I need visa help"]);
+    expect(q(".starts")).toBeNull();
+    expect(q(".hero")!.classList.contains("slim")).toBe(true);
+  });
+
+  it("typing a question also starts the chat and removes the list", () => {
+    load().init(CONFIG);
+    click(q(".launcher"));
+    expect(q(".msgs")!.classList.contains("opening")).toBe(true);
+    type("What are the fees?");
+    click(q(".send"));
+    expect(q(".starts")).toBeNull();
+    expect(q(".msgs")!.classList.contains("opening")).toBe(false);
+  });
+
+  it("the counselor row sends its message as the visitor", () => {
+    load().init(CONFIG);
+    click(q(".launcher"));
+    click(q(".tl .tr.cta"));
+    expect(qa(".m.v").map((m) => m.textContent)).toEqual(["I'd like to talk to a counselor"]);
+  });
+
+  it("a reloaded chat with messages does not show the list again", () => {
+    load().init(CONFIG);
+    click(q(".launcher"));
+    type("remember me");
+    click(q(".send"));
+    document.body.innerHTML = "";
+    delete (window as unknown as { ZunkireeChat?: unknown }).ZunkireeChat;
+    load().init(CONFIG);
+    click(q(".launcher"));
+    expect(q(".starts")).toBeNull();
+    expect(qa(".m.v").map((m) => m.textContent)).toEqual(["remember me"]);
+  });
 });
 
 describe("conversation", () => {
-  it("opens from 'Start a conversation' with a welcome message and a disabled send button", () => {
+  it("opens with the slim header, no welcome bubble and a disabled send button", () => {
     load().init(CONFIG);
     click(q(".launcher"));
-    openChat();
-    expect(q(".bar b")!.textContent).toBe("Admizz AI");
-    expect(q(".bar small")!.textContent).toBe("Online");
-    // ONE welcome line, no "thanks for reaching out" and no second line
-    expect(qa(".m.a")).toHaveLength(1);
-    expect(q(".m.a")!.textContent).toBe("Hi! I'm Admizz AI. Ask me anything about studying abroad.");
+    expect(qa(".m.a")).toHaveLength(0);
     expect(q<HTMLButtonElement>(".send")!.disabled).toBe(true);
     type("Hello");
     expect(q<HTMLButtonElement>(".send")!.disabled).toBe(false);
@@ -133,14 +175,6 @@ describe("conversation", () => {
     expect(q(".typing")).toBeNull();
     expect(qa(".m.a").pop()!.textContent).toContain("Which course");
     expect(qa(".qr button").map((b) => b.textContent)).toEqual(["September intake", "January intake", "Not sure yet"]);
-  });
-
-  it("a topic chip opens the chat and sends that topic", () => {
-    load().init(CONFIG);
-    click(q(".launcher"));
-    click(byText(".chip", "Visa help") ?? null);
-    expect(q(".bar")).not.toBeNull();
-    expect(qa(".m.v").map((m) => m.textContent)).toEqual(["Visa help"]);
   });
 
   it("a quick reply sends its text", () => {
@@ -197,6 +231,12 @@ describe("contact details, asked in the chat one at a time", () => {
     vi.advanceTimersByTime(2000 + 800);
   }
   const askText = () => qa(".m.a").map((m) => m.textContent);
+  // One question comes after each answer, so the next one needs another message from the visitor.
+  const askAnother = () => {
+    type("more");
+    click(q(".send"));
+    vi.advanceTimersByTime(2000 + 800);
+  };
 
   it("after the first answer, asks the name as Admizz AI with an input and a Skip link, and no form card", () => {
     reachFirstQuestion();
@@ -207,34 +247,71 @@ describe("contact details, asked in the chat one at a time", () => {
     expect(q('input[aria-label="Email"]')).toBeNull();
   });
 
-  it("goes name, then email, then WhatsApp, one at a time", () => {
+  it("goes name, then email, then WhatsApp, one question after each answer", () => {
     reachFirstQuestion();
     expect(askText().filter((t) => /^What's your/.test(t ?? ""))).toEqual(["What's your name?"]);
     q<HTMLInputElement>('input[aria-label="Your name"]')!.value = "Sneha";
     click(byText(".askrow button", "Send") ?? null);
     vi.advanceTimersByTime(600);
     expect(qa(".m.v").pop()!.textContent).toBe("Sneha");
+    expect(askText().filter((t) => /^What's your/.test(t ?? ""))).toEqual(["What's your name?"]); // not back to back
+    askAnother();
     expect(askText().filter((t) => /^What's your/.test(t ?? ""))).toEqual(["What's your name?", "What's your email?"]);
     q<HTMLInputElement>('input[aria-label="Your email"]')!.value = "s@example.com";
     click(byText(".askrow button", "Send") ?? null);
     vi.advanceTimersByTime(600);
+    askAnother();
     expect(askText().filter((t) => /^What's your/.test(t ?? ""))).toEqual(["What's your name?", "What's your email?", "What's your WhatsApp number?"]);
     expect(q('select[aria-label="Country code"]')).not.toBeNull();
   });
 
-  it("Skip moves on without saving, and skipping all three ends the questions", () => {
+  it("the order and the wording come from the config; country is a plain text question", () => {
+    load().init({ ...CONFIG, contact: { when: "after", order: ["name", "country", "phone"], ask: { name: "By the way, what's your name?" } } });
+    click(q(".launcher"));
+    type("uk");
+    click(q(".send"));
+    vi.advanceTimersByTime(2800);
+    expect(askText()).toContain("By the way, what's your name?");
+    q<HTMLInputElement>('input[aria-label="Your name"]')!.value = "Sita";
+    click(byText(".askrow button", "Send") ?? null);
+    vi.advanceTimersByTime(600);
+    askAnother();
+    expect(askText()).toContain("Which country are you interested in?");
+    q<HTMLInputElement>('input[aria-label="Country"]')!.value = "UK and Australia";
+    click(byText(".askrow button", "Send") ?? null);
+    vi.advanceTimersByTime(600);
+    askAnother();
+    expect(askText()).toContain("What's your WhatsApp number?");
+    expect(qa(".m.a").some((m) => m.textContent === "What's your email?")).toBe(false); // email is off
+  });
+
+  it("never asks a field that is already known", () => {
+    load().init({ ...CONFIG, contact: { when: "after", order: ["name", "country"] } });
+    click(q(".launcher"));
+    type("uk");
+    click(q(".send"));
+    vi.advanceTimersByTime(2800);
+    q<HTMLInputElement>('input[aria-label="Your name"]')!.value = "Sita";
+    click(byText(".askrow button", "Send") ?? null);
+    vi.advanceTimersByTime(600);
+    askAnother();
+    q<HTMLInputElement>('input[aria-label="Country"]')!.value = "UK";
+    click(byText(".askrow button", "Send") ?? null);
+    vi.advanceTimersByTime(600);
+    askAnother();
+    expect(qa(".askrow")).toHaveLength(0);
+    expect(askText().filter((t) => /^(What's your|Which country)/.test(t ?? ""))).toHaveLength(2);
+  });
+
+  it("Skip saves nothing and ends the questions", () => {
     reachFirstQuestion();
-    for (let i = 0; i < 3; i++) {
-      click(byText(".askrow button", "Skip") ?? null);
-      vi.advanceTimersByTime(600);
-    }
+    click(byText(".askrow button", "Skip") ?? null);
+    vi.advanceTimersByTime(600);
     expect(qa(".askrow")).toHaveLength(0);
     expect(qa(".m.v").map((m) => m.textContent)).toEqual(["uk"]);
-    vi.advanceTimersByTime(2000);
-    type("another question");
-    click(q(".send"));
-    vi.advanceTimersByTime(2000 + 800);
-    expect(askText().filter((t) => /^What's your/.test(t ?? ""))).toHaveLength(3); // never asked again
+    askAnother();
+    askAnother();
+    expect(askText().filter((t) => /^What's your/.test(t ?? ""))).toHaveLength(1); // never asked again
   });
 
   it("a bad email is refused with a message and stays open; the name cannot be empty", () => {
@@ -244,6 +321,7 @@ describe("contact details, asked in the chat one at a time", () => {
     q<HTMLInputElement>('input[aria-label="Your name"]')!.value = "S";
     click(byText(".askrow button", "Send") ?? null);
     vi.advanceTimersByTime(600);
+    askAnother();
     q<HTMLInputElement>('input[aria-label="Your email"]')!.value = "not-an-email";
     click(byText(".askrow button", "Send") ?? null);
     expect(q(".err")!.textContent).toContain("valid email");
@@ -266,42 +344,13 @@ describe("contact details, asked in the chat one at a time", () => {
   });
 });
 
-describe("messages tab, closing and memory", () => {
-  it("shows an empty state, then the latest message once there is a conversation", () => {
-    load().init(CONFIG);
-    click(q(".launcher"));
-    click(byText(".nav button", "Messages") ?? null);
-    expect(q(".empty b")!.textContent).toBe("No messages yet");
-
-    click(q(".empty .btn"));
-    type("hello there");
-    click(q(".send"));
-    click(q(".iconbtn")); // back
-    click(byText(".nav button", "Messages") ?? null);
-    expect(q(".convo small")!.textContent).toBe("You: hello there");
-  });
-
+describe("closing and memory", () => {
   it("closes with Escape and returns focus handling to the launcher", () => {
     load().init(CONFIG);
     click(q(".launcher"));
     q(".zk")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     expect(q(".zk")!.classList.contains("open")).toBe(false);
     expect(q(".launcher")!.getAttribute("aria-label")).toBe("Open chat");
-  });
-
-  it("remembers the conversation after a page reload (same tab)", () => {
-    load().init(CONFIG);
-    click(q(".launcher"));
-    openChat();
-    type("remember me");
-    click(q(".send"));
-
-    document.body.innerHTML = "";
-    delete (window as unknown as { ZunkireeChat?: unknown }).ZunkireeChat;
-    load().init(CONFIG);
-    click(q(".launcher"));
-    click(byText(".nav button", "Messages") ?? null);
-    expect(q(".convo small")!.textContent).toContain("remember me");
   });
 
   it("still works when browser storage is blocked", () => {
@@ -346,32 +395,10 @@ describe("contact form before chatting (ask-before mode)", () => {
   it("puts the cursor in the first field and keeps the message box waiting", () => {
     load().init(BEFORE);
     click(q(".launcher"));
-    const a = q<HTMLInputElement>(".ask input")!;
-    a.value = "Hi";
-    a.dispatchEvent(new Event("input", { bubbles: true }));
-    click(q(".ask .arrow"));
     expect(root().activeElement).toBe(q('input[aria-label="Your name"]'));
     expect(q<HTMLTextAreaElement>("textarea")!.disabled).toBe(true);
     expect(q<HTMLTextAreaElement>("textarea")!.placeholder).toBe("Share your details to start");
     expect(q<HTMLButtonElement>(".send")!.disabled).toBe(true);
-  });
-
-  it("holds a topic message until the details are shared, then sends it once", () => {
-    load().init(BEFORE);
-    click(q(".launcher"));
-    click(byText(".chip", "Visa help") ?? null);
-
-    expect(qa(".m.v")).toHaveLength(0); // nothing sent yet
-    expect(q(".card .hold")!.textContent).toContain("send your message");
-
-    fill({ name: "Sneha", phone: "+977 9800000000" });
-    submit();
-
-    expect(qa(".m.v").map((m) => m.textContent)).toEqual(["Visa help"]);
-    vi.advanceTimersByTime(2000);
-    expect(qa(".m.a").pop()!.textContent).toContain("Which country");
-    expect(root().textContent).toContain("Details shared");
-    expect(q<HTMLTextAreaElement>("textarea")!.disabled).toBe(false);
   });
 
   it("holds a typed message too, and does not ask again for the next one", () => {
@@ -466,91 +493,6 @@ describe("contact form before chatting (ask-before mode)", () => {
     expect(qa(".card form")).toHaveLength(0); // no form card: the name is asked in the chat
     expect(qa(".m.a").map((m) => m.textContent)).toContain("What's your name?");
     expect(q('input[aria-label="Email"]')).toBeNull(); // one question at a time
-  });
-});
-
-describe("Home: booking card + Ask us anything box", () => {
-  const ask = () => q<HTMLInputElement>(".ask input")!;
-  const typeAsk = (v: string) => {
-    ask().value = v;
-    ask().dispatchEvent(new Event("input", { bubbles: true }));
-  };
-  const enter = () => ask().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
-  const open = (cfg: object = CONFIG) => {
-    load().init(cfg);
-    click(q(".launcher"));
-  };
-  it("draws hero, booking card (with chevron), ask box (title, sub, chips, input) and nav, in that order", () => {
-    open();
-    const order = qa(".hero, .home > .linkrow, .home > .ask, .nav");
-    expect(order.map((e) => e.className.split(" ")[0])).toEqual(["hero", "linkrow", "ask", "nav"]);
-    expect(q(".linkrow .chev")!.getAttribute("aria-hidden")).toBe("true");
-    expect(q(".linkrow .chev svg")).not.toBeNull();
-    expect(q(".ask b")!.textContent).toBe("Ask us anything");
-    expect(q(".ask .sub")!.textContent).toBe("Pick a popular topic or type your own question");
-    expect(qa(".ask .chip").map((c) => c.textContent)).toEqual(["Study in the UK", "Visa help"]);
-    expect(ask().placeholder).toBe("Type your question…");
-    expect(ask().getAttribute("aria-label")).toBeTruthy();
-    expect(ask().maxLength).toBe(2000);
-    expect(q(".ask .arrow")!.getAttribute("aria-label")).toBe("Send message");
-    expect(q(".start")).toBeNull();
-    expect(byText(".sec", "Popular topics")).toBeUndefined();
-  });
-  it("no booking link: no card, the ask box is still there", () => {
-    open({ ...CONFIG, link: null });
-    expect(q(".linkrow")).toBeNull();
-    expect(q(".ask input")).not.toBeNull();
-  });
-  it("no topics: the ask box has no chips", () => {
-    open({ ...CONFIG, topics: [] });
-    expect(q(".ask .chips")).toBeNull();
-    expect(q(".ask input")).not.toBeNull();
-  });
-  it("typing + Enter opens the chat and sends it through the normal send", () => {
-    open();
-    typeAsk("What are the fees?");
-    enter();
-    expect(q(".msgs")).not.toBeNull();
-    expect(qa(".m.v").map((m) => m.textContent)).toEqual(["What are the fees?"]);
-  });
-  it("typing + the send button does the same", () => {
-    open();
-    typeAsk("Hello there");
-    expect(q<HTMLButtonElement>(".ask .arrow")!.disabled).toBe(false);
-    click(q(".ask .arrow"));
-    expect(qa(".m.v").map((m) => m.textContent)).toEqual(["Hello there"]);
-  });
-  it("empty or spaces-only does nothing and the button looks disabled", () => {
-    open();
-    expect(q<HTMLButtonElement>(".ask .arrow")!.disabled).toBe(true);
-    enter();
-    typeAsk("   ");
-    expect(q<HTMLButtonElement>(".ask .arrow")!.disabled).toBe(true);
-    enter();
-    click(q(".ask .arrow"));
-    expect(q(".msgs")).toBeNull();
-  });
-  it("a chip tap still sends its label", () => {
-    open();
-    click(qa(".ask .chip")[0]);
-    expect(qa(".m.v").map((m) => m.textContent)).toEqual(["Study in the UK"]);
-  });
-  it("the away state shows in the new layout", () => {
-    open({ ...CONFIG, online: false });
-    expect(q(".team .dot.off")).not.toBeNull();
-    expect(q(".team")!.textContent).toContain("Away");
-    expect(q(".ask")).not.toBeNull();
-  });
-  it("an old config that still sets startCard / topicsTitle renders without errors", () => {
-    expect(() => open({ ...CONFIG, startCard: { title: "Old", sub: "Old sub" }, topicsTitle: "Old topics" })).not.toThrow();
-    expect(q(".ask b")!.textContent).toBe("Ask us anything");
-    expect(root().textContent).not.toContain("Old topics");
-  });
-  it("the details gate still applies: with details required first, the text is held and the form appears", () => {
-    open({ ...CONFIG, contact: { when: "before", defaultCountryCode: "+977" } });
-    typeAsk("Question first");
-    enter();
-    expect(q(".card form")).not.toBeNull();
   });
 });
 

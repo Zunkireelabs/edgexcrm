@@ -13,6 +13,7 @@ import type {
   ChannelAdapter,
   ChannelCapabilities,
   InboundMediaDescriptor,
+  InteractiveReply,
   NormalizedInbound,
   StatusEventResult,
   SendResult,
@@ -122,6 +123,14 @@ interface WAMessage {
   audio?: WAMediaObject;
   video?: WAMediaObject;
   sticker?: WAMediaObject;
+  /** A tap on an interactive (session) message. */
+  interactive?: {
+    type?: string;
+    button_reply?: { id?: string; title?: string };
+    list_reply?: { id?: string; title?: string; description?: string };
+  };
+  /** A tap on a template's quick-reply button. */
+  button?: { payload?: string; text?: string };
   type: string;
 }
 
@@ -145,6 +154,17 @@ function extractMedia(msg: WAMessage): { attachments: InboundMediaDescriptor[]; 
 
   return { attachments, caption };
 }
+
+function extractInteractive(msg: WAMessage): InteractiveReply | null {
+  const { button_reply: button, list_reply: list } = msg.interactive ?? {};
+  if (button) return { kind: "button", id: button.id ?? null, title: button.title ?? null };
+  if (list) return { kind: "list", id: list.id ?? null, title: list.title ?? null, description: list.description ?? null };
+  if (msg.button) return { kind: "button", id: msg.button.payload ?? null, title: msg.button.text ?? null };
+  return null;
+}
+
+const UNREADABLE_LABELS: Record<string, string> = { location: "Location", contacts: "Contact card" };
+
 interface WAStatus {
   id: string;
   status: string;
@@ -169,10 +189,14 @@ interface WAPayload {
 
 const UNREACHABLE = "Couldn't reach WhatsApp. The message may or may not have been sent; check before resending.";
 
+// A call to Meta that never answers must not hold a reply (or a chat) forever. Uploads carry up to 20 MB, so they get longer.
+const META_TIMEOUT_MS = 20_000;
+const META_UPLOAD_TIMEOUT_MS = 90_000;
+
 // fetch() that throws (network, timeout) becomes a MetaSendError the send path can explain.
-async function metaFetch(url: string, init: RequestInit): Promise<Response> {
+async function metaFetch(url: string, init: RequestInit, timeoutMs = META_TIMEOUT_MS): Promise<Response> {
   try {
-    return await fetch(url, init);
+    return await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
   } catch (err) {
     logger.warn({ err, url }, "whatsapp: request to Meta did not complete");
     throw new MetaSendError({ code: null, message: UNREACHABLE, retryable: false });
@@ -246,6 +270,13 @@ export const whatsappAdapter: ChannelAdapter = {
         for (const msg of value.messages) {
           const contact = contactMap[msg.from ?? msg.from_user_id ?? ""];
           const { attachments, caption } = extractMedia(msg);
+          let interactiveReply = extractInteractive(msg);
+          let contentText = msg.text?.body ?? caption ?? interactiveReply?.title ?? interactiveReply?.id ?? null;
+          // Staff see a label instead of an empty bubble, and the kind travels with it, so a student who types "Location" is still text.
+          if (!contentText && !interactiveReply && attachments.length === 0 && msg.type && msg.type !== "reaction" && msg.type !== "text") {
+            contentText = UNREADABLE_LABELS[msg.type] ?? "Message type not supported";
+            interactiveReply = { kind: "unreadable", id: null, title: null };
+          }
           // Phone first, so chats stored under a phone number keep matching; the BSUID only when there is no phone.
           const phone = msg.from || contact?.wa_id;
           const senderId = phone || msg.from_user_id || contact?.user_id || "";
@@ -263,8 +294,9 @@ export const whatsappAdapter: ChannelAdapter = {
             contactBsuid: msg.from_user_id || contact?.user_id || null,
             providerMessageId: msg.id,
             providerTimestamp: new Date(parseInt(msg.timestamp, 10) * 1000).toISOString(),
-            contentText: msg.text?.body ?? caption,
+            contentText,
             attachments,
+            ...(interactiveReply && { interactiveReply }),
             channelRef,
           });
         }
@@ -370,7 +402,7 @@ export const whatsappAdapter: ChannelAdapter = {
       method: "POST",
       headers: { Authorization: `Bearer ${token}` },
       body: form,
-    });
+    }, META_UPLOAD_TIMEOUT_MS);
 
     if (!res.ok) await throwMetaError(res, "media upload");
 

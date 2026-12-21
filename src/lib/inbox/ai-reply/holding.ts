@@ -3,7 +3,7 @@
 // Same shape as run.ts: every outside action comes in through `deps`, so the rules are unit-tested without a network or database.
 
 import { logger } from "@/lib/logger";
-import { ownerOf, requiresClaim } from "@/lib/inbox/claim-rules";
+import { isWebsiteChat, ownerOf } from "@/lib/inbox/claim-rules";
 import { AI_REPLY_INDUSTRY, readAiReplyConfig } from "./config";
 import { autoMessageText } from "./messages";
 import type { AiReplyDeps, ChatState } from "./run";
@@ -34,7 +34,7 @@ function aiWillAnswer(serverEnabled: boolean, state: ChatState): boolean {
 export function decideHoldingMessage(serverEnabled: boolean, state: ChatState, aiFailed = false): HoldingDecision {
   const skip = (reason: HoldingSkipReason): HoldingDecision => ({ send: false, reason });
   if (state.tenant.industry_id !== AI_REPLY_INDUSTRY) return skip("wrong_industry");
-  if (!requiresClaim(state.conversation.provider)) return skip("not_website_chat");
+  if (!isWebsiteChat(state.conversation.provider)) return skip("not_website_chat");
   if (state.conversation.status !== "open") return skip("not_open");
   if (ownerOf(state.conversation)) return skip("human_owns_chat");
   if (state.lastAuthorType !== "customer") return skip("visitor_not_last");

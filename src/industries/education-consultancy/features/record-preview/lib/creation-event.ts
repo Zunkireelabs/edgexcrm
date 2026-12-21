@@ -69,7 +69,10 @@ export function creationHow(changes: Record<string, { old: unknown; new: unknown
   const via = changes?.created_via?.new;
   const form = changes?.form_name?.new;
   if (via === "manual") return "manually";
-  if (typeof form === "string" && form.trim()) return `via the ${form.trim()} form`;
+  if (typeof form === "string" && form.trim()) {
+    const name = form.trim();
+    return /\bform$/i.test(name) ? `via the ${name}` : `via the ${name} form`;
+  }
   if (via === "public_form") return "via a form";
   if (via === "public_api") return "via the API";
   if (via === "integration") return "via an integration";
