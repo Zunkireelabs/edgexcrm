@@ -13,6 +13,7 @@ vi.mock("@/lib/supabase/queries", () => ({
   getLeadChecklists: vi.fn(async () => []),
   getLeadActivity: vi.fn(async () => []),
   getLeadSubmissionHistory: vi.fn(async () => []),
+  getLeadForm: vi.fn(async () => null),
   getPipelineStages: vi.fn(async () => []),
   getLeadListsByTenant: vi.fn(async () => []),
   getListPipeline: vi.fn(async () => null),

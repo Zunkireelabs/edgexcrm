@@ -53,8 +53,8 @@ function Group({ group, newest }: { group: AnswerGroup; newest: boolean }) {
   );
 }
 
-export function FormAnswers({ history, customFields }: { history?: LeadSubmissionSnapshot[]; customFields?: Record<string, unknown> | null }) {
-  const groups = answerGroups(history, customFields);
+export function FormAnswers({ history, customFields, leadForm }: { history?: LeadSubmissionSnapshot[]; customFields?: Record<string, unknown> | null; leadForm?: LeadSubmissionSnapshot["form"] }) {
+  const groups = answerGroups(history, customFields, leadForm);
   if (groups.length === 0) return null;
   return (
     <section aria-label="Form answers" className="mt-2.5">

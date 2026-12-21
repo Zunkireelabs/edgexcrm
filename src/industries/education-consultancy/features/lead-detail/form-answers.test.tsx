@@ -86,3 +86,31 @@ describe("ActivityTab: what a submission sent", () => {
     expect(matchSubmission({ at: "2026-01-02T00:00:00Z" }, [OLD, NEW])).toBeNull();
   });
 });
+
+describe("FormAnswers: imported leads and leads with no saved submission", () => {
+  it("hides import keys but keeps a real answer next to them", () => {
+    render(<FormAnswers history={[]} customFields={{ legacy_crm_id: "ADMIZZ-1", migration_sources: ["Legacy"], pending_application: { a: 1 }, match_label: "Final" }} />);
+    expect(screen.getByText("Final")).toBeTruthy();
+    expect(screen.queryByText("ADMIZZ-1")).toBeNull();
+    expect(screen.queryByText("Migration sources")).toBeNull();
+  });
+
+  it("hides import keys in a saved submission too", () => {
+    render(<FormAnswers history={[sub("s", "2026-01-01T00:00:00Z", form("F", "a"), { a: "kept", legacy_crm_id: "ADMIZZ-1" })]} />);
+    expect(screen.getByText("kept")).toBeTruthy();
+    expect(screen.queryByText("ADMIZZ-1")).toBeNull();
+  });
+
+  it("no import keys at all means no box", () => {
+    const { container } = render(<FormAnswers history={[]} customFields={{ legacy_crm_id: "ADMIZZ-1" }} />);
+    expect(container.innerHTML).toBe("");
+  });
+
+  it("uses the lead's own form for the heading and option labels", () => {
+    const leadForm = { name: "Test Prep Form", steps: [{ title: "", fields: [{ name: "office", label: "Office", type: "select", required: false, options: [{ label: "Kathmandu Office", value: "kathmandu_office" }] }] }] } as never;
+    render(<FormAnswers history={[]} customFields={{ office: "kathmandu_office" }} leadForm={leadForm} />);
+    expect(screen.getByText("Test Prep Form")).toBeTruthy();
+    expect(screen.getByText("Kathmandu Office")).toBeTruthy();
+    expect(screen.queryByText("kathmandu_office")).toBeNull();
+  });
+});

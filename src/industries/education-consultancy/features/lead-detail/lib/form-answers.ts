@@ -16,15 +16,21 @@ export interface AnswerGroup {
   rows: LeadAnswerRow[];
 }
 
-function withoutDetailKeys(custom: Record<string, unknown> | null | undefined): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(custom ?? {}).filter(([k]) => !IN_DETAILS.has(k)));
+/** Keys the CRM import / system write into custom_fields: never something the student answered. */
+const SYSTEM_KEYS = new Set(["legacy_crm_id", "migration_sources", "has_pending_application", "pending_application", "submitted_at", "import_batch", "raw_phone"]);
+
+function without(custom: Record<string, unknown> | null | undefined, hidden: Set<string>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(custom ?? {}).filter(([k]) => !hidden.has(k)));
 }
+const withoutDetailKeys = (custom: Record<string, unknown> | null | undefined) => without(without(custom, SYSTEM_KEYS), IN_DETAILS);
+
+type Form = LeadSubmissionSnapshot["form"];
 
 export function submissionRows(s: LeadSubmissionSnapshot): LeadAnswerRow[] {
   if (!s.form) return buildLeadAnswerRows(null, { custom_fields: withoutDetailKeys(s.custom_fields) }, { limit: null });
   // Empty columns must not hide what the body sent under the same name.
   const columns = Object.fromEntries(Object.entries({ city: s.city, country: s.country }).filter(([, v]) => v));
-  return buildLeadAnswerRows(s.form as FormConfig, { ...s.raw_payload, ...columns, custom_fields: s.custom_fields }, { limit: null });
+  return buildLeadAnswerRows(s.form as FormConfig, { ...s.raw_payload, ...columns, custom_fields: without(s.custom_fields, SYSTEM_KEYS) }, { limit: null });
 }
 
 function formLabel(s: LeadSubmissionSnapshot): string {
@@ -36,10 +42,11 @@ function headingOf(s: LeadSubmissionSnapshot): string {
 }
 
 /** One group per submission with something to show, newest first. A lead with no submissions falls back to its own custom_fields. */
-export function answerGroups(history: LeadSubmissionSnapshot[] | undefined, leadCustomFields: Record<string, unknown> | null | undefined): AnswerGroup[] {
+export function answerGroups(history: LeadSubmissionSnapshot[] | undefined, leadCustomFields: Record<string, unknown> | null | undefined, leadForm?: Form): AnswerGroup[] {
   if (!history?.length) {
-    const rows = submissionRows({ custom_fields: leadCustomFields ?? {} });
-    return rows.length ? [{ id: "lead", title: "Answers", rows }] : [];
+    // No saved submission: the lead's own form (when it has one) still gives the heading and the option labels.
+    const rows = submissionRows({ custom_fields: leadCustomFields ?? {}, form: leadForm ?? null });
+    return rows.length ? [{ id: "lead", title: formLabel({ custom_fields: null, form: leadForm }), rows }] : [];
   }
   return history
     .map((s, i) => ({ id: s.id ?? String(i), title: formLabel(s), at: s.created_at, rows: submissionRows(s) }))
