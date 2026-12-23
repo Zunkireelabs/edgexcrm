@@ -55,6 +55,7 @@ export function InboxUI({
   const [filterChannel, setFilterChannel] = useState<string | "all">("all");
   // Website chats: who can be handed a chat (and a name for whoever is handling one), plus the hand-over window.
   const [members, setMembers] = useState<HandoverMember[]>([]);
+  const [membersLoaded, setMembersLoaded] = useState(false);
   const [handoverOpen, setHandoverOpen] = useState(false);
 
   // Deep-link from a notification (/inbox?conversation=<id>): select the conversation.
@@ -75,7 +76,7 @@ export function InboxUI({
     let cancelled = false;
     fetch("/api/v1/inbox/handover-targets")
       .then((r) => (r.ok ? r.json() : null))
-      .then((json) => { if (!cancelled && json?.data) setMembers(json.data as HandoverMember[]); })
+      .then((json) => { if (!cancelled && json?.data) { setMembers(json.data as HandoverMember[]); setMembersLoaded(true); } })
       .catch(() => {});
     return () => { cancelled = true; };
   }, []);
@@ -416,6 +417,7 @@ export function InboxUI({
           ownerName={selectedOwnerId ? ownerNames[selectedOwnerId] ?? null : null}
           canManage={canManageSelected}
           members={members}
+          membersLoaded={membersLoaded}
         />
       </div>
 

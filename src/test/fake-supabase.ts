@@ -70,6 +70,8 @@ export function fakeSupabase(initial: Record<string, Row[]> = {}, opts: FakeOpti
     const filters: [string, string, unknown][] = [];
     const orders: { col: string; asc: boolean }[] = [];
     let limit: number | null = null;
+    let offset = 0;
+    let counting = false;
 
     // "meta->a->>b" reads a key inside a JSON column, like PostgREST.
     const read = (r: Row, col: string): unknown =>
@@ -85,6 +87,8 @@ export function fakeSupabase(initial: Record<string, Row[]> = {}, opts: FakeOpti
         if (kind === "gt") return typeof v === "number" ? Number(r[col]) > v : String(r[col]) > String(v);
         if (kind === "lt") return typeof v === "number" ? Number(r[col]) < v : String(r[col]) < String(v);
         if (kind === "lte") return String(r[col]) <= String(v);
+        if (kind === "neq") return r[col] !== null && r[col] !== undefined && r[col] !== v;
+        if (kind === "like") return String(r[col] ?? "").startsWith(String(v).replace(/%$/, ""));
         if (kind === "notlike") return !String(r[col] ?? "").startsWith(String(v).replace(/%$/, ""));
         if (kind === "match") return new RegExp(v as string).test(String(r[col] ?? ""));
         if (kind === "or") return matchesLogic(row, "or", v as string);
@@ -92,7 +96,7 @@ export function fakeSupabase(initial: Record<string, Row[]> = {}, opts: FakeOpti
       });
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const run = (): { data: unknown; error: any } => {
+    const run = (): { data: unknown; error: any; count?: number } => {
       const call: FakeCall = { table, op, filters: [...filters], payload };
       calls.push(call);
       const failure = opts.fail?.(call);
@@ -126,8 +130,10 @@ export function fakeSupabase(initial: Record<string, Row[]> = {}, opts: FakeOpti
           return 0;
         });
       }
+      const count = counting ? hit.length : undefined; // `count: "exact"` counts before paging
+      if (offset) hit = hit.slice(offset);
       if (limit !== null) hit = hit.slice(0, limit);
-      return { data: hit.map((r) => ({ ...r })), error: null };
+      return { data: hit.map((r) => ({ ...r })), error: null, count };
     };
 
     const one = (strict: boolean) => {
@@ -139,7 +145,8 @@ export function fakeSupabase(initial: Record<string, Row[]> = {}, opts: FakeOpti
     };
 
     const q = {
-      select() {
+      select(_columns?: string, options?: { count?: string }) {
+        if (options?.count) counting = true;
         if (op !== "select") returning = true;
         return q;
       },
@@ -168,6 +175,14 @@ export function fakeSupabase(initial: Record<string, Row[]> = {}, opts: FakeOpti
       not(col: string, operator: string, v: unknown) {
         if (operator === "is" && v === null) filters.push(["notnull", col, null]);
         if (operator === "like") filters.push(["notlike", col, v]);
+        return q;
+      },
+      neq(col: string, v: unknown) {
+        filters.push(["neq", col, v]);
+        return q;
+      },
+      like(col: string, v: string) {
+        filters.push(["like", col, v]);
         return q;
       },
       is(col: string, v: unknown) {
@@ -199,6 +214,7 @@ export function fakeSupabase(initial: Record<string, Row[]> = {}, opts: FakeOpti
         return q;
       },
       range(from: number, to: number) {
+        offset = from;
         limit = to - from + 1;
         return q;
       },

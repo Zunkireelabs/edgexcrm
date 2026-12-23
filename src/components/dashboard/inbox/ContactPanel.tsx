@@ -41,6 +41,8 @@ interface LeadData {
 interface ContactPanelProps {
   /** EDGEX-306: the people who can open the Inbox, so the only ones a chat can be assigned to. */
   members?: { user_id: string; name: string }[];
+  /** True once `members` was actually read; before that (or after a failed read) nothing is known about the assignee. */
+  membersLoaded?: boolean;
   conversation: ConversationRow | null;
   tenantId: string;
   userRole: string;
@@ -58,7 +60,7 @@ function initials(label: string): string {
   return base.substring(0, 2).toUpperCase();
 }
 
-export function ContactPanel({ conversation, tenantId, userRole, onConversationUpdate, ownerName, canManage = true, members = [] }: ContactPanelProps) {
+export function ContactPanel({ conversation, tenantId, userRole, onConversationUpdate, ownerName, canManage = true, members = [], membersLoaded = false }: ContactPanelProps) {
   const [lead, setLead] = useState<LeadData | null>(null);
   const [loadingLead, setLoadingLead] = useState(false);
   const [assigneeId, setAssigneeId] = useState<string | null>(null);
@@ -317,7 +319,7 @@ export function ContactPanel({ conversation, tenantId, userRole, onConversationU
                 {/* A current assignee who can't use the Inbox any more still shows as the value. */}
                 {assigneeId && !assignedMember && (
                   <SelectItem value={assigneeId} disabled>
-                    <span className="text-muted-foreground">Can&apos;t use the Inbox</span>
+                    <span className="text-muted-foreground">{membersLoaded ? "Can't use the Inbox" : "Assigned"}</span>
                   </SelectItem>
                 )}
                 {members.map((m) => (
