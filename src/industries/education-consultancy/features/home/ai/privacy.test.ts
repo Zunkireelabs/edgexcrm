@@ -16,6 +16,10 @@ describe("stripPrivate: nothing private reaches a prompt", () => {
   ])("%s", (text, secret) => {
     expect(stripPrivate(text)).not.toContain(secret);
   });
+  it("Nepali digits are a phone number too, and a Nepali date is not", () => {
+    expect(stripPrivate("फोन ९८४१२३४५६७ हो")).toBe("फोन [phone removed] हो");
+    expect(stripPrivate("मिति २०८३-०८-०५ सम्म")).toBe("मिति २०८३-०८-०५ सम्म");
+  });
   it("a calendar date is not a phone number: ISO and day/month/year dates survive", () => {
     expect(stripPrivate("Application: Deakin, deadline 2026-11-15 (6 days from today)")).toBe("Application: Deakin, deadline 2026-11-15 (6 days from today)");
     expect(stripPrivate("closes 15/11/2026, call 9841234567")).toBe("closes 15/11/2026, call [phone removed]");

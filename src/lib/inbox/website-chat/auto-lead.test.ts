@@ -20,6 +20,11 @@ function deps(over: Partial<AutoLeadDeps> = {}): AutoLeadDeps {
   };
 }
 
+describe("autoLeadReady: EDGEX-307", () => {
+  it.each(["+977 9841234567", "sita@example.com"])("a phone or email as the name (%s) is not a name", (name) =>
+    expect(autoLeadReady(conv({ contact_display_name: name }))).toBe(false));
+});
+
 describe("autoLeadReady", () => {
   it("is ready with a name, a country and a phone", () => expect(autoLeadReady(conv())).toBe(true));
   it("is ready with an email instead of a phone", () => expect(autoLeadReady(conv({ contact_phone: null, meta: { contact_country: "UK", contact_email: "s@example.com" } }))).toBe(true));

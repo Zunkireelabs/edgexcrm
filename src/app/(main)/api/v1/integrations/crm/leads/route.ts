@@ -1,3 +1,4 @@
+import { refusedOutsideKey } from "@/lib/leads/server-keys";
 import { normalizeLegacySource } from "@/lib/leads/source-mapping";
 import { NextRequest } from "next/server";
 import { requestSmartAssignment } from "@/industries/education-consultancy/features/home/server/assignment/request";
@@ -138,6 +139,8 @@ export const POST = withIntegrationErrorBoundary(async function POST(request: Ne
 
   // Idempotency check via header
   const idempotencyKey = request.headers.get("idempotency-key");
+  const badKey = refusedOutsideKey(idempotencyKey); // EDGEX-307
+  if (badKey) return apiValidationError({ idempotency_key: [badKey] });
   if (idempotencyKey) {
     const { data: existing } = await ctx.supabase
       .from("leads")

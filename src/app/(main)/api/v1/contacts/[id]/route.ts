@@ -1,3 +1,4 @@
+import { hiddenValueErrors } from "@/lib/inbox/hidden-values";
 import { NextRequest } from "next/server";
 import { authenticateRequest, requireAdmin } from "@/lib/api/auth";
 import {
@@ -129,6 +130,8 @@ export async function PATCH(request: NextRequest, { params }: Props) {
   if (!existing) return apiNotFound("Contact");
 
   const patch: Record<string, unknown> = {};
+  const hidden = hiddenValueErrors(body, ["phone", "email"]); // EDGEX-307
+  if (hidden) return apiValidationError(hidden);
   if (body.first_name !== undefined) patch.first_name = String(body.first_name).trim();
   if (body.last_name !== undefined) patch.last_name = String(body.last_name).trim();
   if (body.email !== undefined) patch.email = body.email ? String(body.email).trim() : null;

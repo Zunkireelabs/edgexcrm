@@ -16,6 +16,7 @@ import {
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { sendMessage, RetryNotAllowedError, type OutboundAttachmentInput } from "@/lib/inbox/send-message";
 import { CONTACT_OPTED_OUT, OPT_OUT_CHECK_FAILED } from "@/lib/inbox/opt-out";
+import { HIDDEN_VALUE, HIDDEN_VALUE_MESSAGE } from "@/lib/inbox/hidden-values";
 import { getAdapter } from "@/lib/inbox/adapters";
 import type { InboxChannel } from "@/lib/inbox/adapters/types";
 import { decryptToken } from "@/lib/inbox/crypto";
@@ -208,16 +209,17 @@ export async function POST(
 
   // If approving a draft, fetch its content
   let messageContent = content ?? "";
-  if (approveDraftId && !content) {
+  if (approveDraftId) {
     const { data: draft } = await supabase
       .from("messages")
       .select("content_text")
       .eq("id", approveDraftId)
       .eq("tenant_id", auth.tenantId)
+      .eq("conversation_id", id)
       .eq("status", "draft")
       .maybeSingle();
     if (!draft) return apiNotFound("Draft message");
-    messageContent = (draft as { content_text: string | null }).content_text ?? "";
+    if (!content) messageContent = (draft as { content_text: string | null }).content_text ?? "";
   }
 
   let result;
@@ -251,6 +253,7 @@ export async function POST(
       422
     );
   }
+  if (result.error === HIDDEN_VALUE) return apiError(HIDDEN_VALUE, HIDDEN_VALUE_MESSAGE, 422);
   if (result.error === CONTACT_OPTED_OUT) {
     return apiError(CONTACT_OPTED_OUT, "This person typed STOP, so marketing templates can't be sent to them. You can still write to them yourself.", 422);
   }

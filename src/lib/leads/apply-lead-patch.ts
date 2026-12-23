@@ -7,6 +7,9 @@ import { requireAdmin, requireLeadAccess, resolvePositionSlug, type AuthContext 
 import { getLeadMembership, syncOriginMembership } from "@/lib/leads/branch-membership";
 import { assignmentBranchTarget, branchMoveOnAssignment } from "@/lib/leads/branch-resolution";
 import { isAdminAssignmentTarget } from "@/lib/leads/branch-assign-policy";
+import { isChainCaller as isChainAssigner, isChainTargetAllowed, isManagerTargetAllowed, isTeamScopedMember, managerHoldsLead, mayChangeAssignee } from "@/lib/leads/assign-rules";
+import { isFrontDesk } from "@/industries/_shared/features/check-in/front-desk";
+import { hiddenValueErrors } from "@/lib/inbox/hidden-values";
 import { addLeadCollaborator, isLeadCollaborator } from "@/lib/leads/collaborators";
 import { canAccessPipeline, canAccessList } from "@/lib/api/permissions";
 import { getFeatureAccess } from "@/industries/_loader";
@@ -176,6 +179,10 @@ export async function applyLeadPatch(
   const { requestId, ip, userAgent, systemActor, aiSuggested } = opts;
   const body: Record<string, unknown> = { ...rawBody };
 
+  // EDGEX-307: a masked value (from a screen or an old tab) is never saved over the real one.
+  const hidden = hiddenValueErrors(body, ["phone", "email", "company_email", "guardian_phone", "guardian_email", "emergency_contact_phone"]);
+  if (hidden) return { kind: "validation", errors: hidden };
+
   // Country-aware phone format check — education_consultancy only, format-only
   // (a patch clearing/omitting phone is still allowed; this only rejects an
   // invalid non-empty value).
@@ -229,13 +236,14 @@ export async function applyLeadPatch(
   // Access check: admin or counselor with assignment
   const patchMembership = await getLeadMembership(supabase, auth.tenantId, leadId);
 
-  // Narrow exception: own-scope education chain member who checked in this unassigned lead
+  // Narrow exception: a front-desk own-scope chain member who checked in this unassigned lead
   // may assign it (e.g. lead-executive assigning a counselor to a walk-in they checked in).
   let isSelfCheckInAssign = false;
   if (
     auth.industryId === "education_consultancy" &&
     auth.positionSlug != null &&
     ASSIGN_CHAIN_POSITIONS.has(auth.positionSlug) &&
+    isFrontDesk(auth.permissions.baseTier, auth.positionSlug) &&
     auth.permissions.leadScope === "own" &&
     auth.permissions.canAssignLeads &&
     existingLead.assigned_to == null &&
@@ -297,7 +305,7 @@ export async function applyLeadPatch(
   // Team-scoped branch managers CAN (subject to the §4.2 guard that follows).
   if (auth.permissions.baseTier === "member" && auth.permissions.leadScope !== "team") {
     // canAssignLeads lets a member set the assignee (assigned_to); branch/owner stay admin-only.
-    const blockedFields = auth.permissions.canAssignLeads
+    const blockedFields = mayChangeAssignee(auth)
       ? ADMIN_ONLY_FIELDS.filter((f) => f !== "assigned_to")
       : ADMIN_ONLY_FIELDS;
     for (const field of blockedFields) {
@@ -480,12 +488,7 @@ export async function applyLeadPatch(
     const effectiveSlug = targetSlug ?? (targetRole === "staff" ? "counselor" : targetRole);
     const targetBranchId = (memberCheck as unknown as { branch_id?: string | null }).branch_id ?? null;
 
-    const isChainCaller =
-      auth.industryId === "education_consultancy" &&
-      auth.positionSlug != null &&
-      ASSIGN_CHAIN_POSITIONS.has(auth.positionSlug) &&
-      auth.permissions.baseTier === "member" &&
-      auth.permissions.leadScope !== "team";
+    const isChainCaller = isChainAssigner(auth);
 
     // Admins are always a valid assignment target (education_consultancy only) —
     // bypasses the chain/branch restrictions below, forward or revert.
@@ -525,8 +528,7 @@ export async function applyLeadPatch(
       const allowed = new Set(
         isCrossBranchPooledAssign ? peerSlugs(auth.positionSlug) : assignableTargetSlugs(auth.positionSlug),
       );
-      const okBranch = auth.branchId == null || targetBranchId === auth.branchId;
-      if (!isAdminTarget && (!effectiveSlug || !allowed.has(effectiveSlug) || !okBranch)) {
+      if (!isChainTargetAllowed(auth, { branchId: targetBranchId, role: targetRole, positionSlug: effectiveSlug }, [...allowed] as string[])) {
         return { kind: "forbidden" };
       }
     }
@@ -577,15 +579,11 @@ export async function applyLeadPatch(
   // §4.2 Branch-manager assignment guard: a team-scoped non-admin can only set
   // assigned_to / branch_id when the lead is already in their branch, and the
   // target user (if assigning) must also be in their branch. Admins bypass.
-  if (auth.permissions.leadScope === "team" && auth.permissions.baseTier === "member") {
+  if (isTeamScopedMember(auth)) {
     const touchingBranchFields =
       body.assigned_to !== undefined || body.branch_id !== undefined;
     if (touchingBranchFields) {
-      const leadInManagerBranch =
-        existingLead.branch_id === auth.branchId ||
-        patchMembership.some((m) => m.branch_id === auth.branchId) ||
-        (existingLead.assigned_to !== null && auth.branchMemberIds.includes(existingLead.assigned_to));
-      if (!auth.branchId || !leadInManagerBranch) {
+      if (!managerHoldsLead(auth, existingLead, patchMembership)) {
         return { kind: "forbidden" };
       }
       if (body.assigned_to !== undefined && body.assigned_to !== null) {
@@ -596,8 +594,7 @@ export async function applyLeadPatch(
           .eq("user_id", body.assigned_to as string)
           .single();
         // Admins are always a valid target, regardless of branch (education_consultancy only).
-        const isAdminTarget = isAdminAssignmentTarget(auth.industryId, targetMember?.role);
-        if (!targetMember || (targetMember.branch_id !== auth.branchId && !isAdminTarget)) {
+        if (!targetMember || !isManagerTargetAllowed(auth, { branchId: targetMember.branch_id, role: targetMember.role })) {
           return { kind: "forbidden" };
         }
       }

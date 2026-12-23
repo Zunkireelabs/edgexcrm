@@ -203,6 +203,17 @@ export async function mergeLeads(
     track("email_threads", rowIds(data));
   }
 
+  // Inbox chats follow the surviving lead; a chat left on the absorbed one points at a lead nobody can open (EDGEX-307).
+  {
+    const { data } = await supabase
+      .from("conversations")
+      .update({ lead_id: canonicalId })
+      .eq("tenant_id", tenantId)
+      .eq("lead_id", absorbedId)
+      .select("id");
+    track("conversations", rowIds(data));
+  }
+
   // audit_logs + events use entity_id, not lead_id
   {
     const { data } = await supabase
@@ -452,6 +463,10 @@ export async function undoMerge(
   }
   if (rids.email_threads?.length) {
     await supabase.from("email_threads").update({ lead_id: absorbedId }).in("id", rids.email_threads);
+  }
+  if (rids.conversations?.length) {
+    // Only chats still on the surviving lead: one relinked since the merge is someone's choice, and stays.
+    await supabase.from("conversations").update({ lead_id: absorbedId }).in("id", rids.conversations).eq("tenant_id", tenantId).eq("lead_id", canonicalId);
   }
   if (rids.audit_logs?.length) {
     await supabase.from("audit_logs").update({ entity_id: absorbedId }).in("id", rids.audit_logs);

@@ -8,12 +8,11 @@ import {
   EnvelopeSimpleIcon,
   ArrowSquareOutIcon,
   UserPlusIcon,
-  ArrowsClockwiseIcon,
   UserCircleIcon,
 } from "@/components/icons";
 import { isWebsiteChat, rowMustAccept } from "@/lib/inbox/claim-rules";
 import { cn } from "@/lib/utils";
-import { buildLeadFromConversation, conversationContactEmail, type ConversationForLead } from "@/lib/inbox/lead-from-conversation";
+import { conversationContactEmail, type ConversationForLead } from "@/lib/inbox/lead-from-conversation";
 import { providerLabel } from "@/lib/inbox/provider-label";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -35,7 +34,6 @@ interface LeadData {
   last_name: string | null;
   email: string | null;
   phone: string | null;
-  stage_id: string | null;
 }
 
 interface ContactPanelProps {
@@ -44,7 +42,6 @@ interface ContactPanelProps {
   /** True once `members` was actually read; before that (or after a failed read) nothing is known about the assignee. */
   membersLoaded?: boolean;
   conversation: ConversationRow | null;
-  tenantId: string;
   userRole: string;
   onConversationUpdate: () => void;
   /** Name of whoever handles a website chat (the owner). */
@@ -60,15 +57,16 @@ function initials(label: string): string {
   return base.substring(0, 2).toUpperCase();
 }
 
-export function ContactPanel({ conversation, tenantId, userRole, onConversationUpdate, ownerName, canManage = true, members = [], membersLoaded = false }: ContactPanelProps) {
-  const [lead, setLead] = useState<LeadData | null>(null);
-  const [loadingLead, setLoadingLead] = useState(false);
+export function ContactPanel({ conversation, userRole, onConversationUpdate, ownerName, canManage = true, members = [], membersLoaded = false }: ContactPanelProps) {
+  const [converting, setConverting] = useState(false);
   const [assigneeId, setAssigneeId] = useState<string | null>(null);
   const [assigning, setAssigning] = useState(false);
   const [togglingAi, setTogglingAi] = useState(false);
 
   const isAdmin = userRole === "owner" || userRole === "admin";
-  const leadId = conversation?.lead_id as string | null;
+  // Sent with the chat row: the lead's details only when this viewer can open it, `linked` whether or not they can.
+  const lead = (conversation?.leads as LeadData | null | undefined) ?? null;
+  const linked = conversation?.linked === true;
   const convId = conversation?.id as string | undefined;
 
   // Keep local assignee in sync with the selected conversation.
@@ -129,61 +127,24 @@ export function ContactPanel({ conversation, tenantId, userRole, onConversationU
     ?? (conversation?.contact_phone as string | null)
     ?? "Unknown contact";
 
-  useEffect(() => {
-    let cancelled = false;
-    if (!leadId) {
-      setLead(null);
-      return;
-    }
-    setLoadingLead(true);
-    fetch(`/api/v1/leads/${leadId}`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((json) => { if (!cancelled) setLead(json?.data ?? null); })
-      .catch(() => { if (!cancelled) setLead(null); })
-      .finally(() => { if (!cancelled) setLoadingLead(false); });
-    return () => { cancelled = true; };
-  }, [leadId]);
-
   const handleConvertToLead = async () => {
-    if (!conversation) return;
-
-    // Name, phone, and (for website chat) email + source come from one tested helper.
-    const leadFields = buildLeadFromConversation({
-      provider: conversation.provider as string,
-      contact_display_name: conversation.contact_display_name as string | null,
-      contact_phone: conversation.contact_phone as string | null,
-      meta: conversation.meta as ConversationForLead["meta"],
-    });
-
-    const res = await fetch("/api/v1/leads", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        tenant_id: tenantId,
-        ...leadFields,
-        is_final: true,
-      }),
-    });
-
-    if (!res.ok) {
+    if (!convId) return;
+    setConverting(true);
+    try {
+      const res = await fetch(`/api/v1/inbox/conversations/${convId}/convert`, { method: "POST" });
+      const json = (await res.json().catch(() => null)) as { data?: { result?: string }; error?: { message?: string } } | null;
+      if (!res.ok) {
+        toast.error(json?.error?.message ?? "Couldn't create lead. Try again.");
+        return;
+      }
+      const result = json?.data?.result;
+      toast.success(result === "created" ? "Lead created and linked" : result === "already_linked" ? "Already linked to a lead" : "Linked to an existing lead");
+      onConversationUpdate();
+    } catch {
       toast.error("Couldn't create lead. Try again.");
-      return;
+    } finally {
+      setConverting(false);
     }
-
-    const json = await res.json() as { data: { id: string } };
-    const newLeadId = json.data?.id;
-    if (!newLeadId) return;
-
-    // Link conversation to new lead
-    const convId = conversation.id as string;
-    await fetch(`/api/v1/inbox/conversations/${convId}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ lead_id: newLeadId }),
-    });
-
-    toast.success("Lead created and linked");
-    onConversationUpdate();
   };
 
   if (!conversation) {
@@ -228,12 +189,7 @@ export function ContactPanel({ conversation, tenantId, userRole, onConversationU
           Linked lead
         </p>
 
-        {loadingLead ? (
-          <div className="flex items-center gap-1 text-xs text-muted-foreground">
-            <ArrowsClockwiseIcon className="w-3 h-3 animate-spin" />
-            Loading…
-          </div>
-        ) : lead ? (
+        {lead ? (
           <div className="flex flex-col gap-1.5">
             <p className="text-sm font-medium">
               {[lead.first_name, lead.last_name].filter(Boolean).join(" ") || "Unnamed lead"}
@@ -254,7 +210,7 @@ export function ContactPanel({ conversation, tenantId, userRole, onConversationU
           </div>
         ) : (
           <div className="flex flex-col gap-2">
-            {leadId ? (
+            {linked ? (
               // Linked to a lead this viewer can't open (it belongs to someone else): say so, never offer to create a duplicate.
               <p className="text-xs text-muted-foreground" data-linked-hidden>Linked to a lead owned by someone else</p>
             ) : (
@@ -266,6 +222,7 @@ export function ContactPanel({ conversation, tenantId, userRole, onConversationU
                     variant="outline"
                     className="w-full text-xs h-7 gap-1"
                     onClick={handleConvertToLead}
+                    disabled={converting}
                   >
                     <UserPlusIcon className="w-3 h-3" />
                     Convert to lead

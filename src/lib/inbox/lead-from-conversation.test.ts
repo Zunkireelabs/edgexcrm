@@ -5,6 +5,7 @@ import {
   conversationContactEmail,
   isAnonymousVisitorHandle,
 } from "./lead-from-conversation";
+import type { ConversationForLead } from "./lead-from-conversation";
 import { providerLabel } from "./provider-label";
 
 function conversation(overrides: Partial<Parameters<typeof buildLeadFromConversation>[0]> = {}) {
@@ -107,5 +108,22 @@ describe("providerLabel", () => {
 
   it("falls back to the raw provider for unknown values", () => {
     expect(providerLabel("telegram")).toBe("telegram");
+  });
+});
+
+describe("EDGEX-307: a name that is really a phone or email never becomes the lead's name", () => {
+  const chat = (over: Partial<ConversationForLead>): ConversationForLead => ({ provider: "whatsapp", contact_display_name: null, contact_phone: "+9779812340001", meta: null, ...over });
+
+  it.each(["+977 9841234567", "9841-234-567", "९८४१२३४५६७", "Ram 9841234567"])("WhatsApp name %s", (name) => {
+    expect(buildLeadFromConversation(chat({ contact_display_name: name }))).toEqual({ first_name: "WhatsApp student", last_name: null, phone: "+9779812340001" });
+  });
+  it("keeps the number or email when the chat has none in that field", () => {
+    expect(buildLeadFromConversation(chat({ contact_display_name: "९८४१२३४५६७", contact_phone: null }))).toMatchObject({ phone: "9841234567" });
+    expect(buildLeadFromConversation(chat({ provider: "chatwoot", contact_display_name: "Sita@Example.com", contact_phone: null }))).toMatchObject({
+      first_name: "Website visitor", last_name: null, email: "sita@example.com",
+    });
+  });
+  it("leaves real names alone", () => {
+    expect(buildLeadFromConversation(chat({ contact_display_name: "Sita Rai 2" }))).toMatchObject({ first_name: "Sita", last_name: "Rai 2" });
   });
 });

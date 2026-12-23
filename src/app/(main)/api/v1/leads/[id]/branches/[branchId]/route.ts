@@ -1,3 +1,5 @@
+import { canViewLead, type ViewableLead } from "@/lib/ai/tools/universal/lib/lead-visibility";
+import { scopedClient } from "@/lib/supabase/scoped";
 import { NextRequest } from "next/server";
 import { addLeadCollaborator } from "@/lib/leads/collaborators";
 import { createServiceClient } from "@/lib/supabase/server";
@@ -134,7 +136,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
 
   const { data: lead } = await supabase
     .from("leads")
-    .select("id, first_name, last_name, email, assigned_to")
+    .select("id, first_name, last_name, email, assigned_to, branch_id, pipeline_id, list_id")
     .eq("id", id)
     .eq("tenant_id", auth.tenantId)
     .is("deleted_at", null)
@@ -150,6 +152,8 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
   const isManagerOrAdmin = canAssignOnBranchRow(auth, branchId, membership);
   const isSelfClaim = !isManagerOrAdmin && assignedTo === auth.userId && canSelfClaimOnBranchRow(auth, branchId, membership);
   if (!isManagerOrAdmin && !isSelfClaim) return apiForbidden();
+  // EDGEX-307: claiming opens a lead's details, so it needs the lead page's own right to open it first.
+  if (isSelfClaim && !(await canViewLead(await scopedClient(auth), auth, lead as unknown as ViewableLead))) return apiNotFound("Lead");
 
   // Load the target membership row — 404 if lead not in this branch
   const { data: memberRow } = await supabase

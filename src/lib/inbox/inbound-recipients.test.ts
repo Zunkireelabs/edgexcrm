@@ -22,6 +22,7 @@ function fakeDb() {
       const b: any = {
         select: () => b,
         eq: () => b,
+        is: () => b,
         maybeSingle: async () => {
           if (table === "leads") {
             leadQueried = true;

@@ -300,7 +300,7 @@ function ConversationRowItem({
   const ts = conv.last_message_at as string | null;
   const unread = (conv.unread_count as number | null) ?? 0;
   const provider = conv.provider as string;
-  const isLinked = !!conv.lead_id;
+  const isLinked = conv.linked === true;
   // A linked chat shows its lead's Stage (EDGEX-277); a row without lead_stage yet (e.g. just arrived) reads "Lead".
   const stage = isLinked ? (conv.lead_stage as { name: string | null; slug: string | null; color: string | null } | undefined) : undefined;
   const stageName = stage?.name ?? null;

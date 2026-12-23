@@ -4,6 +4,7 @@ import { createServiceClient } from "@/lib/supabase/server";
 import { CheckInPage } from "@/industries/_shared/features/check-in/ui";
 import { getFeatureAccess } from "@/industries/_loader";
 import { FEATURES } from "@/industries/_registry";
+import { isFrontDesk } from "@/industries/_shared/features/check-in/front-desk";
 import { canSeeNav } from "@/lib/api/permissions";
 import { canBypassProspectQualification } from "@/lib/leads/prospect-qualification";
 import { filterAssignableMembersByChain } from "@/lib/leads/assignable";
@@ -15,12 +16,7 @@ export default async function CheckInRoute() {
   if (!getFeatureAccess(tenantData.tenant.industry_id, FEATURES.CHECK_IN)) notFound();
 
   const { baseTier } = tenantData.permissions;
-  const isAllowedRole =
-    baseTier === "owner" ||
-    baseTier === "admin" ||
-    tenantData.positionSlug === "lead-executive" ||
-    tenantData.positionSlug === "branch-manager";
-  if (!isAllowedRole) redirect("/dashboard");
+  if (!isFrontDesk(baseTier, tenantData.positionSlug)) redirect("/dashboard");
 
   if (!canSeeNav(tenantData.permissions, "/check-in")) redirect("/dashboard");
 

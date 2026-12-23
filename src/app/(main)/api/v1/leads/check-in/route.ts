@@ -8,6 +8,7 @@ import {
   apiValidationError,
   apiServiceUnavailable,
 } from "@/lib/api/response";
+import { isFrontDesk } from "@/industries/_shared/features/check-in/front-desk";
 import { getFeatureAccess } from "@/industries/_loader";
 import { FEATURES } from "@/industries/_registry";
 import { getTeamMembers } from "@/lib/supabase/queries";
@@ -19,6 +20,8 @@ export async function GET(request: NextRequest) {
   const auth = await authenticateRequest();
   if (!auth) return apiUnauthorized();
   if (!getFeatureAccess(auth.industryId, FEATURES.CHECK_IN)) return apiForbidden();
+  // Results carry full phone and email from any branch: front desk only (EDGEX-307).
+  if (!isFrontDesk(auth.permissions.baseTier, auth.positionSlug)) return apiForbidden();
 
   const q = request.nextUrl.searchParams.get("q")?.trim();
   if (!q || q.length < 3) {

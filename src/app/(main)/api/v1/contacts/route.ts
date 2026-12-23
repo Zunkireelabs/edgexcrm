@@ -1,3 +1,4 @@
+import { hiddenValueErrors } from "@/lib/inbox/hidden-values";
 import { NextRequest } from "next/server";
 import { authenticateRequest, requireAdmin } from "@/lib/api/auth";
 import {
@@ -87,6 +88,8 @@ export async function POST(request: NextRequest) {
   });
   if (!valid) return apiValidationError(errors);
 
+  const hidden = hiddenValueErrors(body, ["phone", "email"]); // EDGEX-307
+  if (hidden) return apiValidationError(hidden);
   const email = body.email ? String(body.email).trim() : null;
   const phone = body.phone ? String(body.phone).trim() : null;
   if (!email && !phone) {

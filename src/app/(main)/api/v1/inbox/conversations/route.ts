@@ -8,8 +8,8 @@ import { apiUnauthorized, apiSuccess } from "@/lib/api/response";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { isInboxScopeRestricted, resolveInboxLeadScope, restrictedConversationFilter, visibleLeadIdsAmong } from "@/lib/inbox/scope";
 import { canSeeNav } from "@/lib/api/permissions";
-import { acceptRequiredChannelIds, showStuckAsUnassigned, unassignedChatFilter } from "@/lib/inbox/claim";
-import { attachLeadStages } from "@/lib/inbox/lead-stage";
+import { acceptRequiredChannelIds, unassignedChatFilter } from "@/lib/inbox/claim";
+import { toClientConversations } from "@/lib/inbox/conversation-shape";
 
 export async function GET(request: NextRequest) {
   const auth = await authenticateRequest();
@@ -100,7 +100,5 @@ export async function GET(request: NextRequest) {
     return apiSuccess([]);
   }
 
-  return apiSuccess(
-    await attachLeadStages(await showStuckAsUnassigned(supabase, auth.tenantId, data ?? []), { db: supabase, tenantId: auth.tenantId, role: auth.role, visibleLeadIds: visibleIds })
-  );
+  return apiSuccess(await toClientConversations(supabase, auth, data ?? [], visibleIds));
 }

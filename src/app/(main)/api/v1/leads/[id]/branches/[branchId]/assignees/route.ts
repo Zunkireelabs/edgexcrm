@@ -1,3 +1,5 @@
+import { canViewLead, type ViewableLead } from "@/lib/ai/tools/universal/lib/lead-visibility";
+import { scopedClient } from "@/lib/supabase/scoped";
 import { NextRequest } from "next/server";
 import { createServiceClient } from "@/lib/supabase/server";
 import { authenticateRequest } from "@/lib/api/auth";
@@ -34,7 +36,7 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
 
   const { data: lead } = await supabase
     .from("leads")
-    .select("id")
+    .select("id, assigned_to, branch_id, pipeline_id, list_id")
     .eq("id", id)
     .eq("tenant_id", auth.tenantId)
     .is("deleted_at", null)
@@ -58,6 +60,8 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
   const canSelfClaim = rowExists && !isManagerOrAdmin && canSelfClaimOnBranchRow(auth, branchId, membership);
   const allowed = rowExists ? isManagerOrAdmin || canSelfClaim : canManageLeadBranches(auth, membership);
   if (!allowed) return apiForbidden();
+  // EDGEX-307: don't offer a claim the write route would refuse.
+  if (canSelfClaim && !(await canViewLead(await scopedClient(auth), auth, lead as unknown as ViewableLead))) return apiNotFound("Lead");
 
   const team = await getTeamMembers(auth.tenantId);
   const assignees = team
