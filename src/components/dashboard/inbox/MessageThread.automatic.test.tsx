@@ -20,9 +20,8 @@ const show = (message: Record<string, unknown>, provider = "whatsapp") =>
 
 describe("system rows in a WhatsApp thread", () => {
   it.each([
-    ["sent", { queued_at: "2026-12-16T06:00:00Z", provider_message_id: "wamid.1" }],
-    ["still sending", { queued_at: "2026-12-16T06:00:00Z", status: "queued" }],
-    ["sent before queued_at existed", { provider_message_id: "wamid.1" }],
+    ["sent", { is_automatic: true }],
+    ["still sending", { is_automatic: true, status: "queued" }],
   ])("%s: an outgoing bubble labelled Automatic message", (_n, over) => {
     const c = show(row(over));
     expect(screen.getByText("Automatic message")).toBeInTheDocument();
@@ -30,17 +29,17 @@ describe("system rows in a WhatsApp thread", () => {
     expect(screen.getByText(text)).toHaveClass("bg-primary");
   });
   it("failed: the bubble says why it failed", () => {
-    show(row({ queued_at: "2026-12-16T06:00:00Z", status: "failed", error: "[131000] WhatsApp had a temporary problem." }));
+    show(row({ is_automatic: true, status: "failed", error: "[131000] WhatsApp had a temporary problem." }));
     expect(screen.getByText("Automatic message")).toBeInTheDocument();
     expect(screen.getByText("WhatsApp had a temporary problem.")).toBeInTheDocument();
   });
   it("a team note stays a grey line", () => {
-    const c = show(row({ content_text: "Nisha accepted this chat" }));
+    const c = show(row({ content_text: "Nisha accepted this chat", is_automatic: false }));
     expect(c.querySelector("[data-system-note]")).toHaveTextContent("Nisha accepted this chat");
     expect(screen.queryByText("Automatic message")).toBeNull();
   });
   it("website chat is as it was, even for a row that was sent", () => {
-    const c = show(row({ queued_at: "2026-12-16T06:00:00Z", provider_message_id: "cw-1" }), "chatwoot");
+    const c = show(row({ is_automatic: false }), "chatwoot");
     expect(c.querySelector("[data-system-note]")).toHaveTextContent(text);
     expect(screen.queryByText("Automatic message")).toBeNull();
   });

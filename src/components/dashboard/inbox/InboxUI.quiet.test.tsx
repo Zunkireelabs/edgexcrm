@@ -265,25 +265,39 @@ describe("quiet refresh in the Inbox", () => {
     expect(msgGets).toBe(before + 2);
   });
 
-  it("a message that arrived live stays on screen even when the server's list doesn't have it yet", async () => {
+  it("a live signal loads the open chat before the list, and the message stays", async () => {
     show();
     await settle();
-    // The server's list (just m1) lags behind the live event.
-    const newer = { ...customer("m51", "Message number 51"), conversation_id: "conv-1", created_at: "2026-11-24T11:00:00Z" };
-    gate = new Promise<void>(() => {}); // no network answer at all: it must come straight from the live event
-    act(() => h.handlers[0]({ new: newer }));
-    expect(screen.getByText("Message number 51")).toBeInTheDocument();
+    await tick(100);
+    messages = [...messages, customer("m2", "Are you there?")];
+    const f = fetch as unknown as ReturnType<typeof vi.fn>;
+    f.mockClear();
+    let release!: () => void;
+    gate = new Promise<void>((r) => (release = r));
+    act(() => h.handlers[0]());
+    await tick(50);
+    expect(f.mock.calls.map((c) => c[0])).toEqual(["/api/v1/inbox/conversations/conv-1/messages"]); // the list waits
+    release();
     gate = null;
-    await tick(12_100); // the quiet refresh runs against a server that does not list m51
-    expect(screen.getByText("Message number 51")).toBeInTheDocument(); // still there
-    expect(screen.getByText("Hi, I want to study in the UK")).toBeInTheDocument();
+    await tick(50);
+    expect(f.mock.calls[1][0]).toContain("/api/v1/inbox/conversations?");
+    expect(screen.getByText("Are you there?")).toBeInTheDocument();
+    messages = messages.slice(0, 1); // a later, lagging server list doesn't have it
+    await tick(12_100);
+    expect(screen.getByText("Are you there?")).toBeInTheDocument();
   });
 
-  it("a live message for a different chat is not put on this screen", async () => {
+  it("the list still loads when the open chat fails to load", async () => {
     show();
     await settle();
-    act(() => h.handlers[0]({ new: { ...customer("x1", "Someone else's chat"), conversation_id: "conv-2" } }));
-    expect(screen.queryByText("Someone else's chat")).toBeNull();
+    await tick(100);
+    const f = fetch as unknown as ReturnType<typeof vi.fn>;
+    f.mockClear();
+    gate = Promise.reject(new Error("chat down"));
+    gate.catch(() => {});
+    act(() => h.handlers[0]());
+    await tick(50);
+    expect(f.mock.calls.some((c) => String(c[0]).includes("/api/v1/inbox/conversations?"))).toBe(true);
   });
 
   it("the live connection is made once, with INSERT and UPDATE listeners", async () => {

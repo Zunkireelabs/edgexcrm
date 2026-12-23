@@ -18,8 +18,8 @@ import { CHAT_SOUND_MUTE_KEY, playDing } from "@/lib/ui/ding";
 // How it stays correct:
 //   - the server list (/api/v1/inbox/pending-claims) is the source of truth: loaded on mount, every 15 s, when the tab
 //     becomes visible again, and right after anything happens on the live feed;
-//   - the live feed (Supabase realtime on `messages`, the same one the Inbox uses) only says "something changed, look
-//     again": a visitor message, or the grey "accepted" note that makes a card disappear for everyone else.
+//   - the live feed (Supabase realtime on `inbox_chat_signals`, the same one the Inbox uses) only says "a message was
+//     added, look again": a visitor message, or the grey "accepted" note that makes a card disappear for everyone else.
 
 const POLL_MS = 15_000;
 // A card someone else accepted stays this long as "taken care of", so a click can never land on a card that vanished.
@@ -35,6 +35,8 @@ interface PendingChat {
   contact_phone: string | null;
   last_message_preview: string | null;
   last_message_at: string | null;
+  /** When the visitor last wrote; null for a chat with no signal row yet. */
+  last_customer_message_at?: string | null;
   /** "inbound" = the visitor spoke last; "outbound" = us or the AI. */
   last_message_direction?: string | null;
   /** The Admizz AI is answering this chat (nobody has accepted it yet). */
@@ -53,16 +55,17 @@ function ago(iso: string | null): string {
   return `${Math.floor(mins / 60)}h ago`;
 }
 
-// conversation id -> the chat's last_message_at when this person hid it (null if it had none).
+// conversation id -> when the visitor had last written (else the chat's last_message_at) as this person hid it.
 type Hidden = Record<string, string | null>;
 
-// Hidden until the VISITOR writes again: a newer last_message_at only counts when the last message is theirs (the AI's own
-// replies also move last_message_at and must not bring a closed card back).
-// shortcut: if the visitor wrote while the tab was closed and the AI replied after, it stays hidden until their next message;
-// upgrade by returning the last inbound time from pending-claims.
+// Hidden until the VISITOR writes again. With their last message time, only a newer one brings the card back, whoever
+// wrote last. Without it, a newer last_message_at only counts when the last message is theirs (the AI's own replies also
+// move last_message_at and must not bring a closed card back).
 function isHidden(map: Hidden, c: PendingChat): boolean {
   if (!(c.id in map)) return false;
   const was = Date.parse(map[c.id] ?? "");
+  const theirs = Date.parse(c.last_customer_message_at ?? "");
+  if (!Number.isNaN(theirs)) return !(Number.isNaN(was) || theirs > was);
   const now = Date.parse(c.last_message_at ?? "");
   return !(now > was && c.last_message_direction === "inbound"); // NaN (no date) compares false, so it stays hidden
 }
@@ -176,40 +179,32 @@ export function IncomingChatPopup({ tenantId }: { tenantId: string }) {
     void trigger();
   }, [trigger]);
 
-  // Live feed: any new message for this team means "look again" (a visitor wrote, or someone accepted / handed over).
+  // Live feed: a message was added somewhere in this team means "look again" (a visitor wrote, or someone accepted /
+  // handed over). Ticks and other changes to old messages are ignored.
   useEffect(() => {
     const supabase = createClient();
     let timer: ReturnType<typeof setTimeout> | null = null;
     let later: ReturnType<typeof setTimeout> | null = null;
+    const onSignal = (payload: { new: Record<string, unknown> }) => {
+      const s = payload.new as { changed_at?: string; last_message_added_at?: string | null };
+      if (!s.last_message_added_at || s.last_message_added_at !== s.changed_at) return;
+      if (timer) clearTimeout(timer);
+      if (later) clearTimeout(later);
+      timer = setTimeout(() => void trigger(), 250);
+      // Again a moment later: the message can arrive a hair before the chat's preview / owner is saved.
+      later = setTimeout(() => void trigger(), 1500);
+    };
     const channel = supabase
       .channel(`incoming-chat-popup-${tenantId}`)
-      .on(
-        "postgres_changes",
-        { event: "INSERT", schema: "public", table: "messages", filter: `tenant_id=eq.${tenantId}` },
-        (payload) => {
-          const m = payload.new as { conversation_id?: string; author_type?: string };
-          if (m.author_type === "customer" && m.conversation_id) {
-            const convId = m.conversation_id;
-            // The visitor wrote again: a chat someone only viewed should offer itself again.
-            updateHidden((prev) => {
-              if (!(convId in prev)) return prev;
-              return Object.fromEntries(Object.entries(prev).filter(([id]) => id !== convId));
-            });
-          }
-          if (timer) clearTimeout(timer);
-          if (later) clearTimeout(later);
-          timer = setTimeout(() => void trigger(), 250);
-          // Again a moment later: the message can arrive a hair before the chat's preview / owner is saved.
-          later = setTimeout(() => void trigger(), 1500);
-        },
-      )
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "inbox_chat_signals", filter: `tenant_id=eq.${tenantId}` }, onSignal)
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "inbox_chat_signals", filter: `tenant_id=eq.${tenantId}` }, onSignal)
       .subscribe();
     return () => {
       if (timer) clearTimeout(timer);
       if (later) clearTimeout(later);
       supabase.removeChannel(channel);
     };
-  }, [tenantId, trigger, updateHidden]);
+  }, [tenantId, trigger]);
 
   const cards = pending.filter((c) => !isHidden(dismissed, c));
 
@@ -245,7 +240,7 @@ export function IncomingChatPopup({ tenantId }: { tenantId: string }) {
     }
   };
 
-  const hide = (chat: PendingChat) => updateHidden((m) => ({ ...m, [chat.id]: chat.last_message_at }));
+  const hide = (chat: PendingChat) => updateHidden((m) => ({ ...m, [chat.id]: chat.last_customer_message_at ?? chat.last_message_at }));
 
   const view = (chat: PendingChat) => {
     hide(chat);

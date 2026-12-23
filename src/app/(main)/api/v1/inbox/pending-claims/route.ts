@@ -93,5 +93,19 @@ export async function GET() {
     // Chats that need a person first, then newest.
     .sort((a, b) => Number(b.needs_human) - Number(a.needs_human))
     .slice(0, MAX_CARDS);
-  return apiSuccess(cards);
+
+  // When the visitor last wrote: brings a dismissed card back even if the AI has replied since.
+  const lastWrote = new Map<string, string | null>();
+  if (cards.length > 0) {
+    const signals = await supabase
+      .from("inbox_chat_signals")
+      .select("conversation_id, last_customer_message_at")
+      .eq("tenant_id", auth.tenantId)
+      .in("conversation_id", cards.map((c) => c.id));
+    if (signals.error) logger.warn({ err: signals.error.message }, "pending-claims: chat signals could not be read");
+    for (const s of (signals.data ?? []) as { conversation_id: string; last_customer_message_at: string | null }[]) {
+      lastWrote.set(s.conversation_id, s.last_customer_message_at);
+    }
+  }
+  return apiSuccess(cards.map((c) => ({ ...c, last_customer_message_at: lastWrote.get(c.id) ?? null })));
 }

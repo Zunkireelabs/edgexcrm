@@ -35,7 +35,7 @@ const chat = (owner: string | null, over: Record<string, unknown> = {}) => ({
 const student = (msAgo: number) => ({ id: `in-${msAgo}`, direction: "inbound", author_type: "customer", content_text: "Can I talk to someone?", attachments: [], status: "received", created_at: ago(msAgo) });
 const automatic = (msAgo: number) => ({
   id: `auto-${msAgo}`, direction: "outbound", author_type: "system", content_text: "Of course. I'm asking a counselor to join this chat.", attachments: [], status: "delivered",
-  created_at: ago(msAgo), queued_at: ago(msAgo), provider_message_id: "wamid.auto",
+  created_at: ago(msAgo), is_automatic: true,
 });
 const note = { id: "note", direction: "outbound", author_type: "system", content_text: "Nisha accepted this chat", attachments: [], status: "sent", created_at: ago(0) };
 

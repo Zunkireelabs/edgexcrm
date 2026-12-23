@@ -33,6 +33,7 @@ let pending: Row[];
 let gets: number;
 let dings: number;
 let failing: boolean;
+const added = (): Row => ({ conversation_id: "c9", changed_at: "2026-12-23T08:00:00.000001+00:00", last_message_added_at: "2026-12-23T08:00:00.000001+00:00" });
 const chat = (id: string, name = "Ram Sharma"): Row => ({
   id, contact_display_name: name, contact_phone: null, last_message_preview: "Hi", last_message_at: new Date().toISOString(),
 });
@@ -130,11 +131,32 @@ describe("pop-up: quiet refresh", () => {
     render(<IncomingChatPopup tenantId="t" />);
     await tick(50);
     const base = gets;
-    act(() => h.handler?.({ new: { author_type: "customer", conversation_id: "c9" } }));
+    act(() => h.handler?.({ new: added() }));
     await tick(400);
     expect(gets).toBe(base + 1);
     await tick(1_500);
     expect(gets).toBe(base + 2);
+  });
+
+  it("a receipt or other change to an old message causes no refresh", async () => {
+    render(<IncomingChatPopup tenantId="t" />);
+    await tick(50);
+    const base = gets;
+    act(() => h.handler?.({ new: { ...added(), changed_at: "2026-12-23T08:05:00+00:00" } }));
+    act(() => h.handler?.({ new: { conversation_id: "c9", changed_at: "2026-12-23T08:05:00+00:00", last_message_added_at: null } }));
+    await tick(2_000);
+    expect(gets).toBe(base);
+  });
+
+  it("a signal that arrives before the chat is updated: the second look shows the card", async () => {
+    render(<IncomingChatPopup tenantId="t" />);
+    await tick(50);
+    act(() => h.handler?.({ new: added() }));
+    await tick(400);
+    expect(live()).toHaveLength(0);
+    pending = [chat("c9")];
+    await tick(1_500);
+    expect(live()).toHaveLength(1);
   });
 
   it("pauses while the tab is hidden and catches up when it returns", async () => {

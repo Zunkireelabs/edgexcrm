@@ -95,7 +95,12 @@ afterEach(() => {
 
 const show = () => render(<IncomingChatPopup tenantId="tenant-a" />);
 const cards = () => document.querySelectorAll("[data-chat-card]");
-const emit = (row: Row) => act(async () => { h.realtime.handler?.({ new: row }); });
+// A signal for "a message was added": ids and times only.
+const emit = (conversationId: string) => act(async () => {
+  const at = new Date().toISOString();
+  h.realtime.handler?.({ new: { conversation_id: conversationId, changed_at: at, last_message_added_at: at } });
+});
+const later = () => new Date(Date.now() + 60_000).toISOString();
 const claimCalls = () => calls.filter((c) => c.method === "POST");
 
 describe("the card", () => {
@@ -165,7 +170,7 @@ describe("Accept", () => {
     await waitFor(() => expect(h.toast.error).toHaveBeenCalledWith("Bijay is already handling this chat."));
     expect(h.push).not.toHaveBeenCalled();
     pending = []; // the server no longer lists it
-    await emit({ conversation_id: "c1", author_type: "system" });
+    await emit("c1");
     await waitFor(() => expect(cards()).toHaveLength(0));
   });
 });
@@ -184,11 +189,12 @@ describe("View", () => {
     pending = [chat("c1")];
     show();
     fireEvent.click(await screen.findByRole("button", { name: "View" }));
-    await emit({ conversation_id: "other", author_type: "system" }); // a refresh happens; c1 is still pending on the server
+    await emit("other"); // a refresh happens; c1 is still pending on the server
     await waitFor(() => expect(calls.filter((c) => c.url.includes("pending-claims")).length).toBeGreaterThan(1));
     expect(cards()).toHaveLength(0);
 
-    await emit({ conversation_id: "c1", author_type: "customer" }); // the visitor wrote again
+    pending = [chat("c1", { last_customer_message_at: later() })];
+    await emit("c1"); // the visitor wrote again
     await waitFor(() => expect(cards()).toHaveLength(1));
   });
 });
@@ -211,11 +217,12 @@ describe("Dismiss (✕)", () => {
     pending = [chat("c1", { last_message_at: T0 })];
     show();
     await close();
-    await emit({ conversation_id: "other", author_type: "system" });
+    await emit("other");
     await waitFor(() => expect(calls.filter((c) => c.url.includes("pending-claims")).length).toBeGreaterThan(1));
     expect(cards()).toHaveLength(0);
 
-    await emit({ conversation_id: "c1", author_type: "customer" });
+    pending = [chat("c1", { last_message_at: T1, last_customer_message_at: T1 })];
+    await emit("c1");
     await waitFor(() => expect(cards()).toHaveLength(1));
   });
 
@@ -252,6 +259,20 @@ describe("Dismiss (✕)", () => {
     await waitFor(() => expect(cards()).toHaveLength(1));
   });
 
+  it("comes back when the visitor wrote, even if the AI replied before the refresh; the AI alone doesn't", async () => {
+    pending = [chat("c1", { last_message_at: T0, last_customer_message_at: T0 })];
+    show();
+    await close();
+    const aiLast = { last_message_at: "2026-12-13T09:00:05.000Z", last_message_direction: "outbound", ai_replying: true };
+    pending = [chat("c1", { ...aiLast, last_customer_message_at: T0 })];
+    await emit("c1");
+    await waitFor(() => expect(calls.filter((c) => c.url.includes("pending-claims")).length).toBeGreaterThan(1));
+    expect(cards()).toHaveLength(0);
+    pending = [chat("c1", { ...aiLast, last_customer_message_at: T1 })];
+    await emit("c1");
+    await waitFor(() => expect(cards()).toHaveLength(1));
+  });
+
   it("counts the browser tab down", async () => {
     pending = [chat("a", { last_message_at: T0 }), chat("b", { last_message_at: T0 })];
     show();
@@ -280,7 +301,7 @@ describe("live updates", () => {
     show();
     await waitFor(() => expect(calls.length).toBeGreaterThan(0));
     pending = [chat("c9", { contact_display_name: "Sita Rai" })];
-    await emit({ conversation_id: "c9", author_type: "customer" });
+    await emit("c9");
     expect(await screen.findByText("Sita Rai")).toBeInTheDocument();
   });
 
@@ -289,7 +310,7 @@ describe("live updates", () => {
     show();
     await screen.findByText("Ram Sharma");
     pending = []; // another person accepted it
-    await emit({ conversation_id: "c1", author_type: "system" });
+    await emit("c1");
     await waitFor(() => expect(cards()).toHaveLength(0));
   });
 
@@ -325,7 +346,7 @@ describe("the soft chime", () => {
     show();
     await waitFor(() => expect(calls.length).toBeGreaterThan(0));
     pending = [chat("c1")];
-    await emit({ conversation_id: "c1", author_type: "customer" });
+    await emit("c1");
     await screen.findByText("Ram Sharma");
     expect(dings).toBe(1);
   });
@@ -334,10 +355,10 @@ describe("the soft chime", () => {
     show();
     await waitFor(() => expect(calls.length).toBeGreaterThan(0));
     pending = [chat("c1")];
-    await emit({ conversation_id: "c1", author_type: "customer" });
+    await emit("c1");
     await screen.findByText("Ram Sharma");
     pending = [chat("c1", { last_message_preview: "Are you there?" })];
-    await emit({ conversation_id: "c1", author_type: "customer" });
+    await emit("c1");
     await screen.findByText(/Are you there/);
     expect(dings).toBe(1);
   });
@@ -346,7 +367,7 @@ describe("the soft chime", () => {
     show();
     await waitFor(() => expect(calls.length).toBeGreaterThan(0));
     pending = [chat("c1")];
-    await emit({ conversation_id: "c1", author_type: "customer" });
+    await emit("c1");
     await screen.findByText("Sound on · mute");
     dings = 0;
     fireEvent.click(screen.getByText("Sound on · mute"));
@@ -354,7 +375,7 @@ describe("the soft chime", () => {
     expect(window.localStorage.getItem("edgex:chat-sound-muted")).toBe("1");
 
     pending = [chat("c1"), chat("c2")];
-    await emit({ conversation_id: "c2", author_type: "customer" });
+    await emit("c2");
     await waitFor(() => expect(cards()).toHaveLength(2));
     expect(dings).toBe(0);
   });
@@ -373,7 +394,7 @@ describe("the browser tab", () => {
     show();
     await waitFor(() => expect(document.title).toBe("(1) New chat · EdgeX"));
     pending = [];
-    await emit({ conversation_id: "c1", author_type: "system" });
+    await emit("c1");
     await waitFor(() => expect(document.title).toBe("Leads · EdgeX"));
   });
 

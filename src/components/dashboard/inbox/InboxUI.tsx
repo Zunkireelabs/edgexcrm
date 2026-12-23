@@ -177,10 +177,12 @@ export function InboxUI({
   // Safety net under the live feed: every 12 s while the tab is visible, quietly bring the list and the open chat up to date.
   const quietSync = useQuietPoll(
     async () => {
-      const listOk = await reloadConversations();
+      // The open chat first, so a new message doesn't wait for the list. The list still loads if the chat fails.
       const open = selectedIdRef.current;
-      if (open) await refreshOpenChat(open);
-      if (!listOk) throw new Error("conversations refresh failed");
+      let chatOk = true;
+      if (open) await refreshOpenChat(open).catch(() => { chatOk = false; });
+      const listOk = await reloadConversations();
+      if (!listOk || !chatOk) throw new Error("inbox refresh failed");
     },
     12_000,
   );
@@ -189,37 +191,29 @@ export function InboxUI({
     quietSyncRef.current = quietSync;
   }, [quietSync]);
 
-  // Live realtime: any change to a message for this team means "look again". Same quiet path as the 12 s backup, so the
-  // two can never disagree. A second look 1.5 s later covers the moment between the message arriving and the chat's
-  // preview / owner being updated. The channel is made once per tenant (not once per opened chat), so no events fall in a gap.
+  // Live realtime: a chat's signal row changed (ids and times only, never message text) means "look again". Same quiet path
+  // as the 12 s backup, so the two can never disagree. A second look 1.5 s later covers the moment between the message
+  // arriving and the chat's preview / owner being updated. The channel is made once per tenant (not once per opened chat),
+  // so no events fall in a gap.
   useEffect(() => {
     const supabase = createClient();
     let later: ReturnType<typeof setTimeout> | null = null;
-    // A message for the open chat goes on screen straight from the event, without waiting for the quiet sync's
-    // round trip (which then confirms it with the chat's newest 50).
-    const showNow = (payload: { new: Record<string, unknown> }) => {
-      const row = payload.new as MessageRow;
-      if (row?.conversation_id && row.conversation_id === selectedIdRef.current) {
-        setMessages((prev) => mergeUnion(prev, [row]));
-      }
-    };
-    const onEvent = (payload?: { new: Record<string, unknown> }) => {
-      if (payload) showNow(payload);
+    const onEvent = () => {
       void quietSyncRef.current();
       if (later) clearTimeout(later);
       later = setTimeout(() => void quietSyncRef.current(), 1500);
     };
 
     const channel = supabase
-      .channel(`inbox-messages-${tenantId}`)
+      .channel(`inbox-signals-${tenantId}`)
       .on(
         "postgres_changes",
-        { event: "INSERT", schema: "public", table: "messages", filter: `tenant_id=eq.${tenantId}` },
+        { event: "INSERT", schema: "public", table: "inbox_chat_signals", filter: `tenant_id=eq.${tenantId}` },
         onEvent,
       )
       .on(
         "postgres_changes",
-        { event: "UPDATE", schema: "public", table: "messages", filter: `tenant_id=eq.${tenantId}` },
+        { event: "UPDATE", schema: "public", table: "inbox_chat_signals", filter: `tenant_id=eq.${tenantId}` },
         onEvent,
       )
       .subscribe();
