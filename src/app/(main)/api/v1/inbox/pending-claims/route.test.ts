@@ -10,11 +10,20 @@ const authMock = vi.fn();
 let rows: Row[];
 let filters: { method: string; args: unknown[] }[];
 let fail: boolean;
+let signals: Row[] | null; // null = the signal table can't be read
 
 vi.mock("@/lib/api/auth", () => ({ authenticateRequest: () => authMock() }));
 vi.mock("@/lib/supabase/server", () => ({
   createServiceClient: async () => ({
-    from: () => {
+    from: (table: string) => {
+      if (table === "inbox_chat_signals") {
+        const q = {
+          select: () => q,
+          eq: () => q,
+          in: async () => (signals ? { data: signals, error: null } : { data: null, error: { message: "down" } }),
+        };
+        return q;
+      }
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const b: any = {
         select: () => b,
@@ -40,6 +49,7 @@ const AUTH = (nav: string[] | null): AuthContext =>
 beforeEach(() => {
   filters = [];
   fail = false;
+  signals = [];
   rows = [{ id: "c1", contact_display_name: "Ram Sharma", contact_phone: null, last_message_preview: "Hi", last_message_at: "2026-11-24T10:00:00Z", last_message_direction: "inbound", ai_autonomy: "off", meta: {} }];
   authMock.mockReset().mockResolvedValue(AUTH(null));
 });
@@ -52,11 +62,20 @@ describe("GET /inbox/pending-claims", () => {
     expect((await GET()).status).toBe(403);
   });
 
+  it("says when the visitor last wrote; if that can't be read the cards still show", async () => {
+    signals = [{ conversation_id: "c1", last_customer_message_at: "2026-11-24T09:59:00Z" }];
+    expect((await (await GET()).json()).data[0].last_customer_message_at).toBe("2026-11-24T09:59:00Z");
+    signals = null;
+    const cards = (await (await GET()).json()).data;
+    expect(cards).toHaveLength(1);
+    expect(cards[0].last_customer_message_at).toBeNull();
+  });
+
   it("returns the waiting chats", async () => {
     const res = await GET();
     expect(res.status).toBe(200);
     expect((await res.json()).data).toEqual([
-      { id: "c1", contact_display_name: "Ram Sharma", contact_phone: null, last_message_preview: "Hi", last_message_at: "2026-11-24T10:00:00Z", last_message_direction: "inbound", ai_replying: false, needs_human: false },
+      { id: "c1", contact_display_name: "Ram Sharma", contact_phone: null, last_message_preview: "Hi", last_message_at: "2026-11-24T10:00:00Z", last_message_direction: "inbound", ai_replying: false, needs_human: false, last_customer_message_at: null },
     ]);
   });
 

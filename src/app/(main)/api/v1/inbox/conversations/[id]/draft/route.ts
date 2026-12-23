@@ -16,6 +16,7 @@ import { sendMessage } from "@/lib/inbox/send-message";
 import { canAccessConversationLead } from "@/lib/inbox/scope";
 import { replyLock } from "@/lib/inbox/claim";
 import { rowAcceptRequired } from "@/lib/inbox/claim-rules";
+import { toClientSendResult } from "@/lib/inbox/message-shape";
 
 export async function POST(
   request: NextRequest,
@@ -87,5 +88,5 @@ export async function POST(
     fromDraftMessageId: body.draft_message_id,
   });
 
-  return apiSuccess(result);
+  return apiSuccess(toClientSendResult(result));
 }

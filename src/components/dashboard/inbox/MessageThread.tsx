@@ -451,8 +451,8 @@ export function MessageThread({
             const isDraft = status === "draft";
             const isOutbound = direction === "outbound";
             const isAi = authorType === "ai_agent";
-            // An automatic WhatsApp message the student got. Only sendMessage() stamps queued_at; a team note has neither.
-            const isAutomatic = isWhatsApp && authorType === "system" && !!(msg.queued_at || msg.provider_message_id);
+            // An automatic WhatsApp message the student got (the server decides: message-shape.ts).
+            const isAutomatic = msg.is_automatic === true;
 
             // A grey team-only line ("Manish accepted this chat"). Never shown to the visitor.
             if (authorType === "system" && !isAutomatic) {

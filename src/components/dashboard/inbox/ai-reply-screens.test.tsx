@@ -13,7 +13,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), usePat
 vi.mock("@/lib/supabase/client", () => ({
   createClient: () => {
     const ch = { on: () => ch, subscribe: () => ch };
-    return { channel: () => ch, removeChannel: vi.fn() };
+    return { realtime: { setAuth: async () => {} }, channel: () => ch, removeChannel: vi.fn() };
   },
 }));
 

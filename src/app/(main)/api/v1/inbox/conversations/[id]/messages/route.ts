@@ -27,6 +27,7 @@ import { loadConversationTemplates } from "@/lib/inbox/whatsapp-templates-server
 import { validateParams, renderText, buildTemplateContent } from "@/lib/inbox/whatsapp-templates";
 import type { TemplateContent } from "@/lib/inbox/adapters/types";
 import { replyLock } from "@/lib/inbox/claim";
+import { MESSAGE_COLUMNS, toClientMessage, toClientSendResult } from "@/lib/inbox/message-shape";
 
 function mediaTypeFor(mimeType: string): OutboundAttachmentInput["type"] {
   if (mimeType.startsWith("image/")) return "image";
@@ -55,7 +56,7 @@ export async function GET(
 
   let query = supabase
     .from("messages")
-    .select("*")
+    .select(MESSAGE_COLUMNS)
     .eq("conversation_id", id)
     .eq("tenant_id", auth.tenantId)
     .order("created_at", { ascending: false })
@@ -92,7 +93,7 @@ export async function GET(
     });
   }
 
-  return apiSuccess(data ?? []);
+  return apiSuccess((data ?? []).map((row) => toClientMessage(row, access.conv.provider)));
 }
 
 async function markLatestInboundRead(
@@ -263,5 +264,5 @@ export async function POST(
     });
   }
 
-  return apiSuccess(result);
+  return apiSuccess(toClientSendResult(result));
 }
