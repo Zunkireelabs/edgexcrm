@@ -300,3 +300,14 @@ describe("what the browser receives (EDGEX-307)", () => {
     expect(data).toEqual({ messageId: "m9", status: "sent" });
   });
 });
+
+describe("POST /messages — a draft from another chat (EDGEX-307)", () => {
+  it.each([{ approve_draft_id: "other-draft" }, { approve_draft_id: "other-draft", content: "my own text" }])("is not found and nothing is sent: %o", async (body) => {
+    fake = fakeSupabase({
+      conversations: [{ id: "conv-1", tenant_id: "t1", lead_id: null, channel_id: "ch1", provider: "whatsapp" }],
+      messages: [{ id: "other-draft", tenant_id: "t1", conversation_id: "conv-2", status: "draft", content_text: "their number" }],
+    });
+    expect((await postJson(body)).status).toBe(404);
+    expect(sendMessageMock).not.toHaveBeenCalled();
+  });
+});

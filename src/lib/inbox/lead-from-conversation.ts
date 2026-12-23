@@ -40,6 +40,22 @@ export function conversationContactEmail(meta: ConversationForLead["meta"]): str
   return email || null;
 }
 
+// English or Nepali digits.
+const DIGIT = "[0-9\\u0966-\\u096F]";
+const PHONE_IN_NAME = new RegExp(`\\+?\\(?${DIGIT}(?:[ .()\\-]*${DIGIT}){7,}`);
+const EMAIL_IN_NAME = /[^\s@<>()]+@[^\s@<>()]+\.[^\s@<>()]+/;
+
+/** A chat "name" that is really a phone number or an email address (WhatsApp and website chats have these). */
+export function isContactDetailName(name: string | null | undefined): boolean {
+  return !!name && (PHONE_IN_NAME.test(name) || EMAIL_IN_NAME.test(name));
+}
+
+const NO_NAME_FIRST_NAMES: Record<string, string> = { chatwoot: ANONYMOUS_VISITOR_FIRST_NAME, whatsapp: "WhatsApp student" };
+
+function asciiDigits(s: string): string {
+  return s.replace(/[\u0966-\u096F]/g, (d) => String(d.charCodeAt(0) - 0x0966));
+}
+
 export function buildLeadFromConversation(conversation: ConversationForLead): LeadFieldsFromConversation {
   const isWebChat = conversation.provider === "chatwoot";
   const displayName = conversation.contact_display_name?.trim() || null;
@@ -47,7 +63,13 @@ export function buildLeadFromConversation(conversation: ConversationForLead): Le
   let firstName: string;
   let lastName: string | null;
 
-  if (isWebChat && isAnonymousVisitorHandle(displayName)) {
+  // Never copy a phone or email into the lead's name: names are shown where contact details are not.
+  const contactName = isContactDetailName(displayName) ? displayName : null;
+
+  if (contactName) {
+    firstName = NO_NAME_FIRST_NAMES[conversation.provider] ?? "Unknown";
+    lastName = null;
+  } else if (isWebChat && isAnonymousVisitorHandle(displayName)) {
     // Keep the handle as the last name: it stays unique and traceable to the Chatwoot visitor.
     firstName = ANONYMOUS_VISITOR_FIRST_NAME;
     lastName = displayName;
@@ -62,9 +84,13 @@ export function buildLeadFromConversation(conversation: ConversationForLead): Le
   const phone = conversation.contact_phone?.trim();
   if (phone) fields.phone = phone;
 
+  // The number or email in the name is kept in its own field when the chat has none there.
+  const namedPhone = contactName?.match(PHONE_IN_NAME)?.[0];
+  if (!fields.phone && namedPhone) fields.phone = asciiDigits(namedPhone).trim();
+  const email = (isWebChat ? conversationContactEmail(conversation.meta) : null) ?? contactName?.match(EMAIL_IN_NAME)?.[0].toLowerCase();
+  if (email) fields.email = email;
+
   if (isWebChat) {
-    const email = conversationContactEmail(conversation.meta);
-    if (email) fields.email = email;
     fields.intake_source = "website";
     fields.intake_medium = "chat";
   }

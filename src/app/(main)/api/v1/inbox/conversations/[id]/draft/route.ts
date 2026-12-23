@@ -13,6 +13,7 @@ import {
 } from "@/lib/api/response";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { sendMessage } from "@/lib/inbox/send-message";
+import { HIDDEN_VALUE, HIDDEN_VALUE_MESSAGE } from "@/lib/inbox/hidden-values";
 import { canAccessConversationLead } from "@/lib/inbox/scope";
 import { replyLock } from "@/lib/inbox/claim";
 import { rowAcceptRequired } from "@/lib/inbox/claim-rules";
@@ -87,6 +88,8 @@ export async function POST(
     author: { type: "human_agent", userId: auth.userId },
     fromDraftMessageId: body.draft_message_id,
   });
+
+  if (result.error === HIDDEN_VALUE) return apiError(HIDDEN_VALUE, HIDDEN_VALUE_MESSAGE, 422);
 
   return apiSuccess(toClientSendResult(result));
 }

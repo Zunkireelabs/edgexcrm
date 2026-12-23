@@ -1,13 +1,15 @@
 import type { AuthContext } from "@/lib/api/auth";
 import { canSeeNav } from "@/lib/api/permissions";
 import { scopedClient } from "@/lib/supabase/scoped";
+import { stripPrivate } from "../ai/privacy";
 import { addDaysStr, localDate } from "../lib/time";
 import type { DraftChannel } from "../lib/draft";
 import { leadNotes } from "./lead-notes";
 import { loadApplications } from "./load-home";
 
 const CLIP = 300;
-const clip = (s: string | null | undefined) => (s ?? "").replace(/\s+/g, " ").trim().slice(0, CLIP);
+// Cleaned BEFORE the cut: a number split at 300 characters is too short to be recognised afterwards (EDGEX-307).
+const clip = (s: string | null | undefined) => stripPrivate(s ?? "").replace(/\s+/g, " ").trim().slice(0, CLIP);
 
 export interface DraftContext {
   lead: { firstName: string; fullName: string; phone: string | null; email: string | null; destinations: string[]; intakeTerm: string | null; fieldOfStudy: string | null };

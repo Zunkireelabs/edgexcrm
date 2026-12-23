@@ -13,6 +13,7 @@ import { counselorFirstNameFor } from "./claim";
 import { getStorageProvider } from "@/lib/storage/provider";
 import type { WidgetAsk, InboxProvider, InboxChannel, InboxConversation, TemplateContent, OutboundMediaRef } from "./adapters/types";
 import { CONTACT_OPTED_OUT, OPT_OUT_CHECK_FAILED, honorsOptOut, isSendBlocked, type RestrictedSend } from "./opt-out";
+import { containsHiddenValue, HIDDEN_VALUE } from "./hidden-values";
 import { MetaSendError, formatStoredError, isRetryableStoredError } from "./meta-errors";
 
 /** A retry was asked for a message that isn't a failed, retryable, text-only outbound row of this chat (or was already retried). */
@@ -219,6 +220,24 @@ export async function sendMessage(input: SendMessageInput): Promise<SendMessageR
     input = { ...input, content: row.content_text ?? "", attachment: undefined, template: undefined };
   }
 
+  // A masked phone or email must never reach a student. Retries and automatic messages resend stored text and aren't checked.
+  if (input.author.type === "human_agent" && !input.retryMessageId && containsHiddenValue(input.content)) {
+    return { messageId: "", providerMessageId: null, status: "failed", error: HIDDEN_VALUE, retryable: false };
+  }
+
+  // A draft is sent only in its own chat. Checked here, before anything is saved, sent or switched off.
+  if (input.fromDraftMessageId) {
+    const { data: draft } = await supabase
+      .from("messages")
+      .select("id")
+      .eq("id", input.fromDraftMessageId)
+      .eq("tenant_id", input.tenantId)
+      .eq("conversation_id", input.conversationId)
+      .eq("status", "draft")
+      .maybeSingle();
+    if (!draft) throw new Error(`Draft message not found or already sent: ${input.fromDraftMessageId}`);
+  }
+
   mark("loaded");
   const adapter = getAdapter(conversation.provider as InboxProvider);
 
@@ -323,6 +342,7 @@ export async function sendMessage(input: SendMessageInput): Promise<SendMessageR
       .update({ status: "queued", author_user_id: authorUserId, queued_at: new Date().toISOString() })
       .eq("id", input.fromDraftMessageId)
       .eq("tenant_id", input.tenantId)
+      .eq("conversation_id", input.conversationId)
       .eq("status", "draft")
       .select("id")
       .single();

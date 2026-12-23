@@ -349,11 +349,12 @@ export function InboxUI({
 
   const handleApproveDraft = async (draftId: string) => {
     if (!selectedId) return;
-    await fetch(`/api/v1/inbox/conversations/${selectedId}/draft`, {
+    const res = await fetch(`/api/v1/inbox/conversations/${selectedId}/draft`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ draft_message_id: draftId }),
     });
+    if (!res.ok) await reportSendFailure(res);
     await refreshOpenChat(selectedId).catch(() => {});
     reloadConversations();
   };
@@ -413,7 +414,6 @@ export function InboxUI({
       <div className="w-72 shrink-0">
         <ContactPanel
           conversation={selectedConv}
-          tenantId={tenantId}
           userRole={userRole}
           onConversationUpdate={reloadConversations}
           ownerName={selectedOwnerId ? ownerNames[selectedOwnerId] ?? null : null}

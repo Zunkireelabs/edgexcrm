@@ -71,6 +71,8 @@ import { resolveSubmissionAttribution } from "@/lib/leads/submission-attribution
 import { resolveLeadPipelineAndStage } from "@/lib/leads/pipeline-resolution";
 import { resolveLeadBranch, creationBranchForAssignee } from "@/lib/leads/branch-resolution";
 import { getPipelineLandingStage } from "@/lib/leads/pipeline-stage";
+import { hiddenValueErrors } from "@/lib/inbox/hidden-values";
+import { refusedOutsideKey } from "@/lib/leads/server-keys";
 import { isAssigneePermittedForStage } from "@/industries/education-consultancy/lead-assignment-by-stage";
 import { processEmailForwardRules } from "@/lib/email/email-forward";
 import { dispatchNotificationEmail, newLeadEvent } from "@/lib/email/notify";
@@ -1184,6 +1186,12 @@ async function handlePost(request: NextRequest) {
   });
   if (!validExtra) return apiValidationError(extraErrors);
 
+  // EDGEX-307: before any lookup or write. A hidden value must never be saved, and our own keys never come from outside.
+  const hidden = hiddenValueErrors(body, ["phone", "email", "company_email"]);
+  if (hidden) return apiValidationError(hidden);
+  const badKey = refusedOutsideKey(body.idempotency_key);
+  if (badKey) return apiValidationError({ idempotency_key: [badKey] });
+
   const tenantId = body.tenant_id as string;
 
   // Rate limit by tenant + IP
@@ -1302,7 +1310,7 @@ async function handlePost(request: NextRequest) {
 
     if (existing) {
       log.info({ leadId: existing.id }, "Idempotent duplicate — returning existing lead");
-      return apiSuccess(existing, 200);
+      return apiSuccess({ id: existing.id }, 200);
     }
   }
 
@@ -1721,13 +1729,13 @@ async function handlePost(request: NextRequest) {
         log.info({ draftId: leadId, canonicalId: canonical.id }, "Draft folded into canonical lead");
         // Smart assignment: the multi-step form just completed, so the lead that SURVIVES the fold is the one to place.
         if (!(draftLead as Lead).is_final) void requestSmartAssignment({ tenantId, leadId: canonical.id, assignedTo: canonical.assigned_to, requireWorkable: true });
-        return apiSuccess({ ...canonical, id: canonical.id }, 200);
+        return apiSuccess({ id: canonical.id }, 200);
       }
     }
 
     // Normal update (no fold)
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const { tenant_id: _tenantId, list_id: _listId, branch_id: _branchId, ...updatePayload } = leadPayload;
+    const { tenant_id: _tenantId, list_id: _listId, branch_id: _branchId, assigned_to: _assignedTo, ...updatePayload } = leadPayload;
 
     const { data: updated, error } = await supabase
       .from("leads")
@@ -1831,7 +1839,7 @@ async function handlePost(request: NextRequest) {
       }
     }
 
-    return apiSuccess(updated, 200);
+    return apiSuccess({ id: leadId }, 200);
   }
 
   // Staff-created leads (Add Lead, Check-in, Inbox convert) are "manual" with the
@@ -1962,7 +1970,7 @@ async function handlePost(request: NextRequest) {
       }
 
       log.info({ canonicalId: canonical.id }, "Incoming lead deduped into existing canonical");
-      return apiSuccess(canonical, 200);
+      return apiSuccess({ id: canonical.id }, 200);
     }
   }
 
@@ -1985,7 +1993,7 @@ async function handlePost(request: NextRequest) {
           .single();
         if (existing) {
           log.info({ leadId: existing.id }, "Race condition — returning existing lead");
-          return apiSuccess(existing, 200);
+          return apiSuccess({ id: existing.id }, 200);
         }
       }
       // Email unique-index race — fold into winner
@@ -2031,7 +2039,7 @@ async function handlePost(request: NextRequest) {
           });
           void touchLastActivity(supabase, { leadId: (raceMatch as Lead).id, tenantId });
           log.info({ leadId: (raceMatch as Lead).id }, "Email unique-index race — folded into existing lead");
-          return apiSuccess(raceMatch, 200);
+          return apiSuccess({ id: (raceMatch as Lead).id }, 200);
         }
       }
     }

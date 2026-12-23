@@ -26,7 +26,7 @@ afterEach(() => {
 });
 
 const show = (c: Row, role = "admin", ownerName: string | null = "Manish") =>
-  render(<ContactPanel conversation={c} tenantId="t" userRole={role} onConversationUpdate={vi.fn()} ownerName={ownerName} />);
+  render(<ContactPanel conversation={c} userRole={role} onConversationUpdate={vi.fn()} ownerName={ownerName} />);
 
 describe("ContactPanel on a website chat", () => {
   it("shows who handles it as plain text, with no free owner picker (even for an admin)", async () => {
@@ -59,7 +59,7 @@ describe("ContactPanel on other channels is unchanged", () => {
 describe("ContactPanel: who may turn a chat into a lead, and linked leads that are hidden", () => {
   const unlinked = (over: Row = {}) => conv({ lead_id: null, ...over });
   const panel = (c: Row, canManage?: boolean) =>
-    render(<ContactPanel conversation={c} tenantId="t" userRole="staff" onConversationUpdate={vi.fn()} ownerName="Manish" canManage={canManage} />);
+    render(<ContactPanel conversation={c} userRole="staff" onConversationUpdate={vi.fn()} ownerName="Manish" canManage={canManage} />);
 
   it("the person handling an unlinked website chat can convert it", () => {
     panel(unlinked(), true);
@@ -75,8 +75,7 @@ describe("ContactPanel: who may turn a chat into a lead, and linked leads that a
     expect(screen.getByRole("button", { name: /Convert to lead/ })).toBeInTheDocument();
   });
   it("a chat linked to a lead the viewer can't open says so, and NEVER offers to create a duplicate", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: false, status: 403, json: async () => ({}) })));
-    const { container } = panel(conv({ lead_id: "lead-someone-elses" }), true);
+    const { container } = panel(conv({ lead_id: "hidden", linked: true, leads: null }), true);
     await waitFor(() => expect(container.querySelector("[data-linked-hidden]")).toHaveTextContent("Linked to a lead owned by someone else"));
     expect(screen.queryByRole("button", { name: /Convert to lead/ })).toBeNull();
   });
@@ -88,7 +87,7 @@ describe("ContactPanel: the 'Assigned to' picker (EDGEX-306)", () => {
     render(
       <ContactPanel
         conversation={conv({ provider: "whatsapp", assignee_type: assignee ? "human" : "unassigned", assigned_to_user_id: assignee })}
-        tenantId="t" userRole="admin" onConversationUpdate={vi.fn()} ownerName={null}
+        userRole="admin" onConversationUpdate={vi.fn()} ownerName={null}
         members={loaded ? members : []} membersLoaded={loaded}
       />,
     );

@@ -60,7 +60,7 @@ describe("AI messages in the thread", () => {
 describe("the per-chat AI switch", () => {
   function panel(c: Row, canManage = true) {
     const onConversationUpdate = vi.fn();
-    render(<ContactPanel conversation={c} tenantId="t1" userRole="admin" onConversationUpdate={onConversationUpdate} ownerName={null} canManage={canManage} />);
+    render(<ContactPanel conversation={c} userRole="admin" onConversationUpdate={onConversationUpdate} ownerName={null} canManage={canManage} />);
     return onConversationUpdate;
   }
 

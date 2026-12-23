@@ -7,6 +7,9 @@ const getLeadMembershipMock = vi.fn();
 const createServiceClientMock = vi.fn();
 const getTeamMembersMock = vi.fn();
 
+const canViewLeadMock = vi.fn(async () => true);
+vi.mock("@/lib/ai/tools/universal/lib/lead-visibility", () => ({ canViewLead: canViewLeadMock }));
+vi.mock("@/lib/supabase/scoped", () => ({ scopedClient: async () => ({}) }));
 vi.mock("@/lib/api/auth", () => ({ authenticateRequest: authenticateRequestMock }));
 vi.mock("@/lib/leads/branch-membership", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/leads/branch-membership")>();
@@ -114,6 +117,13 @@ describe("GET /api/v1/leads/[id]/branches/[branchId]/assignees", () => {
     const { GET } = await import("./route");
     const body = await (await GET(req, { params: params() })).json();
     expect(body.data.assignees.map((a: { user_id: string }) => a.user_id)).toEqual(["u-recv"]);
+  });
+
+  it("EDGEX-307: offers no self-claim on a lead the caller can't open", async () => {
+    authenticateRequestMock.mockResolvedValue(auth({ userId: "u-recv", role: "staff", branchId: RECEIVING, permissions: { baseTier: "member", leadScope: "own" } }));
+    canViewLeadMock.mockResolvedValueOnce(false);
+    const { GET } = await import("./route");
+    expect((await GET(req, { params: params() })).status).toBe(404);
   });
 
   it("a plain team member (own-scope) in the receiving branch may self-claim — gets ONLY themselves, never a colleague", async () => {

@@ -1,13 +1,18 @@
 // EDGEX-280: the database half of the website-chat auto lead, against a fake client (no database).
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
+const membership = vi.hoisted(() => vi.fn());
+const identity = vi.hoisted(() => vi.fn(async () => ({ match: "none", existingLead: null as { id: string } | null, phoneMatchLeadIds: [] as string[] })));
+vi.mock("@/lib/leads/dedup", () => ({ normalizeEmail: (e: string | null) => e, resolveLeadIdentity: identity }));
+vi.mock("@/lib/leads/branch-membership", () => ({ syncOriginMembership: membership }));
 const sideEffects = vi.hoisted(() => ({ run: vi.fn(), enter: vi.fn() }));
 vi.mock("@/lib/leads/new-lead-side-effects", () => ({ runNewLeadSideEffects: sideEffects.run, enterIntakeStage: sideEffects.enter }));
 vi.mock("@/lib/leads/pipeline-resolution", () => ({ resolveLeadPipelineAndStage: vi.fn(async () => ({ ok: true, pipelineId: "pipe", stageId: "stage", statusSlug: "new" })) }));
 vi.mock("@/lib/leads/destination-catalog", () => ({ canonicalizeDestinationsForTenant: vi.fn(async (_db: unknown, _t: string, c: string[]) => c) }));
 vi.mock("@/lib/logger", () => ({ logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 
-import { websiteChatLeadDeps } from "./auto-lead-db";
+import { createChatLead, websiteChatLeadDeps } from "./auto-lead-db";
+import { normalizePhoneForStorage } from "@/lib/phone-utils";
 
 interface Call { table: string; op: string; filters: [string, unknown][]; payload?: unknown }
 
@@ -52,6 +57,7 @@ describe("websiteChatLeadDeps.createLead", () => {
       idempotency_key: "webchat-conv-9", destinations: ["UK"], intake_source: "website", intake_medium: "chat",
     });
     for (const t of ["lead_lists", "branches"]) expect(calls.find((c) => c.table === t)!.filters).toContainEqual(["eq", ["tenant_id", "t1"]]);
+    expect(membership).toHaveBeenCalledWith(db, "t1", "lead-1", "branch-1", null);
     expect(sideEffects.enter).toHaveBeenCalledTimes(1);
     expect(sideEffects.run).toHaveBeenCalledTimes(1);
     expect(sideEffects.run.mock.calls[0][1]).toMatchObject({ tenantId: "t1", leadId: "lead-1", source: "Website / Chat", listId: "list-new", stageId: "stage" });
@@ -77,6 +83,24 @@ describe("websiteChatLeadDeps.createLead", () => {
     sideEffects.run.mockImplementationOnce(() => { throw new Error("boom"); });
     const { db } = fakeDb({});
     expect(await websiteChatLeadDeps(db, "t1", "conv-9", async () => null).createLead(fields)).toBe("lead-1");
+  });
+});
+
+describe("createChatLead: an email clash during the insert (manual and automatic)", () => {
+  it("returns the existing lead, with no side effects", async () => {
+    const { db } = fakeDb({ insert: { data: null, error: { code: "23505" } } }); // the key lookup finds nothing
+    identity.mockResolvedValueOnce({ match: "email", existingLead: { id: "lead-by-email" }, phoneMatchLeadIds: [] });
+    const made = await createChatLead(db, { tenantId: "t1", conversationId: "conv-9", provider: "chatwoot", key: "webchat-conv-9", fields: { ...fields, email: "a@b.com" }, tags: ["student"], actorId: "staff-1" });
+    expect(made).toEqual({ id: "lead-by-email", created: false });
+    expect(sideEffects.run).not.toHaveBeenCalled();
+  });
+});
+
+describe("createLead: the phone", () => {
+  it("is stored in the same form as POST /api/v1/leads", async () => {
+    const { db, calls } = fakeDb({});
+    await websiteChatLeadDeps(db, "t1", "conv-9", async () => null).createLead({ ...fields, phone: "9800000000" });
+    expect(calls.find((c) => c.table === "leads" && c.op === "insert")!.payload).toMatchObject({ phone: normalizePhoneForStorage("9800000000") });
   });
 });
 

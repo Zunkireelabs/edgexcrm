@@ -59,6 +59,7 @@ export async function resolveInboundRecipients(
         .select("assigned_to")
         .eq("id", input.leadId)
         .eq("tenant_id", input.tenantId)
+        .is("deleted_at", null) // a deleted or merged lead counts as no lead
         .maybeSingle();
       const assignedTo = (leadRow as { assigned_to?: string | null } | null)?.assigned_to;
       if (assignedTo) recipients.add(assignedTo);

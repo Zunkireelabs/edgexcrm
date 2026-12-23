@@ -72,7 +72,7 @@ describe("GET /inbox/conversations — who sees what", () => {
     authMock.mockResolvedValue(counsellor(["/inbox"]));
     visibleIds = [];
     const res = await call();
-    expect((await res.json()).data).toEqual([{ id: "c1" }]);
+    expect((await res.json()).data.map((c: Row) => c.id)).toEqual(["c1"]);
     expect(calls).toEqual([{ method: "or", args: ["provider.in.(chatwoot)"] }]);
   });
 
