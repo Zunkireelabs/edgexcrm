@@ -204,23 +204,31 @@ export function InboxUI({
       later = setTimeout(() => void quietSyncRef.current(), 1500);
     };
 
-    const channel = supabase
-      .channel(`inbox-signals-${tenantId}`)
-      .on(
-        "postgres_changes",
-        { event: "INSERT", schema: "public", table: "inbox_chat_signals", filter: `tenant_id=eq.${tenantId}` },
-        onEvent,
-      )
-      .on(
-        "postgres_changes",
-        { event: "UPDATE", schema: "public", table: "inbox_chat_signals", filter: `tenant_id=eq.${tenantId}` },
-        onEvent,
-      )
-      .subscribe();
+    // Join only once the session is loaded. A join sent earlier goes out as `anon`, is refused, and is never retried
+    // (EDGEX-309). If loading fails, join anyway: the poll still covers us.
+    let channel: ReturnType<typeof supabase.channel> | null = null;
+    let gone = false;
+    void supabase.realtime.setAuth().catch(() => {}).then(() => {
+      if (gone) return;
+      channel = supabase
+        .channel(`inbox-signals-${tenantId}`)
+        .on(
+          "postgres_changes",
+          { event: "INSERT", schema: "public", table: "inbox_chat_signals", filter: `tenant_id=eq.${tenantId}` },
+          onEvent,
+        )
+        .on(
+          "postgres_changes",
+          { event: "UPDATE", schema: "public", table: "inbox_chat_signals", filter: `tenant_id=eq.${tenantId}` },
+          onEvent,
+        )
+        .subscribe();
+    });
 
     return () => {
       if (later) clearTimeout(later);
-      supabase.removeChannel(channel);
+      gone = true;
+      if (channel) supabase.removeChannel(channel);
     };
   }, [tenantId]);
 

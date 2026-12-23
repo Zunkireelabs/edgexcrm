@@ -11,6 +11,7 @@ const h = vi.hoisted(() => ({
   toast: { success: vi.fn(), error: vi.fn() },
   push: vi.fn(),
   removeChannel: vi.fn(),
+  setAuth: vi.fn(async () => {}),
   realtime: { handler: null as null | ((payload: { new: Record<string, unknown> }) => void) },
   pathname: { value: "/leads" },
 }));
@@ -28,7 +29,7 @@ vi.mock("@/lib/supabase/client", () => ({
       },
       subscribe: () => ch,
     };
-    return { channel: () => ch, removeChannel: h.removeChannel };
+    return { realtime: { setAuth: h.setAuth }, channel: () => ch, removeChannel: h.removeChannel };
   },
 }));
 
@@ -324,10 +325,29 @@ describe("live updates", () => {
     expect(calls.filter((c) => c.url.includes("pending-claims")).length).toBeGreaterThanOrEqual(2);
   });
 
+  it("joins the live feed only after the session is loaded, and not at all if it is gone by then", async () => {
+    let loaded!: () => void;
+    h.setAuth.mockImplementationOnce(() => new Promise<void>((r) => (loaded = r)));
+    h.realtime.handler = null;
+    const first = show();
+    await act(async () => {});
+    expect(h.realtime.handler).toBeNull(); // not joined yet
+    await act(async () => loaded());
+    expect(h.realtime.handler).not.toBeNull();
+    first.unmount();
+
+    h.setAuth.mockImplementationOnce(() => new Promise<void>((r) => (loaded = r)));
+    h.realtime.handler = null;
+    const second = show();
+    second.unmount();
+    await act(async () => loaded());
+    expect(h.realtime.handler).toBeNull();
+  });
+
   it("stays quiet if the list can't be loaded, and stops listening when it goes away", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("offline"); }));
     const { unmount } = show();
-    await act(async () => { await Promise.resolve(); });
+    await waitFor(() => expect(h.realtime.handler).not.toBeNull());
     expect(cards()).toHaveLength(0);
     unmount();
     expect(h.removeChannel).toHaveBeenCalledTimes(1);
