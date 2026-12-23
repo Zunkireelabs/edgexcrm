@@ -2,7 +2,7 @@ import { cache } from "react";
 import { createClient, createServiceClient, getCachedUser } from "./server";
 import { scopedClientForTenant } from "./scoped";
 import type { Lead, LeadList, LeadNote, LeadChecklist, Tenant, FormConfig, PipelineStage, Pipeline, PipelineWithCounts, TaskStatus, TaskPriority, Branch, ImportSourceReconciliationRow } from "@/types/database";
-import { resolvePermissions, normalizeRole, positionPermissionsFromEmbed, type ResolvedPermissions, type PositionPermissions } from "@/lib/api/permissions";
+import { resolvePermissions, isInboxBlockedByBranch, type BranchInboxRow, normalizeRole, positionPermissionsFromEmbed, type ResolvedPermissions, type PositionPermissions } from "@/lib/api/permissions";
 import { resolveEntitlements, type Entitlements } from "@/lib/api/entitlements";
 import { branchMemberIds, getLeadMembership } from "@/lib/leads/branch-membership";
 import { isLeadCollaborator } from "@/lib/leads/collaborators";
@@ -33,7 +33,7 @@ export const getCurrentUserTenant = cache(async (): Promise<{
 
   const { data: membership } = await supabase
     .from("tenant_users")
-    .select("tenant_id, role, position_id, branch_id, suspended_at, positions(permissions, name, slug), tenants(*)")
+    .select("tenant_id, role, position_id, branch_id, suspended_at, positions(permissions, name, slug), tenants(*, branches!branches_tenant_id_fkey(id, inbox_enabled))")
     .eq("user_id", user.id)
     .single();
 
@@ -56,20 +56,23 @@ export const getCurrentUserTenant = cache(async (): Promise<{
     ? membership.positions[0] ?? null
     : membership.positions;
   const normalizedRole = normalizeRole(membership.role as string);
+  // EDGEX-306: the branch rows are only for the permission; they don't travel on the tenant object to the browser.
+  const { branches: inboxBranches, ...tenantRow } = tenant as Tenant & { branches?: BranchInboxRow[] };
   const permissions = resolvePermissions(
     normalizedRole,
     (positionEmbed?.permissions ?? null) as PositionPermissions | null,
+    isInboxBlockedByBranch((membership.branch_id as string | null) ?? null, inboxBranches),
   );
 
   return {
-    tenant: tenant as Tenant,
+    tenant: tenantRow as Tenant,
     role: normalizedRole,
     userId: user.id,
     positionId: (membership.position_id as string | null) ?? null,
     positionName: (positionEmbed?.name ?? null) as string | null,
     positionSlug: (positionEmbed?.slug ?? null) as string | null,
     permissions,
-    entitlements: resolveEntitlements(tenant as Tenant),
+    entitlements: resolveEntitlements(tenantRow as Tenant),
     branchId: (membership.branch_id as string | null) ?? null,
   };
 });
@@ -1113,13 +1116,17 @@ export interface RecentNotification {
 export async function getRecentNotifications(
   tenantId: string,
   userId: string,
+  /** EDGEX-306: inbox alerts carry message text, so a member who can't open the Inbox doesn't get them. */
+  hideInbox: boolean,
 ): Promise<RecentNotification[]> {
   const supabase = await createServiceClient();
-  const { data, error } = await supabase
+  let query = supabase
     .from("notifications")
     .select("id, type, title, message, link, read_at, created_at")
     .eq("tenant_id", tenantId)
-    .eq("user_id", userId)
+    .eq("user_id", userId);
+  if (hideInbox) query = query.not("type", "like", "inbox.%");
+  const { data, error } = await query
     .order("created_at", { ascending: false })
     .limit(8);
 

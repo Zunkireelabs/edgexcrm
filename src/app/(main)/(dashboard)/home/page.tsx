@@ -12,7 +12,7 @@ import {
   getBranches,
   getOutreachDueForHome,
 } from "@/lib/supabase/queries";
-import { canManageHR } from "@/lib/api/permissions";
+import { canManageHR, canSeeNav } from "@/lib/api/permissions";
 import { HomeContent } from "@/components/dashboard/home/home-content";
 import { getFeatureAccess } from "@/industries/_loader";
 import { FEATURES } from "@/industries/_registry";
@@ -75,7 +75,7 @@ export default async function HomePage() {
       getMyTasks(tenant.id, userId),
       getLeads(tenant.id, { restrictToSelf: true, userId, limit: 50 }),
       getMyRecentActivity(tenant.id, userId),
-      getMyInboxSnapshot(tenant.id, userId),
+      canSeeNav(permissions, "/inbox") ? getMyInboxSnapshot(tenant.id, userId) : Promise.resolve({ items: [], unreadCount: 0 }), // EDGEX-306
       getLeaveForHome(tenant.id, userId, canManageHR(permissions)),
       outreachEnabled ? getOutreachDueForHome(tenant.id, userId) : Promise.resolve(0),
       timeTrackingEnabled ? getMyActiveTimers(tenant.id, userId) : Promise.resolve({}),
@@ -108,6 +108,7 @@ export default async function HomePage() {
       myLeads={myLeads}
       recentActivity={recentActivity}
       inboxSnapshot={inboxSnapshot}
+      inboxAllowed={canSeeNav(permissions, "/inbox")}
       isEducation={isEducation}
       todayISO={todayISO}
       projectBoardEnabled={projectBoardEnabled}

@@ -15,7 +15,7 @@ const userMock = vi.fn();
 vi.mock("@/lib/supabase/queries", () => ({ getCurrentUserTenant: async () => ({ tenant: { timezone: "UTC", name: "Admizz Education" } }) }));
 vi.mock("@/lib/supabase/server", () => ({ getCachedUser: userMock }));
 vi.mock("@/industries/education-consultancy/features/home/server/visible-lead", () => ({ loadVisibleLead: visibleMock }));
-vi.mock("@/industries/education-consultancy/features/home/server/draft-context", () => ({ loadDraftContext: ctxMock }));
+vi.mock("@/industries/education-consultancy/features/home/server/draft-context", async (orig) => ({ ...(await orig<typeof import("@/industries/education-consultancy/features/home/server/draft-context")>()), loadDraftContext: ctxMock }));
 vi.mock("@/industries/education-consultancy/features/home/ai/gate", () => ({ homeAiEnabled: gateMock }));
 vi.mock("@/industries/education-consultancy/features/home/ai/usage", () => ({ homeOverBudget: async () => false, recordHomeUsage: async () => {} }));
 vi.mock("@/industries/education-consultancy/features/home/ai/draft", async (orig) => ({ ...(await orig<typeof import("@/industries/education-consultancy/features/home/ai/draft")>()), writeDraft: writeMock }));
@@ -35,7 +35,7 @@ const BODY = { leadId: "L1", kind: "deadline_docs" };
 describe("POST /api/v1/home/draft", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    authMock.mockResolvedValue({ userId: "u1", tenantId: "t1", industryId: "education_consultancy", email: "rita@x.com" });
+    authMock.mockResolvedValue({ userId: "u1", tenantId: "t1", industryId: "education_consultancy", permissions: { allowedNavKeys: null, inboxBlocked: false }, email: "rita@x.com" });
     visibleMock.mockResolvedValue({ id: "L1" });
     gateMock.mockResolvedValue(true);
     ctxMock.mockResolvedValue(CTX());
@@ -172,6 +172,14 @@ describe("POST /api/v1/home/draft", () => {
     ctxMock.mockResolvedValue(CTX({ gmail: null }));
     const { POST } = await import("./route");
     await POST(req(BODY));
+    expect(writeMock).toHaveBeenCalled();
+  });
+  it("EDGEX-306: a blocked member doesn't get a saved draft that was built from chat messages", async () => {
+    authMock.mockResolvedValue({ userId: "u1", tenantId: "t1", industryId: "education_consultancy", permissions: { allowedNavKeys: null, inboxBlocked: true }, email: "rita@x.com" });
+    keptRow = { id: "kept", draft_text: "You wrote that the fee is too high", channel: "whatsapp", proposed: { why: "They replied." }, records_read: ["Sita's record", "your last 2 messages with Sita"] };
+    const { POST } = await import("./route");
+    const d = (await (await POST(req(BODY))).json()).data;
+    expect(d.draft.id).not.toBe("kept");
     expect(writeMock).toHaveBeenCalled();
   });
 });

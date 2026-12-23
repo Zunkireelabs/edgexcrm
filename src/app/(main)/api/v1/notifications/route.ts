@@ -7,6 +7,7 @@ import {
   apiServiceUnavailable,
 } from "@/lib/api/response";
 import { createRequestLogger } from "@/lib/logger";
+import { canSeeNav } from "@/lib/api/permissions";
 import { categoryOrFilter, isNotificationCategory } from "@/lib/notification-categories";
 
 /**
@@ -41,6 +42,10 @@ export async function GET(request: NextRequest) {
     .order("created_at", { ascending: false })
     .range(offset, offset + limit - 1);
 
+  // EDGEX-306: old inbox alerts carry message text. Filtered in the query so paging stays right; nothing is deleted.
+  const hideInbox = !canSeeNav(auth.permissions, "/inbox");
+  if (hideInbox) query = query.not("type", "like", "inbox.%");
+
   if (unreadOnly) {
     query = query.is("read_at", null);
   }
@@ -59,11 +64,13 @@ export async function GET(request: NextRequest) {
 
   // Unread count via scopedClient's select(columns, options) overload —
   // tenant_id filter is still auto-applied.
-  const { count: unreadCount } = await db
+  let countQuery = db
     .from("notifications")
     .select("*", { count: "exact", head: true })
     .eq("user_id", auth.userId)
     .is("read_at", null);
+  if (hideInbox) countQuery = countQuery.not("type", "like", "inbox.%");
+  const { count: unreadCount } = await countQuery;
 
   return apiSuccess({
     notifications: data || [],

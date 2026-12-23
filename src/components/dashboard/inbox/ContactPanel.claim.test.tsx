@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, cleanup, waitFor } from "@testing-library/react";
+import { render, screen, cleanup, waitFor, fireEvent } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
 
+import { toast } from "sonner";
 import { ContactPanel } from "./ContactPanel";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -78,5 +79,48 @@ describe("ContactPanel: who may turn a chat into a lead, and linked leads that a
     const { container } = panel(conv({ lead_id: "lead-someone-elses" }), true);
     await waitFor(() => expect(container.querySelector("[data-linked-hidden]")).toHaveTextContent("Linked to a lead owned by someone else"));
     expect(screen.queryByRole("button", { name: /Convert to lead/ })).toBeNull();
+  });
+});
+
+describe("ContactPanel: the 'Assigned to' picker (EDGEX-306)", () => {
+  const members = [{ user_id: "u1", name: "Manish" }, { user_id: "u2", name: "Bijay" }];
+  const picker = (assignee: string | null, loaded = true) =>
+    render(
+      <ContactPanel
+        conversation={conv({ provider: "whatsapp", assignee_type: assignee ? "human" : "unassigned", assigned_to_user_id: assignee })}
+        tenantId="t" userRole="admin" onConversationUpdate={vi.fn()} ownerName={null}
+        members={loaded ? members : []} membersLoaded={loaded}
+      />,
+    );
+  const open = () => {
+    // jsdom has neither, and the Radix list needs both to open.
+    Element.prototype.scrollIntoView = vi.fn();
+    Element.prototype.hasPointerCapture = vi.fn(() => false);
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "ArrowDown" });
+  };
+  const options = () => screen.getAllByRole("option").map((o) => o.textContent);
+
+  it("offers only the people who can open the Inbox, without asking for the whole team", () => {
+    picker(null);
+    open();
+    expect(options()).toEqual(["Unassigned", "MAManish", "BIBijay"]);
+    expect(fetch).not.toHaveBeenCalledWith("/api/v1/team");
+  });
+  it("still shows a current assignee who isn't one of them", () => {
+    picker("gone");
+    expect(screen.getByRole("combobox")).toHaveTextContent("Can't use the Inbox");
+  });
+  it("says only 'Assigned' until the list has loaded", () => {
+    picker("u1", false);
+    expect(screen.getByRole("combobox")).toHaveTextContent("Assigned");
+    expect(screen.queryByText("Can't use the Inbox")).toBeNull();
+  });
+  it("goes back to the previous person and shows the server's message when refused", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: false, status: 422, json: async () => ({ error: { message: "That person can't open the Inbox, so they can't take this chat." } }) })));
+    picker("u1");
+    open();
+    fireEvent.keyDown(screen.getByRole("option", { name: /Bijay/ }), { key: "Enter" });
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("That person can't open the Inbox, so they can't take this chat."));
+    expect(screen.getByRole("combobox")).toHaveTextContent("Manish");
   });
 });

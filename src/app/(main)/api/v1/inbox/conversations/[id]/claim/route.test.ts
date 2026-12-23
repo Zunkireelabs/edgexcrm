@@ -34,6 +34,7 @@ function fakeDb() {
         eq: () => b,
         or: (cond: string) => ((st.orFilter = cond), b),
         maybeSingle: async () => {
+          if (table === "tenant_users") return { data: { role: "staff", suspended_at: null, positions: null }, error: null };
           if (table !== "conversations" || !conv) return { data: null, error: null };
           if (st.op === "update") {
             // The database only skips the update when the route asked for the "nobody owns it" condition.

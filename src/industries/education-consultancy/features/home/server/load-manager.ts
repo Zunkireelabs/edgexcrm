@@ -1,3 +1,4 @@
+import { canSeeNav } from "@/lib/api/permissions";
 import type { AuthContext } from "@/lib/api/auth";
 import { canManageHR } from "@/lib/api/permissions";
 import { getLeaveForHome, resolveUserNames } from "@/lib/supabase/queries";
@@ -217,7 +218,7 @@ export async function loadManagerHome(
     impact,
     canSetLaunch: isAdmin,
     own,
-    read: own.aiOn ? await loadStoredRead(db, auth.userId, "business", today).catch(() => null) : null,
+    read: own.aiOn ? await loadStoredRead(db, auth.userId, "business", today, !canSeeNav(auth.permissions, "/inbox")).catch(() => null) : null,
     leaveWaiting: leaveSummary.pendingLeaveApprovals,
     branchName,
     shortName,

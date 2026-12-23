@@ -83,9 +83,14 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  // EDGEX-306: once any branch is off, a new one starts off too, so nobody gets the Inbox without deciding it.
+  const { data: offRows, error: offError } = await db.from("branches").select("id").eq("inbox_enabled", false).limit(1);
+  if (offError) return apiServiceUnavailable("Failed to check the branches' Inbox access");
+  const inboxEnabled = (offRows ?? []).length === 0;
+
   const { data, error } = await db
     .from("branches")
-    .insert({ name, slug, sort_order: sortOrder, manager_user_id: managerUserId })
+    .insert({ name, slug, sort_order: sortOrder, manager_user_id: managerUserId, inbox_enabled: inboxEnabled })
     .select()
     .single();
 

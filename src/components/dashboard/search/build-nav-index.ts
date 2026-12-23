@@ -46,6 +46,8 @@ interface BuildNavIndexOptions {
   leadLists: Pick<LeadList, "id" | "name" | "slug" | "sort_order">[];
   stagingLists: Pick<LeadList, "id" | "name" | "slug">[];
   allowedNavKeys: string[] | null;
+  /** EDGEX-306: the member's branch has the Inbox switched off. */
+  inboxBlocked?: boolean;
   industryId: string | null;
   role: string;
   /** Raw AI gate (env kill switch + tenants.ai_enabled) — drives the settings
@@ -65,6 +67,7 @@ export function buildNavIndex({
   leadLists,
   stagingLists,
   allowedNavKeys,
+  inboxBlocked = false,
   industryId,
   role,
   aiAssistantEnabled,
@@ -88,6 +91,7 @@ export function buildNavIndex({
   ];
 
   for (const page of universalPages) {
+    if (page.href === "/inbox" && inboxBlocked) continue;
     if (!navAllowed(page.href, allowedNavKeys)) continue;
     // EDGEX-216: education has no Pipeline page.
     if (page.href === "/pipeline" && industryId === "education_consultancy") continue;

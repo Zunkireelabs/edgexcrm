@@ -178,6 +178,8 @@ interface DashboardShellProps {
   formConfigs?: FormSummary[];
   industrySidebarItems?: readonly SidebarEntry[];
   allowedNavKeys?: string[] | null;
+  /** EDGEX-306: the member's branch has the Inbox switched off. */
+  inboxBlocked?: boolean;
   branches?: Branch[];
   maxBranches?: number;
   userBranchId?: string | null;
@@ -203,6 +205,7 @@ export function DashboardShell({
   positionSlug,
   industrySidebarItems = [],
   allowedNavKeys = null,
+  inboxBlocked = false,
   branches = [],
   maxBranches = 1,
   userBranchId = null,
@@ -279,7 +282,7 @@ export function DashboardShell({
     user.email?.split("@")[0] ||
     "User";
 
-  const navAllowed = (href: string) => href === "/home" || allowedNavKeys === null || allowedNavKeys.includes(href);
+  const navAllowed = (href: string) => !(href === "/inbox" && inboxBlocked) && (href === "/home" || allowedNavKeys === null || allowedNavKeys.includes(href));
   const isEducation = tenant.industry_id === "education_consultancy";
   // EDGEX-285: the notification cards' slot. Its height (0 when no card) goes into --notification-stack-h so pages with a fixed
   // viewport height (/inbox, /classes, Ask Orca) subtract it and keep their bottom edge on screen.

@@ -9,7 +9,7 @@ import { apiUnauthorized, apiForbidden, apiNotFound, apiSuccess, apiError } from
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { canAccessConversationLead } from "@/lib/inbox/scope";
 import { acceptedRequestMeta, wasRecentlyWaiting } from "@/lib/inbox/whatsapp-person-request";
-import { displayNameFor, ownerOf, writeSystemNote } from "@/lib/inbox/claim";
+import { displayNameFor, inboxAccessOf, ownerOf, writeSystemNote } from "@/lib/inbox/claim";
 import { rowMustAccept } from "@/lib/inbox/claim-rules";
 import { OWNERLESS_FILTER } from "@/lib/inbox/claim-rules";
 
@@ -62,20 +62,23 @@ export async function POST(
     // Double click, or two tabs: already yours. Idempotent, and no second note.
     return apiSuccess({ conversation_id: id, owner_id: auth.userId, already_yours: true });
   }
-  if (existingOwner) {
+  // EDGEX-306: a handler who can't use the Inbox doesn't keep the chat. Unknown (lookup failed) keeps them.
+  const stuckOwner = existingOwner && (await inboxAccessOf(supabase, auth.tenantId, existingOwner)) === false ? existingOwner : null;
+  if (existingOwner && !stuckOwner) {
     const name = await displayNameFor(supabase, existingOwner);
     return apiError("ALREADY_ACCEPTED", `${name} is already handling this chat.`, 409, { owner_id: existingOwner, owner_name: name });
   }
 
   // First one wins: ONE conditional update decides it. It only changes the row while nobody owns it
   // (unassigned, or "human" with a deleted user), so two people clicking at once cannot both succeed.
-  const { data: won } = await supabase
+  const take = supabase
     .from("conversations")
     // Accepting also ends AI replies for this chat and clears the "Needs a human" flag (docs/WEBSITE-CHAT-AI-REPLY-BRIEF.md).
     .update({ assignee_type: "human", assigned_to_user_id: auth.userId, ai_autonomy: "off", ...withoutNeedsHuman(row.provider === "whatsapp" ? acceptedRequestMeta(row.meta) : row.meta) })
     .eq("id", id)
-    .eq("tenant_id", auth.tenantId)
-    .or(OWNERLESS_FILTER)
+    .eq("tenant_id", auth.tenantId);
+  // Taking over from a stuck handler requires that same handler, so still only one person wins.
+  const { data: won } = await (stuckOwner ? take.eq("assignee_type", "human").eq("assigned_to_user_id", stuckOwner) : take.or(OWNERLESS_FILTER))
     .select("id")
     .maybeSingle();
 

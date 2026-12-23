@@ -1,3 +1,4 @@
+import { canSeeNav } from "@/lib/api/permissions";
 import { authenticateRequest } from "@/lib/api/auth";
 import { apiUnauthorized, apiSuccess } from "@/lib/api/response";
 import { scopedClient } from "@/lib/supabase/scoped";
@@ -35,11 +36,13 @@ export async function GET() {
     outreachDue = count ?? 0;
   }
 
-  const { count: unreadNotifications } = await db
+  let unreadQuery = db
     .from("notifications")
     .select("*", { count: "exact", head: true })
     .eq("user_id", auth.userId)
     .is("read_at", null);
+  if (!canSeeNav(auth.permissions, "/inbox")) unreadQuery = unreadQuery.not("type", "like", "inbox.%"); // EDGEX-306
+  const { count: unreadNotifications } = await unreadQuery;
 
   const { data: rawLeadRows } = await db
     .from("notifications")

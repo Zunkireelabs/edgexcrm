@@ -6,6 +6,7 @@
 //      normalizeEmail — single match only, tenant-scoped, never creates a lead
 //   4. Bump unread_count + last_message_*
 
+import { freeStuckChat } from "@/lib/inbox/claim";
 import { createServiceClient } from "@/lib/supabase/server";
 import { messagePreview } from "./message-preview";
 import { logger } from "@/lib/logger";
@@ -487,6 +488,16 @@ async function processOneEvent(
   }
   own.messageId = messageId;
   mark("message_inserted");
+
+  // EDGEX-306: the handler can't use the Inbox any more: free the chat BEFORE anything below reacts to this message.
+  if (convAssigneeType === "human" && convAssignedToUserId) {
+    const freed = await freeStuckChat(supabase, { tenantId: p.tenant_id, conversationId, channelId: p.channel_id, provider: p.provider, handlerId: convAssignedToUserId });
+    if (freed) {
+      convAssigneeType = "unassigned";
+      convAssignedToUserId = null;
+      convStatus = "open";
+    }
+  }
 
   // 2a. STOP / START (WhatsApp). Saved before anything else can react to this message. If it can't be saved this throws, and the
   // event is retried: a STOP is never dropped. A caption is not a command.

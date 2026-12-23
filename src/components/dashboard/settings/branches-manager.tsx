@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import {
   Card,
   CardContent,
@@ -99,7 +100,11 @@ export function BranchesManager({ maxBranches }: BranchesManagerProps) {
       if (!res.ok) throw new Error(d.error?.message ?? "Couldn't create branch. Try again.");
       setBranches((prev) => [...prev, d.data]);
       setCreateName("");
-      toast.success(`Branch "${name}" created`);
+      toast.success(
+        (d.data as Branch).inbox_enabled
+          ? `Branch "${name}" created`
+          : `Branch "${name}" created with Inbox access off. Switch it on if this branch should use the Inbox.`,
+      );
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Couldn't create branch. Try again.");
     } finally {
@@ -149,6 +154,22 @@ export function BranchesManager({ maxBranches }: BranchesManagerProps) {
     }
   }
 
+  async function setInboxEnabled(id: string, inboxEnabled: boolean) {
+    try {
+      const res = await fetch(`/api/v1/branches/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ inbox_enabled: inboxEnabled }),
+      });
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.error?.message ?? "Couldn't change Inbox access. Try again.");
+      setBranches((prev) => prev.map((b) => (b.id === id ? { ...b, inbox_enabled: (d.data as Branch).inbox_enabled } : b)));
+      toast.success(inboxEnabled ? "Inbox access on" : "Inbox access off");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Couldn't change Inbox access. Try again.");
+    }
+  }
+
   async function deleteBranch(id: string, name: string) {
     if (!(await confirm({ title: `Delete branch "${name}"?`, description: "Leads and users will become unrouted.", confirmLabel: "Delete" }))) return;
     setDeletingId(id);
@@ -188,7 +209,9 @@ export function BranchesManager({ maxBranches }: BranchesManagerProps) {
           <GitBranchIcon className="h-5 w-5" />
           Branches
         </CardTitle>
-        <CardDescription>Manage office branches and their managers</CardDescription>
+        <CardDescription>
+          Manage office branches and their managers. When Inbox access is off, only owners and admins from this branch can use the Inbox.
+        </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         {branches.length === 0 ? (
@@ -235,6 +258,14 @@ export function BranchesManager({ maxBranches }: BranchesManagerProps) {
                 ) : (
                   <>
                     <span className="text-sm font-medium flex-1">{branch.name}</span>
+                    <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                      Inbox access
+                      <Switch
+                        checked={branch.inbox_enabled}
+                        onCheckedChange={(v) => setInboxEnabled(branch.id, v)}
+                        aria-label={`Inbox access for ${branch.name}`}
+                      />
+                    </label>
                     <Select
                       value={branch.manager_user_id ?? "__none__"}
                       onValueChange={(v) =>

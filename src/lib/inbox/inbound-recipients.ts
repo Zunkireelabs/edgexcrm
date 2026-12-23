@@ -65,6 +65,12 @@ export async function resolveInboundRecipients(
     }
   }
 
+  // EDGEX-306: nobody who can't open the Inbox gets the message text, the assignee and the lead's counsellor included.
+  if (recipients.size > 0) {
+    const allowed = new Set(await listInboxMemberIds(db, input.tenantId));
+    for (const id of recipients) if (!allowed.has(id)) recipients.delete(id);
+  }
+
   if (recipients.size === 0) {
     (await getTenantAdminRecipients(db, input.tenantId)).forEach((id) => recipients.add(id));
   }

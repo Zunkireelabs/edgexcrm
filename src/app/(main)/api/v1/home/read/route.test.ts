@@ -28,7 +28,7 @@ const READ = { points: [{ claim: "c", reason: "r", factIds: ["f"], link: { href:
 describe("POST /api/v1/home/read", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    authMock.mockResolvedValue({ userId: "u1", tenantId: "t1", industryId: "education_consultancy" });
+    authMock.mockResolvedValue({ userId: "u1", tenantId: "t1", industryId: "education_consultancy", permissions: { allowedNavKeys: null, inboxBlocked: false } });
     gateMock.mockResolvedValue(true);
     storedMock.mockResolvedValue(null);
   });

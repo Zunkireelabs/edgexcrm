@@ -49,6 +49,8 @@ interface HomeContentProps {
   myLeads: Lead[];
   recentActivity: RecentActivityItem[];
   inboxSnapshot: InboxSnapshot;
+  /** EDGEX-306: false hides every link into the Inbox, which would only lead to "not found". */
+  inboxAllowed: boolean;
   isEducation: boolean;
   /** Tenant-local "today" as YYYY-MM-DD — see todayInTz in @/lib/hr/dates. */
   todayISO: string;
@@ -79,6 +81,7 @@ export function HomeContent({
   myLeads,
   recentActivity,
   inboxSnapshot,
+  inboxAllowed,
   todayISO,
   projectBoardEnabled,
   timeTrackingEnabled,
@@ -229,7 +232,7 @@ export function HomeContent({
               <SectionHeading className="mb-2" as="h2">Leads &amp; messages</SectionHeading>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <MyLeadsCard leads={myLeads} />
-                <InboxSnapshotCard snapshot={inboxSnapshot} />
+                {inboxAllowed && <InboxSnapshotCard snapshot={inboxSnapshot} />}
               </div>
             </div>
 
@@ -288,6 +291,7 @@ export function HomeContent({
         overdueCount={overdueCount}
         activitiesCount={recentActivity.length}
         unreadCount={inboxSnapshot.unreadCount}
+        inboxAllowed={inboxAllowed}
         applicationTrackingEnabled={applicationTrackingEnabled}
         tip={tip}
         onNewTaskClick={() => setActiveTab("tasks")}
