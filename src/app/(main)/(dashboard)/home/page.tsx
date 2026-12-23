@@ -75,7 +75,7 @@ export default async function HomePage() {
       getMyTasks(tenant.id, userId),
       getLeads(tenant.id, { restrictToSelf: true, userId, limit: 50 }),
       getMyRecentActivity(tenant.id, userId),
-      canSeeNav(permissions, "/inbox") ? getMyInboxSnapshot(tenant.id, userId) : Promise.resolve({ items: [], unreadCount: 0 }), // EDGEX-306
+      canSeeNav(permissions, "/inbox") ? getMyInboxSnapshot(tenant.id, userId, tenantData.role) : Promise.resolve({ items: [], unreadCount: 0 }), // EDGEX-306
       getLeaveForHome(tenant.id, userId, canManageHR(permissions)),
       outreachEnabled ? getOutreachDueForHome(tenant.id, userId) : Promise.resolve(0),
       timeTrackingEnabled ? getMyActiveTimers(tenant.id, userId) : Promise.resolve({}),

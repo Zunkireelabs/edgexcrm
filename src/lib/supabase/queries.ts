@@ -1,3 +1,4 @@
+import { maskAlerts, maskChatCards, maskTaskLeadNames } from "@/lib/inbox/contact-privacy";
 import { cache } from "react";
 import { createClient, createServiceClient, getCachedUser } from "./server";
 import { scopedClientForTenant } from "./scoped";
@@ -1030,7 +1031,7 @@ export async function getMyTasks(tenantId: string, userId: string): Promise<MyTa
 
   if (error) return { open: [], done: [] };
 
-  const rawTasks = (data ?? []) as unknown as Omit<PersonalTask, "assigned_by_name">[];
+  const rawTasks = await maskTaskLeadNames(() => supabase, tenantId, (data ?? []) as unknown as Omit<PersonalTask, "assigned_by_name">[]);
   const nameMap = await resolveUserNames(rawTasks.map((t) => t.assigned_by_id).filter((id): id is string => !!id));
   const tasks: PersonalTask[] = rawTasks.map((t) => ({
     ...t,
@@ -1131,7 +1132,7 @@ export async function getRecentNotifications(
     .limit(8);
 
   if (error) return [];
-  return (data ?? []) as RecentNotification[];
+  return maskAlerts(supabase, tenantId, (data ?? []) as RecentNotification[]);
 }
 
 // ---- Home: my open conversations (Inbox widget) ----
@@ -1151,18 +1152,20 @@ export interface InboxSnapshot {
 }
 
 /** Open conversations assigned to the current user (the home Inbox widget). */
-export async function getMyInboxSnapshot(tenantId: string, userId: string): Promise<InboxSnapshot> {
+export async function getMyInboxSnapshot(tenantId: string, userId: string, role: string): Promise<InboxSnapshot> {
   const supabase = await createServiceClient();
   const { data } = await supabase
     .from("conversations")
-    .select("id, contact_display_name, contact_phone, last_message_preview, last_message_at, unread_count")
+    .select("id, lead_id, contact_display_name, contact_phone, last_message_preview, last_message_at, unread_count")
     .eq("tenant_id", tenantId)
     .eq("assigned_to_user_id", userId)
     .eq("status", "open")
     .order("last_message_at", { ascending: false, nullsFirst: false })
     .limit(5);
 
-  const items = (data ?? []) as InboxConversationItem[];
+  const rows = (data ?? []) as (InboxConversationItem & { lead_id: string | null })[];
+  await maskChatCards(supabase, { tenantId, userId, role }, rows);
+  const items: InboxConversationItem[] = rows.map(({ lead_id: _lead, ...item }) => item);
   const unreadCount = items.reduce((n, c) => n + (c.unread_count || 0), 0);
   return { items, unreadCount };
 }

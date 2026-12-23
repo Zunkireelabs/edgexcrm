@@ -1,3 +1,5 @@
+import { containsHiddenValue, hasContactDetails } from "@/lib/inbox/hidden-values";
+import { PLACEHOLDER } from "../ai/privacy";
 import { z } from "zod";
 import type { DoNextItem } from "./types";
 import type { WeekMetric } from "./week-stats";
@@ -263,3 +265,8 @@ export const ASK_CHIPS: Record<ReadScope, string[]> = {
   me: ["Who should I call first?", "What did I miss this week?"],
   business: ["Who needs help this week?", "Where are we losing leads?"],
 };
+
+/** EDGEX-307, masking on only: a point never carries a phone, an email, a placeholder or a masked value. */
+export function withoutContactPoints<T extends { claim: string; reason: string }>(points: T[]): T[] {
+  return points.filter((p) => ![p.claim, p.reason].some((t) => hasContactDetails(t) || containsHiddenValue(t) || PLACEHOLDER.test(t)));
+}

@@ -28,6 +28,8 @@ import { loadConversationTemplates } from "@/lib/inbox/whatsapp-templates-server
 import { validateParams, renderText, buildTemplateContent } from "@/lib/inbox/whatsapp-templates";
 import type { TemplateContent } from "@/lib/inbox/adapters/types";
 import { replyLock } from "@/lib/inbox/claim";
+import { loadChatPrivacy, messageHiding } from "@/lib/inbox/contact-privacy";
+import { maskAll } from "@/lib/inbox/hidden-values";
 import { MESSAGE_COLUMNS, toClientMessage, toClientSendResult } from "@/lib/inbox/message-shape";
 
 function mediaTypeFor(mimeType: string): OutboundAttachmentInput["type"] {
@@ -94,7 +96,8 @@ export async function GET(
     });
   }
 
-  return apiSuccess((data ?? []).map((row) => toClientMessage(row, access.conv.provider)));
+  const hide = await messageHiding(supabase, auth, id, access.conv, data ?? []);
+  return apiSuccess((data ?? []).map((row) => toClientMessage(row, access.conv.provider, hide)));
 }
 
 async function markLatestInboundRead(
@@ -260,12 +263,15 @@ export async function POST(
   if (result.error === OPT_OUT_CHECK_FAILED) {
     return apiError(OPT_OUT_CHECK_FAILED, "We couldn't check if this person typed STOP, so nothing was sent. Please try again.", 503);
   }
+  // WhatsApp's own wording can hold the student's number.
+  const hideError = !!result.error && !(await loadChatPrivacy(supabase, auth, access.conv)).fullDetails;
   if (result.status === "failed") {
-    return apiError("SEND_FAILED", result.error ?? "Message not sent", 502, {
+    const reason = result.error ?? "Message not sent";
+    return apiError("SEND_FAILED", hideError ? maskAll(reason) : reason, 502, {
       messageId: result.messageId,
       retryable: result.retryable ?? false,
     });
   }
 
-  return apiSuccess(toClientSendResult(result));
+  return apiSuccess(toClientSendResult(result, hideError));
 }

@@ -97,6 +97,8 @@ function seed() {
     ],
     leads: [{ id: "lead-of-ram", tenant_id: T, assigned_to: RAM, deleted_at: null, list_id: null }],
     lead_lists: [],
+    // EDGEX-307: masking off. Without a tenant row the setting can't be read, and everything is masked.
+    tenants: [{ id: T, inbox_mask_contacts: false }],
     messages: conversations.map((c) => ({
       id: `file-${c.id}`, tenant_id: c.tenant_id, conversation_id: c.id, direction: "inbound", status: "received", created_at: now(),
       attachments: [{ bucket: "inbox-media", path: `p/${c.id}.jpg` }],

@@ -5,6 +5,7 @@ import { NextRequest } from "next/server";
 import { authenticateRequest, requireAdmin } from "@/lib/api/auth";
 import { apiUnauthorized, apiForbidden, apiNotFound, apiSuccess, apiError } from "@/lib/api/response";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
+import { refreshCallbackTasks } from "@/lib/inbox/ai-reply/callback-task";
 import { canAccessConversationLead } from "@/lib/inbox/scope";
 import { canReply, rowAcceptRequired } from "@/lib/inbox/claim-rules";
 import { canOpenLead } from "@/lib/inbox/conversation-shape";
@@ -33,6 +34,8 @@ export async function POST(_request: NextRequest, { params }: { params: Promise<
 
   const done = await convertConversation(supabase, { tenantId: auth.tenantId, industryId: auth.industryId, actorId: auth.userId, conv });
   if (!done) return apiError("CONVERT_FAILED", "Couldn't create lead. Try again.", 500);
+
+  await refreshCallbackTasks(auth.tenantId, id, supabase);
 
   const open = await canOpenLead(clients, auth, done.leadId);
   return apiSuccess({ result: done.result, ...(open && { lead_id: done.leadId }) });

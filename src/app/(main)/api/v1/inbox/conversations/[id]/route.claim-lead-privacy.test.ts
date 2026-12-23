@@ -26,7 +26,8 @@ vi.mock("@/lib/supabase/server", () => ({
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const b: any = {
         select: () => b, eq: () => b, is: () => b, in: () => b,
-        maybeSingle: async () => ({ data: table === "leads" ? lead : { ...conv }, error: null }),
+        // EDGEX-307: the masking setting is off.
+        maybeSingle: async () => ({ data: table === "leads" ? lead : table === "tenants" ? { inbox_mask_contacts: false } : { ...conv }, error: null }),
         then: (res: (v: unknown) => unknown) => Promise.resolve({ data: rows, error: null }).then(res),
       };
       return b;

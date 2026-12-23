@@ -1,3 +1,4 @@
+import { maskTaskLeadNames } from "@/lib/inbox/contact-privacy";
 import { NextRequest } from "next/server";
 import { authenticateRequest } from "@/lib/api/auth";
 import {
@@ -69,7 +70,7 @@ export async function GET(request: NextRequest) {
     return apiError("DB_ERROR", "Failed to fetch tasks", 500);
   }
 
-  const rawTasks = (queryResult.data ?? []) as unknown as MyTask[];
+  const rawTasks = await maskTaskLeadNames(db.raw, auth.tenantId, (queryResult.data ?? []) as unknown as MyTask[]);
   const nameMap = await resolveUserNames(
     rawTasks.map((t) => t.assigned_by_id).filter((id): id is string => !!id)
   );

@@ -4,7 +4,7 @@ import { model, aiRequestProviderOptions } from "@/lib/ai/provider";
 import { numbersIn } from "../lib/numbers";
 import { hasGenderedPronoun, neutralizePronouns, relativeAge, unbackedTimeWords, type DraftChannel, type DraftTone } from "../lib/draft";
 import type { DraftContext } from "../server/draft-context";
-import { stripPrivate } from "./privacy";
+import { PLACEHOLDER, stripPrivate } from "./privacy";
 import { containsHiddenValue } from "@/lib/inbox/hidden-values";
 import { HOME_AI_TIMEOUT_MS } from "./usage";
 
@@ -200,7 +200,6 @@ function copiesNoteTypos(reason: string, quote: string): boolean {
 const TYPO_HINT = /\b\w*(?:oyt|n't[a-z]|dont|doesnt|didnt)\w*\b/i;
 
 /** A placeholder stripPrivate left, or a masked value: Home sends through wa.me or email, where the Inbox's send check never runs. */
-const PLACEHOLDER = /\[(?:(?:phone|email|link|passport) )?removed\]/i;
 const privateLeft = (texts: string[]): CheckFailure[] =>
   texts.some((t) => PLACEHOLDER.test(t) || containsHiddenValue(t))
     ? [{ check: "private", fix: "do not write any phone number, email, link or passport number, nor a placeholder such as [phone removed]: leave it out of the sentence" }]

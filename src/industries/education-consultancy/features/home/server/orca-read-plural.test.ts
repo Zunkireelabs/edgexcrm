@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const { writeMock, upserts } = vi.hoisted(() => ({ writeMock: vi.fn(), upserts: [] as unknown[] }));
+const { writeMock, upserts, setting } = vi.hoisted(() => ({ writeMock: vi.fn(), upserts: [] as unknown[], setting: { masking: false } }));
 vi.mock("@/lib/api/auth", () => ({}));
 vi.mock("@/lib/supabase/queries", () => ({ getBranches: async () => [] }));
-vi.mock("@/lib/supabase/scoped", () => ({ scopedClient: async () => ({ from: () => ({ upsert: async (v: unknown) => (upserts.push(v), { error: null }) }) }) }));
+vi.mock("@/lib/supabase/scoped", () => ({ scopedClient: async () => ({ raw: () => ({ from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { inbox_mask_contacts: setting.masking }, error: null }) }) }) }) }), from: () => ({ upsert: async (v: unknown) => (upserts.push(v), { error: null }) }) }) }));
 vi.mock("../ai/usage", () => ({ homeOverBudget: async () => false, recordHomeUsage: async () => {} }));
 vi.mock("../ai/orca-read", () => ({ writeRead: writeMock }));
 vi.mock("./load-page", () => ({ loadHome: vi.fn() }));
@@ -41,5 +41,17 @@ describe("Q11: makeRead retries once on a wrong count", () => {
     const r = await makeRead(P);
     expect(writeMock).toHaveBeenCalledTimes(2);
     expect(r.kind === "made" && r.read.points).toEqual([]);
+  });
+});
+
+describe("EDGEX-307: a new read", () => {
+  beforeEach(() => { vi.clearAllMocks(); upserts.length = 0; });
+
+  it.each([[false, 1], [true, 0]])("masking %s keeps %i point with an email in it", async (masking, kept) => {
+    setting.masking = masking;
+    writeMock.mockResolvedValueOnce({ points: [point("Write to sita@gmail.com: 120 leads and 1 lead untouched")], usage: {} });
+    const r = await makeRead(P);
+    expect(r.kind === "made" && r.read.points).toHaveLength(kept);
+    expect((upserts[0] as { points: unknown[] }).points).toHaveLength(kept);
   });
 });

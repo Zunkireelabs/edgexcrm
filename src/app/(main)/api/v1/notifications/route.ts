@@ -8,6 +8,7 @@ import {
 } from "@/lib/api/response";
 import { createRequestLogger } from "@/lib/logger";
 import { canSeeNav } from "@/lib/api/permissions";
+import { maskAlerts } from "@/lib/inbox/contact-privacy";
 import { categoryOrFilter, isNotificationCategory } from "@/lib/notification-categories";
 
 /**
@@ -73,7 +74,7 @@ export async function GET(request: NextRequest) {
   const { count: unreadCount } = await countQuery;
 
   return apiSuccess({
-    notifications: data || [],
+    notifications: await maskAlerts(db.raw(), auth.tenantId, (data ?? []) as unknown as { type: string; title: string; message: string }[]),
     unread_count: unreadCount || 0,
   });
 }

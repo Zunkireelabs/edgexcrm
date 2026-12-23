@@ -95,7 +95,7 @@ export default async function InboxPage() {
 
   const conversations = await toClientConversations(
     supabase,
-    { tenantId, role: tenantData.role, permissions: tenantData.permissions },
+    { tenantId, userId: tenantData.userId, role: tenantData.role, permissions: tenantData.permissions },
     (conversationsResult.data ?? []) as Array<Record<string, unknown>>,
     visibleIds,
   );
