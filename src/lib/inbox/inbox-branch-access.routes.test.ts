@@ -61,6 +61,27 @@ const p = (id: string) => ({ params: Promise.resolve({ id }) });
 beforeEach(() => invalidate.mockClear());
 
 describe("assigning a chat through PATCH", () => {
+  // The gap this rule closes: with "must accept" off, the chat lock lets anyone who can read the chat change it.
+  const whatsapp = () => {
+    const f = setup();
+    Object.assign(f.tables.conversations[0], { provider: "whatsapp", inbox_channels: { accept_required: false } });
+    return f;
+  };
+
+  it("WhatsApp with 'must accept' off: a non-admin is refused and the assignee is unchanged", async () => {
+    const f = whatsapp();
+    as(KIM, "staff");
+    expect((await patchChat(req({ assigned_to_user_id: KIM, assignee_type: "human" }), p("mail"))).status).toBe(403);
+    expect(f.tables.conversations[0]).toMatchObject({ assigned_to_user_id: null, assignee_type: "unassigned" });
+  });
+
+  it("WhatsApp with 'must accept' off: an admin can assign it", async () => {
+    const f = whatsapp();
+    as(BOSS, "admin");
+    expect((await patchChat(req({ assigned_to_user_id: KIM, assignee_type: "human" }), p("mail"))).status).toBe(200);
+    expect(f.tables.conversations[0]).toMatchObject({ assigned_to_user_id: KIM, assignee_type: "human" });
+  });
+
   it.each([KIM, BOSS])("a non-admin can't assign anyone (%s)", async (target) => {
     const f = setup();
     as(KIM, "staff");

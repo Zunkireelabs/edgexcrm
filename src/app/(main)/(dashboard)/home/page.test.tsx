@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+const inboxRef = vi.hoisted(() => ({ allowed: true }));
 const tenantRef = vi.hoisted(() => ({ industry: "it_agency" }));
 const HomeContentStub = vi.hoisted(() => () => null);
 const EducationHomeStub = vi.hoisted(() => () => null);
@@ -31,7 +32,7 @@ vi.mock("@/lib/supabase/queries", () => ({
   getOutreachDueForHome: async () => 0,
   getBranches: async () => [],
 }));
-vi.mock("@/lib/api/permissions", () => ({ canManageHR: () => false, canSeeNav: () => true }));
+vi.mock("@/lib/api/permissions", () => ({ canManageHR: () => false, canSeeNav: () => inboxRef.allowed }));
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }) }));
 vi.mock("@/industries/education-consultancy/features/home/lib/scope", () => ({
   resolveHomeScope: () => (scopeRef.mode === "own" ? { mode: "own" } : { mode: "manager", branchId: null, pinned: false }),
@@ -71,5 +72,14 @@ describe("Home page chooses the Home by industry", () => {
     const el = (await HomePage()) as { type: unknown };
     expect(el.type).toBe(HomeContentStub);
     expect(loadHomeMock).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])("EDGEX-306: tells HomeContent whether the Inbox may be linked (%s)", async (allowed) => {
+    tenantRef.industry = "it_agency";
+    inboxRef.allowed = allowed;
+    const { default: HomePage } = await import("./page");
+    const el = (await HomePage()) as { props: { inboxAllowed: boolean } };
+    expect(el.props.inboxAllowed).toBe(allowed);
+    inboxRef.allowed = true;
   });
 });

@@ -108,6 +108,7 @@ export default async function HomePage() {
       myLeads={myLeads}
       recentActivity={recentActivity}
       inboxSnapshot={inboxSnapshot}
+      inboxAllowed={canSeeNav(permissions, "/inbox")}
       isEducation={isEducation}
       todayISO={todayISO}
       projectBoardEnabled={projectBoardEnabled}
