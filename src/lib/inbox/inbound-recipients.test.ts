@@ -102,7 +102,13 @@ describe("website chat someone has accepted", () => {
 });
 
 describe("other channels are unchanged", () => {
+  it("leaves out an assignee and a counsellor who can't open the Inbox, falling back to admins (EDGEX-306)", async () => {
+    leadAssignedTo = "no-inbox";
+    const out = await resolveInboundRecipients(fakeDb(), chat({ provider: "whatsapp", assigneeType: "human", assignedToUserId: "gone" }));
+    expect(out.userIds).toEqual(["admin-1"]);
+  });
   it("WhatsApp: the assigned human plus the lead's counsellor", async () => {
+    members.push({ user_id: "lead-counsellor", role: "staff", suspended_at: null, positions: null });
     const out = await resolveInboundRecipients(fakeDb(), chat({ provider: "whatsapp", assigneeType: "human", assignedToUserId: "manish" }));
     expect(out.userIds.sort()).toEqual(["lead-counsellor", "manish"]);
     expect(out.title).toBe("New message");

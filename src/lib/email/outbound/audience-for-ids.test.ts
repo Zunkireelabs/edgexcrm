@@ -86,6 +86,7 @@ function baseAuth(overrides: Partial<AuthContext> = {}): AuthContext {
     canExport: true,
     canSendSms: true,
     dashboardWidgets: null,
+    inboxBlocked: false,
   };
   return {
     userId: "user-1",

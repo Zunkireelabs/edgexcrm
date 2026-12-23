@@ -288,6 +288,7 @@ function fixtureAuth(overrides: Partial<AuthContext> = {}): AuthContext {
     canExport: false,
     canSendSms: false,
     dashboardWidgets: null,
+    inboxBlocked: false,
     ...(overrides.permissions ?? {}),
   };
   return {

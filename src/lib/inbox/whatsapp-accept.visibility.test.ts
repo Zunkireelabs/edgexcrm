@@ -104,7 +104,7 @@ function seed() {
       id: `draft-${c.id}`, tenant_id: c.tenant_id, conversation_id: c.id, direction: "outbound", status: "draft", created_at: now(),
       attachments: [], content_text: "draft words",
     } as never))),
-    tenant_users: [],
+    tenant_users: [NISHA, RAM, ADMIN].map((user_id) => ({ tenant_id: T, user_id, role: user_id === ADMIN ? "admin" : "staff", branch_id: null, suspended_at: null, positions: null })),
   });
   state.db = { ...f.db, auth: { admin: { getUserById: async (id: string) => ({ data: { user: { user_metadata: { name: id === RAM ? "Ram" : "Nisha" } } } }) } } };
   return f;

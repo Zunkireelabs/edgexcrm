@@ -74,7 +74,7 @@ vi.mock("@/lib/supabase/server", () => ({ createServiceClient: async () => fakeD
 
 import { POST } from "./route";
 
-const AUTH = (userId: string, role = "staff") => ({ userId, tenantId: "tenant-a", role, permissions: {} }) as unknown as AuthContext;
+const AUTH = (userId: string, role = "staff") => ({ userId, tenantId: "tenant-a", role, permissions: { allowedNavKeys: null } }) as unknown as AuthContext;
 const call = (to: unknown, id = "conv-1") =>
   POST({ json: async () => ({ to_user_id: to }) } as never, { params: Promise.resolve({ id }) });
 

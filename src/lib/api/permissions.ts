@@ -39,11 +39,28 @@ export interface ResolvedPermissions {
   canApproveTime: boolean;                      // time approvals / compliance
   canManageBilling: boolean;                    // project invoices + is_billable guard
   dashboardWidgets: Set<string> | null;        // null = all
+  inboxBlocked: boolean;                        // EDGEX-306: the member's branch has the Inbox switched off. Never true for owner/admin.
+}
+
+export interface BranchInboxRow {
+  id: string;
+  inbox_enabled: boolean;
+}
+
+/**
+ * Is a member (not owner/admin) kept out of the Inbox by the branch switch? A member with no branch is blocked once ANY branch
+ * is off. Branch data that could not be read blocks (fail closed).
+ */
+export function isInboxBlockedByBranch(branchId: string | null, branches: BranchInboxRow[] | null | undefined): boolean {
+  if (!Array.isArray(branches)) return true;
+  if (!branchId) return branches.some((b) => b.inbox_enabled === false);
+  return branches.some((b) => b.id === branchId && b.inbox_enabled === false);
 }
 
 export function resolvePermissions(
   rawRole: UserRole,
   positionPermissions: PositionPermissions | null,
+  inboxBlocked = false,
 ): ResolvedPermissions {
   // normalizeRole is now a validating identity boundary (the backfill in migration
   // 227 removed every legacy `counselor` row). Kept as the single seam where the
@@ -73,6 +90,7 @@ export function resolvePermissions(
       canApproveTime: true,
       canManageBilling: true,
       dashboardWidgets: null,
+      inboxBlocked: false,
     };
   }
 
@@ -97,6 +115,7 @@ export function resolvePermissions(
       canApproveTime: false, // time approvals — position must explicitly grant it
       canManageBilling: false, // project billing — position must explicitly grant it
       dashboardWidgets: null,
+      inboxBlocked,
     };
   }
 
@@ -123,6 +142,7 @@ export function resolvePermissions(
       p.dashboard && p.dashboard.widgets && p.dashboard.widgets.mode === "allow"
         ? new Set(p.dashboard.widgets.keys)
         : null,
+    inboxBlocked,
   };
 }
 
@@ -177,6 +197,7 @@ export function canAccessPipeline(p: ResolvedPermissions, pipelineId: string): b
   return p.pipelineAccess === "all" || p.pipelineAccess.ids.has(pipelineId);
 }
 export function canSeeNav(p: ResolvedPermissions, key: string): boolean {
+  if (key === "/inbox" && p.inboxBlocked) return false;
   return p.allowedNavKeys === null || p.allowedNavKeys.has(key);
 }
 export function canSeeWidget(p: ResolvedPermissions, key: string): boolean {

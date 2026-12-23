@@ -31,7 +31,7 @@ vi.mock("@/lib/supabase/queries", () => ({
   getOutreachDueForHome: async () => 0,
   getBranches: async () => [],
 }));
-vi.mock("@/lib/api/permissions", () => ({ canManageHR: () => false }));
+vi.mock("@/lib/api/permissions", () => ({ canManageHR: () => false, canSeeNav: () => true }));
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }) }));
 vi.mock("@/industries/education-consultancy/features/home/lib/scope", () => ({
   resolveHomeScope: () => (scopeRef.mode === "own" ? { mode: "own" } : { mode: "manager", branchId: null, pinned: false }),

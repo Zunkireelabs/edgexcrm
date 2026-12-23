@@ -89,9 +89,11 @@ export async function canAccessConversationLead(
   /** The chat's own row, read with its channel's switch embedded. Only WhatsApp needs it; without it a WhatsApp chat gets the plain lead rule (fails closed). */
   chat?: { channel_id: string | null; status: string | null; assignee_type: string | null; assigned_to_user_id: string | null; meta: unknown },
 ): Promise<boolean> {
+  // EDGEX-306: no Inbox, no chats, not even on their own leads.
+  if (!canSeeNav(auth.permissions, "/inbox")) return false;
   const scope = resolveInboxLeadScope(auth);
   if (!isInboxScopeRestricted(scope)) return true;
-  if (canSeeNav(auth.permissions, "/inbox")) {
+  {
     // Website chats are readable by EVERY Inbox user, whoever the lead belongs to: that is what lets the first free person
     // see a waiting chat and accept it.
     if (isWebsiteChat(provider)) return true;

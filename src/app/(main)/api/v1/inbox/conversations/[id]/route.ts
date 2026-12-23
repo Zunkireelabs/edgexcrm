@@ -14,7 +14,7 @@ import {
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { createNotification, NotificationTypes } from "@/lib/notifications";
 import { canAccessConversationLead, canSeeLinkedLead } from "@/lib/inbox/scope";
-import { chatChangeLock, mustAccept, ownerOf } from "@/lib/inbox/claim";
+import { chatChangeLock, memberCanOpenInbox, mustAccept, ownerOf, showStuckAsUnassigned } from "@/lib/inbox/claim";
 import { rowAcceptRequired } from "@/lib/inbox/claim-rules";
 
 export async function GET(
@@ -50,9 +50,8 @@ export async function GET(
   // Website chats are readable by every Inbox user, but the lead a chat is linked to is still its owner's business:
   // someone who can't see that lead gets the chat without the lead's name, email or phone.
   const canSeeLead = await canSeeLinkedLead({ user: userClient, service: supabase }, auth, conv.lead_id as string | null);
-  if (!canSeeLead) return apiSuccess({ ...conv, leads: null });
-
-  return apiSuccess(data);
+  const [shown] = await showStuckAsUnassigned(supabase, auth.tenantId, [conv]);
+  return apiSuccess(canSeeLead ? shown : { ...shown, leads: null });
 }
 
 export async function PATCH(
@@ -113,6 +112,16 @@ export async function PATCH(
     ("assigned_to_user_id" in patch || "assignee_type" in patch)
   ) {
     return apiError("USE_CLAIM", `Use Accept or Hand over to change who handles a ${provider === "whatsapp" ? "WhatsApp" : "website"} chat.`, 409);
+  }
+
+  // EDGEX-306: who handles a chat is an owner/admin decision here (Accept, Hand over and Give back have their own routes),
+  // and the person chosen must be able to open the Inbox.
+  if ("assigned_to_user_id" in patch || "assignee_type" in patch) {
+    if (!requireAdmin(auth)) return apiForbidden("Only an owner or admin can change who a chat is assigned to.");
+    const target = patch.assigned_to_user_id;
+    if (target && !(typeof target === "string" && (await memberCanOpenInbox(supabase, auth.tenantId, target)))) {
+      return apiError("TARGET_CANNOT_OPEN_INBOX", "That person can't open the Inbox, so they can't take this chat.", 422);
+    }
   }
 
   if ("ai_autonomy" in patch) {

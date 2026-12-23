@@ -44,5 +44,18 @@ export function buildNavCatalog(industryId: string | null | undefined): NavCatal
   });
   // EDGEX-216: education has no Pipeline page, so Positions doesn't offer it. Saved "/pipeline" permissions stay in the data, unused.
   const universal = industryId === "education_consultancy" ? UNIVERSAL_NAV.filter((i) => i.key !== "/pipeline") : UNIVERSAL_NAV;
-  return [...universal, ...industryNav];
+  const all = [...universal, ...industryNav];
+  // EDGEX-306: pages the menu and routes check but the editor didn't offer, so leaving "All modules" lost them for good.
+  const extra: NavCatalogItem[] = [
+    { key: "/inbox", label: "Inbox" },
+    { key: "/leads-organise", label: "New Leads and Organize" },
+    ...(industryId === "education_consultancy"
+      ? [
+          { key: "/contacts", label: "Contacts" },
+          // No Pipeline page in education, but Forms and "Move to pipeline" read GET /api/v1/pipelines, which needs this key.
+          { key: "/pipeline", label: "Pipelines (Forms, Move to pipeline)" },
+        ]
+      : []),
+  ];
+  return [...all, ...extra.filter((e) => !all.some((i) => i.key === e.key))];
 }

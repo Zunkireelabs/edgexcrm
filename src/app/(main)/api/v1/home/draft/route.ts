@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { logger } from "@/lib/logger";
 import { authenticateRequest } from "@/lib/api/auth";
+import { canSeeNav } from "@/lib/api/permissions";
 import { apiForbidden, apiNotFound, apiSuccess, apiUnauthorized, apiValidationError } from "@/lib/api/response";
 import { getCurrentUserTenant } from "@/lib/supabase/queries";
 import { getCachedUser } from "@/lib/supabase/server";
@@ -12,7 +13,7 @@ import { draftFacts, produceDraft, writeDraft } from "@/industries/education-con
 import { homeOverBudget, recordHomeUsage } from "@/industries/education-consultancy/features/home/ai/usage";
 import { availableChannels, counsellorFirstName, defaultChannel, DRAFT_REASONS, shortTenantName, type DraftChannel, type DraftTone } from "@/industries/education-consultancy/features/home/lib/draft";
 import { addDaysStr, localDate } from "@/industries/education-consultancy/features/home/lib/time";
-import { loadDraftContext } from "@/industries/education-consultancy/features/home/server/draft-context";
+import { loadDraftContext, readChatMessages } from "@/industries/education-consultancy/features/home/server/draft-context";
 import { loadVisibleLead } from "@/industries/education-consultancy/features/home/server/visible-lead";
 
 const KINDS = DRAFT_REASONS;
@@ -73,9 +74,10 @@ export async function POST(request: NextRequest) {
   // B5: an unticked draft from "Prepare all" is kept for 24 h and reopens from the row, without asking the model again.
   if (tone === "new" && !body.draftId && channel) {
     const since = new Date(now.getTime() - 24 * 3_600_000).toISOString();
-    const { data: kept } = await db0.from("ai_drafts").select("id, draft_text, channel, proposed").eq("user_id", auth.userId).eq("lead_id", leadId).eq("surface", "home_batch").is("outcome", null).gte("created_at", since).not("draft_text", "is", null).order("created_at", { ascending: false }).limit(1);
-    const k = ((kept ?? []) as unknown as Array<{ id: string; draft_text: string; channel: DraftChannel | null; proposed: { why?: string; subject?: string | null; followUp?: { title: string; dueDate: string } } | null }>)[0];
-    if (k && k.channel && channels.includes(k.channel) && k.proposed?.why) {
+    const { data: kept } = await db0.from("ai_drafts").select("id, draft_text, channel, proposed, records_read").eq("user_id", auth.userId).eq("lead_id", leadId).eq("surface", "home_batch").is("outcome", null).gte("created_at", since).not("draft_text", "is", null).order("created_at", { ascending: false }).limit(1);
+    const k = ((kept ?? []) as unknown as Array<{ id: string; draft_text: string; channel: DraftChannel | null; proposed: { why?: string; subject?: string | null; followUp?: { title: string; dueDate: string } } | null; records_read?: unknown }>)[0];
+    const fromChat = !!k && !canSeeNav(auth.permissions, "/inbox") && readChatMessages(k.records_read); // EDGEX-306
+    if (k && !fromChat && k.channel && channels.includes(k.channel) && k.proposed?.why) {
       return apiSuccess({ ai: true, ...base, channel: k.channel, draft: { id: k.id, text: k.draft_text, subject: k.channel === "email" ? k.proposed.subject ?? "Following up" : null, why: k.proposed.why, followUp: k.proposed.followUp ?? { title: "Check back", dueDate: addDaysStr(localDate(now, tz), 3) }, kept: true } });
     }
   }

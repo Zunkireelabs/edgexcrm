@@ -233,6 +233,7 @@ function fixtureAgentAuth(overrides: Partial<AgentAuthContext> = {}): AgentAuthC
       canExport: false,
       canSendSms: false,
       dashboardWidgets: null,
+      inboxBlocked: false,
     },
     role: "agent",
     ...overrides,

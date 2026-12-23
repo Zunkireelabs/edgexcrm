@@ -97,6 +97,8 @@ export default async function DashboardLayout({
       ? null
       : [...tenantData.permissions.allowedNavKeys];
 
+  const inboxBlocked = tenantData.permissions.inboxBlocked; // EDGEX-306: allowedNavKeys alone can't say this
+
   const branchCookieVal = cookieStore.get("edgex_branch")?.value ?? null;
   const selectedBranchId = resolveEffectiveBranch(
     branchCookieVal,
@@ -108,6 +110,7 @@ export default async function DashboardLayout({
     leadLists: [...leadLists, ...archiveLists],
     stagingLists,
     allowedNavKeys,
+    inboxBlocked,
     industryId: tenantData.tenant.industry_id ?? null,
     role: tenantData.role,
     // Two distinct inputs now: the raw AI flag (env + tenant grant) drives the
@@ -141,6 +144,7 @@ export default async function DashboardLayout({
             formConfigs={formConfigs.map((f) => ({ name: f.name, slug: f.slug }))}
             industrySidebarItems={industrySidebarItems}
             allowedNavKeys={allowedNavKeys}
+            inboxBlocked={inboxBlocked}
             branches={branches}
             maxBranches={maxBranches}
             userBranchId={tenantData.branchId}

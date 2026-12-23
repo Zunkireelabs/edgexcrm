@@ -35,7 +35,7 @@ const BODY = { leadId: "L1", kind: "deadline_docs" };
 describe("POST /api/v1/home/draft", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    authMock.mockResolvedValue({ userId: "u1", tenantId: "t1", industryId: "education_consultancy", email: "rita@x.com" });
+    authMock.mockResolvedValue({ userId: "u1", tenantId: "t1", industryId: "education_consultancy", permissions: { allowedNavKeys: null, inboxBlocked: false }, email: "rita@x.com" });
     visibleMock.mockResolvedValue({ id: "L1" });
     gateMock.mockResolvedValue(true);
     ctxMock.mockResolvedValue(CTX());

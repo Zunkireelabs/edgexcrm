@@ -415,6 +415,7 @@ export function InboxUI({
           onConversationUpdate={reloadConversations}
           ownerName={selectedOwnerId ? ownerNames[selectedOwnerId] ?? null : null}
           canManage={canManageSelected}
+          members={members}
         />
       </div>
 

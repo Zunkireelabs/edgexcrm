@@ -38,15 +38,9 @@ interface LeadData {
   stage_id: string | null;
 }
 
-interface TeamMember {
-  user_id: string;
-  role: string;
-  email: string;
-  name?: string | null;
-  canEditLeads?: boolean;
-}
-
 interface ContactPanelProps {
+  /** EDGEX-306: the people who can open the Inbox, so the only ones a chat can be assigned to. */
+  members?: { user_id: string; name: string }[];
   conversation: ConversationRow | null;
   tenantId: string;
   userRole: string;
@@ -64,10 +58,9 @@ function initials(label: string): string {
   return base.substring(0, 2).toUpperCase();
 }
 
-export function ContactPanel({ conversation, tenantId, userRole, onConversationUpdate, ownerName, canManage = true }: ContactPanelProps) {
+export function ContactPanel({ conversation, tenantId, userRole, onConversationUpdate, ownerName, canManage = true, members = [] }: ContactPanelProps) {
   const [lead, setLead] = useState<LeadData | null>(null);
   const [loadingLead, setLoadingLead] = useState(false);
-  const [teamMembers, setTeamMembers] = useState<TeamMember[]>([]);
   const [assigneeId, setAssigneeId] = useState<string | null>(null);
   const [assigning, setAssigning] = useState(false);
   const [togglingAi, setTogglingAi] = useState(false);
@@ -81,18 +74,7 @@ export function ContactPanel({ conversation, tenantId, userRole, onConversationU
     setAssigneeId((conversation?.assigned_to_user_id as string | null) ?? null);
   }, [conversation]);
 
-  // Load team members for the assignee picker (admins/owners only — matches /team access).
-  useEffect(() => {
-    if (!isAdmin) return;
-    let cancelled = false;
-    fetch("/api/v1/team")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((json) => { if (!cancelled && json?.data) setTeamMembers(json.data as TeamMember[]); })
-      .catch(() => {});
-    return () => { cancelled = true; };
-  }, [isAdmin]);
-
-  const assignedMember = teamMembers.find((m) => m.user_id === assigneeId);
+  const assignedMember = members.find((m) => m.user_id === assigneeId);
 
   const handleAssign = async (value: string) => {
     if (!convId) return;
@@ -109,12 +91,15 @@ export function ContactPanel({ conversation, tenantId, userRole, onConversationU
           assignee_type: newId ? "human" : "unassigned",
         }),
       });
-      if (!res.ok) throw new Error("failed");
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        throw new Error(body?.error?.message);
+      }
       toast.success(newId ? "Conversation assigned" : "Conversation unassigned");
       onConversationUpdate();
-    } catch {
+    } catch (err) {
       setAssigneeId(prev); // revert
-      toast.error("Couldn't update assignment. Try again.");
+      toast.error((err instanceof Error && err.message) || "Couldn't update assignment. Try again.");
     } finally {
       setAssigning(false);
     }
@@ -329,31 +314,33 @@ export function ContactPanel({ conversation, tenantId, userRole, onConversationU
                 <SelectItem value="unassigned">
                   <span className="text-muted-foreground">Unassigned</span>
                 </SelectItem>
-                {teamMembers
-                  .filter((m) => m.canEditLeads !== false)
-                  .map((m) => (
-                    <SelectItem key={m.user_id} value={m.user_id}>
-                      <div className="flex items-center gap-2">
-                        <div className="h-5 w-5 rounded-full bg-primary/10 flex items-center justify-center">
-                          <span className="text-[10px] font-medium text-primary">
-                            {initials(m.name || m.email)}
-                          </span>
-                        </div>
-                        <span className="truncate">{m.name || m.email}</span>
+                {/* A current assignee who can't use the Inbox any more still shows as the value. */}
+                {assigneeId && !assignedMember && (
+                  <SelectItem value={assigneeId} disabled>
+                    <span className="text-muted-foreground">Can&apos;t use the Inbox</span>
+                  </SelectItem>
+                )}
+                {members.map((m) => (
+                  <SelectItem key={m.user_id} value={m.user_id}>
+                    <div className="flex items-center gap-2">
+                      <div className="h-5 w-5 rounded-full bg-primary/10 flex items-center justify-center">
+                        <span className="text-[10px] font-medium text-primary">{initials(m.name)}</span>
                       </div>
-                    </SelectItem>
-                  ))}
+                      <span className="truncate">{m.name}</span>
+                    </div>
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
           ) : assignedMember ? (
             <div className="flex items-center gap-2">
               <div className="h-6 w-6 rounded-full bg-primary/10 flex items-center justify-center">
                 <span className="text-[10px] font-medium text-primary">
-                  {initials(assignedMember.name || assignedMember.email)}
+                  {initials(assignedMember.name)}
                 </span>
               </div>
               <span className="text-sm font-medium truncate">
-                {assignedMember.name || assignedMember.email}
+                {assignedMember.name}
               </span>
             </div>
           ) : (

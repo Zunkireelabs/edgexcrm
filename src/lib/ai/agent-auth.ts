@@ -40,6 +40,7 @@ const MOST_RESTRICTIVE_PERMISSIONS: ResolvedPermissions = {
   canExport: false,
   canSendSms: false,
   dashboardWidgets: new Set(),
+  inboxBlocked: false,
 };
 
 interface AgentIdentityRow {

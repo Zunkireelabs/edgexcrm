@@ -27,7 +27,7 @@ function permissions(overrides: Partial<ResolvedPermissions> = {}): ResolvedPerm
   return {
     baseTier: "admin", allowedNavKeys: null, pipelineAccess: "all", listAccess: "all", leadScope: "all", sharedPoolListIds: new Set(),
     canAssignLeads: true, canEditLeads: true, canManageApplications: true, canManageClasses: true, canManageHR: true, canManageProjects: true,
-    canApproveTime: true, canManageBilling: true, canExport: true, canSendSms: true, dashboardWidgets: null, ...overrides,
+    canApproveTime: true, canManageBilling: true, canExport: true, canSendSms: true, dashboardWidgets: null, inboxBlocked: false, ...overrides,
   };
 }
 

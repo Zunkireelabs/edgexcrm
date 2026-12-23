@@ -154,6 +154,7 @@ export interface Branch {
   manager_user_id: string | null;
   sort_order: number;
   created_at: string;
+  inbox_enabled: boolean;
 }
 
 export interface LeadBranch {

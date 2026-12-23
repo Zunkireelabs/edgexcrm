@@ -42,12 +42,13 @@ function matchesLogic(row: Row, op: "and" | "or", expr: string): boolean {
   const one = (term: string): boolean => {
     const group = /^(and|or)\((.*)\)$/.exec(term);
     if (group) return matchesLogic(row, group[1] as "and" | "or", group[2]);
-    const m = /^(.+?)\.(eq|neq|in|is|not\.is)\.(.*)$/.exec(term);
+    const m = /^(.+?)\.(eq|neq|in|is|not\.is|not\.in)\.(.*)$/.exec(term);
     if (!m) throw new Error(`fake-supabase: unsupported filter "${term}"`);
     const [, col, kind, val] = m;
     const got = col.split(/->>?/).reduce<unknown>((x, k) => (x as Row | null | undefined)?.[k], row);
     if (kind === "is") return got === null || got === undefined;
     if (kind === "not.is") return got !== null && got !== undefined;
+    if (kind === "not.in") return got !== null && got !== undefined && !val.slice(1, -1).split(",").includes(String(got));
     if (kind === "neq") return got !== null && got !== undefined && String(got) !== val;
     if (kind === "in") return val.slice(1, -1).split(",").includes(String(got));
     return String(got) === val;
@@ -84,6 +85,7 @@ export function fakeSupabase(initial: Record<string, Row[]> = {}, opts: FakeOpti
         if (kind === "gt") return typeof v === "number" ? Number(r[col]) > v : String(r[col]) > String(v);
         if (kind === "lt") return typeof v === "number" ? Number(r[col]) < v : String(r[col]) < String(v);
         if (kind === "lte") return String(r[col]) <= String(v);
+        if (kind === "notlike") return !String(r[col] ?? "").startsWith(String(v).replace(/%$/, ""));
         if (kind === "match") return new RegExp(v as string).test(String(r[col] ?? ""));
         if (kind === "or") return matchesLogic(row, "or", v as string);
         return true;
@@ -165,6 +167,7 @@ export function fakeSupabase(initial: Record<string, Row[]> = {}, opts: FakeOpti
       },
       not(col: string, operator: string, v: unknown) {
         if (operator === "is" && v === null) filters.push(["notnull", col, null]);
+        if (operator === "like") filters.push(["notlike", col, v]);
         return q;
       },
       is(col: string, v: unknown) {

@@ -90,6 +90,7 @@ function agentAuth(overrides: Partial<AgentAuthContext> = {}): AgentAuthContext 
       canExport: false,
       canSendSms: false,
       dashboardWidgets: null,
+      inboxBlocked: false,
     },
     role: "agent",
     ...overrides,

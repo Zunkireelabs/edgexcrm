@@ -8,7 +8,7 @@ import { apiUnauthorized, apiSuccess } from "@/lib/api/response";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { isInboxScopeRestricted, resolveInboxLeadScope, restrictedConversationFilter, visibleLeadIdsAmong } from "@/lib/inbox/scope";
 import { canSeeNav } from "@/lib/api/permissions";
-import { acceptRequiredChannelIds } from "@/lib/inbox/claim";
+import { acceptRequiredChannelIds, showStuckAsUnassigned, unassignedChatFilter } from "@/lib/inbox/claim";
 import { attachLeadStages } from "@/lib/inbox/lead-stage";
 
 export async function GET(request: NextRequest) {
@@ -23,6 +23,12 @@ export async function GET(request: NextRequest) {
   const assignee = searchParams.get("assignee"); // "mine" | "unassigned"
   const limit = Math.min(parseInt(searchParams.get("limit") ?? "50"), 100);
   const offset = parseInt(searchParams.get("offset") ?? "0");
+
+  // EDGEX-306: no Inbox, no chats, including the unrestricted path below.
+  if (!canSeeNav(auth.permissions, "/inbox")) return apiSuccess([]);
+
+  // EDGEX-306: "Unassigned" also holds chats whose handler can't use the Inbox.
+  const unassigned = assignee === "unassigned" ? await unassignedChatFilter(supabase, auth.tenantId) : null;
 
   // Scoping: a restricted caller (counselor "own", or branch manager "team") is
   // narrowed to the leads their conversations actually reference — resolved from
@@ -43,7 +49,7 @@ export async function GET(request: NextRequest) {
     if (status !== "all") candidateQuery = candidateQuery.eq("status", status);
     if (channelId) candidateQuery = candidateQuery.eq("channel_id", channelId);
     if (assignee === "mine") candidateQuery = candidateQuery.eq("assigned_to_user_id", auth.userId);
-    else if (assignee === "unassigned") candidateQuery = candidateQuery.eq("assignee_type", "unassigned");
+    else if (assignee === "unassigned") candidateQuery = unassigned ? candidateQuery.or(unassigned) : candidateQuery.eq("assignee_type", "unassigned");
 
     const { data: candidateRows } = await candidateQuery;
     const candidateLeadIds = Array.from(
@@ -82,7 +88,7 @@ export async function GET(request: NextRequest) {
   if (assignee === "mine") {
     query = query.eq("assigned_to_user_id", auth.userId);
   } else if (assignee === "unassigned") {
-    query = query.eq("assignee_type", "unassigned");
+    query = unassigned ? query.or(unassigned) : query.eq("assignee_type", "unassigned");
   }
   if (restrictedFilter) {
     query = query.or(restrictedFilter);
@@ -95,6 +101,6 @@ export async function GET(request: NextRequest) {
   }
 
   return apiSuccess(
-    await attachLeadStages(data ?? [], { db: supabase, tenantId: auth.tenantId, role: auth.role, visibleLeadIds: visibleIds })
+    await attachLeadStages(await showStuckAsUnassigned(supabase, auth.tenantId, data ?? []), { db: supabase, tenantId: auth.tenantId, role: auth.role, visibleLeadIds: visibleIds })
   );
 }
