@@ -57,6 +57,7 @@ const EXEMPT_SITES: Record<string, "rpc-only" | "auth-only"> = {
   "src/app/(main)/api/v1/inbox/conversations/[id]/messages/route.ts": "rpc-only", // canAccessConversationLead() -> visibleLeadsBase() call site
   "src/app/(main)/api/v1/inbox/conversations/[id]/templates/route.ts": "rpc-only", // checkConversationAccess() -> canAccessConversationLead() call site
   "src/app/(main)/api/v1/inbox/conversations/[id]/draft/route.ts": "rpc-only", // canAccessConversationLead() -> visibleLeadsBase() call site
+  "src/app/(main)/api/v1/inbox/conversations/[id]/convert/route.ts": "rpc-only", // canAccessConversationLead() / canOpenLead() -> visibleLeadsBase(); table reads use the service client with tenant_id (EDGEX-307)
   "src/app/(main)/api/v1/inbox/conversations/[id]/attachments/signed-url/route.ts": "rpc-only", // canAccessConversationLead() -> visibleLeadsBase() call site
   "src/app/(main)/api/v1/inbox/conversations/[id]/claim/route.ts": "rpc-only", // canAccessConversationLead() -> visibleLeadsBase() call site (EDGEX-289: a WhatsApp chat the caller can't see can't be accepted)
   "src/app/(main)/api/v1/inbox/conversations/[id]/handover/route.ts": "rpc-only", // canAccessConversationLead() -> visibleLeadsBase() call site (EDGEX-289: same check before handing over)
