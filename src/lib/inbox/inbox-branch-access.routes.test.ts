@@ -141,9 +141,10 @@ it("old inbox alerts are left out of a blocked member's list and unread count", 
 it("a saved read loses its chat points for a blocked member only; the row is unchanged", async () => {
   const points = [{ factIds: ["kind:reply_waiting"] }, { factIds: ["item:reply_waiting:l1"] }, { factIds: ["kind:task_due"] }];
   const f = fakeSupabase({ home_reads: [{ user_id: "u", scope: "me", for_date: "d", points, made_at: "m", refreshes: 0, feedback: null }] });
-  const db = f.db as unknown as ScopedClient;
-  expect((await loadStoredRead(db, "u", "me", "d", true))!.points).toEqual([points[2]]);
-  expect((await loadStoredRead(db, "u", "me", "d", false))!.points).toHaveLength(3);
+  const db = { ...f.db, raw: () => f.db } as unknown as ScopedClient;
+  const who = { userId: "u", tenantId: T };
+  expect((await loadStoredRead(db, who, "me", "d", true))!.points).toEqual([points[2]]);
+  expect((await loadStoredRead(db, who, "me", "d", false))!.points).toHaveLength(3);
   expect(f.tables.home_reads[0].points).toHaveLength(3);
 });
 

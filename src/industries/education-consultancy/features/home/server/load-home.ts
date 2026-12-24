@@ -1,3 +1,6 @@
+import { maskChatCards, maskTaskLeadNames, type PrivacyViewer } from "@/lib/inbox/contact-privacy";
+import { maskAll } from "@/lib/inbox/hidden-values";
+import { isContactDetailName } from "@/lib/inbox/lead-from-conversation";
 import { scopedClient } from "@/lib/supabase/scoped";
 import { resolveUserNames } from "@/lib/supabase/queries";
 import { computeMissingDocuments } from "@/lib/documents/missing";
@@ -144,7 +147,8 @@ interface ConvRow {
 }
 
 /** Conversations on my leads or assigned to me whose last message is inbound. */
-export async function loadMyConversations(db: HomeDb, userId: string, leadNames: Map<string, string>): Promise<HomeConversation[]> {
+export async function loadMyConversations(db: HomeDb, viewer: PrivacyViewer, leadNames: Map<string, string>): Promise<HomeConversation[]> {
+  const { userId } = viewer;
   const cols = "id, lead_id, contact_display_name, contact_phone, last_message_at, last_message_direction, last_message_preview, status, snoozed_until, provider";
   const byId = new Map<string, ConvRow>();
   const mine = await db.from("conversations").select(cols).eq("assigned_to_user_id", userId).eq("last_message_direction", "inbound").neq("status", "closed").limit(200);
@@ -153,12 +157,18 @@ export async function loadMyConversations(db: HomeDb, userId: string, leadNames:
     const { data } = await db.from("conversations").select(cols).in("lead_id", ids).eq("last_message_direction", "inbound").neq("status", "closed").limit(200);
     for (const c of (data ?? []) as unknown as ConvRow[]) byId.set(c.id, c);
   }
-  return [...byId.values()]
-    .filter((c) => c.last_message_at)
+  const rows = [...byId.values()].filter((c) => c.last_message_at);
+  const hidden = await maskChatCards(db.raw(), viewer, rows);
+  // A lead named after its number or email is masked along with the chat.
+  const leadName = (c: (typeof rows)[number]) => {
+    const name = c.lead_id ? leadNames.get(c.lead_id) : null;
+    return name && hidden.has(c) && isContactDetailName(name) ? maskAll(name) : name;
+  };
+  return rows
     .map((c) => ({
       id: c.id,
       leadId: c.lead_id,
-      contactName: (c.lead_id ? leadNames.get(c.lead_id) : null) ?? c.contact_display_name ?? c.contact_phone ?? "Unknown contact",
+      contactName: leadName(c) ?? c.contact_display_name ?? c.contact_phone ?? "Unknown contact",
       lastMessageAt: c.last_message_at as string,
       lastDirection: c.last_message_direction,
       preview: c.last_message_preview,
@@ -169,10 +179,10 @@ export async function loadMyConversations(db: HomeDb, userId: string, leadNames:
 }
 
 /** My open tasks due today or earlier (tenant-local date). */
-export async function loadMyTasks(db: HomeDb, userId: string, today: string): Promise<HomeTask[]> {
+export async function loadMyTasks(db: HomeDb, tenantId: string, userId: string, today: string): Promise<HomeTask[]> {
   const { data } = await db
     .from("tasks")
-    .select("id, title, status, due_date, lead_id, assigned_by_id, created_at, leads(first_name, last_name)")
+    .select("id, title, status, due_date, lead_id, assigned_by_id, created_at, source_conversation_id, leads(first_name, last_name)")
     .eq("assignee_id", userId)
     .neq("status", "done")
     .not("due_date", "is", null)
@@ -181,9 +191,9 @@ export async function loadMyTasks(db: HomeDb, userId: string, today: string): Pr
     .limit(200);
   type Row = {
     id: string; title: string; status: HomeTask["status"]; due_date: string | null; lead_id: string | null;
-    assigned_by_id: string | null; created_at: string; leads: { first_name: string | null; last_name: string | null } | null;
+    assigned_by_id: string | null; created_at: string; source_conversation_id: string | null; leads: { first_name: string | null; last_name: string | null } | null;
   };
-  const rows = (data ?? []) as unknown as Row[];
+  const rows = await maskTaskLeadNames(db.raw, tenantId, (data ?? []) as unknown as Row[]);
   const names = await resolveUserNames(rows.map((r) => r.assigned_by_id).filter((x): x is string => !!x));
   return rows.map((r) => ({
     id: r.id,

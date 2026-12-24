@@ -12,6 +12,8 @@ import {
   apiValidationError,
 } from "@/lib/api/response";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
+import { refreshCallbackTasks } from "@/lib/inbox/ai-reply/callback-task";
+import { alertContactName } from "@/lib/inbox/contact-privacy";
 import { createNotification, NotificationTypes } from "@/lib/notifications";
 import { canAccessConversationLead, canSeeLinkedLead } from "@/lib/inbox/scope";
 import { chatChangeLock, memberCanOpenInbox, mustAccept, ownerOf } from "@/lib/inbox/claim";
@@ -182,10 +184,7 @@ export async function PATCH(
     "assigned_to_user_id" in patch ? (patch.assigned_to_user_id as string | null) : undefined;
   if (newAssignee && newAssignee !== oldAssignee && newAssignee !== auth.userId) {
     const row = data as Record<string, unknown>;
-    const contactName =
-      (row.contact_display_name as string | null) ||
-      (row.contact_phone as string | null) ||
-      "a contact";
+    const contactName = await alertContactName(supabase, auth.tenantId, row.contact_display_name as string | null, row.contact_phone as string | null, "a contact");
     await createNotification({
       tenantId: auth.tenantId,
       userId: newAssignee,
@@ -195,6 +194,8 @@ export async function PATCH(
       link: `/inbox?conversation=${id}`,
     });
   }
+
+  if ("lead_id" in patch) await refreshCallbackTasks(auth.tenantId, id, supabase);
 
   const linkedId = (data as { lead_id?: string | null }).lead_id ?? null;
   const canSeeLead = await canSeeLinkedLead({ user: userClient, service: supabase }, auth, linkedId);

@@ -16,6 +16,7 @@ import { authenticateRequest } from "@/lib/api/auth";
 import { apiUnauthorized, apiForbidden, apiNotFound, apiSuccess, apiError } from "@/lib/api/response";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { canAccessConversationLead } from "@/lib/inbox/scope";
+import { loadChatPrivacy, type PrivacyChat } from "@/lib/inbox/contact-privacy";
 import { getStorageProvider } from "@/lib/storage/provider";
 import { INBOX_MEDIA_BUCKET } from "@/lib/inbox/media";
 
@@ -40,7 +41,7 @@ export async function GET(
 
   const { data: conv } = await supabase
     .from("conversations")
-    .select("id, lead_id, channel_id, provider, status, assignee_type, assigned_to_user_id, meta, inbox_channels(accept_required:meta->accept_required)")
+    .select("id, lead_id, contact_phone, channel_id, provider, status, assignee_type, assigned_to_user_id, meta, inbox_channels(accept_required:meta->accept_required)")
     .eq("id", conversationId)
     .eq("tenant_id", auth.tenantId)
     .maybeSingle();
@@ -55,6 +56,7 @@ export async function GET(
     conv as { channel_id: string | null; status: string | null; assignee_type: string | null; assigned_to_user_id: string | null; meta: unknown }
   );
   if (!canAccess) return apiForbidden();
+  if (!(await loadChatPrivacy(supabase, auth, conv as unknown as PrivacyChat)).canOpenFiles) return apiForbidden();
 
   const { data: msg } = await supabase
     .from("messages")

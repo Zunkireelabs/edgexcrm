@@ -17,7 +17,7 @@ import { resolveInboundRecipients } from "@/lib/inbox/inbound-recipients";
 import { QUICK_INBOUND_ATTEMPTS, aiReplyServerEnabled, readAiReplyConfig } from "@/lib/inbox/ai-reply/config";
 import { dispatchVisitorTurn } from "@/lib/inbox/ai-reply/dispatch";
 import { lagMs, parseProviderTimestamp } from "@/lib/inbox/ai-reply/timing";
-import { updateCallbackTaskContact } from "@/lib/inbox/ai-reply/callback-task";
+import { refreshCallbackTasks, updateCallbackTaskContact } from "@/lib/inbox/ai-reply/callback-task";
 import { isAnonymousVisitorHandle } from "./lead-from-conversation";
 import { ensureWebsiteChatLead, type AutoLeadConversation } from "./website-chat/auto-lead";
 import { websiteChatLeadDeps } from "./website-chat/auto-lead-db";
@@ -341,6 +341,10 @@ async function processOneEvent(
   let convAiAutonomy = "off";
   let convStatus = "open";
 
+  // EDGEX-307: set when an existing chat's contact details or lead change, so its call-back tasks are brought up to date.
+  let contactsChanged = false;
+  let leadBefore: string | null = null;
+
   if (existingConv) {
     const c = existingConv as { id: string; lead_id: string | null; unread_count: number; assigned_to_user_id: string | null; assignee_type: string; ai_autonomy: string };
     convAiAutonomy = c.ai_autonomy;
@@ -354,7 +358,8 @@ async function processOneEvent(
 
     // Website chat: the visitor may share a name, email or WhatsApp number AFTER the first message (the widget asks in the chat). The
     // conversation was created without them, so pick them up from the newest message's sender; never overwrite what is already there.
-    await refreshContactDetails(supabase, p, existingConv as unknown as ContactRow);
+    contactsChanged = await refreshContactDetails(supabase, p, existingConv as unknown as ContactRow);
+    leadBefore = c.lead_id;
 
     // Decision D retry: the conversation existed (created before any lead matched, or
     // before this phone's lead was ever created) but still has no lead_id. Try again on
@@ -438,6 +443,8 @@ async function processOneEvent(
     const leadId = await ensureLeadForConversation(supabase, p.tenant_id, conversationId);
     if (leadId) convLeadId = leadId;
   }
+
+  if (existingConv && (contactsChanged || convLeadId !== leadBefore)) await refreshCallbackTasks(p.tenant_id, conversationId, supabase);
 
   mark("conversation");
 
@@ -874,12 +881,12 @@ export interface ContactRow {
   meta: Record<string, unknown> | null;
 }
 
-/** Fill in a missing phone, name or email from the message's sender. A new phone also refreshes the callback task. Never throws. */
+/** Fill in a missing phone, name or email from the message's sender. A new phone also refreshes the callback task. True if it changed something. Never throws. */
 export async function refreshContactDetails(
   supabase: Awaited<ReturnType<typeof createServiceClient>>,
   p: EventRow["payload"],
   conv: ContactRow
-): Promise<void> {
+): Promise<boolean> {
   try {
     const phone = p.contact_phone?.trim() || null;
     const name = p.contact_display_name?.trim() || null;
@@ -892,7 +899,7 @@ export async function refreshContactDetails(
     if ((email && !conv.meta?.contact_email) || (country && !conv.meta?.contact_country)) {
       patch.meta = { ...(conv.meta ?? {}), ...(email && !conv.meta?.contact_email ? { contact_email: email } : {}), ...(country && !conv.meta?.contact_country ? { contact_country: country } : {}) };
     }
-    if (Object.keys(patch).length === 0) return;
+    if (Object.keys(patch).length === 0) return false;
     const { error } = await supabase.from("conversations").update(patch).eq("id", conv.id).eq("tenant_id", p.tenant_id);
     if (error) throw new Error(error.message);
     if (patch.contact_phone) {
@@ -902,7 +909,9 @@ export async function refreshContactDetails(
         email: (typeof conv.meta?.contact_email === "string" ? (conv.meta.contact_email as string) : null) ?? email,
       });
     }
+    return true;
   } catch (err) {
     logger.warn({ conversationId: conv.id, err: err instanceof Error ? err.message : String(err) }, "Could not refresh the visitor's contact details (non-fatal)");
+    return false;
   }
 }

@@ -1,3 +1,4 @@
+import { maskTaskLeadNames } from "@/lib/inbox/contact-privacy";
 import { NextRequest } from "next/server";
 import { authenticateRequest } from "@/lib/api/auth";
 import { shouldRestrictToSelf } from "@/lib/api/permissions";
@@ -140,5 +141,6 @@ export async function GET(request: NextRequest) {
   const total = count ?? 0;
   log.info({ total, page, pageSize }, "Tasks fetched");
 
-  return apiPaginated(data ?? [], { page, pageSize, total, totalPages: Math.ceil(total / pageSize) });
+  const shown = await maskTaskLeadNames(db.raw, auth.tenantId, (data ?? []) as unknown as Record<string, unknown>[]);
+  return apiPaginated(shown, { page, pageSize, total, totalPages: Math.ceil(total / pageSize) });
 }

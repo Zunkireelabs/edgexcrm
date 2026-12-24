@@ -1,4 +1,6 @@
 import { createNotificationsExcept, NotificationTypes } from "@/lib/notifications";
+import { maskingOn } from "@/lib/inbox/contact-privacy";
+import { maskAll } from "@/lib/inbox/hidden-values";
 import { isTaskEmailEnabled } from "@/lib/email/task-email-gate";
 import {
   sendTaskAssignedEmail,
@@ -55,7 +57,7 @@ function fireEmail(
         actorEmail: ctx.actorEmail || "a teammate",
         tenantName: (tenant as { name: string }).name,
         taskId,
-        taskTitle,
+        taskTitle: (await maskingOn(raw, ctx.tenantId)) ? maskAll(taskTitle) : taskTitle,
         taskPath,
         primaryColor: (tenant as { primary_color: string | null }).primary_color || undefined,
       };
@@ -110,7 +112,7 @@ export function notifyTasksAssignedBatch(
         to,
         actorEmail: ctx.actorEmail || "a teammate",
         tenantName: (tenant as { name: string }).name,
-        titles: opts.titles,
+        titles: (await maskingOn(raw, ctx.tenantId)) ? opts.titles.map(maskAll) : opts.titles,
         link: opts.link,
         primaryColor: (tenant as { primary_color: string | null }).primary_color || undefined,
       });

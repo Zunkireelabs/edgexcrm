@@ -1,3 +1,5 @@
+import { replaceHidden } from "@/lib/inbox/hidden-values";
+
 /**
  * What may never reach a model prompt (EDGEX-87 Part B, D3): phone numbers, email addresses, passport numbers, document
  * links. Names, intake, course, notes and stage are fine. Every Home prompt builder passes its free text through
@@ -18,9 +20,12 @@ const PASSPORT_SHAPE = /\b[A-Z]{1,2}\d{6,8}\b/g;
 // reaches the model as "[phone removed]". Dates are set aside, the strip runs, then they are put back.
 const DATE_LIKE = new RegExp(`(?<![\\w\u0966-\u096F])(?:${D}{4}-${D}{2}-${D}{2}|${D}{1,2}[/.]${D}{1,2}[/.]${D}{2,4})(?![\\w\u0966-\u096F])`, "g");
 
+/** What stripPrivate (or the model copying it) leaves where a phone or email was. */
+export const PLACEHOLDER = /\[(?:(?:phone|email|link|passport) )?removed\]/i;
+
 export function stripPrivate(text: string): string {
   const dates: string[] = [];
-  const shielded = text.replace(DATE_LIKE, (d) => `\u0000${dates.push(d) - 1}\u0000`);
+  const shielded = replaceHidden(text, "[phone removed]", "[email removed]").replace(DATE_LIKE, (d) => `\u0000${dates.push(d) - 1}\u0000`);
   return strip(shielded).replace(/\u0000(\d+)\u0000/g, (_m, i: string) => dates[Number(i)]);
 }
 

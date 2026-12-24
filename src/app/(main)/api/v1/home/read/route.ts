@@ -43,7 +43,7 @@ export async function POST(request: NextRequest) {
 
   const cookieBranch = (await cookies()).get("edgex_branch")?.value ?? null;
   const { scope, home } = await resolveReadScope(auth, tenant.id, cookieBranch);
-  const existing = await loadStoredRead(db, auth.userId, scope, forDate, !canSeeNav(auth.permissions, "/inbox"));
+  const existing = await loadStoredRead(db, auth, scope, forDate, !canSeeNav(auth.permissions, "/inbox"));
 
   if (action === "feedback") {
     if (body.value !== 1 && body.value !== -1) return apiValidationError({ value: ["Must be 1 or -1"] });

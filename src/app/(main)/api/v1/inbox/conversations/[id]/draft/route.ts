@@ -17,6 +17,7 @@ import { HIDDEN_VALUE, HIDDEN_VALUE_MESSAGE } from "@/lib/inbox/hidden-values";
 import { canAccessConversationLead } from "@/lib/inbox/scope";
 import { replyLock } from "@/lib/inbox/claim";
 import { rowAcceptRequired } from "@/lib/inbox/claim-rules";
+import { loadChatPrivacy, type PrivacyChat } from "@/lib/inbox/contact-privacy";
 import { toClientSendResult } from "@/lib/inbox/message-shape";
 
 export async function POST(
@@ -32,7 +33,7 @@ export async function POST(
   // Verify conversation access
   const { data: conv } = await supabase
     .from("conversations")
-    .select("id, tenant_id, lead_id, channel_id, provider, status, assignee_type, assigned_to_user_id, meta, inbox_channels(accept_required:meta->accept_required)")
+    .select("id, tenant_id, lead_id, contact_phone, channel_id, provider, status, assignee_type, assigned_to_user_id, meta, inbox_channels(accept_required:meta->accept_required)")
     .eq("id", id)
     .eq("tenant_id", auth.tenantId)
     .maybeSingle();
@@ -91,5 +92,6 @@ export async function POST(
 
   if (result.error === HIDDEN_VALUE) return apiError(HIDDEN_VALUE, HIDDEN_VALUE_MESSAGE, 422);
 
-  return apiSuccess(toClientSendResult(result));
+  const hideError = !!result.error && !(await loadChatPrivacy(supabase, auth, conv as unknown as PrivacyChat)).fullDetails;
+  return apiSuccess(toClientSendResult(result, hideError));
 }

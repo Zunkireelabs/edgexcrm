@@ -226,6 +226,8 @@ jobs:
             src/lib/inbox/whatsapp-ai.db.test.ts \
             src/lib/inbox/chat-signals.db.test.ts \
             src/lib/inbox/convert.db.test.ts \
+            src/lib/inbox/contact-privacy.db.test.ts \
+            src/lib/inbox/callback-sweep.db.test.ts \
             src/lib/leads/merge-conversations.db.test.ts
 
       - name: Stop local Supabase

@@ -15,7 +15,9 @@ export type NeedsAction =
   /** Clear the call-back reminders older than 2 weeks (confirm shows `count`). */
   | { type: "clear_stale"; label: string; count: number }
   /** Auto-assignment FYI: put these decisions' leads back to unassigned. */
-  | { type: "undo_assignment"; label: string; decisionIds: string[] };
+  | { type: "undo_assignment"; label: string; decisionIds: string[] }
+  /** Call-back tasks nobody has: opens the list (oldest first), each linking to its task. */
+  | { type: "callbacks"; label: string; count: number; items: Array<{ id: string; title: string; ago: string }> };
 
 export interface NeedsYouRow {
   key: string;
@@ -361,4 +363,22 @@ export function formerHolderHref(holderIds: string[], activeListIds: string[]): 
     ],
   };
   return `/leads?${new URLSearchParams({ f: encodeFilterTree(tree) }).toString()}`;
+}
+
+/**
+ * EDGEX-307: call-backs with nobody to make them. No task list shows a task nobody has, so this is where owners and admins
+ * find them. No names in the row's own text: Orca's business read is built from it.
+ */
+export function unassignedCallbacksRow(count: number, tasks: Array<{ id: string; title: string; createdAt: string }>, now: Date): NeedsYouRow | null {
+  if (count <= 0) return null;
+  const items = tasks.map((t) => ({ id: t.id, title: t.title, ago: `${shortWait((now.getTime() - Date.parse(t.createdAt)) / 60_000)} ago` }));
+  return {
+    key: "unassigned_callbacks",
+    tone: "bad",
+    icon: "phone-x",
+    title: `${count} call-back${count === 1 ? " needs" : "s need"} someone`,
+    chip: null,
+    why: "No counselor is assigned. Call them, or assign the lead and the task.",
+    actions: [{ type: "callbacks", label: "See them", count, items }],
+  };
 }

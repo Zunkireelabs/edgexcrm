@@ -16,6 +16,7 @@ import { dispatchVisitorTurn, type VisitorTurn } from "./dispatch";
 import { runProactiveHandoff } from "./handoff";
 import { realHandoffDeps } from "./handoff-deps";
 import { aiReplyPending } from "./scheduler";
+import { sweepCallbackTasks } from "@/lib/inbox/ai-reply/callback-task";
 import { sweepPersonRequests } from "@/lib/inbox/whatsapp-person-request";
 import { stopWhatsappAiWhereNotCovered, sweepWhatsappAi } from "@/lib/inbox/whatsapp-ai";
 
@@ -252,6 +253,7 @@ export function startAiReplySweeper(): boolean {
     // WhatsApp's "nobody accepted in five minutes" rides the same timer, for every company; the website steps are untouched.
     void sweepOnce(Date.now(), (db) => {
       void sweepPersonRequests(Date.now(), db);
+      void sweepCallbackTasks(db); // EDGEX-307: a call-back whose lead got a counselor later
       void sweepWhatsappAi(Date.now(), db as Parameters<typeof sweepWhatsappAi>[1]);
       // EDGEX-292: runs with the server switch off too, so a stopped AI never leaves chats saying "AI replying"
       void stopWhatsappAiWhereNotCovered(db as Parameters<typeof stopWhatsappAiWhereNotCovered>[0]);

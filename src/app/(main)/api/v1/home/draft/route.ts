@@ -2,6 +2,10 @@ import { NextRequest } from "next/server";
 import { logger } from "@/lib/logger";
 import { authenticateRequest } from "@/lib/api/auth";
 import { canSeeNav } from "@/lib/api/permissions";
+import { maskingOn } from "@/lib/inbox/contact-privacy";
+import { containsHiddenValue, hasContactDetails } from "@/lib/inbox/hidden-values";
+import { isOwnerOrAdmin } from "@/lib/roles";
+import { PLACEHOLDER } from "@/industries/education-consultancy/features/home/ai/privacy";
 import { apiForbidden, apiNotFound, apiSuccess, apiUnauthorized, apiValidationError } from "@/lib/api/response";
 import { getCurrentUserTenant } from "@/lib/supabase/queries";
 import { getCachedUser } from "@/lib/supabase/server";
@@ -77,7 +81,14 @@ export async function POST(request: NextRequest) {
     const { data: kept } = await db0.from("ai_drafts").select("id, draft_text, channel, proposed, records_read").eq("user_id", auth.userId).eq("lead_id", leadId).eq("surface", "home_batch").is("outcome", null).gte("created_at", since).not("draft_text", "is", null).order("created_at", { ascending: false }).limit(1);
     const k = ((kept ?? []) as unknown as Array<{ id: string; draft_text: string; channel: DraftChannel | null; proposed: { why?: string; subject?: string | null; followUp?: { title: string; dueDate: string } } | null; records_read?: unknown }>)[0];
     const fromChat = !!k && !canSeeNav(auth.permissions, "/inbox") && readChatMessages(k.records_read); // EDGEX-306
-    if (k && !fromChat && k.channel && channels.includes(k.channel) && k.proposed?.why) {
+    // EDGEX-307: with masking on, a kept draft holding contact details isn't reused (never edited: it stays as saved).
+    let holdsDetails = false;
+    if (k && (await maskingOn(db0.raw(), auth.tenantId))) {
+      const texts = [k.draft_text, k.proposed?.subject, k.proposed?.why, k.proposed?.followUp?.title].map((t) => t ?? "");
+      const fullDetails = isOwnerOrAdmin(auth.role) || lead.assigned_to === auth.userId;
+      holdsDetails = texts.some((t) => PLACEHOLDER.test(t) || containsHiddenValue(t) || (!fullDetails && hasContactDetails(t)));
+    }
+    if (k && !fromChat && !holdsDetails && k.channel && channels.includes(k.channel) && k.proposed?.why) {
       return apiSuccess({ ai: true, ...base, channel: k.channel, draft: { id: k.id, text: k.draft_text, subject: k.channel === "email" ? k.proposed.subject ?? "Following up" : null, why: k.proposed.why, followUp: k.proposed.followUp ?? { title: "Check back", dueDate: addDaysStr(localDate(now, tz), 3) }, kept: true } });
     }
   }

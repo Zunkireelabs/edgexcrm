@@ -4,6 +4,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { canAccessPipeline, type ResolvedPermissions } from "@/lib/api/permissions";
 import { showStuckAsUnassigned } from "@/lib/inbox/claim";
+import { chatPrivacy, maskingOn } from "@/lib/inbox/contact-privacy";
+import { maskAll, maskCut, maskEmail, maskPhone } from "@/lib/inbox/hidden-values";
+import { isContactDetailName } from "@/lib/inbox/lead-from-conversation";
 import { attachLeadStages } from "@/lib/inbox/lead-stage";
 import { canSeeLinkedLead, type InboxScopeAuth, type InboxScopeClients } from "@/lib/inbox/scope";
 import { logger } from "@/lib/logger";
@@ -22,10 +25,12 @@ interface LinkedLead {
   phone: string | null;
   email: string | null;
   pipeline_id: string | null;
+  assigned_to: string | null;
 }
 
 export interface ChatViewer {
   tenantId: string;
+  userId: string;
   role: string;
   permissions: ResolvedPermissions;
 }
@@ -76,11 +81,41 @@ function pick(row: Row) {
   };
 }
 
+const text = (v: unknown, mask: (s: string) => string) => (typeof v === "string" && v ? mask(v) : v);
+
+/** A picked chat row for someone without full details. */
+function maskChat(chat: ReturnType<typeof pick>) {
+  return {
+    ...chat,
+    contact_display_name: text(chat.contact_display_name, maskAll),
+    contact_phone: text(chat.contact_phone, maskPhone),
+    last_message_preview: text(chat.last_message_preview, (s) => maskCut(s, 200)),
+    meta: { ...chat.meta, ...(chat.meta.contact_email !== undefined && { contact_email: text(chat.meta.contact_email, maskEmail) }) },
+    contacts_hidden: true,
+  };
+}
+
+function clientLead(lead: LinkedLead, fullDetails: boolean) {
+  const { id, first_name, last_name, phone, email } = lead;
+  if (fullDetails) return { id, first_name, last_name, phone, email };
+  // Some leads are named after their number or email. Join first: "+977 9841234567" is split over both.
+  const name = [first_name, last_name].filter(Boolean).join(" ");
+  const hideName = isContactDetailName(name);
+  return {
+    id,
+    first_name: hideName ? maskAll(name) : first_name,
+    last_name: hideName ? null : last_name,
+    phone: text(phone, maskPhone),
+    email: text(email, maskEmail),
+  };
+}
+
 /**
  * `visibleLeadIds` is who the viewer's lead scope lets them open (null = every lead). A lead they can't open is sent as
  * `linked` with no details; a deleted or merged lead counts as no lead.
  */
 export async function toClientConversations(db: Db, viewer: ChatViewer, rows: Row[], visibleLeadIds: string[] | null) {
+  const masking = await maskingOn(db, viewer.tenantId);
   const shown = await showStuckAsUnassigned(db, viewer.tenantId, rows);
   const staged = await attachLeadStages(shown, { db, tenantId: viewer.tenantId, role: viewer.role, visibleLeadIds });
 
@@ -90,7 +125,7 @@ export async function toClientConversations(db: Db, viewer: ChatViewer, rows: Ro
   if (leadIds.length > 0) {
     const { data, error } = await db
       .from("leads")
-      .select("id, first_name, last_name, phone, email, pipeline_id")
+      .select("id, first_name, last_name, phone, email, pipeline_id, assigned_to")
       .eq("tenant_id", viewer.tenantId)
       .is("deleted_at", null)
       .in("id", leadIds);
@@ -108,11 +143,13 @@ export async function toClientConversations(db: Db, viewer: ChatViewer, rows: Ro
     const linked = !!lead || (!!leadId && unreadable);
     const open = !!lead && (!visible || visible.has(lead.id)) && mayOpenPipeline(viewer.permissions, lead.pipeline_id);
     const stage = (row as Row).lead_stage;
+    const { fullDetails } = chatPrivacy(masking, viewer, row as { assignee_type: string | null; assigned_to_user_id: string | null }, lead);
+    const chat = pick(row);
     return {
-      ...pick(row),
+      ...(fullDetails ? chat : maskChat(chat)),
       linked,
       lead_id: !linked ? null : open ? leadId : HIDDEN_LEAD_ID,
-      leads: open ? { id: lead.id, first_name: lead.first_name, last_name: lead.last_name, phone: lead.phone, email: lead.email } : null,
+      leads: open ? clientLead(lead, fullDetails) : null,
       ...(linked && stage !== undefined && { lead_stage: open ? stage : { name: null, slug: null, color: null } }),
     };
   });

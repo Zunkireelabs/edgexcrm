@@ -220,6 +220,10 @@ export function ConversationList({
 
       {/* List */}
       <div className="flex-1 overflow-y-auto px-2 pb-3">
+        {/* Masked rows can't be found by number: say so, rather than look like there's no such chat. */}
+        {filtered.length === 0 && (query.match(/[0-9\u0966-\u096F]/g)?.length ?? 0) >= 3 && shownConversations.some((c) => c.contacts_hidden) && (
+          <p className="px-3 pt-3 text-center text-[12px] text-ds-muted">Phone numbers are hidden. Try the student&apos;s name.</p>
+        )}
         {filtered.length === 0 ? (
           isFiltering ? (
             <EmptyState

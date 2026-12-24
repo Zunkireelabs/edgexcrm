@@ -6,6 +6,8 @@
 //  - an anonymous visitor has a generated handle like "dawn-night-642" instead of a name.
 // WhatsApp and other providers keep their previous behaviour: name split + phone only.
 
+import { asciiDigits } from "./hidden-values";
+
 export interface ConversationForLead {
   provider: string;
   contact_display_name: string | null;
@@ -51,10 +53,6 @@ export function isContactDetailName(name: string | null | undefined): boolean {
 }
 
 const NO_NAME_FIRST_NAMES: Record<string, string> = { chatwoot: ANONYMOUS_VISITOR_FIRST_NAME, whatsapp: "WhatsApp student" };
-
-function asciiDigits(s: string): string {
-  return s.replace(/[\u0966-\u096F]/g, (d) => String(d.charCodeAt(0) - 0x0966));
-}
 
 export function buildLeadFromConversation(conversation: ConversationForLead): LeadFieldsFromConversation {
   const isWebChat = conversation.provider === "chatwoot";

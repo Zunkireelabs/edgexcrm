@@ -37,6 +37,8 @@ interface Attachment {
   mime_type: string | null;
   size?: number;
   error?: string;
+  /** The server withheld the path: this viewer may not open files. */
+  hidden?: boolean;
 }
 
 interface MessageThreadProps {
@@ -85,6 +87,15 @@ function AttachmentView({ conversationId, messageId, attachment }: { conversatio
           {attachment.error === "not sent" ? "File not sent" : "Attachment failed to load"}
           {attachment.filename ? `: ${attachment.filename}` : ""}
         </span>
+      </div>
+    );
+  }
+
+  if (attachment.hidden) {
+    return (
+      <div className="flex items-center gap-2 rounded-lg border px-3 py-2 text-xs text-muted-foreground max-w-[220px]">
+        <FileTextIcon className="w-4 h-4 shrink-0" />
+        <span className="truncate">File hidden{attachment.filename ? `: ${attachment.filename}` : ""}</span>
       </div>
     );
   }
