@@ -54,6 +54,9 @@ import { GET as attachmentRoute } from "@/app/(main)/api/v1/inbox/conversations/
 import { POST as claimRoute } from "@/app/(main)/api/v1/inbox/conversations/[id]/claim/route";
 import { POST as handoverRoute } from "@/app/(main)/api/v1/inbox/conversations/[id]/handover/route";
 import { GET as popupRoute } from "@/app/(main)/api/v1/inbox/pending-claims/route";
+import { POST as convertRoute } from "@/app/(main)/api/v1/inbox/conversations/[id]/convert/route";
+import { POST as giveBackRoute } from "@/app/(main)/api/v1/inbox/conversations/[id]/give-back/route";
+import { resolveInboundRecipients } from "@/lib/inbox/inbound-recipients";
 import InboxPage from "@/app/(main)/(dashboard)/inbox/page";
 import { sendMessage } from "@/lib/inbox/send-message";
 
@@ -310,5 +313,106 @@ describe("switch off: as it was before", () => {
   it("someone who can see the lead still sees the chat", async () => {
     as(RAM, "staff" as UserRole);
     expect((await chatRoute(req(), p("off-waiting"))).status).toBe(200);
+  });
+});
+
+// EDGEX-308: the tenant's "everyone with the Inbox sees every WhatsApp chat" setting.
+describe("every WhatsApp chat setting", () => {
+  const EVERY = ["waiting", "waiting-no-lead", "mine", "theirs", "ordinary", "ordinary-no-lead", "closed-waiting"];
+  const set = (tenant: Record<string, unknown> | null) => {
+    db.tables.tenants = tenant ? [{ id: T, ...tenant }] : [];
+  };
+  const turnOn = () => set({ inbox_mask_contacts: true, inbox_all_whatsapp: true });
+  const listed = async () => ((await (await listRoute(req("http://t/x?status=all&limit=100"))).json()).data as { id: string }[]).map((c) => c.id).sort();
+  const onPage = async () => {
+    const el = (await InboxPage()) as { props: { children: { props: { initialConversations: { id: string }[] } } } };
+    return el.props.children.props.initialConversations.map((c) => c.id).sort();
+  };
+  const open = EVERY.filter((id) => id !== "closed-waiting");
+
+  it("on: list, page, chat and messages open every chat on a must-accept channel, and nothing else", async () => {
+    turnOn();
+    expect(await listed()).toEqual([...EVERY].sort());
+    expect(await onPage()).toEqual([...open].sort());
+    for (const id of ALL) {
+      const may = EVERY.includes(id);
+      for (const route of [chatRoute, messagesRoute, templatesRoute]) {
+        const res = await route(req(), p(id));
+        if (may) expect(res.status, id).toBe(200);
+        else expect([403, 404], id).toContain(res.status);
+      }
+    }
+  });
+
+  it.each([
+    ["off", { inbox_mask_contacts: true, inbox_all_whatsapp: false }],
+    ["on with masking off", { inbox_mask_contacts: false, inbox_all_whatsapp: true }],
+    ["on with the tenant row missing", null],
+  ])("%s: as before", async (_name, tenant) => {
+    set(tenant);
+    expect(await listed()).toEqual([...MAY].sort());
+    expect((await chatRoute(req(), p("theirs"))).status).toBe(403);
+    expect((await messagesRoute(req(), p("ordinary"))).status).toBe(403);
+  });
+
+  it.each([
+    ["branch", { inboxBlocked: true }],
+    ["position", { allowedNavKeys: new Set(["/leads"]) }],
+  ])("on, but the person's %s blocks the Inbox: nothing", async (_name, blocked) => {
+    turnOn();
+    const auth = state.auth as AuthContext;
+    state.auth = { ...auth, permissions: { ...auth.permissions, ...blocked } };
+    expect(await listed()).toEqual([]);
+    expect((await chatRoute(req(), p("theirs"))).status).toBe(403);
+    expect((await messagesRoute(req(), p("ordinary"))).status).toBe(403);
+  });
+
+  it.each(["theirs", "ordinary"])("on: a reader of %s sees masked details and no lead, and can change nothing", async (id) => {
+    turnOn();
+    const row = db.tables.conversations.find((c) => c.id === id)!;
+    row.leads = { id: "lead-of-ram", first_name: "Secret", email: "s@x.co", phone: "123" };
+    const before = { ...row };
+
+    const { data } = await (await chatRoute(req(), p(id))).json();
+    expect(data).toMatchObject({ leads: null, lead_id: null });
+    expect(JSON.stringify(data)).not.toContain("9800000000");
+
+    const refused = [
+      await replyRoute(req("http://t/x", { content: "hi" }), p(id)),
+      await draftRoute(req("http://t/x", { draft_message_id: `draft-${id}` }), p(id)),
+      await convertRoute(req("http://t/x", {}), p(id)),
+      await patchRoute(req("http://t/x", { status: "closed" }), p(id)),
+      await giveBackRoute(req("http://t/x", {}), p(id)),
+      await attachmentRoute(req(`http://t/x?messageId=file-${id}&path=${encodeURIComponent(`p/${id}.jpg`)}`), p(id)),
+    ];
+    expect(refused.map((r) => r.status)).toEqual(refused.map(() => 403));
+    const handover = await handoverRoute(req("http://t/x", { to_user_id: NISHA }), p(id));
+    expect(handover.status).toBe(id === "theirs" ? 403 : 409);
+    expect(sendMessage).not.toHaveBeenCalled();
+    expect(row).toEqual(before);
+  });
+
+  it("on: a chat nobody holds can be accepted, which gives its files; a held one says who has it", async () => {
+    turnOn();
+    expect((await claimRoute(req(), p("ordinary"))).status).toBe(200);
+    const file = await attachmentRoute(req(`http://t/x?messageId=file-ordinary&path=${encodeURIComponent("p/ordinary.jpg")}`), p("ordinary"));
+    expect(file.status).toBe(200);
+    expect((await claimRoute(req(), p("theirs"))).status).toBe(409);
+  });
+
+  it("the pop-up and the alerts reach the same people with the setting on and off", async () => {
+    const told = async () => ({
+      popup: ((await (await popupRoute()).json()).data as { id: string }[]).map((c) => c.id).sort(),
+      alerts: await Promise.all(
+        db.tables.conversations.filter((c) => c.tenant_id === T).map((c) =>
+          resolveInboundRecipients(state.db as never, {
+            tenantId: T, provider: "whatsapp", assigneeType: c.assignee_type as string, assignedToUserId: c.assigned_to_user_id as string | null, leadId: c.lead_id as string | null,
+          }),
+        ),
+      ),
+    });
+    const off = await told();
+    turnOn();
+    expect(await told()).toEqual(off);
   });
 });
