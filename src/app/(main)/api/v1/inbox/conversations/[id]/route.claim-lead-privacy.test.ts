@@ -63,7 +63,7 @@ describe("GET /inbox/conversations/[id] — linked lead privacy", () => {
     const data = (await res.json()).data;
     expect(data.contact_display_name).toBe("Ram Sharma"); // the chat itself is readable
     expect(data.leads).toBeNull(); // the lead's name / email / phone are not
-    expect(data).toMatchObject({ linked: true, lead_id: "hidden", meta: { contact_email: "a@b.com" } });
+    expect(data).toMatchObject({ linked: true, lead_id: null, meta: { contact_email: "a@b.com" } });
     expect(data).not.toHaveProperty("external_contact_id");
     expect(JSON.stringify(data)).not.toContain("secret");
     expect(JSON.stringify(data)).not.toContain("ram@lead.com");
@@ -86,7 +86,7 @@ describe("GET /inbox/conversations/[id] — linked lead privacy", () => {
     const auth = counsellor();
     authMock.mockResolvedValue({ ...auth, permissions: { ...auth.permissions, pipelineAccess: { ids: new Set(["other"]) } } });
     const data = (await (await call()).json()).data;
-    expect(data).toMatchObject({ linked: true, lead_id: "hidden", leads: null });
+    expect(data).toMatchObject({ linked: true, lead_id: null, leads: null });
   });
 
   it("a chat with no linked lead is returned as is", async () => {

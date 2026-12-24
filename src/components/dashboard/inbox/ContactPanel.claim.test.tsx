@@ -75,7 +75,7 @@ describe("ContactPanel: who may turn a chat into a lead, and linked leads that a
     expect(screen.getByRole("button", { name: /Convert to lead/ })).toBeInTheDocument();
   });
   it("a chat linked to a lead the viewer can't open says so, and NEVER offers to create a duplicate", async () => {
-    const { container } = panel(conv({ lead_id: "hidden", linked: true, leads: null }), true);
+    const { container } = panel(conv({ lead_id: null, linked: true, leads: null }), true);
     await waitFor(() => expect(container.querySelector("[data-linked-hidden]")).toHaveTextContent("Linked to a lead owned by someone else"));
     expect(screen.queryByRole("button", { name: /Convert to lead/ })).toBeNull();
   });

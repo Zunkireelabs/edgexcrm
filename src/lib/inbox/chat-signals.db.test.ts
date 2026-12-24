@@ -1,4 +1,5 @@
-// DB-backed (same pattern as whatsapp-ai.db.test.ts): the signal table's access rules and triggers (migration 307).
+// DB-backed (same pattern as whatsapp-ai.db.test.ts): the signal table's access rules and triggers (migration 307),
+// and no direct access to `messages` for browser logins (migration 309).
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { execFileSync } from "node:child_process";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
@@ -136,6 +137,37 @@ describe("inbox_chat_signals on the real database", () => {
   it("is in the live feed", (ctx) => {
     if (!available) return ctx.skip();
     expect(sql("SELECT count(*) FROM pg_publication_tables WHERE pubname='supabase_realtime' AND schemaname='public' AND tablename='inbox_chat_signals'")).toBe("1");
+  });
+
+  it("a member, admin or owner can't read or write messages directly, and neither can anon", async (ctx) => {
+    if (!available) return ctx.skip();
+    const id = await addMessage(tenantId);
+    const chat = chats[tenantId];
+    const read = () => member.from("messages").select("id").eq("id", id);
+    expect((await read()).error?.code).toBe("42501");
+    const ins = await member.from("messages").insert({ tenant_id: tenantId, conversation_id: chat.id, channel_id: chat.channel, direction: "outbound", author_type: "user", content_text: "x", status: "queued" });
+    expect(ins.error?.code).toBe("42501");
+    expect((await member.from("messages").update({ content_text: "x" }).eq("id", id)).error?.code).toBe("42501");
+    expect((await member.from("messages").delete().eq("id", id)).error?.code).toBe("42501");
+    const setRole = async (role: string) => {
+      const { error } = await db.from("tenant_users").update({ role }).eq("user_id", userId);
+      if (error) throw new Error(error.message);
+    };
+    try {
+      for (const role of ["admin", "owner"]) {
+        await setRole(role);
+        expect((await read()).error?.code).toBe("42501");
+      }
+    } finally {
+      await setRole("viewer");
+    }
+    const anon = await createClient(API_URL, ANON_KEY, options).from("messages").select("id");
+    expect(anon.error?.code).toBe("42501");
+  });
+
+  it("messages is not in the live feed", (ctx) => {
+    if (!available) return ctx.skip();
+    expect(sql("SELECT count(*) FROM pg_publication_tables WHERE pubname='supabase_realtime' AND schemaname='public' AND tablename='messages'")).toBe("0");
   });
 
   it("a failing trigger never stops a message being saved", (ctx) => {
