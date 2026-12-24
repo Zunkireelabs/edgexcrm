@@ -311,3 +311,65 @@ describe("POST /messages — a draft from another chat (EDGEX-307)", () => {
     expect(sendMessageMock).not.toHaveBeenCalled();
   });
 });
+
+// EDGEX-308: while every Inbox user may read these chats, only the person handling one clears it and sends blue ticks.
+describe("GET /messages — reading is not answering (every-WhatsApp-chat setting)", () => {
+  const RAM = "u-ram";
+  function setup(chat: Row, tenant: Row = { inbox_mask_contacts: true, inbox_all_whatsapp: true }, fail?: Parameters<typeof fakeSupabase>[1]) {
+    seed((chat.provider as string) ?? "whatsapp");
+    const tables = fake.tables;
+    Object.assign(tables.conversations[0], { inbox_channels: { accept_required: true } }, chat);
+    tables.tenants = [{ id: "t1", ...tenant }];
+    fake = fakeSupabase(tables, fail);
+  }
+  const held = (by: string) => ({ assignee_type: "human", assigned_to_user_id: by });
+  const unread = () => fake.tables.conversations[0].unread_count;
+  async function expectCleared(cleared: boolean) {
+    expect((await get()).status).toBe(200);
+    expect(unread()).toBe(cleared ? 0 : 2);
+    expect(afterMock).toHaveBeenCalledTimes(cleared ? 1 : 0);
+  }
+
+  it("the handler opens it: cleared, ticks sent", async () => {
+    setup(held("u1"));
+    await expectCleared(true);
+  });
+  it.each(["staff", "admin", "owner"])("someone else's chat, opened by %s: left unread, no ticks", async (role) => {
+    authMock.mockResolvedValue({ ...AUTH, role });
+    setup(held(RAM));
+    await expectCleared(false);
+  });
+  it.each([
+    ["nobody is handling it", { assignee_type: "unassigned" }],
+    ["the AI is handling it", { assignee_type: "ai" }],
+    ["its handler was deleted", { assignee_type: "human", assigned_to_user_id: null }],
+  ])("%s: left unread, no ticks", async (_name, chat) => {
+    setup(chat);
+    await expectCleared(false);
+  });
+  it("handed over between the read and the update: the new handler's count stays", async () => {
+    setup(held("u1"), undefined, {
+      fail: (c) => {
+        if (c.table === "conversations" && c.op === "update") fake.tables.conversations[0].assigned_to_user_id = RAM;
+        return null;
+      },
+    });
+    await expectCleared(false);
+  });
+  it("a website chat: as before", async () => {
+    setup({ provider: "chatwoot", ...held(RAM) });
+    expect((await get()).status).toBe(200);
+    expect(unread()).toBe(0);
+  });
+  it("a channel without must-accept: as before", async () => {
+    setup({ inbox_channels: {}, ...held(RAM) });
+    await expectCleared(true);
+  });
+  it.each([
+    ["setting off", { inbox_mask_contacts: true, inbox_all_whatsapp: false }],
+    ["masking off", { inbox_mask_contacts: false, inbox_all_whatsapp: true }],
+  ])("%s: as before", async (_name, tenant) => {
+    setup(held(RAM), tenant);
+    await expectCleared(true);
+  });
+});

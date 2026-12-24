@@ -28,7 +28,8 @@ import { loadConversationTemplates } from "@/lib/inbox/whatsapp-templates-server
 import { validateParams, renderText, buildTemplateContent } from "@/lib/inbox/whatsapp-templates";
 import type { TemplateContent } from "@/lib/inbox/adapters/types";
 import { replyLock } from "@/lib/inbox/claim";
-import { loadChatPrivacy, messageHiding } from "@/lib/inbox/contact-privacy";
+import { ownerOf } from "@/lib/inbox/claim-rules";
+import { allWhatsappVisible, loadChatPrivacy, messageHiding } from "@/lib/inbox/contact-privacy";
 import { maskAll } from "@/lib/inbox/hidden-values";
 import { MESSAGE_COLUMNS, toClientMessage, toClientSendResult } from "@/lib/inbox/message-shape";
 
@@ -74,14 +75,21 @@ export async function GET(
   const data = newestFirst ? [...newestFirst].reverse() : newestFirst;
   if (error) return apiSuccess([]);
 
+  // EDGEX-308: while every Inbox user may read these chats, reading must not look like answering. Only the person
+  // handling one clears its unread count and sends the blue ticks, owners and admins included.
+  const readersOnly =
+    access.conv.provider === "whatsapp" && access.conv.accept_required && (await allWhatsappVisible(supabase, auth.tenantId));
+
   // Reset unread count when messages are fetched. Only a real reset (there was something unread) returns a row.
-  const { data: wasUnread } = await supabase
+  let reset = supabase
     .from("conversations")
     .update({ unread_count: 0 })
     .eq("id", id)
     .eq("tenant_id", auth.tenantId)
-    .gt("unread_count", 0)
-    .select("id");
+    .gt("unread_count", 0);
+  // In the update itself, so a hand-over at this moment can't clear the new handler's count.
+  if (readersOnly) reset = reset.eq("assignee_type", "human").eq("assigned_to_user_id", auth.userId);
+  const { data: wasUnread } = !readersOnly || ownerOf(access.conv) === auth.userId ? await reset.select("id") : { data: null };
 
   // WhatsApp: tell the student their latest message was read (blue ticks), once per batch of unread messages,
   // never on the 12 s background refreshes. After the response, best-effort.
