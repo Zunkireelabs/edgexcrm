@@ -59,10 +59,17 @@ export async function resolveInboundRecipients(
         .select("assigned_to")
         .eq("id", input.leadId)
         .eq("tenant_id", input.tenantId)
+        .is("deleted_at", null) // a deleted or merged lead counts as no lead
         .maybeSingle();
       const assignedTo = (leadRow as { assigned_to?: string | null } | null)?.assigned_to;
       if (assignedTo) recipients.add(assignedTo);
     }
+  }
+
+  // EDGEX-306: nobody who can't open the Inbox gets the message text, the assignee and the lead's counsellor included.
+  if (recipients.size > 0) {
+    const allowed = new Set(await listInboxMemberIds(db, input.tenantId));
+    for (const id of recipients) if (!allowed.has(id)) recipients.delete(id);
   }
 
   if (recipients.size === 0) {

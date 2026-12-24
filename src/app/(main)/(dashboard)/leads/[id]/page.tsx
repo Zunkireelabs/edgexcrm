@@ -1,3 +1,4 @@
+import { isFrontDesk } from "@/industries/_shared/features/check-in/front-desk";
 import { redirect, notFound } from "next/navigation";
 import {
   getCurrentUserTenant,
@@ -303,6 +304,7 @@ export default async function LeadDetailPage({
   if (tenantData.tenant.industry_id === "education_consultancy") {
     return (
       <LeadDetailEdu
+        frontDesk={isFrontDesk(tenantData.permissions.baseTier, tenantData.positionSlug)}
         key={lead.id}
         lead={lead}
         memberNames={memberNames}

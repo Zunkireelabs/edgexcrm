@@ -1,8 +1,9 @@
+import { maskAlerts, maskChatCards, maskTaskLeadNames } from "@/lib/inbox/contact-privacy";
 import { cache } from "react";
 import { createClient, createServiceClient, getCachedUser } from "./server";
 import { scopedClientForTenant } from "./scoped";
 import type { Lead, LeadList, LeadNote, LeadChecklist, Tenant, FormConfig, PipelineStage, Pipeline, PipelineWithCounts, TaskStatus, TaskPriority, Branch, ImportSourceReconciliationRow } from "@/types/database";
-import { resolvePermissions, normalizeRole, positionPermissionsFromEmbed, type ResolvedPermissions, type PositionPermissions } from "@/lib/api/permissions";
+import { resolvePermissions, isInboxBlockedByBranch, type BranchInboxRow, normalizeRole, positionPermissionsFromEmbed, type ResolvedPermissions, type PositionPermissions } from "@/lib/api/permissions";
 import { resolveEntitlements, type Entitlements } from "@/lib/api/entitlements";
 import { branchMemberIds, getLeadMembership } from "@/lib/leads/branch-membership";
 import { isLeadCollaborator } from "@/lib/leads/collaborators";
@@ -33,7 +34,7 @@ export const getCurrentUserTenant = cache(async (): Promise<{
 
   const { data: membership } = await supabase
     .from("tenant_users")
-    .select("tenant_id, role, position_id, branch_id, suspended_at, positions(permissions, name, slug), tenants(*)")
+    .select("tenant_id, role, position_id, branch_id, suspended_at, positions(permissions, name, slug), tenants(*, branches!branches_tenant_id_fkey(id, inbox_enabled))")
     .eq("user_id", user.id)
     .single();
 
@@ -56,20 +57,23 @@ export const getCurrentUserTenant = cache(async (): Promise<{
     ? membership.positions[0] ?? null
     : membership.positions;
   const normalizedRole = normalizeRole(membership.role as string);
+  // EDGEX-306: the branch rows are only for the permission; they don't travel on the tenant object to the browser.
+  const { branches: inboxBranches, ...tenantRow } = tenant as Tenant & { branches?: BranchInboxRow[] };
   const permissions = resolvePermissions(
     normalizedRole,
     (positionEmbed?.permissions ?? null) as PositionPermissions | null,
+    isInboxBlockedByBranch((membership.branch_id as string | null) ?? null, inboxBranches),
   );
 
   return {
-    tenant: tenant as Tenant,
+    tenant: tenantRow as Tenant,
     role: normalizedRole,
     userId: user.id,
     positionId: (membership.position_id as string | null) ?? null,
     positionName: (positionEmbed?.name ?? null) as string | null,
     positionSlug: (positionEmbed?.slug ?? null) as string | null,
     permissions,
-    entitlements: resolveEntitlements(tenant as Tenant),
+    entitlements: resolveEntitlements(tenantRow as Tenant),
     branchId: (membership.branch_id as string | null) ?? null,
   };
 });
@@ -1027,7 +1031,7 @@ export async function getMyTasks(tenantId: string, userId: string): Promise<MyTa
 
   if (error) return { open: [], done: [] };
 
-  const rawTasks = (data ?? []) as unknown as Omit<PersonalTask, "assigned_by_name">[];
+  const rawTasks = await maskTaskLeadNames(() => supabase, tenantId, (data ?? []) as unknown as Omit<PersonalTask, "assigned_by_name">[]);
   const nameMap = await resolveUserNames(rawTasks.map((t) => t.assigned_by_id).filter((id): id is string => !!id));
   const tasks: PersonalTask[] = rawTasks.map((t) => ({
     ...t,
@@ -1113,18 +1117,22 @@ export interface RecentNotification {
 export async function getRecentNotifications(
   tenantId: string,
   userId: string,
+  /** EDGEX-306: inbox alerts carry message text, so a member who can't open the Inbox doesn't get them. */
+  hideInbox: boolean,
 ): Promise<RecentNotification[]> {
   const supabase = await createServiceClient();
-  const { data, error } = await supabase
+  let query = supabase
     .from("notifications")
     .select("id, type, title, message, link, read_at, created_at")
     .eq("tenant_id", tenantId)
-    .eq("user_id", userId)
+    .eq("user_id", userId);
+  if (hideInbox) query = query.not("type", "like", "inbox.%");
+  const { data, error } = await query
     .order("created_at", { ascending: false })
     .limit(8);
 
   if (error) return [];
-  return (data ?? []) as RecentNotification[];
+  return maskAlerts(supabase, tenantId, (data ?? []) as RecentNotification[]);
 }
 
 // ---- Home: my open conversations (Inbox widget) ----
@@ -1144,18 +1152,20 @@ export interface InboxSnapshot {
 }
 
 /** Open conversations assigned to the current user (the home Inbox widget). */
-export async function getMyInboxSnapshot(tenantId: string, userId: string): Promise<InboxSnapshot> {
+export async function getMyInboxSnapshot(tenantId: string, userId: string, role: string): Promise<InboxSnapshot> {
   const supabase = await createServiceClient();
   const { data } = await supabase
     .from("conversations")
-    .select("id, contact_display_name, contact_phone, last_message_preview, last_message_at, unread_count")
+    .select("id, lead_id, contact_display_name, contact_phone, last_message_preview, last_message_at, unread_count")
     .eq("tenant_id", tenantId)
     .eq("assigned_to_user_id", userId)
     .eq("status", "open")
     .order("last_message_at", { ascending: false, nullsFirst: false })
     .limit(5);
 
-  const items = (data ?? []) as InboxConversationItem[];
+  const rows = (data ?? []) as (InboxConversationItem & { lead_id: string | null })[];
+  await maskChatCards(supabase, { tenantId, userId, role }, rows);
+  const items: InboxConversationItem[] = rows.map(({ lead_id: _lead, ...item }) => item);
   const unreadCount = items.reduce((n, c) => n + (c.unread_count || 0), 0);
   return { items, unreadCount };
 }

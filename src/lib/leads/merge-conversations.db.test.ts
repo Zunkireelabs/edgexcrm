@@ -1,0 +1,110 @@
+// DB-backed (same pattern as chat-signals.db.test.ts): EDGEX-307, chats follow a merged lead, and a dead lead gets no alert.
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import { createClient } from "@supabase/supabase-js";
+import { requireLocalDbInCi } from "@/lib/test-support/require-db-in-ci";
+
+vi.mock("@/lib/api/audit", () => ({ createAuditLog: vi.fn(async () => {}), emitEvent: vi.fn(async () => {}) }));
+vi.mock("@/lib/notifications", () => ({
+  upsertThreadNotification: vi.fn(async () => {}),
+  getTenantAdminRecipients: vi.fn(async () => ["admin-1"]),
+  NotificationTypes: { LEAD_CREATED: "lead.created" },
+}));
+vi.mock("@/lib/inbox/claim", () => ({
+  channelAcceptRequired: async () => false,
+  listInboxMemberIds: async () => ["counselor-1", "admin-1"],
+  ownerOf: () => null,
+}));
+
+import { mergeLeads, undoMerge } from "./merge";
+import { resolveInboundRecipients } from "@/lib/inbox/inbound-recipients";
+
+const SERVICE_ROLE_KEY =
+  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImV4cCI6MTk4MzgxMjk5Nn0.EGIM96RAZx35lJzdJsyH-qQwv8Hdp7fsn3W0YpN81IU";
+const db = createClient("http://127.0.0.1:54321", SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+
+let available = false;
+let tenantId = "";
+let channelId = "";
+let pipeline: { id: string; stage: string };
+const leadIds: string[] = [];
+
+async function makeLead() {
+  const { data, error } = await db
+    .from("leads")
+    .insert({ tenant_id: tenantId, pipeline_id: pipeline.id, stage_id: pipeline.stage, first_name: "Merge", is_final: true })
+    .select("id")
+    .single();
+  if (error) throw new Error(error.message);
+  leadIds.push(data.id);
+  return data.id as string;
+}
+
+async function makeChat(leadId: string) {
+  const { data, error } = await db
+    .from("conversations")
+    .insert({ tenant_id: tenantId, channel_id: channelId, provider: "whatsapp", external_contact_id: `test-${crypto.randomUUID()}`, lead_id: leadId })
+    .select("id")
+    .single();
+  if (error) throw new Error(error.message);
+  return data.id as string;
+}
+
+const leadOf = async (chatId: string) => (await db.from("conversations").select("lead_id").eq("id", chatId).single()).data!.lead_id;
+
+beforeAll(async () => {
+  try {
+    const stage = await db.from("pipeline_stages").select("id, pipeline_id, tenant_id").limit(1).single();
+    if (stage.error) return;
+    tenantId = stage.data.tenant_id;
+    pipeline = { id: stage.data.pipeline_id, stage: stage.data.id };
+    const channel = await db
+      .from("inbox_channels")
+      .insert({ tenant_id: tenantId, provider: "whatsapp", external_account_id: `test-merge-${crypto.randomUUID()}`, display_name: "Merge test", status: "active" })
+      .select("id")
+      .single();
+    if (channel.error) throw new Error(channel.error.message);
+    channelId = channel.data.id;
+    available = true;
+  } catch {
+    // Local Supabase stack not running.
+  }
+}, 20000);
+
+beforeAll(() => requireLocalDbInCi(available, "merge with inbox chats"));
+
+afterAll(async () => {
+  if (!available) return;
+  await db.from("conversations").delete().eq("channel_id", channelId);
+  await db.from("inbox_channels").delete().eq("id", channelId);
+  if (leadIds.length) {
+    await db.from("lead_merges").delete().in("canonical_id", leadIds);
+    await db.from("lead_submissions").delete().in("lead_id", leadIds);
+    await db.from("leads").delete().in("id", leadIds);
+  }
+});
+
+describe("merging a lead that has chats", () => {
+  it("moves them to the surviving lead; undo moves back only those still there", async (ctx) => {
+    if (!available) return ctx.skip();
+    const [kept, absorbed, other] = [await makeLead(), await makeLead(), await makeLead()];
+    const stays = await makeChat(absorbed);
+    const relinked = await makeChat(absorbed);
+    const { mergeId } = await mergeLeads(db, { tenantId, canonicalId: kept, absorbedId: absorbed, mergedBy: null, source: "manual" });
+    expect(await leadOf(stays)).toBe(kept);
+    expect(await leadOf(relinked)).toBe(kept);
+
+    await db.from("conversations").update({ lead_id: other }).eq("id", relinked);
+    await undoMerge(db, mergeId, tenantId);
+    expect(await leadOf(stays)).toBe(absorbed);
+    expect(await leadOf(relinked)).toBe(other);
+  });
+
+  it("a deleted lead's counselor gets no alert; the admins do", async (ctx) => {
+    if (!available) return ctx.skip();
+    const lead = await makeLead();
+    const { data: member } = await db.from("tenant_users").select("user_id").eq("tenant_id", tenantId).limit(1).single();
+    await db.from("leads").update({ assigned_to: member!.user_id, deleted_at: new Date().toISOString() }).eq("id", lead);
+    const out = await resolveInboundRecipients(db, { tenantId, provider: "whatsapp", assigneeType: "unassigned", assignedToUserId: null, leadId: lead });
+    expect(out.userIds).toEqual(["admin-1"]);
+  });
+});

@@ -31,6 +31,8 @@ export interface NewLeadSideEffects {
   tenantId: string;
   leadId: string;
   assignedTo: string | null;
+  /** Who created it, for the audit entry; null or absent = the system. */
+  actorId?: string | null;
   firstName: string | null;
   lastName: string | null;
   email: string | null;
@@ -59,7 +61,7 @@ export function runNewLeadSideEffects(db: Db, s: NewLeadSideEffects): void {
       ? Promise.resolve()
       : createAuditLog({
           tenantId,
-          userId: null,
+          userId: s.actorId ?? null,
           action: "lead.created",
           entityType: "lead",
           entityId: leadId,

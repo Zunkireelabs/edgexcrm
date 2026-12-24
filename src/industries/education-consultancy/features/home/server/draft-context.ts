@@ -1,12 +1,15 @@
 import type { AuthContext } from "@/lib/api/auth";
+import { canSeeNav } from "@/lib/api/permissions";
 import { scopedClient } from "@/lib/supabase/scoped";
+import { stripPrivate } from "../ai/privacy";
 import { addDaysStr, localDate } from "../lib/time";
 import type { DraftChannel } from "../lib/draft";
 import { leadNotes } from "./lead-notes";
 import { loadApplications } from "./load-home";
 
 const CLIP = 300;
-const clip = (s: string | null | undefined) => (s ?? "").replace(/\s+/g, " ").trim().slice(0, CLIP);
+// Cleaned BEFORE the cut: a number split at 300 characters is too short to be recognised afterwards (EDGEX-307).
+const clip = (s: string | null | undefined) => stripPrivate(s ?? "").replace(/\s+/g, " ").trim().slice(0, CLIP);
 
 export interface DraftContext {
   lead: { firstName: string; fullName: string; phone: string | null; email: string | null; destinations: string[]; intakeTerm: string | null; fieldOfStudy: string | null };
@@ -19,6 +22,9 @@ export interface DraftContext {
   /** EXACTLY what Orca read, for "Why this message". Nothing else is loaded. */
   recordsRead: string[];
 }
+
+/** Was this draft built from chat messages? Reads the `recordsRead` line written below. */
+export const readChatMessages = (recordsRead: unknown) => Array.isArray(recordsRead) && recordsRead.some((r) => /^your last \d+ messages? with /.test(String(r)));
 
 const providerChannel = (p: string | null): DraftChannel | "sms" | null => (p === "whatsapp" ? "whatsapp" : p === "email" || p === "gmail" ? "email" : p === "sms" ? "sms" : null);
 
@@ -38,7 +44,8 @@ export async function loadDraftContext(auth: AuthContext, leadId: string, tz: st
   const [apps, notesRes, convRes, acctRes, callRes] = await Promise.all([
     loadApplications(db, { leadId }, today).catch(() => ({ applications: [], submitStageByPipeline: new Map() })),
     leadNotes(db, auth.tenantId, "content, created_at").eq("lead_id", leadId).order("created_at", { ascending: false }).limit(3),
-    db.from("conversations").select("id, provider").eq("lead_id", leadId),
+    // EDGEX-306: someone who can't open the Inbox: don't load chats at all, so nothing from one reaches the AI or the draft.
+    canSeeNav(auth.permissions, "/inbox") ? db.from("conversations").select("id, provider").eq("lead_id", leadId) : Promise.resolve({ data: [] }),
     db.from("connected_email_accounts").select("id, email").eq("user_id", auth.userId).limit(1),
     db.from("lead_activities").select("created_at, call_outcome").eq("lead_id", leadId).eq("activity_type", "call").order("created_at", { ascending: false }).limit(1),
   ]);

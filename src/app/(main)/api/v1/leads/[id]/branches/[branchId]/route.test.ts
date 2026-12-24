@@ -11,6 +11,9 @@ const emitEventMock = vi.fn();
 const createNotificationsExceptMock = vi.fn();
 const sendLeadAssignedEmailMock = vi.fn();
 
+const canViewLeadMock = vi.fn(async () => true);
+vi.mock("@/lib/ai/tools/universal/lib/lead-visibility", () => ({ canViewLead: canViewLeadMock }));
+vi.mock("@/lib/supabase/scoped", () => ({ scopedClient: async () => ({}) }));
 vi.mock("@/lib/api/auth", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api/auth")>();
   return { ...actual, authenticateRequest: authenticateRequestMock, requireAdmin: requireAdminMock };
@@ -235,6 +238,20 @@ describe("PATCH /api/v1/leads/[id]/branches/[branchId]", () => {
     const { PATCH } = await import("./route");
     const res = await PATCH(fakeReq({ assigned_to: SELF_ID }), { params: params() });
     expect(res.status).toBe(200);
+  });
+
+  it("EDGEX-307: may NOT claim a lead they can't open — 404 and nothing written", async () => {
+    const tables = setupDb();
+    authenticateRequestMock.mockResolvedValue({
+      userId: "22222222-2222-2222-2222-222222222222", tenantId: "tenant-1", role: "staff", branchId: "branch-birgunj",
+      entitlements: { maxBranches: 3 }, permissions: { leadScope: "own", baseTier: "member" },
+    } as unknown as AuthContext);
+    canViewLeadMock.mockResolvedValueOnce(false);
+    const { PATCH } = await import("./route");
+    const res = await PATCH(fakeReq({ assigned_to: "22222222-2222-2222-2222-222222222222" }), { params: params() });
+    expect(res.status).toBe(404);
+    expect(tables.lead_branches.update).not.toHaveBeenCalled();
+    expect(tables.leads.update).not.toHaveBeenCalled();
   });
 
   it("a plain team member (own-scope) may NOT claim it for someone else, only themselves", async () => {

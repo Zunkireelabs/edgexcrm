@@ -8,6 +8,7 @@ import { apiUnauthorized, apiForbidden, apiSuccess } from "@/lib/api/response";
 import { createServiceClient } from "@/lib/supabase/server";
 import { OWNERLESS_FILTER, POPUP_WINDOW_HOURS, isWaitingForPerson } from "@/lib/inbox/claim-rules";
 import { acceptRequiredChannelIds } from "@/lib/inbox/claim";
+import { maskChatCards } from "@/lib/inbox/contact-privacy";
 import { readNeedsHuman } from "@/lib/inbox/ai-reply/config";
 import { logger } from "@/lib/logger";
 
@@ -24,6 +25,7 @@ interface PendingRow {
   last_message_direction: string | null;
   ai_autonomy: string | null;
   meta: unknown;
+  lead_id: string | null;
   whatsapp?: true;
 }
 
@@ -38,7 +40,7 @@ export async function GET() {
 
   const { data, error } = await supabase
     .from("conversations")
-    .select("id, contact_display_name, contact_phone, last_message_preview, last_message_at, last_message_direction, ai_autonomy, meta")
+    .select("id, contact_display_name, contact_phone, last_message_preview, last_message_at, last_message_direction, ai_autonomy, meta, lead_id")
     .eq("tenant_id", auth.tenantId)
     .eq("status", "open")
     .in("provider", ["chatwoot"])
@@ -56,7 +58,7 @@ export async function GET() {
     if (channelIds.length > 0) {
       const res = await supabase
         .from("conversations")
-        .select("id, contact_display_name, contact_phone, last_message_preview, last_message_at, last_message_direction, ai_autonomy, meta, provider, status, assignee_type, assigned_to_user_id")
+        .select("id, contact_display_name, contact_phone, last_message_preview, last_message_at, last_message_direction, ai_autonomy, meta, lead_id, provider, status, assignee_type, assigned_to_user_id")
         .eq("tenant_id", auth.tenantId)
         .eq("status", "open")
         .eq("provider", "whatsapp")
@@ -77,7 +79,8 @@ export async function GET() {
   // Still waiting for a PERSON when the visitor spoke last, or when the AI is the one answering (its replies make the last
   // message "outbound", but nobody human has taken the chat) or has handed it over. A chat a teammate answered has an owner
   // and is already filtered out above.
-  const cards = [...((data ?? []) as PendingRow[]), ...whatsapp]
+  const rows = [...((data ?? []) as PendingRow[]), ...whatsapp];
+  const cards = rows
     .filter((r) => r.last_message_direction === "inbound" || r.ai_autonomy === "autonomous" || readNeedsHuman(r.meta) !== null)
     .map((r) => ({
       id: r.id,
@@ -93,5 +96,25 @@ export async function GET() {
     // Chats that need a person first, then newest.
     .sort((a, b) => Number(b.needs_human) - Number(a.needs_human))
     .slice(0, MAX_CARDS);
-  return apiSuccess(cards);
+
+  // EDGEX-307: cards don't carry lead_id, so put it back for the check and leave it out of the reply.
+  const leadOf = new Map(rows.map((r) => [r.id, r.lead_id]));
+  const checked = cards.map((card) => ({ ...card, lead_id: leadOf.get(card.id) ?? null }));
+  await maskChatCards(supabase, auth, checked);
+  const safe = checked.map(({ lead_id: _lead, ...card }) => card);
+
+  // When the visitor last wrote: brings a dismissed card back even if the AI has replied since.
+  const lastWrote = new Map<string, string | null>();
+  if (cards.length > 0) {
+    const signals = await supabase
+      .from("inbox_chat_signals")
+      .select("conversation_id, last_customer_message_at")
+      .eq("tenant_id", auth.tenantId)
+      .in("conversation_id", cards.map((c) => c.id));
+    if (signals.error) logger.warn({ err: signals.error.message }, "pending-claims: chat signals could not be read");
+    for (const s of (signals.data ?? []) as { conversation_id: string; last_customer_message_at: string | null }[]) {
+      lastWrote.set(s.conversation_id, s.last_customer_message_at);
+    }
+  }
+  return apiSuccess(safe.map((c) => ({ ...c, last_customer_message_at: lastWrote.get(c.id) ?? null })));
 }

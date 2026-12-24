@@ -48,6 +48,10 @@ describe("reply lock on POST /draft", () => {
     expect((await call()).status).toBe(200);
     expect(sendMessageMock).toHaveBeenCalledTimes(1);
   });
+  it("the reply never carries the provider's message id", async () => {
+    sendMessageMock.mockResolvedValueOnce({ messageId: "m1", providerMessageId: "wamid.OTc3OTg0", status: "sent" } as never);
+    expect((await (await call()).json()).data).toEqual({ messageId: "m1", status: "sent" });
+  });
   it("someone else is refused and the draft is not sent", async () => {
     authMock.mockResolvedValue(AUTH("bijay"));
     const res = await call();

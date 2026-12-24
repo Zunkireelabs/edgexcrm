@@ -63,6 +63,8 @@ export interface Tenant {
   weekend_days: number[];
   default_currency: string;
   ai_enabled: boolean;
+  /** EDGEX-307: hide students' phones and emails in the Inbox. */
+  inbox_mask_contacts: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -154,6 +156,7 @@ export interface Branch {
   manager_user_id: string | null;
   sort_order: number;
   created_at: string;
+  inbox_enabled: boolean;
 }
 
 export interface LeadBranch {
@@ -1029,6 +1032,8 @@ export interface Task {
   due_date: string | null;
   priority: TaskPriority;
   tags: string[];
+  /** EDGEX-307: the chat a call-back task came from. Set by the server only. */
+  source_conversation_id: string | null;
   created_at: string;
   updated_at: string;
 }

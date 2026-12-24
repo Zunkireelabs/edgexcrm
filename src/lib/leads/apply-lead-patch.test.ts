@@ -101,6 +101,7 @@ interface FakeDbOptions {
   tenantUsers?: RowMap; // keyed by user_id
   leadLists?: RowMap; // keyed by id
   pipelineStages?: RowMap; // keyed by id
+  checkInNotes?: number;
   countries?: Array<{ name: string }>; // the tenant's destination-country catalog (Settings → Destination Countries)
   leadAssignmentHistory?: Array<{ lead_id: string; to_user_id: string; from_user_id: string | null }>;
   tenants?: Record<string, unknown>;
@@ -111,7 +112,7 @@ function makeFakeDb(opts: FakeDbOptions) {
   const inserts: Record<string, unknown[]> = {};
   const updates: Record<string, unknown[]> = {};
 
-  function resolve(state: QueryState): { data: unknown; error: unknown } {
+  function resolve(state: QueryState): { data: unknown; error: unknown; count?: number } {
     const { table } = state;
 
     if (table === "leads") {
@@ -185,7 +186,7 @@ function makeFakeDb(opts: FakeDbOptions) {
     }
 
     if (table === "lead_notes") {
-      return { data: null, error: null };
+      return { data: null, error: null, count: opts.checkInNotes ?? 0 };
     }
 
     // Any other table (pipelines, tenant_entities, branches, ...) not needed
@@ -288,6 +289,7 @@ function fixtureAuth(overrides: Partial<AuthContext> = {}): AuthContext {
     canExport: false,
     canSendSms: false,
     dashboardWidgets: null,
+    inboxBlocked: false,
     ...(overrides.permissions ?? {}),
   };
   return {
@@ -1446,5 +1448,28 @@ describe("applyLeadPatch — editing the email checks for a duplicate", () => {
     const outcome = await applyLeadPatch(owner(), "lead-1", { email: null }, OPTS);
     expect(outcome.kind).toBe("ok");
     expect(suggestEmailDuplicatesMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("applyLeadPatch — EDGEX-307 hidden values and front desk", () => {
+  it.each(["phone", "email", "company_email", "guardian_phone", "guardian_email", "emergency_contact_phone"])("refuses a masked value in %s", async (field) => {
+    await setFakeDb({ leads: { id: "lead-1", pipeline_id: "pipe-1", assigned_to: "user-1", branch_id: null, list_id: null } });
+    const { applyLeadPatch } = await import("./apply-lead-patch");
+    const outcome = await applyLeadPatch(fixtureAuth(), "lead-1", { [field]: field.includes("email") ? "sa•••@gmail.com" : "97•• ••• 276" }, OPTS);
+    expect(outcome.kind).toBe("validation");
+  });
+
+  it.each([
+    ["lead-executive", "ok"],
+    ["counselor", "forbidden"],
+  ])("after recording a visit, a %s with canAssignLeads assigning the unassigned lead is %s", async (positionSlug, kind) => {
+    await setFakeDb({
+      leads: { id: "lead-1", pipeline_id: "pipe-1", assigned_to: null, branch_id: null, list_id: null },
+      tenantUsers: { "c-1": { user_id: "c-1", branch_id: "branch-1", role: "staff", positions: { slug: "counselor" } } },
+      checkInNotes: 1,
+    });
+    const auth = fixtureAuth({ positionSlug, branchId: "branch-1", permissions: { leadScope: "own", canAssignLeads: true } as ResolvedPermissions });
+    const { applyLeadPatch } = await import("./apply-lead-patch");
+    expect((await applyLeadPatch(auth, "lead-1", { assigned_to: "c-1" }, OPTS)).kind).toBe(kind);
   });
 });

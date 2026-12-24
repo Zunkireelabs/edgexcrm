@@ -16,6 +16,7 @@ import {
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { sendMessage, RetryNotAllowedError, type OutboundAttachmentInput } from "@/lib/inbox/send-message";
 import { CONTACT_OPTED_OUT, OPT_OUT_CHECK_FAILED } from "@/lib/inbox/opt-out";
+import { HIDDEN_VALUE, HIDDEN_VALUE_MESSAGE } from "@/lib/inbox/hidden-values";
 import { getAdapter } from "@/lib/inbox/adapters";
 import type { InboxChannel } from "@/lib/inbox/adapters/types";
 import { decryptToken } from "@/lib/inbox/crypto";
@@ -27,6 +28,9 @@ import { loadConversationTemplates } from "@/lib/inbox/whatsapp-templates-server
 import { validateParams, renderText, buildTemplateContent } from "@/lib/inbox/whatsapp-templates";
 import type { TemplateContent } from "@/lib/inbox/adapters/types";
 import { replyLock } from "@/lib/inbox/claim";
+import { loadChatPrivacy, messageHiding } from "@/lib/inbox/contact-privacy";
+import { maskAll } from "@/lib/inbox/hidden-values";
+import { MESSAGE_COLUMNS, toClientMessage, toClientSendResult } from "@/lib/inbox/message-shape";
 
 function mediaTypeFor(mimeType: string): OutboundAttachmentInput["type"] {
   if (mimeType.startsWith("image/")) return "image";
@@ -55,7 +59,7 @@ export async function GET(
 
   let query = supabase
     .from("messages")
-    .select("*")
+    .select(MESSAGE_COLUMNS)
     .eq("conversation_id", id)
     .eq("tenant_id", auth.tenantId)
     .order("created_at", { ascending: false })
@@ -92,7 +96,8 @@ export async function GET(
     });
   }
 
-  return apiSuccess(data ?? []);
+  const hide = await messageHiding(supabase, auth, id, access.conv, data ?? []);
+  return apiSuccess((data ?? []).map((row) => toClientMessage(row, access.conv.provider, hide)));
 }
 
 async function markLatestInboundRead(
@@ -207,16 +212,17 @@ export async function POST(
 
   // If approving a draft, fetch its content
   let messageContent = content ?? "";
-  if (approveDraftId && !content) {
+  if (approveDraftId) {
     const { data: draft } = await supabase
       .from("messages")
       .select("content_text")
       .eq("id", approveDraftId)
       .eq("tenant_id", auth.tenantId)
+      .eq("conversation_id", id)
       .eq("status", "draft")
       .maybeSingle();
     if (!draft) return apiNotFound("Draft message");
-    messageContent = (draft as { content_text: string | null }).content_text ?? "";
+    if (!content) messageContent = (draft as { content_text: string | null }).content_text ?? "";
   }
 
   let result;
@@ -250,18 +256,22 @@ export async function POST(
       422
     );
   }
+  if (result.error === HIDDEN_VALUE) return apiError(HIDDEN_VALUE, HIDDEN_VALUE_MESSAGE, 422);
   if (result.error === CONTACT_OPTED_OUT) {
     return apiError(CONTACT_OPTED_OUT, "This person typed STOP, so marketing templates can't be sent to them. You can still write to them yourself.", 422);
   }
   if (result.error === OPT_OUT_CHECK_FAILED) {
     return apiError(OPT_OUT_CHECK_FAILED, "We couldn't check if this person typed STOP, so nothing was sent. Please try again.", 503);
   }
+  // WhatsApp's own wording can hold the student's number.
+  const hideError = !!result.error && !(await loadChatPrivacy(supabase, auth, access.conv)).fullDetails;
   if (result.status === "failed") {
-    return apiError("SEND_FAILED", result.error ?? "Message not sent", 502, {
+    const reason = result.error ?? "Message not sent";
+    return apiError("SEND_FAILED", hideError ? maskAll(reason) : reason, 502, {
       messageId: result.messageId,
       retryable: result.retryable ?? false,
     });
   }
 
-  return apiSuccess(result);
+  return apiSuccess(toClientSendResult(result, hideError));
 }

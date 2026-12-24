@@ -146,3 +146,31 @@ describe("notifyTasksAssignedBatch", () => {
     await vi.waitFor(() => expect((c as { log: { error: ReturnType<typeof vi.fn> } }).log.error).toHaveBeenCalled());
   });
 });
+
+describe("EDGEX-307: masking", () => {
+  const masked = () =>
+    ctx({
+      db: {
+        raw: () => ({
+          auth: { admin: { getUserById: async () => ({ data: { user: { email: "doer@x.co" } } }) } },
+          from: () => ({
+            select: () => ({
+              eq: () => ({
+                single: async () => ({ data: { name: "Zunkiree", primary_color: null } }),
+                maybeSingle: async () => ({ data: { inbox_mask_contacts: true }, error: null }),
+              }),
+            }),
+          }),
+        }),
+      },
+    });
+
+  it("no task email shows a number from the title, single or batch", async () => {
+    notifyTaskAssigned(masked(), { taskId: "t1", taskTitle: "Call back 9741234276", assigneeUserId: "u-other", taskPath: "/tasks/t1" });
+    notifyTasksAssignedBatch(masked(), { assigneeUserId: "u-other", titles: ["Call back 9741234276"], link: "/tasks" });
+    await vi.waitFor(() => expect(sendTasksAssignedDigestEmail).toHaveBeenCalled());
+    await vi.waitFor(() => expect(sendTaskAssignedEmail).toHaveBeenCalled());
+    expect(sendTaskAssignedEmail).toHaveBeenCalledWith(expect.objectContaining({ taskTitle: "Call back 97•• ••• 276" }));
+    expect(sendTasksAssignedDigestEmail).toHaveBeenCalledWith(expect.objectContaining({ titles: ["Call back 97•• ••• 276"] }));
+  });
+});

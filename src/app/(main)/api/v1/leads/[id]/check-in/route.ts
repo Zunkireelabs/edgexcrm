@@ -17,6 +17,10 @@ import { hasProspectQualification, canBypassProspectQualification } from "@/lib/
 import { assignmentBranchTarget, branchMoveOnAssignment } from "@/lib/leads/branch-resolution";
 import { syncOriginMembership } from "@/lib/leads/branch-membership";
 import { addLeadCollaborator } from "@/lib/leads/collaborators";
+import { isFrontDesk } from "@/industries/_shared/features/check-in/front-desk";
+import { checkInAssigneeRefusal } from "@/lib/leads/check-in-assignee";
+import { canViewLead, type ViewableLead } from "@/lib/ai/tools/universal/lib/lead-visibility";
+import { scopedClient } from "@/lib/supabase/scoped";
 import { createAuditLog } from "@/lib/api/audit";
 import { touchLeadUpdatedAt } from "@/lib/leads/touch-updated-at";
 import { holderChange, listIdsChange } from "@/lib/leads/stage-move-audit";
@@ -37,17 +41,19 @@ export async function POST(request: NextRequest, context: RouteContext) {
   const supabase = await createServiceClient();
 
   // Verify lead exists and belongs to tenant.
-  // No ownership/branch check — check-in is a front-desk action; any authenticated
-  // user with check-in access can log a visit for any lead in the tenant.
   const { data: lead } = await supabase
     .from("leads")
-    .select("id, list_id, branch_id, assigned_to, tags, archived_at, deleted_at, see_gpa, see_institution, see_passed_year, plus_two_gpa, plus_two_institution, plus_two_passed_year, bachelor_gpa, bachelor_institution, bachelor_passed_year, masters_gpa, masters_institution, masters_passed_year, ielts_score, pte_score, toefl_score, sat_score, gre_gmat_score")
+    .select("id, list_id, pipeline_id, branch_id, assigned_to, tags, archived_at, deleted_at, see_gpa, see_institution, see_passed_year, plus_two_gpa, plus_two_institution, plus_two_passed_year, bachelor_gpa, bachelor_institution, bachelor_passed_year, masters_gpa, masters_institution, masters_passed_year, ielts_score, pte_score, toefl_score, sat_score, gre_gmat_score")
     .eq("id", id)
     .eq("tenant_id", auth.tenantId)
     .is("deleted_at", null)
     .single();
 
   if (!lead) return apiNotFound("Lead");
+
+  // EDGEX-307: front desk may record a visit for anyone; others only for a lead they can open.
+  const frontDesk = isFrontDesk(auth.permissions.baseTier, auth.positionSlug);
+  if (!frontDesk && !(await canViewLead(await scopedClient(auth), auth, lead as ViewableLead))) return apiNotFound("Lead");
 
   let reason = "";
   let meetWithId: string | null = null;
@@ -65,6 +71,36 @@ export async function POST(request: NextRequest, context: RouteContext) {
     moveToStage = mv === "qualified" || mv === "prospects" ? mv : null;
   } catch {
     // No body is fine
+  }
+  // The check-in page sends the current holder back: that is "keep", not a choice.
+  if (assignToId === lead.assigned_to) assignToId = null;
+
+  const isEducation = auth.industryId === "education_consultancy";
+
+  // Current stage slug (source of truth for triage decisions).
+  let currentSlug: string | null = null;
+  if (lead.list_id) {
+    const { data: cur } = await supabase
+      .from("lead_lists")
+      .select("slug")
+      .eq("id", lead.list_id)
+      .maybeSingle();
+    currentSlug = cur?.slug ?? null;
+  }
+
+  // An explicit triage decision is present when the front desk asked to move the lead,
+  // OR the lead is already in Qualified (where a blank picker means "assign the checker").
+  const explicitTriage =
+    isEducation && (moveToStage !== null || currentSlug === "qualified");
+
+  // A new counselor is checked BEFORE the note is saved, so a refused request saves nothing.
+  if (assignToId && (explicitTriage || (!lead.assigned_to && !frontDesk))) {
+    const refusal = await checkInAssigneeRefusal(supabase, auth, {
+      lead,
+      assigneeId: assignToId,
+      stageSlug: moveToStage ?? currentSlug,
+    });
+    if (refusal) return refusal.status === 403 ? apiForbidden() : apiValidationError({ assign_to_id: [refusal.message] });
   }
 
   const now = new Date();
@@ -114,31 +150,13 @@ export async function POST(request: NextRequest, context: RouteContext) {
   // this only matters for the (common) case where neither branch fires.
   await touchLeadUpdatedAt(supabase, auth.tenantId, id);
 
-  const isEducation = auth.industryId === "education_consultancy";
-
-  // Current stage slug (source of truth for triage decisions).
-  let currentSlug: string | null = null;
-  if (lead.list_id) {
-    const { data: cur } = await supabase
-      .from("lead_lists")
-      .select("slug")
-      .eq("id", lead.list_id)
-      .maybeSingle();
-    currentSlug = cur?.slug ?? null;
-  }
-
-  // An explicit triage decision is present when the front desk asked to move the lead,
-  // OR the lead is already in Qualified (where a blank picker means "assign the checker").
-  const explicitTriage =
-    isEducation && (moveToStage !== null || currentSlug === "qualified");
-
   let newAssigned: string | null = null;
   if (explicitTriage) {
     try {
       const targetSlug = moveToStage; // null = stay in current (qualified in-place)
 
       // Assignment rule:
-      //   qualified target/in-place → picked, else keep existing, else the checker.
+      //   qualified target/in-place → picked, else keep existing, else the checker (front desk only).
       //   prospects target          → picked, else keep existing (no checker fallback).
       const effectiveTargetIsQualified =
         targetSlug === "qualified" || (targetSlug === null && currentSlug === "qualified");
@@ -147,7 +165,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       } else if (lead.assigned_to) {
         newAssigned = lead.assigned_to; // never overwrite an existing owner with blank
       } else {
-        newAssigned = effectiveTargetIsQualified ? auth.userId : null;
+        newAssigned = effectiveTargetIsQualified && frontDesk ? auth.userId : null;
       }
 
       const updatePayload: Record<string, unknown> = {

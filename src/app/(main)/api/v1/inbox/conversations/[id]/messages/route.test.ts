@@ -274,3 +274,40 @@ describe("GET /messages — EDGEX-266 newest page first", () => {
     expect(sel.filters.some(([k]) => k === "lt")).toBe(false);
   });
 });
+
+describe("what the browser receives (EDGEX-307)", () => {
+  const PHONE = "9779841234567";
+  const WAMID = `wamid.${Buffer.from(PHONE).toString("base64")}`;
+
+  it("GET sends only the named fields", async () => {
+    fake.tables.messages = [{
+      id: "m1", tenant_id: "t1", conversation_id: "conv-1", channel_id: "ch1", direction: "outbound", author_type: "system",
+      content_text: "Hello", status: "sent", error: null, provider_timestamp: null, created_at: "2026-12-12T08:00:00.000Z",
+      provider_message_id: WAMID, ai_metadata: { phone: PHONE }, interactive_reply: { id: PHONE }, some_new_column: PHONE,
+      attachments: [{ type: "image", path: "p/1", filename: "a.jpg", size: 3, error: `bad ${PHONE}`, provider_media_id: PHONE, bucket: "b" }],
+    }];
+    const { data } = await (await get()).json();
+    expect(data).toEqual([{
+      id: "m1", direction: "outbound", author_type: "system", content_text: "Hello", status: "sent", error: null,
+      provider_timestamp: null, created_at: "2026-12-12T08:00:00.000Z", is_automatic: true,
+      attachments: [{ type: "image", path: "p/1", filename: "a.jpg", size: 3, error: "failed" }],
+    }]);
+  });
+
+  it("POST drops the provider's message id", async () => {
+    sendMessageMock.mockResolvedValue({ messageId: "m9", providerMessageId: WAMID, status: "sent" });
+    const { data } = await (await postJson({ content: "hi" })).json();
+    expect(data).toEqual({ messageId: "m9", status: "sent" });
+  });
+});
+
+describe("POST /messages — a draft from another chat (EDGEX-307)", () => {
+  it.each([{ approve_draft_id: "other-draft" }, { approve_draft_id: "other-draft", content: "my own text" }])("is not found and nothing is sent: %o", async (body) => {
+    fake = fakeSupabase({
+      conversations: [{ id: "conv-1", tenant_id: "t1", lead_id: null, channel_id: "ch1", provider: "whatsapp" }],
+      messages: [{ id: "other-draft", tenant_id: "t1", conversation_id: "conv-2", status: "draft", content_text: "their number" }],
+    });
+    expect((await postJson(body)).status).toBe(404);
+    expect(sendMessageMock).not.toHaveBeenCalled();
+  });
+});

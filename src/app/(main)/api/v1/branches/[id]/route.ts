@@ -67,6 +67,11 @@ export async function PATCH(
           : null;
   }
 
+  if (body.inbox_enabled !== undefined) {
+    if (typeof body.inbox_enabled !== "boolean") return apiValidationError({ inbox_enabled: ["Must be true or false"] });
+    patch.inbox_enabled = body.inbox_enabled;
+  }
+
   if (Object.keys(patch).length === 0) {
     return apiValidationError({ body: ["No valid fields to update"] });
   }
@@ -86,6 +91,7 @@ export async function PATCH(
     return apiServiceUnavailable("Failed to update branch");
   }
 
+  if ("inbox_enabled" in patch) invalidateAuthCache(); // EDGEX-306: members' Inbox access just changed
   log.info({ branchId: id }, "Branch updated");
   return apiSuccess(data as Branch);
 }

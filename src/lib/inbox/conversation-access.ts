@@ -8,6 +8,9 @@ import { rowAcceptRequired } from "@/lib/inbox/claim-rules";
 export interface AccessibleConversation {
   id: string;
   tenant_id: string;
+  lead_id: string | null;
+  contact_phone: string | null;
+  meta: unknown;
   channel_id: string | null;
   provider: string | null;
   assignee_type: string | null;
@@ -23,7 +26,7 @@ export async function checkConversationAccess(
 ): Promise<{ ok: true; conv: AccessibleConversation } | { ok: false; response: ReturnType<typeof apiForbidden> }> {
   const { data: conv } = await clients.service
     .from("conversations")
-    .select("id, tenant_id, lead_id, channel_id, provider, status, assignee_type, assigned_to_user_id, meta, inbox_channels(accept_required:meta->accept_required)")
+    .select("id, tenant_id, lead_id, contact_phone, channel_id, provider, status, assignee_type, assigned_to_user_id, meta, inbox_channels(accept_required:meta->accept_required)")
     .eq("id", conversationId)
     .eq("tenant_id", auth.tenantId)
     .maybeSingle();

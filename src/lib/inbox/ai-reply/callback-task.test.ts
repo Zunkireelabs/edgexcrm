@@ -21,7 +21,8 @@ function fakeDb(tables: Record<string, { row?: unknown; insertError?: string }>)
   const from = (table: string) => {
     const rec: Rec = { table, op: "select", filters: [] };
     log.push(rec);
-    const t = tables[table] ?? {};
+    // EDGEX-307: the masking setting is off.
+    const t = tables[table] ?? (table === "tenants" ? { row: { inbox_mask_contacts: false } } : {});
     const b: Record<string, unknown> = {};
     b.select = () => b;
     b.insert = (values: Record<string, unknown>) => ((rec.op = "insert"), (rec.values = values), b);

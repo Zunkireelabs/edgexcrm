@@ -412,3 +412,16 @@ describe("Q1(c): the facts carry the lead's name where the note said he / she, a
     expect(buildDraftPrompt({ channel: "whatsapp", tone: "new", kind: "x", rowKind: "reply_waiting", facts, previous: null, todayLabel: "t" }).prompt).not.toContain("Do not write 'check in'");
   });
 });
+
+describe("EDGEX-307: a draft never carries a placeholder or a masked value", () => {
+  const base: DraftRaw = { text: "Hi Sita, is the file ready?", subject: null, why: "Waiting on the file.", followUp: { title: "Check the file", inDays: 2 } } as DraftRaw;
+  const names = (raw: DraftRaw) => draftChecks(raw, [], { allowSkip: true }).map((c) => c.check);
+  it.each(["[phone removed]", "[email removed]", "[link removed]", "[passport removed]", "[removed]", "97•• ••• 276", "sa•••@gmail.com", "[hidden number]"])("refuses %s in any field", (bad) => {
+    expect(names({ ...base, text: `Call ${bad}` })).toContain("private");
+    expect(names({ ...base, subject: bad })).toContain("private");
+    expect(names({ ...base, why: bad })).toContain("private");
+    expect(names({ ...base, followUp: { title: bad, inDays: 2 } })).toContain("private");
+    expect(names({ ...base, skip: { reason: bad, quote: "x" } } as DraftRaw)).toContain("private");
+    expect(names({ ...base, skip: { reason: "Call instead", quote: bad } } as DraftRaw)).toContain("private");
+  });
+});

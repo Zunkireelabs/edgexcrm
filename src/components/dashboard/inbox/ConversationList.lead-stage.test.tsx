@@ -26,9 +26,9 @@ const show = (rows: Row[]) =>
 describe("ConversationList lead Stage tag (EDGEX-277)", () => {
   it("shows the Stage name, and 'Lead' when there is none; nothing for an unlinked chat", () => {
     const { container } = show([
-      row({ id: "a", lead_id: "L1", lead_stage: { name: "Qualified", slug: "qualified", color: null } }),
-      row({ id: "b", lead_id: "L2", lead_stage: { name: null, slug: null, color: null } }),
-      row({ id: "c", lead_id: "L3" }),
+      row({ id: "a", lead_id: "L1", linked: true, lead_stage: { name: "Qualified", slug: "qualified", color: null } }),
+      row({ id: "b", lead_id: "L2", linked: true, lead_stage: { name: null, slug: null, color: null } }),
+      row({ id: "c", lead_id: "L3", linked: true }),
       row({ id: "d" }),
     ]);
     const tags = Array.from(container.querySelectorAll("[data-lead-stage]"));
@@ -37,7 +37,7 @@ describe("ConversationList lead Stage tag (EDGEX-277)", () => {
     expect(container.querySelector('[data-conversation-row="d"] [data-lead-stage]')).toBeNull();
   });
   it("no longer shows the link icon", () => {
-    const { container } = show([row({ lead_id: "L1", lead_stage: { name: "Qualified", slug: "qualified", color: null } })]);
+    const { container } = show([row({ lead_id: "L1", linked: true, lead_stage: { name: "Qualified", slug: "qualified", color: null } })]);
     expect(container.querySelector('[aria-label="Linked to lead"]')).toBeNull();
   });
 });

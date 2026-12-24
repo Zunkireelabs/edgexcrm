@@ -1,15 +1,16 @@
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { getCurrentUserTenant } from "@/lib/supabase/queries";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { InboxUI } from "@/components/dashboard/inbox/InboxUI";
 import { isInboxScopeRestricted, resolveInboxLeadScope, restrictedConversationFilter, visibleLeadIdsAmong } from "@/lib/inbox/scope";
 import { canSeeNav } from "@/lib/api/permissions";
 import { acceptRequiredChannelIds } from "@/lib/inbox/claim";
-import { attachLeadStages } from "@/lib/inbox/lead-stage";
+import { toClientConversations } from "@/lib/inbox/conversation-shape";
 
 export default async function InboxPage() {
   const tenantData = await getCurrentUserTenant();
   if (!tenantData) redirect("/login");
+  if (!canSeeNav(tenantData.permissions, "/inbox")) notFound();
 
   const supabase = await createServiceClient();
   const tenantId = tenantData.tenant.id;
@@ -92,12 +93,12 @@ export default async function InboxPage() {
     status: string;
   }>;
 
-  const conversations = await attachLeadStages((conversationsResult.data ?? []) as Array<Record<string, unknown>>, {
-    db: supabase,
-    tenantId,
-    role: tenantData.role,
-    visibleLeadIds: visibleIds,
-  });
+  const conversations = await toClientConversations(
+    supabase,
+    { tenantId, userId: tenantData.userId, role: tenantData.role, permissions: tenantData.permissions },
+    (conversationsResult.data ?? []) as Array<Record<string, unknown>>,
+    visibleIds,
+  );
 
   return (
     <div className="flex flex-col h-[calc(100vh_-_90px_-_var(--notification-stack-h,0px))]">

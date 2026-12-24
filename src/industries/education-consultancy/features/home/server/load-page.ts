@@ -1,4 +1,5 @@
 import type { AuthContext } from "@/lib/api/auth";
+import { canSeeNav } from "@/lib/api/permissions";
 import { scopedClient } from "@/lib/supabase/scoped";
 import { getMySchedule } from "@/lib/supabase/queries";
 import type { TenantConfig } from "@/types/database";
@@ -57,16 +58,18 @@ export async function loadHome(
   const policy = toHomePolicy(await loadProcessPolicy(db, auth.tenantId));
   const [{ leads, nextStageByLead }, tasks, apps, snoozed, schedule, week, aiOn] = await Promise.all([
     loadMyLeads(db, auth.tenantId, auth.userId),
-    loadMyTasks(db, auth.userId, today),
+    loadMyTasks(db, auth.tenantId, auth.userId, today),
     loadMyApplications(db, auth.userId, today),
     loadSnoozedKeys(db, auth.userId, now),
     getMySchedule(auth.tenantId, auth.userId),
     opts.withWeek === false ? Promise.resolve([] as WeekMetric[]) : loadMyWeek(auth, db, tz, tenant.config, now, policy).catch(() => [] as WeekMetric[]),
     homeAiEnabled(auth.tenantId),
   ]);
-  const read = aiOn && opts.withRead !== false ? await loadStoredRead(db, auth.userId, "me", today).catch(() => null) : null;
+  const inboxBlocked = !canSeeNav(auth.permissions, "/inbox");
+  const read = aiOn && opts.withRead !== false ? await loadStoredRead(db, auth, "me", today, inboxBlocked).catch(() => null) : null;
   const leadNames = new Map(leads.map((l) => [l.id, l.name]));
-  const conversations = await loadMyConversations(db, auth.userId, leadNames);
+  // EDGEX-306: no chats on Home (or in the facts Orca reads from it) for someone who can't open the Inbox.
+  const conversations = inboxBlocked ? [] : await loadMyConversations(db, auth, leadNames);
 
   const ctx = { now, tz, policy };
   const doNext = buildDoNext(

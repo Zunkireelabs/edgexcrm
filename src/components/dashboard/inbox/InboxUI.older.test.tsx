@@ -21,7 +21,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/lib/supabase/client", () => ({
   createClient: () => {
     const ch = { on: () => ch, subscribe: () => ch };
-    return { channel: () => ch, removeChannel: () => {} };
+    return { realtime: { setAuth: async () => {} }, channel: () => ch, removeChannel: () => {} };
   },
 }));
 

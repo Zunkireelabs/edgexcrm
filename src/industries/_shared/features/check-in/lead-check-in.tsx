@@ -73,8 +73,8 @@ export function guideLine(canAssign: boolean, canMove: boolean): string {
 
 /**
  * Record a visit from the lead page (Dialogs v1 form dialog). POST /api/v1/leads/:id/check-in, the same endpoint the
- * Check-in page uses: anyone with check-in access may record a visit for any lead in the tenant (front-desk action).
- * Assign / Move (education triage) are optional; the server decides what they do (GPA rules included).
+ * Check-in page uses: front desk may record a visit for any lead in the tenant, others only for a lead they can open.
+ * Assign / Move (education triage) are optional; the server decides who may set a counselor and what they do (GPA rules included).
  */
 export function LeadCheckInDialog({
   open, onOpenChange, leadId, leadName, meetWithOptions, triage, onSaved,

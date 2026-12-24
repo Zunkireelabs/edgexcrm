@@ -4,9 +4,11 @@
 
 import { NextRequest } from "next/server";
 import { authenticateRequest, requireAdmin } from "@/lib/api/auth";
-import { apiUnauthorized, apiNotFound, apiSuccess, apiError, apiValidationError } from "@/lib/api/response";
+import { apiForbidden, apiUnauthorized, apiNotFound, apiSuccess, apiError, apiValidationError } from "@/lib/api/response";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
+import { canSeeNav } from "@/lib/api/permissions";
 import { canAccessConversationLead } from "@/lib/inbox/scope";
+import { alertContactName } from "@/lib/inbox/contact-privacy";
 import { createNotification, NotificationTypes } from "@/lib/notifications";
 import { logger } from "@/lib/logger";
 import { displayNameFor, memberCanOpenInbox, ownerOf, writeSystemNote } from "@/lib/inbox/claim";
@@ -20,6 +22,7 @@ export async function POST(
 ) {
   const auth = await authenticateRequest();
   if (!auth) return apiUnauthorized();
+  if (!canSeeNav(auth.permissions, "/inbox")) return apiForbidden(); // EDGEX-306
 
   const body = (await request.json().catch(() => ({}))) as { to_user_id?: unknown };
   const toUserId = typeof body.to_user_id === "string" ? body.to_user_id : "";
@@ -112,7 +115,7 @@ export async function POST(
   // Tell the new owner (not when they did it to themselves). Non-fatal: the hand-over already happened.
   if (toUserId !== auth.userId) {
     try {
-      const contactName = row.contact_display_name || row.contact_phone || "a visitor";
+      const contactName = await alertContactName(supabase, auth.tenantId, row.contact_display_name, row.contact_phone, "a visitor");
       await createNotification({
         tenantId: auth.tenantId,
         userId: toUserId,

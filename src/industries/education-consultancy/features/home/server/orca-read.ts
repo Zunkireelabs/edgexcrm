@@ -2,10 +2,11 @@ import type { AuthContext } from "@/lib/api/auth";
 import { getBranches } from "@/lib/supabase/queries";
 import { scopedClient } from "@/lib/supabase/scoped";
 import { MODELS, ACTIVE_PROVIDER } from "@/lib/ai/models";
+import { maskingOn } from "@/lib/inbox/contact-privacy";
 import type { TenantConfig } from "@/types/database";
 import { homeOverBudget, recordHomeUsage } from "../ai/usage";
 import { writeRead } from "../ai/orca-read";
-import { counsellorFacts, managerFacts, fillerFlaws, pluralFlaws, validatePoints, type Fact, type ReadPoint, type ReadScope } from "../lib/orca-read";
+import { counsellorFacts, managerFacts, fillerFlaws, pluralFlaws, validatePoints, withoutContactPoints, type Fact, type ReadPoint, type ReadScope } from "../lib/orca-read";
 import { leadsOfPersonHref } from "../../pulse/lib/leads-links";
 import { resolveHomeScope, type HomeScope } from "../lib/scope";
 import { localDate } from "../lib/time";
@@ -82,6 +83,8 @@ export async function makeRead(p: {
       return { kind: "failed" };
     }
   }
+  // A new read goes straight to the screen without passing loadStoredRead.
+  if (points.length && (await maskingOn(db.raw(), p.auth.tenantId))) points = withoutContactPoints(points);
   const madeAt = p.now.toISOString();
   const { error } = await db.from("home_reads").upsert(
     {

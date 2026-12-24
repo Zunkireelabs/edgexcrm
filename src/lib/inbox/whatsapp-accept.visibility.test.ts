@@ -97,6 +97,8 @@ function seed() {
     ],
     leads: [{ id: "lead-of-ram", tenant_id: T, assigned_to: RAM, deleted_at: null, list_id: null }],
     lead_lists: [],
+    // EDGEX-307: masking off. Without a tenant row the setting can't be read, and everything is masked.
+    tenants: [{ id: T, inbox_mask_contacts: false }],
     messages: conversations.map((c) => ({
       id: `file-${c.id}`, tenant_id: c.tenant_id, conversation_id: c.id, direction: "inbound", status: "received", created_at: now(),
       attachments: [{ bucket: "inbox-media", path: `p/${c.id}.jpg` }],
@@ -104,7 +106,7 @@ function seed() {
       id: `draft-${c.id}`, tenant_id: c.tenant_id, conversation_id: c.id, direction: "outbound", status: "draft", created_at: now(),
       attachments: [], content_text: "draft words",
     } as never))),
-    tenant_users: [],
+    tenant_users: [NISHA, RAM, ADMIN].map((user_id) => ({ tenant_id: T, user_id, role: user_id === ADMIN ? "admin" : "staff", branch_id: null, suspended_at: null, positions: null })),
   });
   state.db = { ...f.db, auth: { admin: { getUserById: async (id: string) => ({ data: { user: { user_metadata: { name: id === RAM ? "Ram" : "Nisha" } } } }) } } };
   return f;

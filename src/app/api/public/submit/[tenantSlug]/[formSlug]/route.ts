@@ -1,3 +1,4 @@
+import { refusedOutsideKey } from "@/lib/leads/server-keys";
 import { NextRequest, NextResponse } from "next/server";
 import { createServiceClient } from "@/lib/supabase/server";
 import { getClientIp } from "@/lib/api/auth";
@@ -198,6 +199,8 @@ export async function POST(
   }
 
   // ── 7. Idempotency check ──
+  const badKey = refusedOutsideKey(body.idempotency_key); // EDGEX-307
+  if (badKey) return cors(apiValidationError({ idempotency_key: [badKey] }));
   const idempotencyKey = body.idempotency_key as string | undefined;
   if (idempotencyKey) {
     const { data: existing } = await supabase

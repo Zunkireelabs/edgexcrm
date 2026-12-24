@@ -37,6 +37,8 @@ interface Attachment {
   mime_type: string | null;
   size?: number;
   error?: string;
+  /** The server withheld the path: this viewer may not open files. */
+  hidden?: boolean;
 }
 
 interface MessageThreadProps {
@@ -85,6 +87,15 @@ function AttachmentView({ conversationId, messageId, attachment }: { conversatio
           {attachment.error === "not sent" ? "File not sent" : "Attachment failed to load"}
           {attachment.filename ? `: ${attachment.filename}` : ""}
         </span>
+      </div>
+    );
+  }
+
+  if (attachment.hidden) {
+    return (
+      <div className="flex items-center gap-2 rounded-lg border px-3 py-2 text-xs text-muted-foreground max-w-[220px]">
+        <FileTextIcon className="w-4 h-4 shrink-0" />
+        <span className="truncate">File hidden{attachment.filename ? `: ${attachment.filename}` : ""}</span>
       </div>
     );
   }
@@ -397,7 +408,7 @@ export function MessageThread({
             {providerLabel(conversation.provider as string)}
             {/* A Chatwoot contact id means nothing to a counselor; other providers show the phone/ID. */}
             {/* A BSUID (no phone) is not a number; show nothing instead of it (EDGEX-276). */}
-            {conversation.provider !== "chatwoot" && (conversation.contact_phone || !/^[A-Z]{2}\./.test(conversation.external_contact_id as string)) && <> · {conversation.external_contact_id as string}</>}
+            {conversation.provider !== "chatwoot" && !!conversation.contact_phone && <> · {conversation.contact_phone as string}</>}
           </p>
         </div>
         {timeLeft && (
@@ -451,8 +462,8 @@ export function MessageThread({
             const isDraft = status === "draft";
             const isOutbound = direction === "outbound";
             const isAi = authorType === "ai_agent";
-            // An automatic WhatsApp message the student got. Only sendMessage() stamps queued_at; a team note has neither.
-            const isAutomatic = isWhatsApp && authorType === "system" && !!(msg.queued_at || msg.provider_message_id);
+            // An automatic WhatsApp message the student got (the server decides: message-shape.ts).
+            const isAutomatic = msg.is_automatic === true;
 
             // A grey team-only line ("Manish accepted this chat"). Never shown to the visitor.
             if (authorType === "system" && !isAutomatic) {

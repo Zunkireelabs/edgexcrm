@@ -1,3 +1,4 @@
+import { hiddenValueErrors } from "@/lib/inbox/hidden-values";
 import { NextRequest } from "next/server";
 import { authenticateRequest, requireLeadBranchAccess, isLeadAssignee } from "@/lib/api/auth";
 import { getLeadMembership } from "@/lib/leads/branch-membership";
@@ -58,6 +59,9 @@ export async function POST(request: NextRequest, { params }: Props) {
       account: ["Provide exactly one of account_id or new_account"],
     });
   }
+
+  const hidden = hiddenValueErrors(body as unknown as Record<string, unknown>, ["phone", "email"]); // EDGEX-307
+  if (hidden) return apiValidationError(hidden);
 
   const db = await scopedClient(auth);
 

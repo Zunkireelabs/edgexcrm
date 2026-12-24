@@ -22,6 +22,7 @@ import {
   UsersIcon,
 } from "@/components/icons";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { sliceAssignments, type NeedsAction, type NeedsYouRow } from "../lib/needs-you";
 import { rankItems } from "../lib/rank";
@@ -86,6 +87,7 @@ function NeedsAction({ action, primary, onDone }: { action: NeedsAction; primary
       </Button>
     );
   }
+  if (action.type === "callbacks") return <UnassignedCallbacks action={action} />;
   if (action.type === "clear_stale") return <ClearStale action={action} onDone={onDone} />;
   if (action.type === "undo_assignment") return <UndoAssignment action={action} onDone={onDone} />;
   return (
@@ -136,6 +138,35 @@ function UndoAssignment({ action, onDone }: { action: Extract<NeedsAction, { typ
     >
       {action.label}
     </Button>
+  );
+}
+
+/** The call-backs nobody has, oldest first. An admin assigns from the task's own page. */
+function UnassignedCallbacks({ action }: { action: Extract<NeedsAction, { type: "callbacks" }> }) {
+  return (
+    <Dialog>
+      <DialogTrigger asChild>
+        <Button look="v2" variant="secondary" size="sm">{action.label}</Button>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{action.count} {action.count === 1 ? "call-back needs" : "call-backs need"} someone</DialogTitle>
+          <DialogDescription>
+            Oldest first{action.count > action.items.length ? `. Showing the ${action.items.length} oldest` : ""}.
+          </DialogDescription>
+        </DialogHeader>
+        <ul className="max-h-[60vh] space-y-1 overflow-y-auto">
+          {action.items.map((t) => (
+            <li key={t.id}>
+              <Link href={`/tasks/${t.id}`} className="flex items-center justify-between gap-3 rounded-md border px-3 py-2 text-sm hover:bg-muted/50">
+                <span className="min-w-0 flex-1 truncate">{t.title}</span>
+                <span className="shrink-0 text-xs text-muted-foreground">{t.ago}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </DialogContent>
+    </Dialog>
   );
 }
 

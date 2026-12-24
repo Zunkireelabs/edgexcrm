@@ -1,7 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { createServiceClient } from "@/lib/supabase/server";
 import type { UserRole } from "@/types/database";
-import { resolvePermissions, normalizeRole, type ResolvedPermissions, type PositionPermissions } from "@/lib/api/permissions";
+import { resolvePermissions, isInboxBlockedByBranch, type BranchInboxRow, normalizeRole, type ResolvedPermissions, type PositionPermissions } from "@/lib/api/permissions";
 import { resolveEntitlements, type Entitlements } from "@/lib/api/entitlements";
 import { cookies } from "next/headers";
 import type { LeadMembership } from "@/lib/leads/branch-membership";
@@ -92,7 +92,7 @@ async function loadUserAuthContext(
   let membershipQuery = serviceClient
     .from("tenant_users")
     .select(
-      "tenant_id, role, position_id, branch_id, suspended_at, tenants(industry_id, plan, entitlement_overrides), positions(permissions, slug)"
+      "tenant_id, role, position_id, branch_id, suspended_at, tenants(industry_id, plan, entitlement_overrides, branches!branches_tenant_id_fkey(id, inbox_enabled)), positions(permissions, slug)"
     )
     .eq("user_id", userId);
   if (tenantId) membershipQuery = membershipQuery.eq("tenant_id", tenantId);
@@ -132,8 +132,12 @@ async function loadUserAuthContext(
   const positionPermissions = (positionEmbed?.permissions ?? null) as PositionPermissions | null;
   const positionSlug = positionEmbed?.slug ?? null;
   const normalizedRole = normalizeRole(membership.role);
-  const permissions = resolvePermissions(normalizedRole, positionPermissions);
   const resolvedBranchId = membership.branch_id ?? null;
+  const permissions = resolvePermissions(
+    normalizedRole,
+    positionPermissions,
+    isInboxBlockedByBranch(resolvedBranchId, (tenantsEmbed as { branches?: BranchInboxRow[] } | null)?.branches),
+  );
 
   const memberIds =
     (permissions.leadScope === "team" || positionSlug === "lead-executive") && resolvedBranchId

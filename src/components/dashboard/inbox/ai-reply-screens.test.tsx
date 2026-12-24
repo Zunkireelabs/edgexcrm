@@ -13,7 +13,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), usePat
 vi.mock("@/lib/supabase/client", () => ({
   createClient: () => {
     const ch = { on: () => ch, subscribe: () => ch };
-    return { channel: () => ch, removeChannel: vi.fn() };
+    return { realtime: { setAuth: async () => {} }, channel: () => ch, removeChannel: vi.fn() };
   },
 }));
 
@@ -60,7 +60,7 @@ describe("AI messages in the thread", () => {
 describe("the per-chat AI switch", () => {
   function panel(c: Row, canManage = true) {
     const onConversationUpdate = vi.fn();
-    render(<ContactPanel conversation={c} tenantId="t1" userRole="admin" onConversationUpdate={onConversationUpdate} ownerName={null} canManage={canManage} />);
+    render(<ContactPanel conversation={c} userRole="admin" onConversationUpdate={onConversationUpdate} ownerName={null} canManage={canManage} />);
     return onConversationUpdate;
   }
 

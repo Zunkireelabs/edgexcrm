@@ -146,6 +146,7 @@ function resolved(overrides: Partial<ResolvedPermissions> = {}): ResolvedPermiss
     canExport: false,
     canSendSms: false,
     dashboardWidgets: null,
+    inboxBlocked: false,
     ...overrides,
   };
 }

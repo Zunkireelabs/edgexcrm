@@ -55,6 +55,7 @@ export function InboxUI({
   const [filterChannel, setFilterChannel] = useState<string | "all">("all");
   // Website chats: who can be handed a chat (and a name for whoever is handling one), plus the hand-over window.
   const [members, setMembers] = useState<HandoverMember[]>([]);
+  const [membersLoaded, setMembersLoaded] = useState(false);
   const [handoverOpen, setHandoverOpen] = useState(false);
 
   // Deep-link from a notification (/inbox?conversation=<id>): select the conversation.
@@ -75,7 +76,7 @@ export function InboxUI({
     let cancelled = false;
     fetch("/api/v1/inbox/handover-targets")
       .then((r) => (r.ok ? r.json() : null))
-      .then((json) => { if (!cancelled && json?.data) setMembers(json.data as HandoverMember[]); })
+      .then((json) => { if (!cancelled && json?.data) { setMembers(json.data as HandoverMember[]); setMembersLoaded(true); } })
       .catch(() => {});
     return () => { cancelled = true; };
   }, []);
@@ -176,10 +177,12 @@ export function InboxUI({
   // Safety net under the live feed: every 12 s while the tab is visible, quietly bring the list and the open chat up to date.
   const quietSync = useQuietPoll(
     async () => {
-      const listOk = await reloadConversations();
+      // The open chat first, so a new message doesn't wait for the list. The list still loads if the chat fails.
       const open = selectedIdRef.current;
-      if (open) await refreshOpenChat(open);
-      if (!listOk) throw new Error("conversations refresh failed");
+      let chatOk = true;
+      if (open) await refreshOpenChat(open).catch(() => { chatOk = false; });
+      const listOk = await reloadConversations();
+      if (!listOk || !chatOk) throw new Error("inbox refresh failed");
     },
     12_000,
   );
@@ -188,44 +191,44 @@ export function InboxUI({
     quietSyncRef.current = quietSync;
   }, [quietSync]);
 
-  // Live realtime: any change to a message for this team means "look again". Same quiet path as the 12 s backup, so the
-  // two can never disagree. A second look 1.5 s later covers the moment between the message arriving and the chat's
-  // preview / owner being updated. The channel is made once per tenant (not once per opened chat), so no events fall in a gap.
+  // Live realtime: a chat's signal row changed (ids and times only, never message text) means "look again". Same quiet path
+  // as the 12 s backup, so the two can never disagree. A second look 1.5 s later covers the moment between the message
+  // arriving and the chat's preview / owner being updated. The channel is made once per tenant (not once per opened chat),
+  // so no events fall in a gap.
   useEffect(() => {
     const supabase = createClient();
     let later: ReturnType<typeof setTimeout> | null = null;
-    // A message for the open chat goes on screen straight from the event, without waiting for the quiet sync's
-    // round trip (which then confirms it with the chat's newest 50).
-    const showNow = (payload: { new: Record<string, unknown> }) => {
-      const row = payload.new as MessageRow;
-      if (row?.conversation_id && row.conversation_id === selectedIdRef.current) {
-        setMessages((prev) => mergeUnion(prev, [row]));
-      }
-    };
-    const onEvent = (payload?: { new: Record<string, unknown> }) => {
-      if (payload) showNow(payload);
+    const onEvent = () => {
       void quietSyncRef.current();
       if (later) clearTimeout(later);
       later = setTimeout(() => void quietSyncRef.current(), 1500);
     };
 
-    const channel = supabase
-      .channel(`inbox-messages-${tenantId}`)
-      .on(
-        "postgres_changes",
-        { event: "INSERT", schema: "public", table: "messages", filter: `tenant_id=eq.${tenantId}` },
-        onEvent,
-      )
-      .on(
-        "postgres_changes",
-        { event: "UPDATE", schema: "public", table: "messages", filter: `tenant_id=eq.${tenantId}` },
-        onEvent,
-      )
-      .subscribe();
+    // Join only once the session is loaded. A join sent earlier goes out as `anon`, is refused, and is never retried
+    // (EDGEX-309). If loading fails, join anyway: the poll still covers us.
+    let channel: ReturnType<typeof supabase.channel> | null = null;
+    let gone = false;
+    void supabase.realtime.setAuth().catch(() => {}).then(() => {
+      if (gone) return;
+      channel = supabase
+        .channel(`inbox-signals-${tenantId}`)
+        .on(
+          "postgres_changes",
+          { event: "INSERT", schema: "public", table: "inbox_chat_signals", filter: `tenant_id=eq.${tenantId}` },
+          onEvent,
+        )
+        .on(
+          "postgres_changes",
+          { event: "UPDATE", schema: "public", table: "inbox_chat_signals", filter: `tenant_id=eq.${tenantId}` },
+          onEvent,
+        )
+        .subscribe();
+    });
 
     return () => {
       if (later) clearTimeout(later);
-      supabase.removeChannel(channel);
+      gone = true;
+      if (channel) supabase.removeChannel(channel);
     };
   }, [tenantId]);
 
@@ -346,11 +349,12 @@ export function InboxUI({
 
   const handleApproveDraft = async (draftId: string) => {
     if (!selectedId) return;
-    await fetch(`/api/v1/inbox/conversations/${selectedId}/draft`, {
+    const res = await fetch(`/api/v1/inbox/conversations/${selectedId}/draft`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ draft_message_id: draftId }),
     });
+    if (!res.ok) await reportSendFailure(res);
     await refreshOpenChat(selectedId).catch(() => {});
     reloadConversations();
   };
@@ -410,11 +414,12 @@ export function InboxUI({
       <div className="w-72 shrink-0">
         <ContactPanel
           conversation={selectedConv}
-          tenantId={tenantId}
           userRole={userRole}
           onConversationUpdate={reloadConversations}
           ownerName={selectedOwnerId ? ownerNames[selectedOwnerId] ?? null : null}
           canManage={canManageSelected}
+          members={members}
+          membersLoaded={membersLoaded}
         />
       </div>
 

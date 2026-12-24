@@ -4,7 +4,8 @@ import { model, aiRequestProviderOptions } from "@/lib/ai/provider";
 import { numbersIn } from "../lib/numbers";
 import { hasGenderedPronoun, neutralizePronouns, relativeAge, unbackedTimeWords, type DraftChannel, type DraftTone } from "../lib/draft";
 import type { DraftContext } from "../server/draft-context";
-import { stripPrivate } from "./privacy";
+import { PLACEHOLDER, stripPrivate } from "./privacy";
+import { containsHiddenValue } from "@/lib/inbox/hidden-values";
 import { HOME_AI_TIMEOUT_MS } from "./usage";
 
 export const draftSchema = z.object({
@@ -119,7 +120,7 @@ function badNumbers(raw: Pick<DraftRaw, "text" | "subject" | "why">, facts: stri
 
 export interface CheckFailure {
   /** The name logged on the server (never any text). */
-  check: "number" | "time_word" | "pronoun" | "length" | "stock_closing" | "empty" | "skip_quote" | "stock_opening" | "sentences" | "name_repeat" | "skip_reason";
+  check: "number" | "time_word" | "pronoun" | "length" | "stock_closing" | "empty" | "skip_quote" | "stock_opening" | "sentences" | "name_repeat" | "skip_reason" | "private";
   /** What the retry tells the model, exactly. Contains the offending word/number, which is the model's own output, not lead data. */
   fix: string;
 }
@@ -198,6 +199,12 @@ function copiesNoteTypos(reason: string, quote: string): boolean {
 /** Typos seen in real notes ("doesnoyt"): a word glued to a stray letter before a contraction ending. */
 const TYPO_HINT = /\b\w*(?:oyt|n't[a-z]|dont|doesnt|didnt)\w*\b/i;
 
+/** A placeholder stripPrivate left, or a masked value: Home sends through wa.me or email, where the Inbox's send check never runs. */
+const privateLeft = (texts: string[]): CheckFailure[] =>
+  texts.some((t) => PLACEHOLDER.test(t) || containsHiddenValue(t))
+    ? [{ check: "private", fix: "do not write any phone number, email, link or passport number, nor a placeholder such as [phone removed]: leave it out of the sentence" }]
+    : [];
+
 export function draftChecks(raw: DraftRaw, facts: string[], opts: DraftCheckOpts = {}): CheckFailure[] {
   const out: CheckFailure[] = [];
   if (raw.skip && !opts.allowSkip) return [{ check: "empty", fix: "write the message; do not skip" }];
@@ -213,10 +220,12 @@ export function draftChecks(raw: DraftRaw, facts: string[], opts: DraftCheckOpts
     const known = new Set(facts.flatMap(numbersIn));
     const nb = numbersIn(raw.skip.reason).filter((n) => !known.has(n));
     if (nb.length) out.push({ check: "number", fix: `the number ${nb.join(", ")} is not in the facts: do not write it` });
+    out.push(...privateLeft([raw.skip.reason, raw.skip.quote]));
     return out;
   }
   if (!raw.text.trim() || !raw.why.trim() || !raw.followUp.title.trim()) out.push({ check: "empty", fix: "the message, the reason and the follow-up task must all be filled in (leave them empty only when you skip)" });
   const texts = [raw.text, raw.subject ?? "", raw.why, raw.followUp.title];
+  out.push(...privateLeft(texts));
   const nb = badNumbers(raw, facts);
   if (nb.length) out.push({ check: "number", fix: `the number ${nb.join(", ")} is not in the facts: do not write it, use only numbers from the facts` });
   const tw = unbackedTimeWords(texts, facts);

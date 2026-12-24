@@ -109,7 +109,7 @@ describe("Inbox rows (EDGEX-218 part 2d)", () => {
   });
 
   it("unread rows show a count, and a linked lead shows a Lead tag with a tooltip", () => {
-    show({ conversations: [row({ id: "a", unread_count: 3, lead_id: "L1" })] });
+    show({ conversations: [row({ id: "a", unread_count: 3, lead_id: "L1", linked: true })] });
     expect(screen.getByTestId("unread-count")).toHaveTextContent("3");
     expect(screen.getByTitle("Lead · no Stage yet")).toHaveTextContent("Lead");
   });

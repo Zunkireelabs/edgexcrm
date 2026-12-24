@@ -82,6 +82,7 @@ function baseAuth(overrides: Partial<AuthContext> = {}): AuthContext {
     canExport: true,
     canSendSms: true,
     dashboardWidgets: null,
+    inboxBlocked: false,
   };
   return {
     userId: "user-1",
@@ -183,6 +184,7 @@ describe("resolveAudience — permission scoping (the whole reason this goes thr
       canExport: false,
       canSendSms: false,
       dashboardWidgets: null,
+      inboxBlocked: false,
     };
     const auth = baseAuth({ role: "staff", permissions: counselorPermissions });
 

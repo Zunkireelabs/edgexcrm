@@ -1,3 +1,4 @@
+import { canSeeNav } from "@/lib/api/permissions";
 import type { AuthContext } from "@/lib/api/auth";
 import { canManageHR } from "@/lib/api/permissions";
 import { getLeaveForHome, resolveUserNames } from "@/lib/supabase/queries";
@@ -21,6 +22,7 @@ import {
   quietOverHref,
   standaloneNudgeRow,
   unassignedRow,
+  unassignedCallbacksRow,
   type NeedsYouRow,
 } from "../lib/needs-you";
 import { nudgeState, stillUntouchedCount, type NudgeRecord, type NudgeState } from "../lib/nudge";
@@ -43,6 +45,8 @@ import { buildHomePulseContext } from "./pulse-ctx";
 import { canOpenNamedList } from "@/lib/leads/master-exclusion";
 import { loadIntakeListIds, loadWorkablePlan } from "./workable";
 import { loadStoredRead, type StoredRead } from "./stored-read";
+import { maskingOn } from "@/lib/inbox/contact-privacy";
+import { maskAll } from "@/lib/inbox/hidden-values";
 import { loadAgentDrafts, loadOrcaDraftCounts } from "./b6";
 import { requireOrcaAccess } from "@/lib/ai/orca-access";
 import { agentDraftsRow } from "../lib/agent-drafts";
@@ -177,8 +181,11 @@ export async function loadManagerHome(
   const scopeLabel = scope.branchId ? (branches.find((b) => b.id === scope.branchId)?.name ?? "this branch") : "all branches";
   const assignment = isAdmin ? await loadAssignmentCards(db, now, nameOf) : { shadow: null, auto: null };
   const assignmentMode = isAdmin ? (await loadAssignmentSettings(db)).mode : "off";
+  // EDGEX-307: every branch, whichever is being viewed: a call-back with no lead has no branch.
+  const callbacks = isAdmin && (await maskingOn(db.raw(), auth.tenantId)) ? await loadUnassignedCallbacks(db, now).catch(() => null) : null;
   const needsYou = [
     assignment.auto,
+    callbacks,
     unassignedRow({
       count: unassigned.count,
       oldestAt: unassigned.oldestAt,
@@ -217,13 +224,28 @@ export async function loadManagerHome(
     impact,
     canSetLaunch: isAdmin,
     own,
-    read: own.aiOn ? await loadStoredRead(db, auth.userId, "business", today).catch(() => null) : null,
+    read: own.aiOn ? await loadStoredRead(db, auth, "business", today, !canSeeNav(auth.permissions, "/inbox")).catch(() => null) : null,
     leaveWaiting: leaveSummary.pendingLeaveApprovals,
     branchName,
     shortName,
     shadow: assignment.shadow,
     rules: isAdmin ? buildRulesCard(policy, assignmentMode, tz) : null,
   };
+}
+
+/** Call-back tasks with no assignee and not done, oldest first (EDGEX-307). */
+async function loadUnassignedCallbacks(db: HomeDb, now: Date): Promise<NeedsYouRow | null> {
+  const { data, count } = await db
+    .from("tasks")
+    .select("id, title, created_at", { count: "exact" })
+    .is("assignee_id", null)
+    .neq("status", "done")
+    .not("source_conversation_id", "is", null)
+    .order("created_at", { ascending: true })
+    .limit(100);
+  const rows = (data ?? []) as unknown as Array<{ id: string; title: string; created_at: string }>;
+  // maskAll: tasks made before masking was turned on still have the number in the title.
+  return unassignedCallbacksRow(count ?? rows.length, rows.map((r) => ({ id: r.id, title: maskAll(r.title), createdAt: r.created_at })), now);
 }
 
 /** Pulse's people, by id, for naming holders (the rest are looked up). */

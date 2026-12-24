@@ -60,7 +60,7 @@ describe("refreshContactDetails: details the visitor shares after the first mess
   });
   it("never throws: a database error is swallowed (the message is still processed)", async () => {
     const { db } = fakeDb("db down");
-    await expect(refreshContactDetails(db, payload({ contact_phone: "+9779800000000" }), conv())).resolves.toBeUndefined();
+    await expect(refreshContactDetails(db, payload({ contact_phone: "+9779800000000" }), conv())).resolves.toBe(false);
     expect(updateCallbackTaskContact).not.toHaveBeenCalled();
   });
 });

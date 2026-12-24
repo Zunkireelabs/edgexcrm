@@ -67,6 +67,8 @@ export interface LeadDetailEduProps {
   classesActive?: boolean;
   applicationsActive?: boolean;
   checkInActive?: boolean;
+  /** May name a counselor at check-in (EDGEX-307). */
+  frontDesk?: boolean;
   documentsActive?: boolean;
   consentEnabled?: boolean;
   consentSigned?: boolean;
@@ -89,7 +91,7 @@ export function LeadDetailEdu(props: LeadDetailEduProps) {
     nextPositionMembers = [], revertTargetUserId = null, revertTargetName = null, revertTargetMembers = [], canMoveWithoutChain = false,
     stageAssigneeMap = {}, canManageApplications, canManageApplicationPanel, canEnroll, leadLists = [], activeLeadLists = [],
     classesActive, applicationsActive, checkInActive, documentsActive, consentEnabled = false, consentSigned = false, projectBoardEnabled,
-    aiEnabled = false, followUpStaleDays = resolveThresholds(null).followUpStaleDays,
+    frontDesk = false, aiEnabled = false, followUpStaleDays = resolveThresholds(null).followUpStaleDays,
   } = props;
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -177,11 +179,11 @@ export function LeadDetailEdu(props: LeadDetailEduProps) {
     const list = [...activeLeadLists, ...leadLists].find((l) => l.id === lead.list_id);
     return {
       currentSlug: list?.slug ?? null,
-      leadExecs: roster.filter(isLeadExec).map(opt),
-      counselors: roster.filter(isCounsellor).map(opt),
+      leadExecs: frontDesk ? roster.filter(isLeadExec).map(opt) : [],
+      counselors: frontDesk ? roster.filter(isCounsellor).map(opt) : [],
       holderName: lead.assigned_to ? teamMemberNames[lead.assigned_to] ?? null : null,
     };
-  }, [roster, activeLeadLists, leadLists, lead.list_id, lead.assigned_to, teamMemberNames]);
+  }, [roster, frontDesk, activeLeadLists, leadLists, lead.list_id, lead.assigned_to, teamMemberNames]);
   const onCheckedIn = useCallback(async ({ triaged }: { triaged: boolean }) => {
     void file.checkIns.fetchHistory();
     // The visit is a note: re-read them so the Activity tab shows it without a reload.

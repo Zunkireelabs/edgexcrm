@@ -8,6 +8,7 @@ const writeMock = vi.fn();
 const gateMock = vi.fn();
 const insertMock = vi.fn();
 let keptRow: unknown = null;
+let masking = false;
 
 vi.mock("@/lib/api/auth", () => ({ authenticateRequest: authMock }));
 vi.mock("@/industries/_loader", () => ({ getFeatureAccess: () => true }));
@@ -15,12 +16,12 @@ const userMock = vi.fn();
 vi.mock("@/lib/supabase/queries", () => ({ getCurrentUserTenant: async () => ({ tenant: { timezone: "UTC", name: "Admizz Education" } }) }));
 vi.mock("@/lib/supabase/server", () => ({ getCachedUser: userMock }));
 vi.mock("@/industries/education-consultancy/features/home/server/visible-lead", () => ({ loadVisibleLead: visibleMock }));
-vi.mock("@/industries/education-consultancy/features/home/server/draft-context", () => ({ loadDraftContext: ctxMock }));
+vi.mock("@/industries/education-consultancy/features/home/server/draft-context", async (orig) => ({ ...(await orig<typeof import("@/industries/education-consultancy/features/home/server/draft-context")>()), loadDraftContext: ctxMock }));
 vi.mock("@/industries/education-consultancy/features/home/ai/gate", () => ({ homeAiEnabled: gateMock }));
 vi.mock("@/industries/education-consultancy/features/home/ai/usage", () => ({ homeOverBudget: async () => false, recordHomeUsage: async () => {} }));
 vi.mock("@/industries/education-consultancy/features/home/ai/draft", async (orig) => ({ ...(await orig<typeof import("@/industries/education-consultancy/features/home/ai/draft")>()), writeDraft: writeMock }));
 vi.mock("@/lib/supabase/scoped", () => ({
-  scopedClient: async () => ({ from: () => ({ select: () => { const q: Record<string, unknown> = {}; for (const k of ["eq", "is", "gte", "not", "order"]) q[k] = () => q; q.limit = async () => ({ data: keptRow ? [keptRow] : [] }); return q; }, insert: (v: unknown) => (insertMock(v), { select: () => ({ single: async () => ({ data: { id: "draft-1" } }) }) }), update: () => ({ eq: () => ({ eq: async () => ({}) }) }) }) }),
+  scopedClient: async () => ({ raw: () => ({ from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { inbox_mask_contacts: masking }, error: null }) }) }) }) }), from: () => ({ select: () => { const q: Record<string, unknown> = {}; for (const k of ["eq", "is", "gte", "not", "order"]) q[k] = () => q; q.limit = async () => ({ data: keptRow ? [keptRow] : [] }); return q; }, insert: (v: unknown) => (insertMock(v), { select: () => ({ single: async () => ({ data: { id: "draft-1" } }) }) }), update: () => ({ eq: () => ({ eq: async () => ({}) }) }) }) }),
 }));
 
 const CTX = (o: Record<string, unknown> = {}) => ({
@@ -35,12 +36,13 @@ const BODY = { leadId: "L1", kind: "deadline_docs" };
 describe("POST /api/v1/home/draft", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    authMock.mockResolvedValue({ userId: "u1", tenantId: "t1", industryId: "education_consultancy", email: "rita@x.com" });
+    authMock.mockResolvedValue({ userId: "u1", tenantId: "t1", industryId: "education_consultancy", permissions: { allowedNavKeys: null, inboxBlocked: false }, email: "rita@x.com" });
     visibleMock.mockResolvedValue({ id: "L1" });
     gateMock.mockResolvedValue(true);
     ctxMock.mockResolvedValue(CTX());
     writeMock.mockResolvedValue(OK);
     keptRow = null;
+    masking = false;
     userMock.mockResolvedValue({ id: "u1", email: "admizzintern4@gmail.com", user_metadata: { name: "Rita Karki" } });
   });
 
@@ -172,6 +174,28 @@ describe("POST /api/v1/home/draft", () => {
     ctxMock.mockResolvedValue(CTX({ gmail: null }));
     const { POST } = await import("./route");
     await POST(req(BODY));
+    expect(writeMock).toHaveBeenCalled();
+  });
+  it.each([
+    ["off: reused for anyone", false, "Call us on 9801111111", null, true],
+    ["on: a number isn't reused for someone who isn't the assignee", true, "Call us on 9801111111", "someone-else", false],
+    ["on: a number is reused for the lead's assignee", true, "Call us on 9801111111", "u1", true],
+    ["on: a placeholder is never reused", true, "Call [phone removed]", "u1", false],
+  ])("EDGEX-307, masking %s", async (_name, on, text, assignedTo, reused) => {
+    masking = on;
+    visibleMock.mockResolvedValue({ id: "L1", assigned_to: assignedTo });
+    keptRow = { id: "kept", draft_text: text, channel: "whatsapp", proposed: { why: "Quiet for 9 days." } };
+    const { POST } = await import("./route");
+    const d = (await (await POST(req(BODY))).json()).data;
+    expect(d.draft.id === "kept").toBe(reused);
+    expect(writeMock.mock.calls.length).toBe(reused ? 0 : 1);
+  });
+  it("EDGEX-306: a blocked member doesn't get a saved draft that was built from chat messages", async () => {
+    authMock.mockResolvedValue({ userId: "u1", tenantId: "t1", industryId: "education_consultancy", permissions: { allowedNavKeys: null, inboxBlocked: true }, email: "rita@x.com" });
+    keptRow = { id: "kept", draft_text: "You wrote that the fee is too high", channel: "whatsapp", proposed: { why: "They replied." }, records_read: ["Sita's record", "your last 2 messages with Sita"] };
+    const { POST } = await import("./route");
+    const d = (await (await POST(req(BODY))).json()).data;
+    expect(d.draft.id).not.toBe("kept");
     expect(writeMock).toHaveBeenCalled();
   });
 });

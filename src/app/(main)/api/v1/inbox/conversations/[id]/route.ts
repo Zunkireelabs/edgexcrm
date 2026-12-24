@@ -12,9 +12,12 @@ import {
   apiValidationError,
 } from "@/lib/api/response";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
+import { refreshCallbackTasks } from "@/lib/inbox/ai-reply/callback-task";
+import { alertContactName } from "@/lib/inbox/contact-privacy";
 import { createNotification, NotificationTypes } from "@/lib/notifications";
 import { canAccessConversationLead, canSeeLinkedLead } from "@/lib/inbox/scope";
-import { chatChangeLock, mustAccept, ownerOf } from "@/lib/inbox/claim";
+import { chatChangeLock, memberCanOpenInbox, mustAccept, ownerOf } from "@/lib/inbox/claim";
+import { toClientConversations } from "@/lib/inbox/conversation-shape";
 import { rowAcceptRequired } from "@/lib/inbox/claim-rules";
 
 export async function GET(
@@ -29,7 +32,7 @@ export async function GET(
 
   const { data, error } = await supabase
     .from("conversations")
-    .select("*, inbox_channels(id, provider, display_name, external_account_id, accept_required:meta->accept_required), leads(id, first_name, last_name, email, phone)")
+    .select("*, inbox_channels(id, provider, display_name, external_account_id, accept_required:meta->accept_required)")
     .eq("id", id)
     .eq("tenant_id", auth.tenantId)
     .maybeSingle();
@@ -50,9 +53,8 @@ export async function GET(
   // Website chats are readable by every Inbox user, but the lead a chat is linked to is still its owner's business:
   // someone who can't see that lead gets the chat without the lead's name, email or phone.
   const canSeeLead = await canSeeLinkedLead({ user: userClient, service: supabase }, auth, conv.lead_id as string | null);
-  if (!canSeeLead) return apiSuccess({ ...conv, leads: null });
-
-  return apiSuccess(data);
+  const [shown] = await toClientConversations(supabase, auth, [conv], canSeeLead ? null : []);
+  return apiSuccess(shown);
 }
 
 export async function PATCH(
@@ -115,6 +117,29 @@ export async function PATCH(
     return apiError("USE_CLAIM", `Use Accept or Hand over to change who handles a ${provider === "whatsapp" ? "WhatsApp" : "website"} chat.`, 409);
   }
 
+  // EDGEX-306: who handles a chat is an owner/admin decision here (Accept, Hand over and Give back have their own routes),
+  // and the person chosen must be able to open the Inbox.
+  if ("assigned_to_user_id" in patch || "assignee_type" in patch) {
+    if (!requireAdmin(auth)) return apiForbidden("Only an owner or admin can change who a chat is assigned to.");
+    const target = patch.assigned_to_user_id;
+    if (target && !(typeof target === "string" && (await memberCanOpenInbox(supabase, auth.tenantId, target)))) {
+      return apiError("TARGET_CANNOT_OPEN_INBOX", "That person can't open the Inbox, so they can't take this chat.", 422);
+    }
+  }
+
+  // Linking a chat decides who sees the student's details, so it is an owner/admin decision. (Convert has its own route.)
+  if ("lead_id" in patch) {
+    if (!requireAdmin(auth)) return apiForbidden("Only an owner or admin can change which lead a chat is linked to.");
+    const leadId = patch.lead_id;
+    if (leadId !== null) {
+      const { data: lead } =
+        typeof leadId === "string"
+          ? await supabase.from("leads").select("id").eq("id", leadId).eq("tenant_id", auth.tenantId).is("deleted_at", null).maybeSingle()
+          : { data: null };
+      if (!lead) return apiValidationError({ lead_id: ["That lead doesn't exist."] });
+    }
+  }
+
   if ("ai_autonomy" in patch) {
     if (patch.ai_autonomy !== "off" && patch.ai_autonomy !== "suggest" && patch.ai_autonomy !== "autonomous") {
       return apiValidationError({ ai_autonomy: ["Must be off, suggest or autonomous"] });
@@ -148,7 +173,7 @@ export async function PATCH(
     .update(patch)
     .eq("id", id)
     .eq("tenant_id", auth.tenantId)
-    .select()
+    .select("*, inbox_channels(id, provider, display_name, external_account_id, accept_required:meta->accept_required)")
     .single();
 
   if (error || !data) return apiNotFound("Conversation");
@@ -159,10 +184,7 @@ export async function PATCH(
     "assigned_to_user_id" in patch ? (patch.assigned_to_user_id as string | null) : undefined;
   if (newAssignee && newAssignee !== oldAssignee && newAssignee !== auth.userId) {
     const row = data as Record<string, unknown>;
-    const contactName =
-      (row.contact_display_name as string | null) ||
-      (row.contact_phone as string | null) ||
-      "a contact";
+    const contactName = await alertContactName(supabase, auth.tenantId, row.contact_display_name as string | null, row.contact_phone as string | null, "a contact");
     await createNotification({
       tenantId: auth.tenantId,
       userId: newAssignee,
@@ -173,5 +195,10 @@ export async function PATCH(
     });
   }
 
-  return apiSuccess(data);
+  if ("lead_id" in patch) await refreshCallbackTasks(auth.tenantId, id, supabase);
+
+  const linkedId = (data as { lead_id?: string | null }).lead_id ?? null;
+  const canSeeLead = await canSeeLinkedLead({ user: userClient, service: supabase }, auth, linkedId);
+  const [shown] = await toClientConversations(supabase, auth, [data as Record<string, unknown>], canSeeLead ? null : []);
+  return apiSuccess(shown);
 }

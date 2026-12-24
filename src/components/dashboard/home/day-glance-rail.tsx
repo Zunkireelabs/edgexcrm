@@ -24,6 +24,7 @@ interface DayGlanceRailProps {
   activitiesCount: number;
   unreadCount: number;
   applicationTrackingEnabled: boolean;
+  inboxAllowed: boolean;
   tip: HomeTip;
   onNewTaskClick: () => void;
   onOverdueClick: () => void;
@@ -45,6 +46,7 @@ export function DayGlanceRail({
   activitiesCount,
   unreadCount,
   applicationTrackingEnabled,
+  inboxAllowed,
   tip,
   onNewTaskClick,
   onOverdueClick,
@@ -124,12 +126,14 @@ export function DayGlanceRail({
                 </Link>
               </Button>
             )}
-            <Button variant="outline" size="sm" className="w-full min-w-0 justify-start rounded-[8px]" asChild>
-              <Link href="/inbox">
-                <PaperPlaneTiltIcon className="h-3.5 w-3.5 shrink-0" />
-                <span className="truncate">Send message</span>
-              </Link>
-            </Button>
+            {inboxAllowed && (
+              <Button variant="outline" size="sm" className="w-full min-w-0 justify-start rounded-[8px]" asChild>
+                <Link href="/inbox">
+                  <PaperPlaneTiltIcon className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate">Send message</span>
+                </Link>
+              </Button>
+            )}
           </div>
         </div>
 

@@ -72,7 +72,7 @@ describe("GET /inbox/conversations — who sees what", () => {
     authMock.mockResolvedValue(counsellor(["/inbox"]));
     visibleIds = [];
     const res = await call();
-    expect((await res.json()).data).toEqual([{ id: "c1" }]);
+    expect((await res.json()).data.map((c: Row) => c.id)).toEqual(["c1"]);
     expect(calls).toEqual([{ method: "or", args: ["provider.in.(chatwoot)"] }]);
   });
 
@@ -84,11 +84,12 @@ describe("GET /inbox/conversations — who sees what", () => {
     expect(calls).toHaveLength(0);
   });
 
-  it("someone whose position hides the Inbox only gets their lead conversations, never website chats", async () => {
+  it("someone whose position hides the Inbox gets nothing, not even chats on their own leads (EDGEX-306)", async () => {
     authMock.mockResolvedValue(counsellor(["/leads"]));
     visibleIds = ["l1"];
-    await call();
-    expect(calls).toEqual([{ method: "or", args: ["lead_id.in.(l1)"] }]);
+    const res = await call();
+    expect((await res.json()).data).toEqual([]);
+    expect(calls).toHaveLength(0);
   });
 
   it("owners and admins are unrestricted: no extra filter at all, exactly as before", async () => {

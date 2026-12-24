@@ -220,6 +220,10 @@ export function ConversationList({
 
       {/* List */}
       <div className="flex-1 overflow-y-auto px-2 pb-3">
+        {/* Masked rows can't be found by number: say so, rather than look like there's no such chat. */}
+        {filtered.length === 0 && (query.match(/[0-9\u0966-\u096F]/g)?.length ?? 0) >= 3 && shownConversations.some((c) => c.contacts_hidden) && (
+          <p className="px-3 pt-3 text-center text-[12px] text-ds-muted">Phone numbers are hidden. Try the student&apos;s name.</p>
+        )}
         {filtered.length === 0 ? (
           isFiltering ? (
             <EmptyState
@@ -300,7 +304,7 @@ function ConversationRowItem({
   const ts = conv.last_message_at as string | null;
   const unread = (conv.unread_count as number | null) ?? 0;
   const provider = conv.provider as string;
-  const isLinked = !!conv.lead_id;
+  const isLinked = conv.linked === true;
   // A linked chat shows its lead's Stage (EDGEX-277); a row without lead_stage yet (e.g. just arrived) reads "Lead".
   const stage = isLinked ? (conv.lead_stage as { name: string | null; slug: string | null; color: string | null } | undefined) : undefined;
   const stageName = stage?.name ?? null;

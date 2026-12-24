@@ -1,3 +1,4 @@
+import { maskTaskLeadNames } from "@/lib/inbox/contact-privacy";
 import { NextRequest } from "next/server";
 import { authenticateRequest, requireAdmin } from "@/lib/api/auth";
 import {
@@ -57,7 +58,8 @@ export async function GET(_request: NextRequest, { params }: Props) {
 
   if (error) return apiError("DB_ERROR", "Failed to fetch task", 500);
   if (!task) return apiNotFound("Task");
-  return apiSuccess(task);
+  const [shown] = await maskTaskLeadNames(db.raw, auth.tenantId, [task as unknown as Record<string, unknown>]);
+  return apiSuccess(shown);
 }
 
 export async function PATCH(request: NextRequest, { params }: Props) {

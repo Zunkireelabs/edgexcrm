@@ -1,6 +1,6 @@
 // EDGEX-280: a website chat becomes a lead on its own once the visitor has given a real name, a country and a way to reach them
 // (phone or email). Pure orchestration: the database work is passed in, so the rule is testable without a database.
-import { buildLeadFromConversation, isAnonymousVisitorHandle, type ConversationForLead, type LeadFieldsFromConversation } from "../lead-from-conversation";
+import { buildLeadFromConversation, isAnonymousVisitorHandle, isContactDetailName, type ConversationForLead, type LeadFieldsFromConversation } from "../lead-from-conversation";
 import { splitDestinationItem } from "@/lib/leads/destination-normalize";
 
 export interface AutoLeadConversation extends ConversationForLead {
@@ -19,7 +19,7 @@ export function conversationContactCountry(meta: AutoLeadConversation["meta"]): 
 export function autoLeadReady(c: AutoLeadConversation): boolean {
   if (c.provider !== "chatwoot" || c.lead_id) return false;
   const name = c.contact_display_name?.trim();
-  if (!name || isAnonymousVisitorHandle(name)) return false;
+  if (!name || isAnonymousVisitorHandle(name) || isContactDetailName(name)) return false;
   if (!conversationContactCountry(c.meta)) return false;
   const reachable = Boolean(c.contact_phone?.trim()) || Boolean(typeof c.meta?.contact_email === "string" && c.meta.contact_email.trim());
   return reachable;
