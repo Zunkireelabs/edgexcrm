@@ -3,6 +3,7 @@ import { leadQueryScope, type LeadQueryScope, type ResolvedPermissions } from "@
 import { visibleLeadsBase } from "@/lib/leads/visibility-query";
 import { everyoneMaySee, isWebsiteChat, ownerOf, rowAcceptRequired, OWNERLESS_FILTER } from "@/lib/inbox/claim-rules";
 import { canSeeNav } from "@/lib/api/permissions";
+import { allWhatsappVisible } from "@/lib/inbox/contact-privacy";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Db = SupabaseClient<any>;
@@ -98,10 +99,12 @@ export async function canAccessConversationLead(
     // see a waiting chat and accept it.
     if (isWebsiteChat(provider)) return true;
     // WhatsApp, only with its channel's switch on: a chat waiting for a person is readable by everyone, and the person
-    // who accepted it keeps it. Every other WhatsApp chat keeps the lead rule below.
+    // who accepted it keeps it. With the tenant's EDGEX-308 setting, every chat on such a channel is readable.
+    // Every other WhatsApp chat keeps the lead rule below.
     if (provider === "whatsapp" && chat) {
       const acceptRequired = rowAcceptRequired(chat);
       if (acceptRequired && (ownerOf(chat) === auth.userId || everyoneMaySee({ provider, ...chat }, acceptRequired))) return true;
+      if (acceptRequired && (await allWhatsappVisible(clients.service, auth.tenantId))) return true;
     }
   }
   if (!leadId) return false;
@@ -119,7 +122,7 @@ export function restrictedConversationFilter(
   visibleLeadIds: string[],
   canOpenInbox: boolean,
   /** WhatsApp channels with the "must accept" switch on (acceptRequiredChannelIds), and who is looking. */
-  whatsapp?: { userId: string; channelIds: string[] },
+  whatsapp?: { userId: string; channelIds: string[]; /** allWhatsappVisible */ all?: boolean },
 ): string | null {
   const parts: string[] = [];
   if (visibleLeadIds.length > 0) parts.push(`lead_id.in.(${visibleLeadIds.join(",")})`);
@@ -127,9 +130,13 @@ export function restrictedConversationFilter(
     parts.push("provider.in.(chatwoot)");
     if (whatsapp && whatsapp.channelIds.length > 0) {
       const on = `provider.eq.whatsapp,channel_id.in.(${whatsapp.channelIds.join(",")})`;
-      // the same two cases as canAccessConversationLead: mine, or waiting for a person
-      parts.push(`and(${on},assignee_type.eq.human,assigned_to_user_id.eq.${whatsapp.userId})`);
-      parts.push(`and(${on},status.eq.open,meta->needs_human->>at.not.is.null,or(${OWNERLESS_FILTER}))`);
+      // the same cases as canAccessConversationLead: all of them, or else mine and waiting for a person
+      if (whatsapp.all) {
+        parts.push(`and(${on})`);
+      } else {
+        parts.push(`and(${on},assignee_type.eq.human,assigned_to_user_id.eq.${whatsapp.userId})`);
+        parts.push(`and(${on},status.eq.open,meta->needs_human->>at.not.is.null,or(${OWNERLESS_FILTER}))`);
+      }
     }
   }
   return parts.length > 0 ? parts.join(",") : null;

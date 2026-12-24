@@ -65,6 +65,8 @@ export interface Tenant {
   ai_enabled: boolean;
   /** EDGEX-307: hide students' phones and emails in the Inbox. */
   inbox_mask_contacts: boolean;
+  /** EDGEX-308: everyone with the Inbox reads every WhatsApp chat. Only takes effect while masking is on. */
+  inbox_all_whatsapp: boolean;
   created_at: string;
   updated_at: string;
 }

@@ -9,6 +9,7 @@ import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { isInboxScopeRestricted, resolveInboxLeadScope, restrictedConversationFilter, visibleLeadIdsAmong } from "@/lib/inbox/scope";
 import { canSeeNav } from "@/lib/api/permissions";
 import { acceptRequiredChannelIds, unassignedChatFilter } from "@/lib/inbox/claim";
+import { allWhatsappVisible } from "@/lib/inbox/contact-privacy";
 import { toClientConversations } from "@/lib/inbox/conversation-shape";
 
 export async function GET(request: NextRequest) {
@@ -68,6 +69,7 @@ export async function GET(request: NextRequest) {
     restrictedFilter = restrictedConversationFilter(visibleLeadIds, canSeeNav(auth.permissions, "/inbox"), {
       userId: auth.userId,
       channelIds: await acceptRequiredChannelIds(supabase, auth.tenantId),
+      all: await allWhatsappVisible(supabase, auth.tenantId),
     });
     if (restrictedFilter === null) return apiSuccess([]);
   }

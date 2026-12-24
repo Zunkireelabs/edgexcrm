@@ -5,6 +5,7 @@ import { InboxUI } from "@/components/dashboard/inbox/InboxUI";
 import { isInboxScopeRestricted, resolveInboxLeadScope, restrictedConversationFilter, visibleLeadIdsAmong } from "@/lib/inbox/scope";
 import { canSeeNav } from "@/lib/api/permissions";
 import { acceptRequiredChannelIds } from "@/lib/inbox/claim";
+import { allWhatsappVisible } from "@/lib/inbox/contact-privacy";
 import { toClientConversations } from "@/lib/inbox/conversation-shape";
 
 export default async function InboxPage() {
@@ -73,6 +74,7 @@ export default async function InboxPage() {
     const filter = restrictedConversationFilter(visibleLeadIds, canSeeNav(tenantData.permissions, "/inbox"), {
       userId: tenantData.userId,
       channelIds: await acceptRequiredChannelIds(supabase, tenantId),
+      all: await allWhatsappVisible(supabase, tenantId),
     });
 
     channelsResult = await buildChannelsQuery();

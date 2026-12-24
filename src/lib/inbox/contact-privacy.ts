@@ -32,6 +32,21 @@ export async function maskingOn(db: Db, tenantId: string): Promise<boolean> {
   return true;
 }
 
+/** EDGEX-308. The opposite default to maskingOn: it opens chats, so anything unreadable means no. */
+export async function allWhatsappVisible(db: Db, tenantId: string): Promise<boolean> {
+  try {
+    const { data, error } = await db.from("tenants").select("inbox_all_whatsapp, inbox_mask_contacts").eq("id", tenantId).maybeSingle();
+    if (!error) {
+      const t = data as { inbox_all_whatsapp?: unknown; inbox_mask_contacts?: unknown } | null;
+      return t?.inbox_all_whatsapp === true && t.inbox_mask_contacts === true;
+    }
+    logger.warn({ err: error.message, tenantId }, "inbox: WhatsApp visibility setting could not be read");
+  } catch (err) {
+    logger.warn({ err, tenantId }, "inbox: WhatsApp visibility setting could not be read");
+  }
+  return false;
+}
+
 /** `lead` must be the chat's LIVE lead, or null. Lead scope and position don't count: only the assignee. */
 export function chatPrivacy(masking: boolean, viewer: PrivacyViewer, chat: ChatOwner, lead: { assigned_to?: string | null } | null | undefined) {
   const fullDetails = !masking || isOwnerOrAdmin(viewer.role) || lead?.assigned_to === viewer.userId;
