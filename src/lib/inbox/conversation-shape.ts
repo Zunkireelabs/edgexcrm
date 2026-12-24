@@ -15,9 +15,6 @@ import { logger } from "@/lib/logger";
 type Db = SupabaseClient<any>;
 type Row = Record<string, unknown>;
 
-/** Sent as lead_id when the viewer can't open the lead: a tab still running old code then offers no "Convert to lead". */
-export const HIDDEN_LEAD_ID = "hidden";
-
 interface LinkedLead {
   id: string;
   first_name: string | null;
@@ -148,7 +145,7 @@ export async function toClientConversations(db: Db, viewer: ChatViewer, rows: Ro
     return {
       ...(fullDetails ? chat : maskChat(chat)),
       linked,
-      lead_id: !linked ? null : open ? leadId : HIDDEN_LEAD_ID,
+      lead_id: open ? leadId : null,
       leads: open ? clientLead(lead, fullDetails) : null,
       ...(linked && stage !== undefined && { lead_stage: open ? stage : { name: null, slug: null, color: null } }),
     };
