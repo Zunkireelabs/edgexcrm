@@ -42,6 +42,8 @@ export interface EmailBlastRow {
   /** Words for a ready-made design; null = own HTML. */
   design: BlastDesign | null;
   failure_reason: string | null;
+  /** Added by GET /email-blasts/[id] for a scheduled campaign. */
+  scheduled_by_name?: string | null;
   recipients_total: number;
   recipients_sent: number;
   recipients_failed: number;

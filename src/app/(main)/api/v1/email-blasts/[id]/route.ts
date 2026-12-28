@@ -3,6 +3,7 @@ import { requireEmailCampaignsAccess } from "@/lib/email/outbound/api-guard";
 import { apiSuccess, apiNotFound, apiValidationError, apiConflict, apiServiceUnavailable } from "@/lib/api/response";
 import { optionalMaxLength } from "@/lib/api/validation";
 import { filterTreeSchema } from "@/lib/filters/schema";
+import { resolveUserNames } from "@/lib/supabase/queries";
 import { createRequestLogger } from "@/lib/logger";
 
 interface RouteParams {
@@ -23,7 +24,10 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
 
   const { data, error } = await db.from("email_blasts").select("*").eq("id", id).is("deleted_at", null).maybeSingle();
   if (error || !data) return apiNotFound("Email blast");
-  return apiSuccess(data);
+  const scheduledBy = (data as unknown as { scheduled_by?: string | null }).scheduled_by;
+  if (!scheduledBy) return apiSuccess(data);
+  const names = await resolveUserNames([scheduledBy]);
+  return apiSuccess({ ...(data as object), scheduled_by_name: names.get(scheduledBy) || null });
 }
 
 // PATCH /api/v1/email-blasts/[id] — only while status='draft'.
@@ -78,17 +82,15 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     }
     patch.audience_filter = parsed.data;
   }
-  if (b.scheduled_for !== undefined) {
-    patch.scheduled_for = b.scheduled_for;
-  }
-
   if (Object.keys(patch).length === 0) return apiValidationError({ body: ["No editable fields provided"] });
 
-  const { data, error } = await db.from("email_blasts").update(patch).eq("id", id).select("*").single();
+  // Still conditional on draft: it may have been sent or scheduled since the read above.
+  const { data, error } = await db.from("email_blasts").update(patch).eq("id", id).eq("status", "draft").select("*").maybeSingle();
   if (error) {
     log.error({ err: error }, "Failed to update email blast");
     return apiServiceUnavailable("Failed to update email blast");
   }
+  if (!data) return apiConflict("Only a draft blast can be edited");
 
   return apiSuccess(data);
 }
@@ -125,6 +127,18 @@ export async function DELETE(_request: NextRequest, { params }: RouteParams) {
 
   if (IN_FLIGHT_STATUSES.has(status)) {
     return apiConflict("This blast is in progress — cancel it first, then delete it");
+  }
+
+  // Take it off the schedule first, so the runner cannot start it while it is being deleted.
+  if (status === "scheduled") {
+    const { data: unscheduled } = await db
+      .from("email_blasts")
+      .update({ status: "draft", scheduled_for: null, scheduled_by: null })
+      .eq("id", id)
+      .eq("status", "scheduled")
+      .select("id")
+      .maybeSingle();
+    if (!unscheduled) return apiConflict("This campaign has already started sending.");
   }
 
   // email_messages has no FK back to email_blasts (soft source/source_id link,
