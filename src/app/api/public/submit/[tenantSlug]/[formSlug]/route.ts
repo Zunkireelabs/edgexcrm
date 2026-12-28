@@ -52,6 +52,7 @@ import { normalizePhoneForStorage } from "@/lib/phone-utils";
 import { enterIntakeStage, runNewLeadSideEffects } from "@/lib/leads/new-lead-side-effects";
 import {
   resolveEmailField,
+  resolveCity,
   foldUnknownFieldsIntoCustomFields,
 } from "@/lib/leads/submission-normalize";
 
@@ -252,6 +253,7 @@ export async function POST(
   // see submission-normalize.ts for why this exists.
   const emailResolution = resolveEmailField(body);
   const resolvedEmail = emailResolution.value;
+  const resolvedCity = resolveCity(body);
 
   // Fold any top-level key that isn't part of our recognized contract into custom_fields,
   // so a caller that doesn't nest its extra questions under custom_fields (as-is, common
@@ -323,7 +325,7 @@ export async function POST(
         lastName: (body.last_name as string) || null,
         email: resolvedEmail,
         phone,
-        city: (body.city as string) || null,
+        city: resolvedCity,
         country: (body.country as string) || null,
         normalizedEmail,
         normalizedPhone,
@@ -345,7 +347,7 @@ export async function POST(
       last_name: (body.last_name as string) || null,
       email: resolvedEmail,
       phone,
-      city: (body.city as string) || null,
+      city: resolvedCity,
       country: (body.country as string) || null,
       entity_id: (body.entity_id as string) || null,
       custom_fields: resolvedCustomFields,
@@ -497,7 +499,7 @@ export async function POST(
     last_name: body.last_name || null,
     email: resolvedEmail,
     phone,
-    city: body.city || null,
+    city: resolvedCity,
     country: body.country || null,
     destinations: resolvedDestinations,
     field_of_study: resolvedFieldOfStudy,

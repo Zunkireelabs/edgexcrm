@@ -27,6 +27,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { isSameCity } from "@/lib/leads/submission-normalize";
 
 interface SubmissionLeadRef {
   display_id: string | null;
@@ -408,7 +409,9 @@ function DetailField({ label, value }: { label: string; value: React.ReactNode }
 
 function SubmissionDetail({ row }: { row: SubmissionRow }) {
   const [showRaw, setShowRaw] = useState(false);
-  const customFieldEntries = Object.entries(row.custom_fields ?? {});
+  const customFieldEntries = Object.entries(row.custom_fields ?? {}).filter(
+    ([key, value]) => !(key === "city_name" && isSameCity(value, row.city)),
+  );
   const fileUrlEntries = Object.entries(row.file_urls ?? {});
 
   return (

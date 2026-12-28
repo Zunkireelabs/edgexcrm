@@ -1473,3 +1473,32 @@ describe("applyLeadPatch — EDGEX-307 hidden values and front desk", () => {
     expect((await applyLeadPatch(auth, "lead-1", { assigned_to: "c-1" }, OPTS)).kind).toBe(kind);
   });
 });
+
+describe("applyLeadPatch — same Stage is not a move (EDGEX-310)", () => {
+  const list = { id: "list-a", slug: "qualified", name: "Qualified", pipeline_id: "pipe-1", is_archive: false, sort_order: 10, access: { mode: "all" } };
+  const row = { id: "lead-1", pipeline_id: "pipe-1", stage_id: "stage-mid", status: "mid", assigned_to: "old", branch_id: "b1", list_id: "list-a", lead_type: "lead" };
+  const owner = () => fixtureAuth({ role: "owner", permissions: { baseTier: "owner", leadScope: "all", canAssignLeads: true } as ResolvedPermissions });
+  async function run(body: Record<string, unknown>, newBranch: string) {
+    const db = await setFakeDb({
+      leads: row,
+      leadLists: { "list-a": list },
+      tenantUsers: {
+        old: { user_id: "old", branch_id: "b1", role: "staff" },
+        next: { user_id: "next", branch_id: newBranch, role: "staff" },
+      },
+    });
+    getPipelineLandingStageMock.mockResolvedValue({ id: "stage-first", slug: "new-applicant" });
+    const { applyLeadPatch } = await import("./apply-lead-patch");
+    expect((await applyLeadPatch(owner(), "lead-1", body, OPTS)).kind).toBe("ok");
+    return Object.assign({}, ...(db._updates.leads ?? [])) as Record<string, unknown>;
+  }
+
+  it("11a. naming the current list keeps the status", async () => {
+    const written = await run({ list_id: "list-a", assigned_to: "next" }, "b1");
+    expect(written).toMatchObject({ assigned_to: "next" });
+    for (const col of ["status", "stage_id", "pipeline_id", "stage_changed_at", "lead_type"]) expect(written).not.toHaveProperty(col);
+  });
+  it.each([{}, { list_id: "list-a" }])("11b. reassigning to another branch still resets (%o)", async (extra) => {
+    expect(await run({ assigned_to: "next", ...extra }, "b2")).toMatchObject({ stage_id: "stage-first", status: "new-applicant" });
+  });
+});

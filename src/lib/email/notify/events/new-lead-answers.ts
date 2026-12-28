@@ -1,3 +1,4 @@
+import { isSameCity } from "@/lib/leads/submission-normalize";
 import type { FormConfig } from "@/types/database";
 
 /**
@@ -96,12 +97,16 @@ export function buildLeadAnswerRows(
   try {
     const custom = asRecord(lead?.custom_fields);
     const shown = new Set<string>();
+    const byName = new Map<string, LeadAnswerRow>();
 
     const push = (name: string, label: string, raw: unknown, options?: { label: string; value: string }[]) => {
       shown.add(name);
       if (SHOWN_ELSEWHERE.has(name) || isAttribution(name) || isEmpty(raw)) return;
       const value = formatValue(raw, options);
-      if (value) rows.push({ label: label.trim() || humanizeKey(name), value: limit === null ? value : clip(value) });
+      if (!value) return;
+      const row = { label: label.trim() || humanizeKey(name), value: limit === null ? value : clip(value) };
+      rows.push(row);
+      byName.set(name, row);
     };
 
     const steps = Array.isArray(formConfig?.steps) ? formConfig!.steps : null;
@@ -126,6 +131,10 @@ export function buildLeadAnswerRows(
       if (shown.has(key)) continue;
       push(key, humanizeKey(key), raw);
     }
+
+    // Before the cap, so a repeated city never takes a slot.
+    const cityName = byName.get("city_name");
+    if (cityName && isSameCity(cityName.value, byName.get("city")?.value)) rows.splice(rows.indexOf(cityName), 1);
   } catch {
     // Never stop the email: return whatever was built before the bad shape.
   }

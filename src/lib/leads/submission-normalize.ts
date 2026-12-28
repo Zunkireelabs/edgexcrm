@@ -47,6 +47,20 @@ export function resolveEmail(body: Record<string, unknown>): string | null {
   return resolveEmailField(body).value;
 }
 
+const trimmed = (v: unknown): string | null => (typeof v === "string" && v.trim()) || null;
+
+// Some public forms name their city box `city_name`. The answer itself stays in custom_fields.
+export function resolveCity(body: Record<string, unknown>): string | null {
+  const customFields = (body.custom_fields ?? {}) as Record<string, unknown>;
+  return trimmed(body.city) ?? trimmed(body.city_name) ?? trimmed(customFields.city_name);
+}
+
+/** True when a `city_name` answer only repeats the City already on screen. */
+export function isSameCity(cityName: unknown, city: unknown): boolean {
+  const a = trimmed(cityName)?.toLowerCase();
+  return !!a && a === trimmed(city)?.toLowerCase();
+}
+
 // Every top-level key the public submit route already reads explicitly. Kept as a flat
 // list (not derived from destructuring) so it stays correct even if the route's
 // destructuring order changes.

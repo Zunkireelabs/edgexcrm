@@ -9,6 +9,7 @@ import { addLeadCollaborators } from "@/lib/leads/collaborators";
 import { assignDisplayIds } from "@/lib/leads/assign-display-ids";
 import { onLeadsEnteredStageSafe } from "@/industries/_shared/features/outreach/lib/stage-auto-enroll";
 import { getPipelineLandingStage } from "@/lib/leads/pipeline-stage";
+import { staysInStage } from "@/lib/leads/stage-move";
 import { canAccessList } from "@/lib/api/permissions";
 import { getFeatureAccess } from "@/industries/_loader";
 import { FEATURES } from "@/industries/_registry";
@@ -63,6 +64,8 @@ export async function PATCH(request: NextRequest) {
     assigned_to?: string | null;
     branch_id?: string | null;
     list_id?: string | null;
+    /** list_id came from the assignee's position, not the user's pick: never move a lead backward. */
+    list_auto?: boolean;
     archive_reason?: string;
     /** it_agency: Fit-Qualified → Sales Leads graduation. Labels the audit/event distinctly. */
     graduate?: boolean;
@@ -84,7 +87,7 @@ export async function PATCH(request: NextRequest) {
     if (!parsed.ok) return apiValidationError({ add_tags: [parsed.error] });
     if (
       body.assigned_to !== undefined || body.branch_id !== undefined || body.list_id !== undefined ||
-      body.stage_id !== undefined || body.archive_reason !== undefined || body.graduate !== undefined
+      body.stage_id !== undefined || body.archive_reason !== undefined || body.graduate !== undefined || body.list_auto !== undefined
     ) {
       return apiValidationError({ add_tags: ["add_tags cannot be combined with other fields"] });
     }
@@ -124,6 +127,10 @@ export async function PATCH(request: NextRequest) {
     if (!UUID_REGEX.test(body.list_id)) {
       return apiValidationError({ list_id: ["Invalid UUID format"] });
     }
+  }
+
+  if (body.list_auto !== undefined && typeof body.list_auto !== "boolean") {
+    return apiValidationError({ list_auto: ["Must be true or false"] });
   }
 
   // Validate stage_id if provided
@@ -253,7 +260,7 @@ export async function PATCH(request: NextRequest) {
   // Verify all leads exist and belong to tenant (exclude converted leads from bulk operations)
   const { data: existingLeads, error: fetchError } = await supabase
     .from("leads")
-    .select("id, assigned_to, branch_id, list_id, status, tags")
+    .select("id, assigned_to, branch_id, list_id, pipeline_id, stage_id, status, tags")
     .eq("tenant_id", auth.tenantId)
     .is("deleted_at", null)
     .is("converted_at", null)
@@ -265,7 +272,7 @@ export async function PATCH(request: NextRequest) {
   }
 
   const existingMap = new Map(
-    (existingLeads ?? []).map((l) => [l.id, { assigned_to: l.assigned_to, branch_id: l.branch_id, list_id: l.list_id as string | null, status: (l as { status: string | null }).status ?? null }])
+    (existingLeads ?? []).map((l) => [l.id, { assigned_to: l.assigned_to, branch_id: l.branch_id, list_id: l.list_id as string | null, pipeline_id: l.pipeline_id as string | null, stage_id: l.stage_id as string | null, status: (l as { status: string | null }).status ?? null }])
   );
   const notFoundIds = body.ids.filter((id) => !existingMap.has(id));
 
@@ -353,10 +360,43 @@ export async function PATCH(request: NextRequest) {
     });
   }
 
+  // The leads' current Stages, fetched once: move rule, gates and audit names.
+  const sourceLists = new Map<string, { name: string; sort_order: number; is_archive: boolean; is_staging: boolean | null }>();
+  if (body.list_id !== undefined) {
+    const sourceListIds = [...new Set(
+      idsToUpdate.map((id) => existingMap.get(id)?.list_id).filter((v): v is string => !!v),
+    )];
+    if (sourceListIds.length > 0) {
+      const { data, error } = await supabase
+        .from("lead_lists")
+        .select("id, name, sort_order, is_archive, is_staging")
+        .eq("tenant_id", auth.tenantId)
+        .in("id", sourceListIds);
+      // Without these a backward auto-move looks allowed: stop before writing anything.
+      if (error) {
+        log.error({ err: error }, "Failed to fetch source lists for bulk update");
+        return apiServiceUnavailable("Failed to update leads");
+      }
+      for (const l of data ?? []) sourceLists.set(l.id, l);
+    }
+  }
+
+  // EDGEX-310: a lead that isn't really moving keeps its status; it only gets the other requested fields.
+  const stays = (leadId: string) => {
+    const lead = existingMap.get(leadId)!;
+    return !!targetList && staysInStage(lead, targetList, {
+      explicitStage: !!targetStage,
+      autoFrom: body.list_auto ? sourceLists.get(lead.list_id ?? "") : null,
+    });
+  };
+  const stayingIds = idsToUpdate.filter(stays);
+  const movingIds = idsToUpdate.filter((id) => !stays(id));
+
   // Prospect-qualification gate (bulk backstop): reject the move if any target lead's
   // academics don't qualify. Returns failing_ids so the caller (funnel-kanban drags one
   // card at a time) can react — e.g. open the fill-in modal for that lead.
   if (
+    movingIds.length > 0 &&
     targetList?.slug === "prospects" &&
     auth.industryId === "education_consultancy" &&
     !canBypassProspectQualification(auth.permissions.baseTier, auth.positionSlug)
@@ -365,27 +405,17 @@ export async function PATCH(request: NextRequest) {
       .from("leads")
       .select("id, see_gpa, see_institution, see_passed_year, plus_two_gpa, plus_two_institution, plus_two_passed_year, bachelor_gpa, bachelor_institution, bachelor_passed_year, masters_gpa, masters_institution, masters_passed_year, ielts_score, pte_score, toefl_score, sat_score, gre_gmat_score")
       .eq("tenant_id", auth.tenantId)
-      .in("id", idsToUpdate);
+      .in("id", movingIds);
     // Backward moves (revert) skip the gate per lead — the lead already passed Prospects.
     // Backward = the lead's current stage is non-archive with a higher sort_order than the target.
-    const sourceListIds = [...new Set(
-      idsToUpdate.map((id) => existingMap.get(id)?.list_id).filter((v): v is string => !!v),
-    )];
-    const sourceSort = new Map<string, number>();
-    if (sourceListIds.length > 0) {
-      const { data: sourceLists } = await supabase
-        .from("lead_lists")
-        .select("id, sort_order, is_archive, is_staging")
-        .eq("tenant_id", auth.tenantId)
-        .in("id", sourceListIds);
-      for (const l of (sourceLists ?? []) as { id: string; sort_order: number; is_archive: boolean; is_staging: boolean | null }[]) {
-        // Archive and staging sources are never "backward" — staging lists are pre-Prospect.
-        if (!l.is_archive && !l.is_staging) sourceSort.set(l.id, l.sort_order);
-      }
-    }
+    // Archive and staging sources are never "backward" — staging lists are pre-Prospect.
+    const sourceSort = (listId: string) => {
+      const l = sourceLists.get(listId);
+      return l && !l.is_archive && !l.is_staging ? l.sort_order : undefined;
+    };
     const isBackward = (leadId: string) => {
       const from = existingMap.get(leadId)?.list_id;
-      const fromSort = from ? sourceSort.get(from) : undefined;
+      const fromSort = from ? sourceSort(from) : undefined;
       return fromSort !== undefined && targetList!.sort_order < fromSort;
     };
     const failingIds = (academicRows ?? [])
@@ -405,29 +435,16 @@ export async function PATCH(request: NextRequest) {
   // Backward moves and leads already in Applications are skipped. Returns failing_ids so the
   // caller can show which leads are blocked.
   if (targetList?.slug === "applications" && applicationsGateApplies(auth.industryId)) {
-    const srcIds = [...new Set(
-      idsToUpdate.map((id) => existingMap.get(id)?.list_id).filter((v): v is string => !!v),
-    )];
-    const srcSort = new Map<string, number>();
-    if (srcIds.length > 0) {
-      const { data: srcLists } = await supabase
-        .from("lead_lists")
-        .select("id, sort_order, is_archive, is_staging")
-        .eq("tenant_id", auth.tenantId)
-        .in("id", srcIds);
-      for (const l of (srcLists ?? []) as { id: string; sort_order: number; is_archive: boolean; is_staging: boolean | null }[]) {
-        if (!l.is_archive && !l.is_staging) srcSort.set(l.id, l.sort_order);
-      }
-    }
     const entersApplications = (leadId: string) => {
       const from = existingMap.get(leadId)?.list_id;
       if (from === targetList!.id) return false;
-      const fromSort = from ? srcSort.get(from) : undefined;
+      const source = from ? sourceLists.get(from) : undefined;
+      const fromSort = source && !source.is_archive && !source.is_staging ? source.sort_order : undefined;
       return !(fromSort !== undefined && targetList!.sort_order < fromSort);
     };
     const gateFailing: string[] = [];
     const gateMissing = new Set<string>();
-    for (const leadId of idsToUpdate.filter(entersApplications)) {
+    for (const leadId of movingIds.filter(entersApplications)) {
       const readiness = await checkApplicationsReadiness(supabase, auth.tenantId, leadId);
       if (!readiness.ready) {
         gateFailing.push(leadId);
@@ -451,22 +468,23 @@ export async function PATCH(request: NextRequest) {
   };
   if (body.assigned_to !== undefined) bulkUpdatePayload.assigned_to = body.assigned_to ?? null;
   if (body.branch_id !== undefined) bulkUpdatePayload.branch_id = body.branch_id ?? null;
-  if (body.list_id !== undefined) {
-    bulkUpdatePayload.list_id = body.list_id ?? null;
-    bulkUpdatePayload.stage_changed_at = now;
+  const movePayload: Record<string, unknown> = { ...bulkUpdatePayload };
+  if (body.list_id !== undefined && movingIds.length > 0) {
+    movePayload.list_id = body.list_id ?? null;
+    movePayload.stage_changed_at = now;
     if (targetList) {
-      bulkUpdatePayload.lead_type = targetList.slug === "prospects" ? "prospect" : "lead";
-      if (body.archive_reason) bulkUpdatePayload.archive_reason = body.archive_reason;
+      movePayload.lead_type = targetList.slug === "prospects" ? "prospect" : "lead";
+      if (body.archive_reason) movePayload.archive_reason = body.archive_reason;
       // Archive snapshot: who/when are common to the batch; the per-lead stage(list)
       // + status snapshot is written in a follow-up loop below. Clear on un-archive.
       if (targetList.is_archive) {
-        bulkUpdatePayload.archived_by = auth.userId;
-        bulkUpdatePayload.archived_at = new Date().toISOString();
+        movePayload.archived_by = auth.userId;
+        movePayload.archived_at = new Date().toISOString();
       } else {
-        bulkUpdatePayload.archived_by = null;
-        bulkUpdatePayload.archived_at = null;
-        bulkUpdatePayload.archived_from_list_id = null;
-        bulkUpdatePayload.archived_from_status = null;
+        movePayload.archived_by = null;
+        movePayload.archived_at = null;
+        movePayload.archived_from_list_id = null;
+        movePayload.archived_from_status = null;
       }
       // Sync pipeline + landing stage so stage updates work after the move.
       // An explicit, validated stage_id (e.g. Archive restore) wins; otherwise fall
@@ -476,9 +494,9 @@ export async function PATCH(request: NextRequest) {
       if (targetList.pipeline_id) {
         const landing = targetStage ?? (await getPipelineLandingStage(supabase, targetList.pipeline_id));
         if (landing) {
-          bulkUpdatePayload.pipeline_id = targetList.pipeline_id;
-          bulkUpdatePayload.stage_id = landing.id;
-          bulkUpdatePayload.status = landing.slug;
+          movePayload.pipeline_id = targetList.pipeline_id;
+          movePayload.stage_id = landing.id;
+          movePayload.status = landing.slug;
         }
       }
     }
@@ -510,23 +528,26 @@ export async function PATCH(request: NextRequest) {
     }
   }
 
-  // Update all leads
-  const { error: updateError } = await supabase
-    .from("leads")
-    .update(bulkUpdatePayload)
-    .eq("tenant_id", auth.tenantId)
-    .in("id", idsToUpdate);
+  // Staying leads first: if the move below then fails, nothing has moved and a retry redoes it in full.
+  for (const [ids, payload] of [[stayingIds, bulkUpdatePayload], [movingIds, movePayload]] as const) {
+    if (ids.length === 0) continue;
+    const { error: updateError } = await supabase
+      .from("leads")
+      .update(payload)
+      .eq("tenant_id", auth.tenantId)
+      .in("id", ids);
 
-  if (updateError) {
-    log.error({ err: updateError }, "Failed to bulk update leads");
-    return apiServiceUnavailable("Failed to update leads");
+    if (updateError) {
+      log.error({ err: updateError }, "Failed to bulk update leads");
+      return apiServiceUnavailable("Failed to update leads");
+    }
   }
 
   // Per-lead archive snapshot: each lead's prior list (stage) + status differ, so they
   // can't ride the single bulk payload. Written after the move using the pre-move values.
   if (targetList?.is_archive) {
     await Promise.all(
-      idsToUpdate.map((id) => {
+      movingIds.map((id) => {
         const prev = existingMap.get(id);
         return supabase
           .from("leads")
@@ -541,14 +562,14 @@ export async function PATCH(request: NextRequest) {
   }
 
   // Assign display IDs to education leads moving out of staging (best-effort).
-  if (body.list_id !== undefined && body.list_id !== null) {
+  if (body.list_id !== undefined && body.list_id !== null && movingIds.length > 0) {
     try {
       await assignDisplayIds({
         supabase,
         tenantId: auth.tenantId,
         industryId: auth.industryId,
         destinationListId: body.list_id,
-        leadIds: idsToUpdate,
+        leadIds: movingIds,
       });
     } catch (err) {
       log.error({ err }, "assignDisplayIds failed");
@@ -560,7 +581,7 @@ export async function PATCH(request: NextRequest) {
   if (body.list_id !== undefined) {
     const toListId = body.list_id ?? null;
     const byFrom = new Map<string | null, string[]>();
-    for (const id of idsToUpdate) {
+    for (const id of movingIds) {
       const from = existingMap.get(id)?.list_id ?? null;
       if (from === toListId) continue;
       byFrom.set(from, [...(byFrom.get(from) ?? []), id]);
@@ -642,22 +663,7 @@ export async function PATCH(request: NextRequest) {
       .eq("is_origin", false);
   }
 
-  // Resolve old list names for human-readable audit entries
-  const oldListNameMap = new Map<string, string>();
-  if (body.list_id !== undefined) {
-    const uniqueOldListIds = [...new Set(
-      idsToUpdate.map((id) => existingMap.get(id)?.list_id).filter((v): v is string => !!v)
-    )];
-    if (uniqueOldListIds.length > 0) {
-      const { data: oldLists } = await supabase
-        .from("lead_lists")
-        .select("id, name")
-        .in("id", uniqueOldListIds);
-      if (oldLists) {
-        for (const l of oldLists) oldListNameMap.set(l.id, l.name);
-      }
-    }
-  }
+  const moved = new Set(movingIds);
 
   // Create audit logs and events for each updated lead (fire-and-forget)
   Promise.all(
@@ -672,12 +678,16 @@ export async function PATCH(request: NextRequest) {
       if (body.branch_id !== undefined) {
         changes.branch_id = { old: prev?.branch_id ?? null, new: body.branch_id ?? null };
       }
-      if (body.list_id !== undefined) {
+      if (body.list_id !== undefined && moved.has(id)) {
+        // Not under `status`: the timeline would read "Stage changed to" instead of "Moved to".
+        if (movePayload.status !== undefined && movePayload.status !== prev?.status) {
+          changes.status_on_move = { old: prev?.status ?? null, new: movePayload.status };
+        }
         const oldListId = prev?.list_id ?? null;
         const newListId = body.list_id ?? null;
         if (oldListId !== newListId) {
           // Human-readable names for the activity timeline
-          const oldListName = oldListId ? (oldListNameMap.get(oldListId) ?? null) : null;
+          const oldListName = oldListId ? (sourceLists.get(oldListId)?.name ?? null) : null;
           const newListName = targetList?.name ?? null;
           changes.list = { old: oldListName, new: newListName };
           // Who holds the lead after this move (the new assignee if this request sets one, else the current one) —
@@ -707,7 +717,7 @@ export async function PATCH(request: NextRequest) {
         ops.push(createAuditLog({
           tenantId: auth.tenantId,
           userId: auth.userId,
-          action: body.graduate ? "lead.graduated" : "lead.updated",
+          action: body.graduate && moved.has(id) ? "lead.graduated" : "lead.updated",
           entityType: "lead",
           entityId: id,
           changes,

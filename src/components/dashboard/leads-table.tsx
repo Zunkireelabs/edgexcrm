@@ -1786,7 +1786,7 @@ export function LeadsTable({
             ...(target && { assigned_to: target === "unassign" ? null : target }),
             ...(assignBranchRequired
               ? { branch_id: assignBranchId, list_id: assignListId }
-              : (autoListId ? { list_id: autoListId } : {})),
+              : (autoListId ? { list_id: autoListId, list_auto: true } : {})),
           }),
         });
         const data = await response.json();
@@ -4143,7 +4143,7 @@ export function LeadsTable({
               </Select>
               {assignAutoListId && !assignBranchRequired && (
                 <p className="mt-2 text-xs text-blue-600 font-medium">
-                  → Will move to: {leadLists.find((l) => l.id === assignAutoListId)?.name}
+                  → Will move to: {leadLists.find((l) => l.id === assignAutoListId)?.name}. Leads further along stay where they are.
                 </p>
               )}
             </div>

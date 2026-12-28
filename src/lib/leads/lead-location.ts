@@ -18,7 +18,7 @@ function pick(column: string | null | undefined, custom: unknown): string | null
 }
 
 export function getLeadCity(lead: LocationSource): string | null {
-  return pick(lead.city, lead.custom_fields?.city);
+  return pick(lead.city, lead.custom_fields?.city) ?? pick(null, lead.custom_fields?.city_name);
 }
 
 export function getLeadNationality(lead: LocationSource): string | null {
