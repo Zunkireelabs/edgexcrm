@@ -1,4 +1,4 @@
-import { authenticateRequest, type AuthContext } from "@/lib/api/auth";
+import { authenticateRequest, requireAdmin, type AuthContext } from "@/lib/api/auth";
 import { getFeatureAccess } from "@/industries/_loader";
 import { FEATURES } from "@/industries/_registry";
 import { apiUnauthorized, apiForbidden } from "@/lib/api/response";
@@ -8,7 +8,7 @@ import { scopedClient, type ScopedClient } from "@/lib/supabase/scoped";
 // The single gate every /api/v1/email-blasts/* route runs through
 // (OUTREACH-PHASE1-BRIEF.md §5 / §7.2):
 //   authenticateRequest() -> getFeatureAccess(FEATURES.EMAIL_CAMPAIGNS) -> apiForbidden()
-//   -> isBulkEmailEnabledForTenant() -> apiForbidden() -> scopedClient(auth)
+//   -> requireAdmin() -> isBulkEmailEnabledForTenant() -> apiForbidden() -> scopedClient(auth)
 //
 // Deliberately does NOT gate on an entitlements key the way SMS's sidebar
 // entry does (entitlement: "sms_enabled") — bulk_email_enabled is a COLUMN on
@@ -24,6 +24,10 @@ export async function requireEmailCampaignsAccess(): Promise<EmailBlastGuardResu
 
   if (!getFeatureAccess(auth.industryId, FEATURES.EMAIL_CAMPAIGNS)) {
     return { ok: false, response: apiForbidden() };
+  }
+
+  if (!requireAdmin(auth)) {
+    return { ok: false, response: apiForbidden("Only an owner or admin can use email campaigns") };
   }
 
   if (!(await isBulkEmailEnabledForTenant(auth.tenantId))) {
