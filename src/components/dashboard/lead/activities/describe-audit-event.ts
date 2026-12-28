@@ -26,7 +26,7 @@ export function formatAuditValue(value: unknown): string {
 const FIELD_LABELS: Record<string, string> = {
   first_name: "name", last_name: "name", phone: "phone", email: "email", destinations: "destinations",
   field_of_study: "field of study", degree_level: "degree level", tags: "tags", intake_source: "source", source: "source",
-  custom_fields: "details", notes: "notes", status: "stage", stage_id: "stage", city: "city", country: "country",
+  custom_fields: "details", notes: "notes", status: "stage", status_on_move: "stage", stage_id: "stage", city: "city", country: "country",
   company_name: "company", designation: "designation", salutation: "salutation", preferred_contact_method: "contact method",
   // The structured address is saved as several columns; one edit should read as one "address".
   full_address: "address", address_province: "address", address_district: "address", address_municipality: "address",

@@ -18,6 +18,7 @@ import { createAuditLog, emitEvent } from "@/lib/api/audit";
 import { assignDisplayIds } from "@/lib/leads/assign-display-ids";
 import { onLeadsEnteredStageSafe } from "@/industries/_shared/features/outreach/lib/stage-auto-enroll";
 import { getPipelineLandingStage } from "@/lib/leads/pipeline-stage";
+import { staysInStage } from "@/lib/leads/stage-move";
 import { holderChange, listIdsChange } from "@/lib/leads/stage-move-audit";
 import { checkApplicationsReadiness, applicationsGateMessage, applicationsGateApplies } from "@/lib/leads/applications-readiness";
 import { createRequestLogger } from "@/lib/logger";
@@ -685,6 +686,8 @@ export async function applyLeadPatch(
   let oldListName: string | null = null;
   // isRevert declared earlier (backward-move detection for the assignee check); the
   // block below still handles the no-explicit-assignee fallback (auto-resolve + origin guard).
+  // EDGEX-310: naming the Stage the lead is already in is not a move.
+  let staysPut = false;
   if (updatePayload.list_id !== undefined && updatePayload.list_id !== null) {
     const { data: targetListRow } = await supabase
       .from("lead_lists")
@@ -696,7 +699,10 @@ export async function applyLeadPatch(
     if (targetList && !targetList.pipeline_id) {
       targetList.pipeline_id = await ensureListPipeline(supabase, auth.tenantId, targetList);
     }
-    if (targetList) {
+    staysPut = !!targetList && staysInStage(existingLead as Lead, targetList, {
+      explicitStage: body.status !== undefined || body.stage_id !== undefined,
+    });
+    if (targetList && !staysPut) {
       updatePayload.lead_type = targetList.slug === "prospects" ? "prospect" : "lead";
       newListName = targetList.name;
 
@@ -840,7 +846,7 @@ export async function applyLeadPatch(
     body.assigned_to !== null &&
     (body.assigned_to as string) !== (existingLead.assigned_to as string | null) &&
     newAssigneeBranchId !== undefined &&
-    updatePayload.list_id === undefined &&
+    (updatePayload.list_id === undefined || staysPut) &&
     body.status === undefined &&
     body.stage_id === undefined
   ) {
