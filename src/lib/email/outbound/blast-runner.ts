@@ -3,11 +3,14 @@ import { createServiceClient } from "@/lib/supabase/server";
 import { fetchAllRows, type PageResult } from "@/lib/supabase/paginate";
 import { sendQueuedEmailBatch } from "@/lib/email/outbound/send";
 import { buildUserAuthContext } from "@/lib/api/auth";
+import { isOwnerOrAdmin } from "@/lib/roles";
 import { leadQueryScope } from "@/lib/api/permissions";
 import { POSITION_ROUTE_MAP } from "@/industries/education-consultancy/features/new-leads-triage/position-routing";
 import { resolveAudience, type AudienceRow } from "@/lib/email/outbound/audience";
 import { composeRecipientEmail } from "@/lib/email/outbound/compose";
 import { materializeInChunks } from "@/lib/outbound/materialize-chunks";
+import { isBulkEmailEnabledForTenant } from "@/lib/email/outbound/flag";
+import { createNotifications, getTenantAdminRecipients, NotificationTypes } from "@/lib/notifications";
 import { EMPTY_TREE, type FilterTree } from "@/lib/filters/types";
 import { logger } from "@/lib/logger";
 
@@ -56,6 +59,20 @@ import { logger } from "@/lib/logger";
 const MAX_RECIPIENTS_PER_CALL = 100;
 const MATERIALIZE_STUCK_GRACE_MS = 5 * 60 * 1000;
 const BETWEEN_BATCH_PACE_MS = 2000;
+// Same rule as Outreach: a campaign more than a day late is not sent.
+const SCHEDULE_MAX_LATE_MS = 24 * 60 * 60 * 1000;
+
+// Shown on the campaign itself and in the owners' notification; technical detail only goes to the log.
+const REASONS = {
+  late: "This missed its scheduled time by more than a day, so it was not sent.",
+  noAccess: "The person who scheduled it no longer has access.",
+  senderNoAccess: "The sender no longer has access to all leads.",
+  bulkOff: "Bulk email is turned off for your company.",
+  noMatch: "No leads matched the filter.",
+  badFilter: "The filter is no longer valid. Check it and try again.",
+  stopped: "The server stopped before the list was built.",
+  other: "Something went wrong while building the list.",
+};
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -65,6 +82,8 @@ interface BlastRow {
   id: string;
   tenant_id: string;
   scheduled_for: string | null;
+  scheduled_by: string | null;
+  name: string;
   status: string;
   recipients_total: number | null;
   started_at: string | null;
@@ -211,7 +230,8 @@ interface BlastContentRow {
   audience_filter: FilterTree | null;
 }
 
-export type MaterializeAudienceOutcome = { ok: true; sendable: number; suppressed: number } | { ok: false; error: string };
+/** `error` is for the log; `reason` is the plain sentence shown on the campaign. */
+export type MaterializeAudienceOutcome = { ok: true; sendable: number; suppressed: number } | { ok: false; error: string; reason: string };
 
 // Re-resolves the audience, enforces the recipient cap, and materializes every
 // email_messages row. Its own internal DB writes (materializeInChunks) are
@@ -226,10 +246,10 @@ export async function materializeBlastAudience(tenantId: string, blastId: string
     .eq("id", blastId)
     .maybeSingle();
   const blast = blastData as unknown as BlastContentRow | null;
-  if (!blast) return { ok: false, error: "blast not found at materialize time" };
+  if (!blast) return { ok: false, error: "blast not found at materialize time", reason: REASONS.other };
 
   const auth = await buildUserAuthContext(senderId, tenantId);
-  if (!auth) return { ok: false, error: "could not resolve the sender's permissions for this tenant" };
+  if (!auth) return { ok: false, error: "could not resolve the sender's permissions for this tenant", reason: REASONS.senderNoAccess };
 
   const poolSlug =
     auth.industryId === "education_consultancy" && auth.positionSlug && auth.branchId
@@ -237,18 +257,18 @@ export async function materializeBlastAudience(tenantId: string, blastId: string
       : null;
   const scope = leadQueryScope(auth.permissions, auth.userId, auth.branchId, poolSlug);
   if (scope.restrictToSelf || scope.branchId) {
-    return { ok: false, error: "sender has a restricted lead-visibility scope — cannot safely resolve audience in the background" };
+    return { ok: false, error: "sender has a restricted lead-visibility scope — cannot safely resolve audience in the background", reason: REASONS.senderNoAccess };
   }
 
   const service = await createServiceClient();
   const audienceResult = await resolveAudience(auth, blast.audience_filter ?? EMPTY_TREE, { user: service, service, db });
   if (!audienceResult.ok) {
-    return { ok: false, error: `audience filter is no longer valid: ${JSON.stringify(audienceResult.errors)}` };
+    return { ok: false, error: `audience filter is no longer valid: ${JSON.stringify(audienceResult.errors)}`, reason: REASONS.badFilter };
   }
   const { audience } = audienceResult;
 
   if (audience.sendable.length === 0 && audience.suppressed.length === 0) {
-    return { ok: false, error: "no sendable recipients matched this blast's audience filter" };
+    return { ok: false, error: "no sendable recipients matched this blast's audience filter", reason: REASONS.noMatch };
   }
 
   const { data: settingsRow } = await db.from("tenant_email_settings").select("max_recipients_per_blast").maybeSingle();
@@ -258,6 +278,7 @@ export async function materializeBlastAudience(tenantId: string, blastId: string
     return {
       ok: false,
       error: `audience (${audience.sendable.length}) exceeds the ${maxRecipientsPerBlast}-recipient cap for this tenant`,
+      reason: `This matched ${audience.sendable.length} people, more than the limit of ${maxRecipientsPerBlast} per campaign.`,
     };
   }
 
@@ -294,6 +315,7 @@ export async function materializeBlastAudience(tenantId: string, blastId: string
     return {
       ok: false,
       error: `failed to materialize recipient rows at chunk ${materializeResult.failedChunkIndex}: ${materializeResult.error?.message}`,
+      reason: REASONS.other,
     };
   }
 
@@ -344,6 +366,53 @@ export interface ProcessOneBlastOutcome {
   suppressed?: number;
 }
 
+// Marks a campaign failed before any email exists, and tells owners and admins when it was a scheduled one
+// (nobody is watching the screen for it).
+async function failBeforeSending(
+  tenantId: string,
+  blast: { id: string; name: string; scheduled_for: string | null },
+  reason: string
+): Promise<void> {
+  const db = await scopedClientForTenant(tenantId);
+  const update = db
+    .from("email_blasts")
+    .update({ status: "failed", recipients_total: 0, failure_reason: reason, completed_at: new Date().toISOString() })
+    .eq("id", blast.id)
+    .neq("status", "cancelled");
+  if (!blast.scheduled_for) {
+    await update;
+    return;
+  }
+  const { data } = await update.select("id");
+  if (!((data ?? []) as unknown[]).length) return; // cancelled meanwhile
+
+  const userIds = await getTenantAdminRecipients(await createServiceClient(), tenantId);
+  await createNotifications(
+    userIds.map((userId) => ({
+      tenantId,
+      userId,
+      type: NotificationTypes.EMAIL_CAMPAIGN_FAILED,
+      title: "Campaign not sent",
+      message: `"${blast.name}" was not sent. ${reason}`,
+      link: `/email-campaigns/${blast.id}`,
+    }))
+  );
+}
+
+/** Why a scheduled campaign may no longer go out, checked again just before its list is built. */
+async function scheduledBlocker(
+  tenantId: string,
+  blast: { scheduled_for: string; scheduled_by: string | null; started_at: string | null }
+): Promise<string | null> {
+  // Lateness is measured when it was claimed, so a restart resuming a claimed campaign is judged the same way.
+  const claimedAt = blast.started_at ? new Date(blast.started_at).getTime() : Date.now();
+  if (claimedAt - new Date(blast.scheduled_for).getTime() > SCHEDULE_MAX_LATE_MS) return REASONS.late;
+  if (!(await isBulkEmailEnabledForTenant(tenantId))) return REASONS.bulkOff;
+  const auth = blast.scheduled_by ? await buildUserAuthContext(blast.scheduled_by, tenantId) : null;
+  if (!auth || !isOwnerOrAdmin(auth.role)) return REASONS.noAccess;
+  return null;
+}
+
 // In-process guard against two overlapping runs working the same blast at
 // once — the plain-process replacement for Inngest's
 // concurrency: [{ key: "event.data.tenantId", limit: 1 }]. A large blast
@@ -385,7 +454,7 @@ async function processOneBlastLocked(tenantId: string, blastId: string, senderId
 
   const { data } = await db
     .from("email_blasts")
-    .select("id, scheduled_for, status, recipients_total, started_at")
+    .select("id, name, scheduled_for, scheduled_by, status, recipients_total, started_at")
     .eq("id", blastId)
     .maybeSingle();
   const blast = data as unknown as (Omit<BlastRow, "tenant_id"> & { tenant_id?: string }) | null;
@@ -407,7 +476,17 @@ async function processOneBlastLocked(tenantId: string, blastId: string, senderId
 
   // Fresh blast, not yet materialized.
   if (blast.status === "queued" && !(await hasMaterializedRows(tenantId, blastId))) {
-    if (!senderId) {
+    // A scheduled campaign carries its sender on the row, so any run (also after a restart) can build its list.
+    const sender = blast.scheduled_for ? blast.scheduled_by : senderId;
+    if (blast.scheduled_for) {
+      const blocker = await scheduledBlocker(tenantId, { ...blast, scheduled_for: blast.scheduled_for });
+      if (blocker) {
+        await failBeforeSending(tenantId, blast, blocker);
+        logger.error({ tenantId, blastId, reason: blocker }, "[blast-runner] scheduled blast not sent");
+        return { blastId, failed: true, reason: blocker };
+      }
+    }
+    if (!sender) {
       // No sender identity available (this is the periodic scan, not the
       // immediate post-Send call) — only the immediate call can safely
       // resolve and materialize an audience. Give it a grace period; if the
@@ -418,22 +497,14 @@ async function processOneBlastLocked(tenantId: string, blastId: string, senderId
       if (Date.now() - queuedAtMs < MATERIALIZE_STUCK_GRACE_MS) {
         return { blastId, skipped: true, reason: "awaiting materialize from the immediate post-send call" };
       }
-      await db
-        .from("email_blasts")
-        .update({ status: "failed", recipients_total: 0, completed_at: new Date().toISOString() })
-        .eq("id", blastId)
-        .neq("status", "cancelled");
+      await failBeforeSending(tenantId, blast, REASONS.stopped);
       logger.error({ tenantId, blastId }, "[blast-runner] blast never materialized within the grace period — marked failed");
       return { blastId, failed: true, reason: "materialize never completed" };
     }
 
-    const materializeOutcome = await materializeBlastAudience(tenantId, blastId, senderId);
+    const materializeOutcome = await materializeBlastAudience(tenantId, blastId, sender);
     if (!materializeOutcome.ok) {
-      await db
-        .from("email_blasts")
-        .update({ status: "failed", recipients_total: 0, completed_at: new Date().toISOString() })
-        .eq("id", blastId)
-        .neq("status", "cancelled");
+      await failBeforeSending(tenantId, blast, materializeOutcome.reason);
       logger.error({ tenantId, blastId, error: materializeOutcome.error }, "[blast-runner] failed to materialize audience — blast marked failed");
       return { blastId, failed: true, reason: materializeOutcome.error };
     }
@@ -515,6 +586,51 @@ interface DiscoveredBlastRow {
   tenant_id: string;
 }
 
+interface DueBlastRow {
+  id: string;
+  tenant_id: string;
+  name: string;
+  scheduled_for: string;
+  scheduled_by: string | null;
+}
+
+// Starts every scheduled campaign that is due. The claim is one conditional update, so only one run can take it,
+// and a cancel or a change of time that landed first wins.
+async function startDueBlasts(service: Awaited<ReturnType<typeof createServiceClient>>): Promise<number> {
+  const now = new Date().toISOString();
+  const { data, error } = await service
+    .from("email_blasts")
+    .select("id, tenant_id, name, scheduled_for, scheduled_by")
+    .eq("status", "scheduled")
+    .lte("scheduled_for", now)
+    .is("deleted_at", null);
+  if (error) {
+    logger.error({ err: error }, "[blast-runner] failed to scan for due scheduled blasts");
+    return 0;
+  }
+
+  let started = 0;
+  for (const row of (data ?? []) as unknown as DueBlastRow[]) {
+    try {
+      const db = await scopedClientForTenant(row.tenant_id);
+      const { data: claimed } = await db
+        .from("email_blasts")
+        .update({ status: "queued", started_at: new Date().toISOString() })
+        .eq("id", row.id)
+        .eq("status", "scheduled")
+        .lte("scheduled_for", now)
+        .select("id")
+        .maybeSingle();
+      if (!claimed) continue;
+      started += 1;
+      await processOneBlast(row.tenant_id, row.id, row.scheduled_by ?? undefined);
+    } catch (err) {
+      logger.error({ err, tenantId: row.tenant_id, blastId: row.id }, "[blast-runner] failed to start a scheduled blast");
+    }
+  }
+  return started;
+}
+
 // Called on a ~30s interval by src/instrumentation.ts. Cross-tenant scan for
 // any blast that needs work right now — freshly queued, mid-send, or
 // throttled-and-maybe-past-reset. Never passes a senderId (see
@@ -526,6 +642,7 @@ interface DiscoveredBlastRow {
 // it rather than double-processing.
 export async function runEmailBlastQueue(): Promise<{ processed: number }> {
   const service = await createServiceClient();
+  const started = await startDueBlasts(service);
   const { data, error } = await service
     .from("email_blasts")
     .select("id, tenant_id")
@@ -533,11 +650,11 @@ export async function runEmailBlastQueue(): Promise<{ processed: number }> {
 
   if (error) {
     logger.error({ err: error }, "[blast-runner] failed to scan for blasts needing work");
-    return { processed: 0 };
+    return { processed: started };
   }
 
   const rows = (data ?? []) as unknown as DiscoveredBlastRow[];
-  let processed = 0;
+  let processed = started;
 
   for (const row of rows) {
     try {

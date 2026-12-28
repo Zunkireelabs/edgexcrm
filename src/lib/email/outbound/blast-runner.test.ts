@@ -284,7 +284,7 @@ describe("materializeBlastAudience", () => {
 
     const result = await materializeBlastAudience("tenant-1", "blast-1", "user-1");
 
-    expect(result).toEqual({ ok: false, error: expect.stringContaining("exceeds the 1-recipient cap") });
+    expect(result).toEqual({ ok: false, error: expect.stringContaining("exceeds the 1-recipient cap"), reason: expect.any(String) });
   });
 
   it("a chunk failing AFTER earlier chunks already committed does NOT discard those rows or report total failure", async () => {
@@ -308,7 +308,7 @@ describe("materializeBlastAudience", () => {
     const { materializeBlastAudience } = await import("./blast-runner");
     const result = await materializeBlastAudience("tenant-1", "blast-1", "user-1");
 
-    expect(result).toEqual({ ok: false, error: expect.stringContaining("restricted lead-visibility scope") });
+    expect(result).toEqual({ ok: false, error: expect.stringContaining("restricted lead-visibility scope"), reason: expect.any(String) });
     expect(resolveAudienceMock).not.toHaveBeenCalled();
   });
 
@@ -320,7 +320,7 @@ describe("materializeBlastAudience", () => {
     const { materializeBlastAudience } = await import("./blast-runner");
     const result = await materializeBlastAudience("tenant-1", "blast-1", "user-1");
 
-    expect(result).toEqual({ ok: false, error: expect.stringContaining("no sendable recipients") });
+    expect(result).toEqual({ ok: false, error: expect.stringContaining("no sendable recipients"), reason: expect.any(String) });
   });
 });
 
