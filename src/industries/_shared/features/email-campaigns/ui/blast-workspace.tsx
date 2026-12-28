@@ -15,9 +15,12 @@ interface BlastWorkspaceProps {
   blastId: string;
   canSendEmail: boolean;
   isAdmin: boolean;
+  /** Education companies only: the ready-made designs. */
+  designs: boolean;
+  timeZone: string;
 }
 
-export function BlastWorkspace({ blastId, canSendEmail, isAdmin }: BlastWorkspaceProps) {
+export function BlastWorkspace({ blastId, canSendEmail, isAdmin, designs, timeZone }: BlastWorkspaceProps) {
   const [blast, setBlast] = useState<EmailBlastRow | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -44,9 +47,9 @@ export function BlastWorkspace({ blastId, canSendEmail, isAdmin }: BlastWorkspac
       {blast &&
         !loading &&
         (blast.status === "draft" ? (
-          <BlastComposer blast={blast} onSent={load} canSendEmail={canSendEmail} isAdmin={isAdmin} />
+          <BlastComposer blast={blast} onSent={load} canSendEmail={canSendEmail} isAdmin={isAdmin} designs={designs} timeZone={timeZone} />
         ) : (
-          <BlastDetail blast={blast} canSendEmail={canSendEmail} onRefresh={load} />
+          <BlastDetail blast={blast} canSendEmail={canSendEmail} onRefresh={load} designs={designs} timeZone={timeZone} />
         ))}
     </div>
   );

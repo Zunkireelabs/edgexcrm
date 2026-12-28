@@ -19,7 +19,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { WarningIcon } from "@/components/icons";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { EmailPreviewPane } from "./email-preview-pane";
+import { SchedulePicker } from "./schedule-picker";
+import { wallClockLabel } from "../lib/company-time";
 import type { EmailBlastPreviewResponse } from "../lib/types";
 
 interface SendConfirmDialogProps {
@@ -28,7 +31,9 @@ interface SendConfirmDialogProps {
   preview: EmailBlastPreviewResponse | null;
   sending: boolean;
   error: string | null;
-  onConfirm: () => void;
+  timeZone: string;
+  /** With a "YYYY-MM-DDTHH:mm" company time = schedule; without = send now. */
+  onConfirm: (sendAtLocal?: string) => void;
 }
 
 const EXCLUSION_LABELS: Record<keyof EmailBlastPreviewResponse["audience"]["excluded"], string> = {
@@ -38,9 +43,12 @@ const EXCLUSION_LABELS: Record<keyof EmailBlastPreviewResponse["audience"]["excl
   duplicateEmail: "Duplicate address",
 };
 
-export function SendConfirmDialog({ open, onOpenChange, preview, sending, error, onConfirm }: SendConfirmDialogProps) {
+export function SendConfirmDialog({ open, onOpenChange, preview, sending, error, timeZone, onConfirm }: SendConfirmDialogProps) {
   const [typed, setTyped] = useState("");
   const [sampleIdx, setSampleIdx] = useState(0);
+  const [when, setWhen] = useState("now");
+  const [sendAt, setSendAt] = useState("");
+  const later = when === "later";
 
   // Reset the transient confirm state on every close — covers Cancel, Escape,
   // and overlay click (all routed through here).
@@ -48,6 +56,8 @@ export function SendConfirmDialog({ open, onOpenChange, preview, sending, error,
     if (!next) {
       setTyped("");
       setSampleIdx(0);
+      setWhen("now");
+      setSendAt("");
     }
     onOpenChange(next);
   }
@@ -118,7 +128,37 @@ export function SendConfirmDialog({ open, onOpenChange, preview, sending, error,
                   )}
                 </div>
 
-                {preview.cap.willThrottle && (
+                <div className="flex flex-col gap-1.5">
+                  <p className="text-xs font-medium text-muted-foreground">When</p>
+                  <SegmentedControl
+                    aria-label="When"
+                    className="w-fit"
+                    value={when}
+                    onValueChange={setWhen}
+                    items={[{ value: "now", label: "Send now" }, { value: "later", label: "Send later" }]}
+                  />
+                  {later && (
+                    <>
+                      <SchedulePicker value={sendAt} onChange={setSendAt} timeZone={timeZone} />
+                      <p className="rounded-md border bg-muted/30 p-3 text-xs text-muted-foreground">
+                        The list is checked again when it sends, so the number can change. New matches get it; people who
+                        unsubscribed don&apos;t.
+                      </p>
+                    </>
+                  )}
+                </div>
+
+                {later && preview.audience.sendable > preview.cap.dailyCap && (
+                  <div className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
+                    <WarningIcon className="mt-0.5 h-4 w-4 shrink-0" />
+                    <span>
+                      This is more than the daily limit of {preview.cap.dailyCap} emails. The limit is applied on the day it
+                      sends; the rest go out on the following days.
+                    </span>
+                  </div>
+                )}
+
+                {!later && preview.cap.willThrottle && (
                   <div className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
                     <WarningIcon className="mt-0.5 h-4 w-4 shrink-0" />
                     <span>
@@ -153,11 +193,13 @@ export function SendConfirmDialog({ open, onOpenChange, preview, sending, error,
                     Cancel
                   </Button>
                   <Button
-                    variant="destructive"
-                    disabled={!matches || sending || recipientCount === 0}
-                    onClick={onConfirm}
+                    variant={later ? "default" : "destructive"}
+                    disabled={!matches || sending || recipientCount === 0 || (later && !sendAt)}
+                    onClick={() => onConfirm(later ? sendAt : undefined)}
                   >
-                    {sending ? "Sending…" : "Send now"}
+                    {later
+                      ? sending ? "Scheduling…" : sendAt ? `Schedule for ${wallClockLabel(sendAt)}` : "Schedule"
+                      : sending ? "Sending…" : "Send now"}
                   </Button>
                 </div>
               </div>

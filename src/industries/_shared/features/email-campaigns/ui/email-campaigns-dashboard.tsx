@@ -36,15 +36,17 @@ import {
   TrashIcon,
 } from "@/components/icons";
 import { emailBlastGet, emailBlastSend, EmailBlastApiError } from "../lib/api-client";
-import type { EmailBlastRow, EmailBlastStatus } from "../lib/types";
+import type { EmailBlastAudienceCountResponse, EmailBlastRow, EmailBlastStatus } from "../lib/types";
+import { EMPTY_TREE } from "@/lib/filters/types";
 import { PageTitle } from "@/components/ui/page-title";
 import { StatusDot, type StatusDotTone } from "@/components/ui/status-dot";
-import { formatDate } from "@/lib/date";
+import { formatDate, formatDateTime } from "@/lib/date";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ListBox, ListRow } from "@/components/ui/list-row";
 
 interface EmailCampaignsDashboardProps {
   canSendEmail: boolean;
+  timeZone: string;
 }
 
 const STATUS_TONE: Record<EmailBlastStatus, StatusDotTone> = {
@@ -59,7 +61,22 @@ const STATUS_TONE: Record<EmailBlastStatus, StatusDotTone> = {
   cancelled: "danger",
 };
 
-export function EmailCampaignsDashboard({ canSendEmail }: EmailCampaignsDashboardProps) {
+/** The line under a campaign's name: when it goes out, why it did not, or how many got it. */
+function detailsOf(b: EmailBlastRow, timeZone: string, audience: number | undefined): string {
+  if (b.status === "scheduled" && b.scheduled_for) {
+    return [`Goes out ${formatDateTime(b.scheduled_for, timeZone)}`, audience !== undefined ? `about ${audience} people` : null].filter(Boolean).join(" · ");
+  }
+  if (b.status === "failed" && b.recipients_total === 0) {
+    const due = b.scheduled_for ? `Was due ${formatDateTime(b.scheduled_for, timeZone)}` : null;
+    return [due, b.failure_reason ?? `Updated ${formatDate(b.updated_at, timeZone)}`].filter(Boolean).join(" · ");
+  }
+  const count = b.recipients_total > 0 ? `${b.recipients_total} recipients` : "No recipients yet";
+  return b.status === "sent" && b.completed_at
+    ? `${count} · Sent ${formatDate(b.completed_at, timeZone)}`
+    : `${count} · Updated ${formatDate(b.updated_at, timeZone)}`;
+}
+
+export function EmailCampaignsDashboard({ canSendEmail, timeZone }: EmailCampaignsDashboardProps) {
   const router = useRouter();
   const [blasts, setBlasts] = useState<EmailBlastRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -76,6 +93,16 @@ export function EmailCampaignsDashboard({ canSendEmail }: EmailCampaignsDashboar
     blast: null,
     value: "",
   });
+
+  const [audiences, setAudiences] = useState<Record<string, number>>({});
+
+  useEffect(() => {
+    for (const b of blasts.filter((x) => x.status === "scheduled")) {
+      emailBlastSend<EmailBlastAudienceCountResponse>(`/api/v1/email-blasts/${b.id}/audience-count`, "POST", { audience_filter: b.audience_filter ?? EMPTY_TREE })
+        .then((r) => setAudiences((prev) => ({ ...prev, [b.id]: r.sendable })))
+        .catch(() => void 0);
+    }
+  }, [blasts]);
 
   useEffect(() => {
     emailBlastGet<EmailBlastRow[]>("/api/v1/email-blasts?page=1&pageSize=20")
@@ -160,14 +187,14 @@ export function EmailCampaignsDashboard({ canSendEmail }: EmailCampaignsDashboar
                 key={b.id}
                 icon={<EnvelopeSimpleIcon className="h-4 w-4" />}
                 title={b.name}
-                status={<StatusDot tone={tone}>{b.status.replace(/_/g, " ")}</StatusDot>}
-                details={<>{b.recipients_total > 0 ? `${b.recipients_total} recipients` : "No recipients yet"} · Updated {formatDate(b.updated_at)}</>}
+                status={<StatusDot tone={tone}>{b.status === "failed" && b.recipients_total === 0 ? "Not sent" : b.status.replace(/_/g, " ")}</StatusDot>}
+                details={detailsOf(b, timeZone, audiences[b.id])}
                 actions={
                   <>
                   <Button size="sm" variant="ghost" asChild>
                     <Link href={`/email-campaigns/${b.id}`}>
-                      <PencilSimpleIcon className="h-3.5 w-3.5 mr-1.5" />
-                      Edit blast
+                      {b.status === "draft" && <PencilSimpleIcon className="h-3.5 w-3.5 mr-1.5" />}
+                      {b.status === "draft" ? "Edit" : "View"}
                     </Link>
                   </Button>
                   <DropdownMenu>

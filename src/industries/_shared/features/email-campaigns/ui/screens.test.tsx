@@ -1,0 +1,119 @@
+// @vitest-environment jsdom
+// EDGEX-312: designs in the composer, send later in the review window, and the scheduled / not sent views.
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { render, screen, cleanup, fireEvent, act } from "@testing-library/react";
+import "@testing-library/jest-dom/vitest";
+import type { EmailBlastRow } from "../lib/types";
+
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
+vi.mock("@/components/filters/advanced-filter-bar", () => ({ AdvancedFilterBar: () => null }));
+vi.mock("@/hooks/use-edu-taxonomy", () => ({ useEduTaxonomy: () => ({ fieldsOfStudy: [], studyLevels: [] }) }));
+vi.mock("@/industries/_shared/features/email/components/html-source-editor", () => ({
+  HtmlSourceEditor: ({ value }: { value: string }) => <textarea aria-label="HTML" readOnly value={value} />,
+}));
+
+import { BlastComposer } from "./blast-composer";
+import { BlastDetail } from "./blast-detail";
+import { SendConfirmDialog } from "./send-confirm-dialog";
+import { wallClockLabel, toCompanyLocal } from "../lib/company-time";
+
+class RO { observe() {} unobserve() {} disconnect() {} }
+(globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver = RO;
+
+const patches: Record<string, unknown>[] = [];
+beforeEach(() => {
+  patches.length = 0;
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    if (init?.method === "PATCH") patches.push(JSON.parse(String(init.body)));
+    const data = url.includes("template-values")
+      ? { brand: { name: "Acme Study", logoUrl: null, color: null, accent: null, helpEmail: null }, mailing_address: null }
+      : url.includes("audience-count") ? { matched: 3, sendable: 3, sampleNames: [] } : url.includes("settings") ? {} : [];
+    return { ok: true, json: async () => ({ data }) };
+  }));
+});
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers(); });
+
+const blast = (over: Partial<EmailBlastRow> = {}) => ({
+  id: "b1", name: "Intake", subject_template: "Hello", body_template: "<p>Mine</p>", from_name_override: null, audience_filter: null, status: "draft",
+  design: null, scheduled_for: null, scheduled_by: null, failure_reason: null, recipients_total: 0, recipients_sent: 0, recipients_failed: 0, recipients_suppressed: 0, ...over,
+}) as EmailBlastRow;
+const composer = (b: EmailBlastRow, designs = true) =>
+  render(<BlastComposer blast={b} designs={designs} timeZone="Asia/Kathmandu" onSent={vi.fn()} canSendEmail isAdmin />);
+const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+
+describe("composer", () => {
+  beforeEach(() => vi.useFakeTimers());
+
+  it("opens an HTML draft as Own HTML and saves nothing by itself", async () => {
+    composer(blast());
+    await wait(3000);
+    expect(screen.getByRole("button", { name: /Own HTML/ })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByLabelText("HTML")).toHaveValue("<p>Mine</p>");
+    expect(patches).toEqual([]);
+  });
+
+  it("starts a new campaign on Clean, keeps the words when the design changes, and saves both", async () => {
+    composer(blast({ body_template: " " }));
+    await wait(3000);
+    expect(screen.getByRole("button", { name: /Clean/ })).toHaveAttribute("aria-pressed", "true");
+    expect(patches).toEqual([]);
+    fireEvent.click(screen.getByRole("button", { name: /Letterhead/ }));
+    await wait(1000);
+    expect(patches).toHaveLength(1);
+    expect(patches[0].design).toMatchObject({ design: "letter", heading: "Hi {{first_name}},", cta_url: "" });
+  });
+
+  it("has no Design row for a company without designs, and sends no design", async () => {
+    composer(blast({ body_template: " " }), false);
+    await wait(100);
+    expect(screen.queryByRole("group", { name: "Design" })).toBeNull();
+    fireEvent.change(screen.getByLabelText("Campaign name"), { target: { value: "x" } });
+    await wait(1000);
+    expect(patches).toHaveLength(1);
+    expect(patches[0]).not.toHaveProperty("design");
+  });
+});
+
+describe("review and send", () => {
+  it("schedules the picked company time, and only after the count is typed", () => {
+    const onConfirm = vi.fn();
+    const preview = {
+      audience: { matched: 3, sendable: 3, excluded: { noEmail: 0, malformed: 0, suppressed: 0, duplicateEmail: 0 } },
+      message: { personalized: false }, sender: { from: "a@b.c", replyTo: null }, cap: { dailyCap: 100, sentToday: 0, remaining: 100, overCapBy: 0, willThrottle: false }, samples: [],
+    };
+    render(<SendConfirmDialog open onOpenChange={vi.fn()} preview={preview} sending={false} error={null} timeZone="Asia/Kathmandu" onConfirm={onConfirm} />);
+    expect(screen.getByRole("button", { name: "Send now" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("radio", { name: "Send later" }));
+    expect(screen.getByText("Nepal Time")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Send on — date"), { target: { value: "2030-01-04" } });
+    fireEvent.change(screen.getByLabelText(/Type/), { target: { value: "3" } });
+    fireEvent.click(screen.getByRole("button", { name: "Schedule for Jan 4, 2030, 9:00 AM" }));
+    expect(onConfirm).toHaveBeenCalledWith("2030-01-04T09:00");
+  });
+
+  it("reads and writes company time, not the browser's", () => {
+    expect(toCompanyLocal("2027-01-04T04:15:00Z", "Asia/Kathmandu")).toBe("2027-01-04T10:00");
+    expect(wallClockLabel("2030-01-04T10:00")).toBe("Jan 4, 2030, 10:00 AM");
+  });
+});
+
+describe("after scheduling", () => {
+  const detail = (b: EmailBlastRow) => render(<BlastDetail blast={b} canSendEmail onRefresh={vi.fn()} designs timeZone="Asia/Kathmandu" />);
+
+  it("shows when it goes out, with no counts or empty table", async () => {
+    detail(blast({ status: "scheduled", scheduled_for: "2030-01-04T04:15:00Z", scheduled_by_name: "Sam" }));
+    expect(screen.getByText("Goes out Fri, Jan 4, 2030, 10:00 AM")).toBeInTheDocument();
+    expect(await screen.findByText("Nepal Time · about 3 people · scheduled by Sam")).toBeInTheDocument();
+    for (const name of ["Change time", "Cancel and edit"]) expect(screen.getByRole("button", { name })).toBeInTheDocument();
+    expect(screen.queryByText("Recipients")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Cancel blast" })).toBeNull();
+  });
+
+  it("says Not sent and why", () => {
+    detail(blast({ status: "failed", failure_reason: "No leads matched the filter." }));
+    expect(screen.getByText("Not sent")).toBeInTheDocument();
+    expect(screen.getByText("No leads matched the filter.")).toBeInTheDocument();
+    expect(screen.queryByText("Recipients")).toBeNull();
+  });
+});
