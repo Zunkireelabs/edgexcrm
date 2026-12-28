@@ -279,7 +279,7 @@ export function BlastComposer({ blast, onSent, canSendEmail, isAdmin, designs, t
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
 
-  const { registry, fields, leadLists, overrides: audienceOptionOverrides } = useAudienceFields();
+  const { fields, leadLists, overrides: audienceOptionOverrides } = useAudienceFields();
   // Tenant's per-blast recipient cap (F4, docs/BLAST-F3-F4-FIX-BRIEF.md) —
   // mirrors the SMS composer's smsSettings fetch exactly, so the audience
   // count line can warn BEFORE Review & send, not leave the server's 422
