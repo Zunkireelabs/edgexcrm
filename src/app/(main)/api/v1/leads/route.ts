@@ -77,6 +77,7 @@ import { isAssigneePermittedForStage } from "@/industries/education-consultancy/
 import { processEmailForwardRules } from "@/lib/email/email-forward";
 import { dispatchNotificationEmail, newLeadEvent } from "@/lib/email/notify";
 import { buildLeadAnswerRows } from "@/lib/email/notify/events/new-lead-answers";
+import { resolveCity } from "@/lib/leads/submission-normalize";
 import { processFormAutoresponder } from "@/lib/email/form-autoresponder";
 import { processFormSmsAutoresponder } from "@/lib/sms/form-autoresponder";
 import { assignDisplayIds } from "@/lib/leads/assign-display-ids";
@@ -1358,7 +1359,7 @@ async function handlePost(request: NextRequest) {
     // server-side backstop for that and for any caller posting a bare
     // local number.
     phone: normalizePhoneForStorage(String(body.phone || "").trim() || null),
-    city: body.city || null,
+    city: resolveCity(body),
     country: body.country || null,
     custom_fields: body.custom_fields || {},
     file_urls: body.file_urls || {},
