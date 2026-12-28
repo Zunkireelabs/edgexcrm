@@ -3,14 +3,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import {
-  BuildingIcon, GraduationCapIcon, GlobeIcon, LinkIcon, LockIcon, MapPinIcon, PauseCircleIcon, PlusIcon, TagIcon, UserIcon, UsersIcon,
+  BookOpenIcon, BuildingIcon, CalendarIcon, ClipboardTextIcon, GraduationCapIcon, GlobeIcon, LinkIcon, LockIcon, MapPinIcon, PauseCircleIcon, PlusIcon, TagIcon, UserIcon, UsersIcon,
 } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { getLeadCity } from "@/lib/leads/lead-location";
 import { useEduTaxonomy } from "@/hooks/use-edu-taxonomy";
+import { buildIntakeTermOptions } from "@/lib/intake-options";
 import type { Lead } from "@/types/database";
 import { Avatar, initialsOf } from "../record-preview/parts";
-import { formatIntake, pickTestScore } from "../record-preview/lib/study-plan";
+import { formatIntake, pickIntake, pickTestScore } from "../record-preview/lib/study-plan";
 import { Picker, type PickerOption } from "./picker";
 import type { Person } from "./use-lead-actions";
 import { Pill } from "./ui";
@@ -149,7 +150,7 @@ function useCollaborators(leadId: string, canManage: boolean, currentUserId: str
 
 export function DetailsList(p: DetailsProps) {
   const { lead } = p;
-  const { destinations: destOptions, fieldsOfStudy, studyLevels } = useEduTaxonomy();
+  const { destinations: destOptions, fieldsOfStudy, studyLevels, intakeMonths, intakeYears } = useEduTaxonomy();
   const [editing, setEditing] = useState<string | null>(null);
   const [tagOptions, setTagOptions] = useState<string[]>([]);
   const cc = collaboratorControls(p.isAdmin, p.isBranchManager);
@@ -183,17 +184,37 @@ export function DetailsList(p: DetailsProps) {
 
   const city = getLeadCity(lead) ?? "";
   const dests = lead.destinations ?? [];
-  const intake = p.intake ?? (lead as Lead & { intake_term?: string | null }).intake_term ?? null;
+  const ownIntake = (lead as Lead & { intake_term?: string | null }).intake_term?.trim() || null;
+  const intake = pickIntake({ intakeTerm: ownIntake, preferredIntake: (lead.custom_fields ?? {}).preferred_intake }) ?? p.intake;
   const test = pickTestScore({ ielts: lead.ielts_score, pte: lead.pte_score, toefl: lead.toefl_score });
-  const course = [lead.degree_level, lead.field_of_study, test].filter(Boolean).join(" · ");
 
   const ce = p.canEdit;
   const studyEditable = ce && !p.hideStudy;
 
-  const levelFieldOptions: PickerOption[] = [
-    ...studyLevels.map((l) => ({ value: `level:${l}`, label: l, group: "Level" })),
-    ...fieldsOfStudy.map((f) => ({ value: `field:${f}`, label: f, group: "Course" })),
-  ];
+  const intakeOptions = buildIntakeTermOptions(intakeMonths, intakeYears);
+  // The stored text may be written differently ("Sep 2026"): same month and year counts as the same option.
+  const ownIntakeOption = ownIntake ? intakeOptions.find((o) => formatIntake(o.value) === formatIntake(ownIntake))?.value : undefined;
+
+  const singlePick = (o: { id: string; icon: ReactNode; label: string; field: string; current: string | null; ticked?: string; shown: string | null; options: PickerOption[]; search: string }) => {
+    const noun = o.label.toLowerCase();
+    const ticked = o.ticked ?? o.current;
+    return (
+      <div role="listitem">
+        <Picker
+          open={editing === o.id} onOpenChange={(open) => setEditing(open ? o.id : null)} options={o.options} selected={ticked ? [ticked] : []} placeholder={o.search}
+          onPick={(v) => { if (v !== ticked) void p.onPatch({ [o.field]: v }, noun); }}
+          footer={() => (o.current ? { label: `Clear ${noun}`, onSelect: () => void p.onPatch({ [o.field]: null }, noun) } : null)}
+        >
+          <div>
+            <DetailRow icon={o.icon} label={o.label} editable={studyEditable} onActivate={() => setEditing(o.id)} active={editing === o.id} empty={!o.shown}>
+              <span className="truncate">{o.shown ?? `Set ${noun}`}</span>
+            </DetailRow>
+          </div>
+        </Picker>
+      </div>
+    );
+  };
+  const asOptions = (list: string[]) => list.map((v) => ({ value: v, label: v }));
 
   return (
     <div className="px-2.5" role="list" aria-label={part === "owners" ? "Assignee and collaborators" : "Details"}>
@@ -262,30 +283,16 @@ export function DetailsList(p: DetailsProps) {
               onPick={(d) => void p.onPatch({ destinations: dests.includes(d) ? dests.filter((x) => x !== d) : [...dests, d] }, "study countries")}
             >
               <div>
-                <DetailRow icon={<GlobeIcon />} label="Study in" editable={studyEditable} onActivate={() => setEditing("study-in")} active={editing === "study-in"} empty={dests.length === 0 && !intake}>
-                  <span className="truncate">{dests.length || intake ? [dests.join(", ") || "Set study countries", intake ? formatIntake(intake) : null].filter(Boolean).join(" · ") : "Set study countries"}</span>
+                <DetailRow icon={<GlobeIcon />} label="Study in" editable={studyEditable} onActivate={() => setEditing("study-in")} active={editing === "study-in"} empty={dests.length === 0}>
+                  <span className="truncate">{dests.join(", ") || "Set study countries"}</span>
                 </DetailRow>
               </div>
             </Picker>
           </div>
-          <div role="listitem">
-            <Picker
-              open={editing === "course"} onOpenChange={(o) => setEditing(o ? "course" : null)} options={levelFieldOptions}
-              selected={[lead.degree_level ? `level:${lead.degree_level}` : "", lead.field_of_study ? `field:${lead.field_of_study}` : ""].filter(Boolean)} keepOpen placeholder="Search level or course…" width={280}
-              onPick={(v) => {
-                const [kind, ...rest] = v.split(":");
-                const value = rest.join(":");
-                if (kind === "level") void p.onPatch({ degree_level: lead.degree_level === value ? null : value }, "level");
-                else void p.onPatch({ field_of_study: lead.field_of_study === value ? null : value }, "course");
-              }}
-            >
-              <div>
-                <DetailRow icon={<GraduationCapIcon />} label="Course" editable={studyEditable} onActivate={() => setEditing("course")} active={editing === "course"} empty={!course}>
-                  <span className="truncate">{course || "Set course and level"}</span>
-                </DetailRow>
-              </div>
-            </Picker>
-          </div>
+          {singlePick({ id: "intake", icon: <CalendarIcon />, label: "Intake", field: "intake_term", current: ownIntake, ticked: ownIntakeOption, shown: intake ? formatIntake(intake) : null, options: intakeOptions, search: "Search month or year…" })}
+          {singlePick({ id: "level", icon: <GraduationCapIcon />, label: "Degree level", field: "degree_level", current: lead.degree_level ?? null, shown: lead.degree_level || null, options: asOptions(studyLevels), search: "Search level…" })}
+          {singlePick({ id: "field", icon: <BookOpenIcon />, label: "Field of study", field: "field_of_study", current: lead.field_of_study ?? null, shown: lead.field_of_study || null, options: asOptions(fieldsOfStudy), search: "Search field…" })}
+          {test && <div role="listitem"><DetailRow icon={<ClipboardTextIcon />} label="Test score">{test}</DetailRow></div>}
         </>
       )}
 
