@@ -85,13 +85,35 @@ export function usePreviewData(leadId: string, prefetchId: string | null, feed: 
     void load(id, feed, { force: true });
   }, [feed, load]);
 
+  /** Refetch without dropping what is on screen. */
+  const refresh = useCallback((id: string) => { void load(id, feed, { force: true }); }, [feed, load]);
+
   return {
     data: cache.current.get(key(leadId, "top")) ?? cache.current.get(key(leadId, "all")) ?? null,
     /** The 50-row feed for the Activity tab; null until it has loaded. */
     full: cache.current.get(key(leadId, "all")) ?? null,
     error,
     invalidate,
+    refresh,
   };
+}
+
+const INTAKE_SAVED_EVENT = "edgex:lead-intake-saved";
+export const notifyIntakeSaved = () => window.dispatchEvent(new Event(INTAKE_SAVED_EVENT));
+
+/**
+ * `data.intake` was worked out from the intake_term the lead had when the preview arrived. Once the lead's own value
+ * changes, it may be that old value, so it is dropped until the preview has been fetched again after the save.
+ */
+export function useFreshIntake(leadId: string, term: string | null, data: PreviewPayload | null, refresh: (id: string) => void): string | null {
+  const [seen, setSeen] = useState({ data, term });
+  if (seen.data !== data) setSeen({ data, term });
+  useEffect(() => {
+    const onSaved = () => refresh(leadId);
+    window.addEventListener(INTAKE_SAVED_EVENT, onSaved);
+    return () => window.removeEventListener(INTAKE_SAVED_EVENT, onSaved);
+  }, [leadId, refresh]);
+  return data && seen.data === data && seen.term === term ? data.intake : null;
 }
 
 /** Task edits made elsewhere (the /tasks/<id> drawer, email composer, Overview checkbox) refresh the open preview. */

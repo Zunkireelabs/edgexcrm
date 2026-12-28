@@ -72,7 +72,8 @@ export function Overview(p: OverviewProps) {
 
   const plan = studyPlanCard({
     destinations: lead.destinations ?? [],
-    intake: data?.intake ?? pickIntake({ intakeTerm: row.intake_term ?? null, preferredIntake: (lead.custom_fields ?? {}).preferred_intake }),
+    // The lead's own value (then its form answer) first; data.intake also covers application intakes.
+    intake: pickIntake({ intakeTerm: row.intake_term ?? null, preferredIntake: (lead.custom_fields ?? {}).preferred_intake }) ?? data?.intake ?? null,
     degreeLevel: lead.degree_level, fieldOfStudy: lead.field_of_study,
     test: pickTestScore({ ielts: lead.ielts_score, pte: lead.pte_score, toefl: lead.toefl_score }),
   });

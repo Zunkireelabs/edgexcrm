@@ -7,7 +7,7 @@ import type { ComponentProps } from "react";
 import type { Lead } from "@/types/database";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
-vi.mock("@/hooks/use-edu-taxonomy", () => ({ useEduTaxonomy: () => ({ destinations: [], fieldsOfStudy: [], studyLevels: [] }) }));
+vi.mock("@/hooks/use-edu-taxonomy", () => ({ useEduTaxonomy: () => ({ destinations: [], fieldsOfStudy: [], studyLevels: [], intakeMonths: [], intakeYears: [] }) }));
 
 import { DetailsList } from "./details";
 
