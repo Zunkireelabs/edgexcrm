@@ -84,7 +84,8 @@ export function SendConfirmDialog({ open, onOpenChange, preview, sending, error,
         ) : (
           <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
             {/* ── Preview pane (primary content) ───────────────────────── */}
-            <section className="flex h-[46vh] shrink-0 flex-col border-b lg:h-auto lg:min-h-0 lg:flex-1 lg:border-b-0 lg:border-r">
+            {/* On a phone the picker needs the room, so the preview shows under Send now only. */}
+            <section className={`h-[46vh] shrink-0 flex-col border-b lg:flex lg:h-auto lg:min-h-0 lg:flex-1 lg:border-b-0 lg:border-r ${later ? "hidden" : "flex"}`}>
               <EmailPreviewPane preview={preview} sampleIdx={sampleIdx} onSampleIdxChange={setSampleIdx} />
             </section>
 
@@ -188,7 +189,7 @@ export function SendConfirmDialog({ open, onOpenChange, preview, sending, error,
 
                 {error && <p className="text-sm text-destructive">{error}</p>}
 
-                <div className="flex justify-end gap-2">
+                <div className="flex flex-wrap justify-end gap-2">
                   <Button variant="outline" onClick={() => handleOpenChange(false)} disabled={sending}>
                     Cancel
                   </Button>
