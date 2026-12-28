@@ -43,6 +43,7 @@ const lead = (id: string, at: ListKey, over: Record<string, unknown> = {}) => ({
 
 let leadRows: ReturnType<typeof lead>[] = [];
 let updates: { payload: Record<string, unknown>; ids: string[] }[] = [];
+let sourceReadFails = false;
 
 function from(table: string) {
   const eq: Record<string, unknown> = {};
@@ -57,6 +58,8 @@ function from(table: string) {
   };
   const done = () => {
     if (payload && table === "leads") updates.push({ payload, ids: ids ?? [String(eq.id)] });
+    // The source-Stage read is the lead_lists lookup by ids.
+    if (sourceReadFails && table === "lead_lists" && ids) return { data: null, error: { message: "boom" } };
     return { data: rows(), error: null };
   };
   const b: Record<string, unknown> = {
@@ -95,6 +98,7 @@ beforeEach(() => {
   authenticateRequestMock.mockResolvedValue(owner);
   createServiceClientMock.mockResolvedValue({ from, auth: { admin: { getUserById: async () => ({ data: null }) } } });
   updates = [];
+  sourceReadFails = false;
 });
 
 describe("bulk reassign keeps the status", () => {
@@ -175,6 +179,12 @@ describe("bulk moves that still happen", () => {
     expect(autoEnrollMock).toHaveBeenCalledTimes(1);
     expect(autoEnrollMock).toHaveBeenCalledWith(expect.objectContaining({ leadIds: [B] }));
     expect(notifyMock.mock.calls[0]?.[1]).toEqual(expect.arrayContaining([expect.objectContaining({ userId: NEW_ASSIGNEE, title: "2 leads assigned to you" })]));
+  });
+  it("503 and nothing written when the current Stages can't be read", async () => {
+    sourceReadFails = true;
+    leadRows = [lead(A, "applications")];
+    expect((await patch({ assigned_to: NEW_ASSIGNEE, list_id: LISTS.prospects.id, list_auto: true })).status).toBe(503);
+    expect(updates).toEqual([]);
   });
   it("rejects a list_auto that isn't a boolean", async () => {
     leadRows = [lead(A, "applications")];

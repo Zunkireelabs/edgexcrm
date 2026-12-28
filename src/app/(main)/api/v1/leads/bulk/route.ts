@@ -367,11 +367,16 @@ export async function PATCH(request: NextRequest) {
       idsToUpdate.map((id) => existingMap.get(id)?.list_id).filter((v): v is string => !!v),
     )];
     if (sourceListIds.length > 0) {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("lead_lists")
         .select("id, name, sort_order, is_archive, is_staging")
         .eq("tenant_id", auth.tenantId)
         .in("id", sourceListIds);
+      // Without these a backward auto-move looks allowed: stop before writing anything.
+      if (error) {
+        log.error({ err: error }, "Failed to fetch source lists for bulk update");
+        return apiServiceUnavailable("Failed to update leads");
+      }
       for (const l of data ?? []) sourceLists.set(l.id, l);
     }
   }
