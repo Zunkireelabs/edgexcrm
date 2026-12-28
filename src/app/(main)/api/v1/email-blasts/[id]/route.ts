@@ -1,8 +1,11 @@
 import { NextRequest } from "next/server";
 import { requireEmailCampaignsAccess } from "@/lib/email/outbound/api-guard";
-import { apiSuccess, apiNotFound, apiValidationError, apiConflict, apiServiceUnavailable } from "@/lib/api/response";
+import { apiSuccess, apiNotFound, apiForbidden, apiValidationError, apiConflict, apiServiceUnavailable } from "@/lib/api/response";
 import { optionalMaxLength } from "@/lib/api/validation";
 import { filterTreeSchema } from "@/lib/filters/schema";
+import { readDesign } from "@/lib/email/template-words";
+import { getFeatureAccess } from "@/industries/_loader";
+import { FEATURES } from "@/industries/_registry";
 import { resolveUserNames } from "@/lib/supabase/queries";
 import { createRequestLogger } from "@/lib/logger";
 
@@ -37,7 +40,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
 
   const guard = await requireEmailCampaignsAccess();
   if (!guard.ok) return guard.response;
-  const { db } = guard;
+  const { auth, db } = guard;
   const { id } = await params;
 
   const { data: existing, error: fetchError } = await db
@@ -82,6 +85,17 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     }
     patch.audience_filter = parsed.data;
   }
+  if (b.design !== undefined) {
+    if (b.design === null) {
+      patch.design = null;
+    } else {
+      if (!getFeatureAccess(auth.industryId, FEATURES.EMAIL_TEMPLATES)) return apiForbidden("Ready-made designs are not available for your company");
+      const read = readDesign(b.design);
+      if (!read.ok) return apiValidationError({ design: [read.message] });
+      patch.design = read.words;
+    }
+  }
+
   if (Object.keys(patch).length === 0) return apiValidationError({ body: ["No editable fields provided"] });
 
   // Still conditional on draft: it may have been sent or scheduled since the read above.

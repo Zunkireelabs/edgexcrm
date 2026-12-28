@@ -8,6 +8,8 @@ import { leadQueryScope } from "@/lib/api/permissions";
 import { POSITION_ROUTE_MAP } from "@/industries/education-consultancy/features/new-leads-triage/position-routing";
 import { resolveAudience, type AudienceRow } from "@/lib/email/outbound/audience";
 import { composeRecipientEmail } from "@/lib/email/outbound/compose";
+import { loadDesignedCampaign } from "@/lib/email/outbound/blast-design";
+import type { TemplateWords } from "@/lib/email/template-words";
 import { materializeInChunks } from "@/lib/outbound/materialize-chunks";
 import { isBulkEmailEnabledForTenant } from "@/lib/email/outbound/flag";
 import { createNotifications, getTenantAdminRecipients, NotificationTypes } from "@/lib/notifications";
@@ -228,6 +230,7 @@ interface BlastContentRow {
   body_template: string;
   from_name_override: string | null;
   audience_filter: FilterTree | null;
+  design: TemplateWords | null;
 }
 
 /** `error` is for the log; `reason` is the plain sentence shown on the campaign. */
@@ -242,7 +245,7 @@ export async function materializeBlastAudience(tenantId: string, blastId: string
 
   const { data: blastData } = await db
     .from("email_blasts")
-    .select("subject_template, body_template, from_name_override, audience_filter")
+    .select("subject_template, body_template, from_name_override, audience_filter, design")
     .eq("id", blastId)
     .maybeSingle();
   const blast = blastData as unknown as BlastContentRow | null;
@@ -285,8 +288,10 @@ export async function materializeBlastAudience(tenantId: string, blastId: string
   const { data: tenantRow } = await db.raw().from("tenants").select("name").eq("id", tenantId).maybeSingle();
   const tenantName = (tenantRow as { name?: string } | null)?.name;
 
+  const designed = blast.design ? await loadDesignedCampaign(tenantId, blast.design) : null;
+
   function toRow(row: AudienceRow, status: "queued" | "suppressed") {
-    const composed = composeRecipientEmail(blast!.subject_template, blast!.body_template, row.lead, tenantName);
+    const composed = composeRecipientEmail(blast!.subject_template, blast!.body_template, row.lead, tenantName, designed);
     return {
       lead_id: row.leadId,
       source: "blast" as const,

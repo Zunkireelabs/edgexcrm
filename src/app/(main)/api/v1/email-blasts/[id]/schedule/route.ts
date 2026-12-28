@@ -4,6 +4,7 @@ import { apiSuccess, apiNotFound, apiConflict, apiError, apiValidationError, api
 import { blastNotReady } from "@/lib/email/outbound/blast-ready";
 import { loadTenantTimeZone } from "@/lib/email/outbound/tenant-time-zone";
 import { zonedTimeToUtc } from "@/lib/sms/quiet-hours";
+import type { TemplateWords } from "@/lib/email/template-words";
 import { createRequestLogger } from "@/lib/logger";
 
 interface RouteParams {
@@ -15,6 +16,7 @@ interface BlastRow {
   subject_template: string;
   body_template: string;
   status: string;
+  design: TemplateWords | null;
 }
 
 // Same limits and messages as Outreach's schedule route.
@@ -47,7 +49,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
   const { data: blast, error: fetchError } = await db
     .from("email_blasts")
-    .select("id, subject_template, body_template, status")
+    .select("id, subject_template, body_template, status, design")
     .eq("id", id)
     .is("deleted_at", null)
     .maybeSingle();

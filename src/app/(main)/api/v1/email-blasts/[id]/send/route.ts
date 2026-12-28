@@ -3,6 +3,7 @@ import { requireEmailCampaignsAccess } from "@/lib/email/outbound/api-guard";
 import { apiSuccess, apiNotFound, apiConflict, apiError } from "@/lib/api/response";
 import { blastNotReady } from "@/lib/email/outbound/blast-ready";
 import { processOneBlast } from "@/lib/email/outbound/blast-runner";
+import type { TemplateWords } from "@/lib/email/template-words";
 import { createRequestLogger } from "@/lib/logger";
 
 interface RouteParams {
@@ -14,6 +15,7 @@ interface BlastRow {
   subject_template: string;
   body_template: string;
   status: string;
+  design: TemplateWords | null;
 }
 
 // POST /api/v1/email-blasts/[id]/send — the ONLY thing this route does
@@ -57,7 +59,7 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
 
   const { data: blast, error: fetchError } = await db
     .from("email_blasts")
-    .select("id, subject_template, body_template, status")
+    .select("id, subject_template, body_template, status, design")
     .eq("id", id)
     .maybeSingle();
   if (fetchError || !blast) return apiNotFound("Email blast");
