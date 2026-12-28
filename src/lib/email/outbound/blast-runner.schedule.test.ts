@@ -45,7 +45,7 @@ const db = { from, raw: () => ({ from }) };
 
 vi.mock("@/lib/supabase/scoped", () => ({ scopedClientForTenant: async () => db }));
 vi.mock("@/lib/supabase/server", () => ({ createServiceClient: async () => db }));
-vi.mock("@/lib/api/auth", () => ({ buildUserAuthContext: buildUserAuthContextMock }));
+vi.mock("@/lib/api/auth", () => ({ buildUserAuthContext: buildUserAuthContextMock, buildUserAuthContextStrict: buildUserAuthContextMock }));
 vi.mock("@/lib/email/outbound/audience", () => ({ resolveAudience: resolveAudienceMock }));
 vi.mock("@/lib/email/outbound/send", () => ({ sendQueuedEmailBatch: sendMock }));
 vi.mock("@/lib/email/outbound/flag", () => ({ isBulkEmailEnabledForTenant: bulkEnabledMock }));
@@ -139,6 +139,39 @@ describe("scheduled campaigns", () => {
 
   it("resumes after a restart between the claim and the list", async () => {
     Object.assign(blast(), { status: "queued", started_at: ago(10 * MIN), scheduled_for: ago(11 * MIN) });
+    await runEmailBlastQueue();
+    expect(blast().status).toBe("sent");
+  });
+
+  it("is not sent when the server comes back more than a day after an on-time claim", async () => {
+    Object.assign(blast(), { status: "queued", scheduled_for: ago(25 * 60 * MIN), started_at: ago(25 * 60 * MIN - 1000) });
+    await runEmailBlastQueue();
+    await runEmailBlastQueue();
+    expect(blast()).toMatchObject({ status: "failed", failure_reason: "This missed its scheduled time by more than a day, so it was not sent." });
+    expect(sendMock).not.toHaveBeenCalled();
+    expect(notifyMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("gives up on a list that keeps throwing once it is a day late", async () => {
+    resolveAudienceMock.mockRejectedValue(new Error("boom"));
+    await runEmailBlastQueue();
+    await runEmailBlastQueue();
+    expect(blast().status).toBe("queued");
+    blast().scheduled_for = ago(25 * 60 * MIN);
+    await runEmailBlastQueue();
+    expect(blast()).toMatchObject({ status: "failed", failure_reason: "This missed its scheduled time by more than a day, so it was not sent." });
+    expect(notifyMock).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["the bulk email setting", bulkEnabledMock],
+    ["the scheduler's access", buildUserAuthContextMock],
+  ])("keeps waiting when %s cannot be read, then sends", async (_name, read) => {
+    // The pass that claims it also scans it, so the first pass reads twice.
+    read.mockRejectedValueOnce(new Error("could not read")).mockRejectedValueOnce(new Error("could not read"));
+    await runEmailBlastQueue();
+    expect(blast()).toMatchObject({ status: "queued", failure_reason: null });
+    expect(notifyMock).not.toHaveBeenCalled();
     await runEmailBlastQueue();
     expect(blast().status).toBe("sent");
   });

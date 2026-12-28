@@ -2,7 +2,7 @@ import { scopedClientForTenant } from "@/lib/supabase/scoped";
 import { createServiceClient } from "@/lib/supabase/server";
 import { fetchAllRows, type PageResult } from "@/lib/supabase/paginate";
 import { sendQueuedEmailBatch } from "@/lib/email/outbound/send";
-import { buildUserAuthContext } from "@/lib/api/auth";
+import { buildUserAuthContext, buildUserAuthContextStrict } from "@/lib/api/auth";
 import { isOwnerOrAdmin } from "@/lib/roles";
 import { leadQueryScope } from "@/lib/api/permissions";
 import { POSITION_ROUTE_MAP } from "@/industries/education-consultancy/features/new-leads-triage/position-routing";
@@ -240,18 +240,25 @@ export type MaterializeAudienceOutcome = { ok: true; sendable: number; suppresse
 // email_messages row. Its own internal DB writes (materializeInChunks) are
 // idempotent (ON CONFLICT DO NOTHING), so calling this twice on the same
 // blast is safe and re-attempts only what didn't land.
-export async function materializeBlastAudience(tenantId: string, blastId: string, senderId: string): Promise<MaterializeAudienceOutcome> {
+// `strict` (scheduled campaigns): a failed read throws, so the next pass retries instead of failing the campaign.
+export async function materializeBlastAudience(
+  tenantId: string,
+  blastId: string,
+  senderId: string,
+  { strict = false } = {}
+): Promise<MaterializeAudienceOutcome> {
   const db = await scopedClientForTenant(tenantId);
 
-  const { data: blastData } = await db
+  const { data: blastData, error: blastError } = await db
     .from("email_blasts")
     .select("subject_template, body_template, from_name_override, audience_filter, design")
     .eq("id", blastId)
     .maybeSingle();
+  if (blastError && strict) throw new Error(`could not read the campaign: ${blastError.message}`);
   const blast = blastData as unknown as BlastContentRow | null;
   if (!blast) return { ok: false, error: "blast not found at materialize time", reason: REASONS.other };
 
-  const auth = await buildUserAuthContext(senderId, tenantId);
+  const auth = await (strict ? buildUserAuthContextStrict : buildUserAuthContext)(senderId, tenantId);
   if (!auth) return { ok: false, error: "could not resolve the sender's permissions for this tenant", reason: REASONS.senderNoAccess };
 
   const poolSlug =
@@ -274,7 +281,8 @@ export async function materializeBlastAudience(tenantId: string, blastId: string
     return { ok: false, error: "no sendable recipients matched this blast's audience filter", reason: REASONS.noMatch };
   }
 
-  const { data: settingsRow } = await db.from("tenant_email_settings").select("max_recipients_per_blast").maybeSingle();
+  const { data: settingsRow, error: settingsError } = await db.from("tenant_email_settings").select("max_recipients_per_blast").maybeSingle();
+  if (settingsError && strict) throw new Error(`could not read the recipient limit: ${settingsError.message}`);
   const maxRecipientsPerBlast =
     (settingsRow as { max_recipients_per_blast?: number } | null)?.max_recipients_per_blast ?? DEFAULT_MAX_RECIPIENTS_PER_BLAST;
   if (audience.sendable.length > maxRecipientsPerBlast) {
@@ -407,13 +415,12 @@ async function failBeforeSending(
 /** Why a scheduled campaign may no longer go out, checked again just before its list is built. */
 async function scheduledBlocker(
   tenantId: string,
-  blast: { scheduled_for: string; scheduled_by: string | null; started_at: string | null }
+  blast: { scheduled_for: string; scheduled_by: string | null }
 ): Promise<string | null> {
-  // Lateness is measured when it was claimed, so a restart resuming a claimed campaign is judged the same way.
-  const claimedAt = blast.started_at ? new Date(blast.started_at).getTime() : Date.now();
-  if (claimedAt - new Date(blast.scheduled_for).getTime() > SCHEDULE_MAX_LATE_MS) return REASONS.late;
-  if (!(await isBulkEmailEnabledForTenant(tenantId))) return REASONS.bulkOff;
-  const auth = blast.scheduled_by ? await buildUserAuthContext(blast.scheduled_by, tenantId) : null;
+  // Measured now, not at the claim: nothing has been emailed yet, and this also ends the retries of a list that keeps failing.
+  if (Date.now() - new Date(blast.scheduled_for).getTime() > SCHEDULE_MAX_LATE_MS) return REASONS.late;
+  if (!(await isBulkEmailEnabledForTenant(tenantId, { throwOnReadError: true }))) return REASONS.bulkOff;
+  const auth = blast.scheduled_by ? await buildUserAuthContextStrict(blast.scheduled_by, tenantId) : null;
   if (!auth || !isOwnerOrAdmin(auth.role)) return REASONS.noAccess;
   return null;
 }
@@ -507,7 +514,7 @@ async function processOneBlastLocked(tenantId: string, blastId: string, senderId
       return { blastId, failed: true, reason: "materialize never completed" };
     }
 
-    const materializeOutcome = await materializeBlastAudience(tenantId, blastId, sender);
+    const materializeOutcome = await materializeBlastAudience(tenantId, blastId, sender, { strict: !!blast.scheduled_for });
     if (!materializeOutcome.ok) {
       await failBeforeSending(tenantId, blast, materializeOutcome.reason);
       logger.error({ tenantId, blastId, error: materializeOutcome.error }, "[blast-runner] failed to materialize audience — blast marked failed");

@@ -2,6 +2,7 @@
 import {
   fillInsByPart, fillPlaceholders, PART_LABELS, renderTemplateEmail, toPlain, type TemplateBrand,
 } from "@/industries/education-consultancy/features/email-templates/lib/render";
+import { readyEmail } from "@/industries/education-consultancy/features/email-templates/lib/templates";
 import { resolveTenantTemplateBrand } from "@/lib/email/template-brand";
 import { isSafeLink, LINK_MESSAGE, toTemplateBrand, type TemplateWords } from "@/lib/email/template-words";
 
@@ -19,6 +20,8 @@ export async function loadDesignedCampaign(tenantId: string, words: TemplateWord
 // A campaign knows only these two about every recipient.
 const KNOWN = { first_name: "there", company: "your company" };
 
+const plainWords = (html: string) => toPlain(html).replace(/\s+/g, " ").trim();
+
 /** Why this design cannot be previewed or sent yet, or null when it is complete. */
 export function designProblem(subject: string, words: TemplateWords): string | null {
   const parts = { subject, eyebrow: words.eyebrow, heading: words.heading, body: words.body_html, cta: words.cta_label, signoff: words.signoff };
@@ -35,7 +38,9 @@ export function designProblem(subject: string, words: TemplateWords): string | n
     problems.push(`${token} is still in: ${where.join(", ")}. A campaign can only fill {{first_name}} and {{company}}.`);
   }
   if (words.cta_url && !isSafeLink(words.cta_url)) problems.push(LINK_MESSAGE);
-  if (!toPlain(words.body_html).trim()) problems.push("Write your message first.");
+  // An empty body, or still the starter sentence, is not a message.
+  const body = plainWords(words.body_html);
+  if (!body || body === plainWords(readyEmail("blank").bodyHtml)) problems.push("Write your message first.");
   return problems.length ? problems.join(" ") : null;
 }
 

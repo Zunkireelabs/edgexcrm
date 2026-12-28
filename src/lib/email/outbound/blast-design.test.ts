@@ -7,7 +7,7 @@ import { composeDesignedEmail, designProblem, type DesignedCampaign } from "./bl
 import { composeRecipientEmail } from "./compose";
 import { injectUnsubscribe } from "./unsubscribe";
 import { readDesign, type TemplateWords } from "@/lib/email/template-words";
-import { DESIGN_IDS } from "@/industries/education-consultancy/features/email-templates/lib/templates";
+import { DESIGN_IDS, readyEmail } from "@/industries/education-consultancy/features/email-templates/lib/templates";
 import { renderTemplateEmail, UNSUBSCRIBE_SLOT } from "@/industries/education-consultancy/features/email-templates/lib/render";
 
 const WORDS: TemplateWords = {
@@ -84,5 +84,15 @@ describe("what blocks a design", () => {
     expect(read).toEqual({ ok: true, words: { ...WORDS, cta_url: "htt" } });
     expect(readDesign({ ...WORDS, design: "neon" }).ok).toBe(false);
     expect(readDesign({ ...WORDS, heading: "x".repeat(301) }).ok).toBe(false);
+  });
+});
+
+describe("starter words", () => {
+  it("blocks the untouched starter and lets an edited one through", () => {
+    const starter = { ...WORDS, heading: readyEmail("blank").heading, body_html: readyEmail("blank").bodyHtml };
+    expect(designProblem("Hello", starter)).toBe("Write your message first.");
+    // The editor may hand the same sentence back with other markup or spacing.
+    expect(designProblem("Hello", { ...starter, body_html: "<div>Write your  message here.&nbsp;</div>" })).toBe("Write your message first.");
+    expect(designProblem("Hello", { ...starter, body_html: "<p>Applications are open.</p>" })).toBeNull();
   });
 });
