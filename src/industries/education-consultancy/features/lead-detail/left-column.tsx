@@ -10,7 +10,7 @@ import { hasProspectQualification } from "@/lib/leads/prospect-qualification";
 import { isOtherLead } from "@/lib/leads/lead-type";
 import { leadWorkGates } from "./lib/work-gates";
 import type { Lead, LeadList, PipelineStage } from "@/types/database";
-import { usePreviewData } from "../record-preview/use-preview-data";
+import { useFreshIntake, usePreviewData } from "../record-preview/use-preview-data";
 import { DetailsList } from "./details";
 import { FormAnswers } from "./form-answers";
 import type { LeadSubmissionSnapshot } from "@/lib/leads/submission-history";
@@ -75,7 +75,8 @@ export function addedLabel(iso: string): string {
 
 export function LeftColumn(p: LeftColumnProps) {
   const lead = p.actions.currentLead;
-  const { data } = usePreviewData(lead.id, null, "top");
+  const { data, refresh } = usePreviewData(lead.id, null, "top");
+  const freshIntake = useFreshIntake(lead.id, (lead as Lead & { intake_term?: string | null }).intake_term ?? null, data, refresh);
 
   const name = getLeadFullName(lead, "Unnamed lead");
   const isOther = isOtherLead(lead.tags, "education_consultancy");
@@ -193,7 +194,7 @@ export function LeftColumn(p: LeftColumnProps) {
 
   // Shared by the two blocks below: Assignee + Collaborators (their own block) and the rest of the Details.
   const detailsProps = {
-    lead, currentUserId: p.userId, memberNames: p.memberNames, branchName: data?.branch_name ?? null, sourceName, intake: data?.intake ?? null,
+    lead, currentUserId: p.userId, memberNames: p.memberNames, branchName: data?.branch_name ?? null, sourceName, intake: freshIntake,
     canEdit: canFields, canPickCounsellor, isAdmin: p.isAdmin, isBranchManager: p.leadScope === "team",
     counsellorOptions: p.stageScopedAssignees ?? p.assignableMembers, roster: p.roster,
     onAssign: (id: string | null) => void p.actions.changeAssignment(id), onPatch: p.actions.patchLead, hideStudy: isOther,

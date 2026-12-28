@@ -25,7 +25,7 @@ import type { LeadFile } from "./lead-file";
 import { notifyTaskChanged, TASK_CHANGED_EVENT } from "@/lib/tasks/task-events";
 import type { ActivityType, Lead, LeadActivityRecord, LeadChecklist, LeadList, LeadNote, PipelineStage } from "@/types/database";
 import type { LeadActivity } from "@/lib/supabase/queries";
-import { usePreviewData, useTaskChangedRefresh } from "../record-preview/use-preview-data";
+import { useFreshIntake, usePreviewData, useTaskChangedRefresh } from "../record-preview/use-preview-data";
 import { ActivityTab } from "./activity-tab";
 import { mergeFeed } from "./lib/activity-merge";
 import { parseApplicationFeed, type FeedAppDoc, type FeedAppNote } from "./lib/application-feed";
@@ -125,7 +125,8 @@ export const MiddleColumn = forwardRef<MiddleColumnHandle, MiddleColumnProps>(fu
   }, []);
 
   // ── data ──
-  const { data, invalidate } = usePreviewData(lead.id, null, "top");
+  const { data, invalidate, refresh } = usePreviewData(lead.id, null, "top");
+  const freshIntake = useFreshIntake(lead.id, (lead as Lead & { intake_term?: string | null }).intake_term ?? null, data, refresh);
   useTaskChangedRefresh(lead.id, invalidate);
   const stageKey = `${lead.list_id}|${lead.stage_id}|${lead.assigned_to}|${lead.pre_app_fee_status}|${p.consentSigned}`;
   const firstStageKey = useRef(stageKey);
@@ -241,7 +242,7 @@ export const MiddleColumn = forwardRef<MiddleColumnHandle, MiddleColumnProps>(fu
       <div id={PANEL_ID} role="tabpanel" aria-labelledby={tabId(activeTab)} tabIndex={0} className="min-h-0 flex-1 overflow-y-auto outline-none max-[767px]:overflow-visible">
         {activeTab === "overview" && (
           <Overview
-            lead={lead} data={data} aiEnabled={p.aiEnabled} currentUserId={currentUserId} memberNames={p.teamMemberNames} stages={p.stages} leadLists={p.leadLists}
+            lead={lead} data={data && { ...data, intake: freshIntake }} aiEnabled={p.aiEnabled} currentUserId={currentUserId} memberNames={p.teamMemberNames} stages={p.stages} leadLists={p.leadLists}
             followUpStaleDays={p.followUpStaleDays} feed={feed} tasks={merged} noteCount={p.notes.length}
             latestNote={p.notes[0] ?? null} isAdmin={p.isAdmin} applicationsTabOpen={unlocks.applications}
             goTab={selectTab} onAddTask={goTask}

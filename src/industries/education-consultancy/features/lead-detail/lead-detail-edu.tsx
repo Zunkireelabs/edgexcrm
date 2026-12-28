@@ -20,6 +20,7 @@ import { isOwnerOrAdmin } from "@/lib/roles";
 import type { Lead, LeadChecklist, LeadList, LeadNote, PipelineStage, Tenant } from "@/types/database";
 import type { LeadActivity } from "@/lib/supabase/queries";
 import type { LeadSubmissionSnapshot } from "@/lib/leads/submission-history";
+import { notifyIntakeSaved } from "../record-preview/use-preview-data";
 import { NavButton } from "../record-preview/record-preview";
 import { shouldHandleNavKey } from "../record-preview/lib/nav";
 import { LeftColumn, MoreMenu } from "./left-column";
@@ -407,7 +408,10 @@ export function LeadDetailEdu(props: LeadDetailEduProps) {
           lead={lead} open
           onOpenChange={(next) => { setDetailsOpen(next); if (!next) setMissingBeforeApplications([]); }}
           submissionHistory={submissionHistory}
-          onLeadUpdate={(patch) => actions.setCurrentLead((prev) => ({ ...prev, ...patch } as Lead))}
+          onLeadUpdate={(patch) => {
+            actions.setCurrentLead((prev) => ({ ...prev, ...patch } as Lead));
+            if ("intake_term" in patch) notifyIntakeSaved();
+          }}
           canUploadDocuments={getFeatureAccess(tenant.industry_id, FEATURES.APPLICANT_DOCUMENTS) && canEdit}
           openInEditMode={!detailsView} startInView={detailsView} canEdit={canEdit || isEditor} isAdmin={isAdmin} missingBeforeApplications={missingBeforeApplications}
           onNavKey={(dir) => void goLead(dir)}

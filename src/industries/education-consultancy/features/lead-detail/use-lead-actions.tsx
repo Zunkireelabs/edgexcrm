@@ -10,6 +10,7 @@ import { hasProspectQualification } from "@/lib/leads/prospect-qualification";
 import { useEduTaxonomy } from "@/hooks/use-edu-taxonomy";
 import { useLeadMoves } from "@/components/dashboard/lead/use-lead-moves";
 import type { Lead, LeadList } from "@/types/database";
+import { notifyIntakeSaved } from "../record-preview/use-preview-data";
 import { readLeadNav, writeLeadNav } from "./lib/lead-nav";
 import {
   defaultAssignee, handOffToast, isStepBack, memberName, needsProspectGate, resolveHandOffTarget, revertNote, type MoveDirection,
@@ -215,6 +216,7 @@ export function useLeadActions(p: Params) {
         }
         const updated = (await res.json()).data as Lead | undefined;
         if (updated) setCurrentLead((l) => ({ ...l, ...updated } as Lead));
+        if ("intake_term" in fields) notifyIntakeSaved();
         return true;
       } catch (err) {
         setCurrentLead(prev);
