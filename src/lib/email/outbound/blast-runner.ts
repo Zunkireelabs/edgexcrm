@@ -293,10 +293,19 @@ export async function materializeBlastAudience(
     };
   }
 
-  const { data: tenantRow } = await db.raw().from("tenants").select("name").eq("id", tenantId).maybeSingle();
-  const tenantName = (tenantRow as { name?: string } | null)?.name;
-
-  const designed = blast.design ? await loadDesignedCampaign(tenantId, blast.design) : null;
+  // The company's name and brand go into every email and cannot be taken back, so a failed read stops the build.
+  // Scheduled: throw, and the next pass retries. Send now has no sender to retry with, so it ends as not sent.
+  let tenantName: string | undefined;
+  let designed: Awaited<ReturnType<typeof loadDesignedCampaign>> | null = null;
+  try {
+    const { data: tenantRow, error: tenantError } = await db.raw().from("tenants").select("name").eq("id", tenantId).maybeSingle();
+    if (tenantError) throw new Error(`could not read the company: ${tenantError.message}`);
+    tenantName = (tenantRow as { name?: string } | null)?.name;
+    if (blast.design) designed = await loadDesignedCampaign(tenantId, blast.design, { throwOnReadError: true });
+  } catch (err) {
+    if (strict) throw err;
+    return { ok: false, error: err instanceof Error ? err.message : String(err), reason: REASONS.other };
+  }
 
   function toRow(row: AudienceRow, status: "queued" | "suppressed") {
     const composed = composeRecipientEmail(blast!.subject_template, blast!.body_template, row.lead, tenantName, designed);

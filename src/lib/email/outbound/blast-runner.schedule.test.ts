@@ -11,6 +11,8 @@ const { buildUserAuthContextMock, resolveAudienceMock, sendMock, bulkEnabledMock
 
 type Row = Record<string, unknown>;
 let tables: Record<string, Row[]>;
+/** Tables whose single-row reads fail. */
+const broken = new Set<string>();
 
 /** A small in-memory PostgREST: filters narrow the rows, update/upsert apply to them. */
 function from(table: string) {
@@ -36,7 +38,8 @@ function from(table: string) {
       tables[table].push(...rows.map((r, i) => ({ id: `${r.source_id}-${i}`, ...r })));
       return Promise.resolve({ data: null, error: null });
     },
-    maybeSingle: () => Promise.resolve({ data: run()[0] ?? null, error: null }),
+    maybeSingle: () =>
+      Promise.resolve(broken.has(table) ? { data: null, error: { message: "connection lost" } } : { data: run()[0] ?? null, error: null }),
     then: (ok: (v: { data: Row[]; error: null }) => unknown, bad?: (e: unknown) => unknown) => Promise.resolve({ data: run(), error: null }).then(ok, bad),
   };
   return q;
@@ -55,7 +58,7 @@ vi.mock("@/lib/notifications", () => ({
   NotificationTypes: { EMAIL_CAMPAIGN_FAILED: "email_campaign.failed" },
 }));
 
-import { runEmailBlastQueue } from "./blast-runner";
+import { processOneBlast, runEmailBlastQueue } from "./blast-runner";
 
 const OWNER = { userId: "owner-1", tenantId: "t", role: "owner", industryId: "education_consultancy", positionSlug: null, branchId: null, permissions: { leadScope: "all", pipelineAccess: "all" } };
 const person = (id: string) => ({ leadId: id, email: `${id}@example.com`, lead: { id, email: `${id}@example.com`, first_name: "A" } });
@@ -71,6 +74,7 @@ const blast = (id = "b1") => tables.email_blasts.find((b) => b.id === id)!;
 const messages = () => tables.email_messages;
 
 beforeEach(() => {
+  broken.clear();
   tables = { email_blasts: [campaign("b1")], email_messages: [], tenant_email_settings: [], tenants: [{ id: "t", name: "Co" }] };
   buildUserAuthContextMock.mockReset().mockResolvedValue(OWNER);
   resolveAudienceMock.mockReset().mockResolvedValue(audience(["l1", "l2"]));
@@ -174,6 +178,32 @@ describe("scheduled campaigns", () => {
     expect(notifyMock).not.toHaveBeenCalled();
     await runEmailBlastQueue();
     expect(blast().status).toBe("sent");
+  });
+
+  const DESIGN = { design: "clean", eyebrow: "", heading: "Hi", body_html: "<p>{{company}} news</p>", cta_label: "", cta_url: "", signoff: "Best," };
+
+  it.each([["a ready-made design", DESIGN], ["own HTML", null]])("waits when the company cannot be read (%s), then sends under its name", async (_n, design) => {
+    Object.assign(blast(), { design, body_template: "<p>From {{tenant_name}}</p>" });
+    broken.add("tenants");
+    await runEmailBlastQueue();
+    expect(blast()).toMatchObject({ status: "queued", failure_reason: null });
+    expect(messages()).toHaveLength(0);
+    expect(notifyMock).not.toHaveBeenCalled();
+    broken.clear();
+    await runEmailBlastQueue();
+    expect(blast().status).toBe("sent");
+    // No tenant_email_settings row at all: not an error.
+    expect(messages()[0].body_html).toContain("Co");
+    expect(messages()[0].body_html).not.toContain("EdgeX");
+  });
+
+  it("a send-now campaign ends as not sent at once when the company cannot be read", async () => {
+    Object.assign(blast(), { status: "queued", scheduled_for: null, started_at: ago(0), design: DESIGN });
+    broken.add("tenants");
+    await processOneBlast("t", "b1", "owner-1");
+    expect(blast()).toMatchObject({ status: "failed", failure_reason: "Something went wrong while building the list." });
+    expect(messages()).toHaveLength(0);
+    expect(sendMock).not.toHaveBeenCalled();
   });
 
   it("one campaign failing does not stop the next", async () => {

@@ -12,8 +12,12 @@ export interface DesignedCampaign {
 }
 
 /** The brand always comes from the server. Load once per campaign, not once per recipient. */
-export async function loadDesignedCampaign(tenantId: string, words: TemplateWords): Promise<DesignedCampaign> {
-  const { brand, mailingAddress } = await resolveTenantTemplateBrand(tenantId);
+export async function loadDesignedCampaign(
+  tenantId: string,
+  words: TemplateWords,
+  options?: { throwOnReadError?: boolean },
+): Promise<DesignedCampaign> {
+  const { brand, mailingAddress } = await resolveTenantTemplateBrand(tenantId, options);
   return { words, brand: toTemplateBrand(brand, mailingAddress) };
 }
 
