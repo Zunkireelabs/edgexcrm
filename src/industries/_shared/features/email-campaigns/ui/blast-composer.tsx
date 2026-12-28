@@ -159,6 +159,64 @@ export function buildStageHierarchy(leadLists: ComposerLeadList[], isAdmin: bool
   };
 }
 
+/** The audience filter's fields and the company's own option lists; shared by the composer and the scheduled view. */
+export function useAudienceFields() {
+  const registry = useMemo(
+    () => leadFields({ tz: "UTC", now: new Date(0), industryId: "education_consultancy", permissions: {} } satisfies CompileCtx),
+    []
+  );
+  const fields = useMemo(() => forAudienceBuilder(Object.values(registry)), [registry]);
+
+  const [forms, setForms] = useState<{ id: string; name: string }[]>([]);
+  const [sourceFacet, setSourceFacet] = useState<{ name: string; count: number }[]>([]);
+  const [assigneeFacet, setAssigneeFacet] = useState<{ name: string; count: number }[]>([]);
+  const [roster, setRoster] = useState<{ user_id: string; name: string }[]>([]);
+  const [leadLists, setLeadLists] = useState<{ id: string; name: string; slug: string; is_staging?: boolean; is_archive: boolean }[]>([]);
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([
+      emailBlastGet<{ id: string; name: string }[]>("/api/v1/form-configs")
+        .then(({ data }) => {
+          if (!cancelled) setForms(data);
+        })
+        .catch(() => void 0),
+      emailBlastGet<{ id: string; name: string; slug: string; is_staging?: boolean; is_archive: boolean }[]>("/api/v1/lead-lists")
+        .then(({ data }) => {
+          if (!cancelled) setLeadLists(data);
+        })
+        .catch(() => void 0),
+      emailBlastGet<{
+        facets?: { source?: { options: { name: string; count: number }[] } | null; assignee?: { options: { name: string; count: number }[] } | null };
+      }>("/api/v1/leads?facets=source,assignee")
+        .then(({ data }) => {
+          if (cancelled) return;
+          setSourceFacet(data.facets?.source?.options ?? []);
+          setAssigneeFacet(data.facets?.assignee?.options ?? []);
+        })
+        .catch(() => void 0),
+      emailBlastGet<{ user_id: string; name: string }[]>("/api/v1/team?minimal=1")
+        .then(({ data }) => {
+          if (!cancelled) setRoster(data);
+        })
+        .catch(() => void 0),
+    ]).then(() => {
+      if (!cancelled) setReady(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const { fieldsOfStudy: eduFieldsOfStudy, studyLevels: eduStudyLevels } = useEduTaxonomy();
+  const overrides = useMemo(
+    () => buildAudienceOptionOverrides({ forms, sourceFacet, assigneeFacet, roster, leadLists, fieldsOfStudy: eduFieldsOfStudy, studyLevels: eduStudyLevels }),
+    [forms, sourceFacet, assigneeFacet, roster, leadLists, eduFieldsOfStudy, eduStudyLevels]
+  );
+  return { registry, fields, leadLists, overrides, ready };
+}
+
 /** The editor's state for a saved design, or the starter words (with a button label, so a Button link can be added). */
 export function wordsFrom(design: EmailBlastRow["design"]): TemplateState {
   const start = initialTemplateState();
@@ -221,17 +279,7 @@ export function BlastComposer({ blast, onSent, canSendEmail, isAdmin, designs, t
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
 
-  const registry = useMemo(
-    () => leadFields({ tz: "UTC", now: new Date(0), industryId: "education_consultancy", permissions: {} } satisfies CompileCtx),
-    []
-  );
-  const fields = useMemo(() => forAudienceBuilder(Object.values(registry)), [registry]);
-
-  const [forms, setForms] = useState<{ id: string; name: string }[]>([]);
-  const [sourceFacet, setSourceFacet] = useState<{ name: string; count: number }[]>([]);
-  const [assigneeFacet, setAssigneeFacet] = useState<{ name: string; count: number }[]>([]);
-  const [roster, setRoster] = useState<{ user_id: string; name: string }[]>([]);
-  const [leadLists, setLeadLists] = useState<{ id: string; name: string; slug: string; is_staging?: boolean; is_archive: boolean }[]>([]);
+  const { registry, fields, leadLists, overrides: audienceOptionOverrides } = useAudienceFields();
   // Tenant's per-blast recipient cap (F4, docs/BLAST-F3-F4-FIX-BRIEF.md) —
   // mirrors the SMS composer's smsSettings fetch exactly, so the audience
   // count line can warn BEFORE Review & send, not leave the server's 422
@@ -240,34 +288,6 @@ export function BlastComposer({ blast, onSent, canSendEmail, isAdmin, designs, t
 
   useEffect(() => {
     let cancelled = false;
-
-    emailBlastGet<{ id: string; name: string }[]>("/api/v1/form-configs")
-      .then(({ data }) => {
-        if (!cancelled) setForms(data);
-      })
-      .catch(() => void 0);
-
-    emailBlastGet<{ id: string; name: string; slug: string; is_staging?: boolean; is_archive: boolean }[]>("/api/v1/lead-lists")
-      .then(({ data }) => {
-        if (!cancelled) setLeadLists(data);
-      })
-      .catch(() => void 0);
-
-    emailBlastGet<{
-      facets?: { source?: { options: { name: string; count: number }[] } | null; assignee?: { options: { name: string; count: number }[] } | null };
-    }>("/api/v1/leads?facets=source,assignee")
-      .then(({ data }) => {
-        if (cancelled) return;
-        setSourceFacet(data.facets?.source?.options ?? []);
-        setAssigneeFacet(data.facets?.assignee?.options ?? []);
-      })
-      .catch(() => void 0);
-
-    emailBlastGet<{ user_id: string; name: string }[]>("/api/v1/team?minimal=1")
-      .then(({ data }) => {
-        if (!cancelled) setRoster(data);
-      })
-      .catch(() => void 0);
 
     emailBlastGet<EmailBlastSettings>("/api/v1/email-blasts/settings")
       .then(({ data }) => {
@@ -280,11 +300,6 @@ export function BlastComposer({ blast, onSent, canSendEmail, isAdmin, designs, t
     };
   }, []);
 
-  const { fieldsOfStudy: eduFieldsOfStudy, studyLevels: eduStudyLevels } = useEduTaxonomy();
-  const audienceOptionOverrides = useMemo(
-    () => buildAudienceOptionOverrides({ forms, sourceFacet, assigneeFacet, roster, leadLists, fieldsOfStudy: eduFieldsOfStudy, studyLevels: eduStudyLevels }),
-    [forms, sourceFacet, assigneeFacet, roster, leadLists, eduFieldsOfStudy, eduStudyLevels]
-  );
   const hierarchicalGroups = useMemo(() => ({ stage: buildStageHierarchy(leadLists, isAdmin) }), [leadLists, isAdmin]);
 
   const autosaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);

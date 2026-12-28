@@ -16,6 +16,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DESIGNS } from "@/industries/education-consultancy/features/email-templates/lib/templates";
 import { EMPTY_TREE } from "@/lib/filters/types";
 import { SchedulePicker } from "./schedule-picker";
+import { AudienceWords } from "./audience-words";
 import { goesOutLabel, timeZoneLabel, toCompanyLocal, wallClockLabel } from "../lib/company-time";
 import { PageTitle } from "@/components/ui/page-title";
 import { StatusDot, type StatusDotTone } from "@/components/ui/status-dot";
@@ -175,6 +176,7 @@ export function BlastDetail({ blast, canSendEmail, onRefresh, designs, timeZone 
               Preview email
             </button>
           </div>
+          {scheduled && <AudienceWords tree={blast.audience_filter} />}
           {designs && (
             <p className="mt-1 text-xs text-muted-foreground">Design: {DESIGNS.find((d) => d.id === blast.design?.design)?.name ?? "Own HTML"}</p>
           )}
@@ -186,7 +188,7 @@ export function BlastDetail({ blast, canSendEmail, onRefresh, designs, timeZone 
         )}
       </div>
 
-      <BlastContentPreviewDialog open={previewOpen} onOpenChange={setPreviewOpen} blastId={blast.id} />
+      <BlastContentPreviewDialog open={previewOpen} onOpenChange={setPreviewOpen} blastId={blast.id} pending={scheduled || notSent} />
 
       {blast.status === "throttled" && (
         <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800">

@@ -110,6 +110,15 @@ describe("after scheduling", () => {
     expect(screen.queryByRole("button", { name: "Cancel blast" })).toBeNull();
   });
 
+  it("says who it goes to in words, and All leads for an empty filter", async () => {
+    detail(blast({ status: "scheduled", scheduled_for: "2030-01-04T04:15:00Z" }));
+    expect(screen.getByText("Audience: All leads")).toBeInTheDocument();
+    cleanup();
+    const tree = { conjunction: "and", conditions: [{ id: "1", field: "status", op: "is", value: "contacted" }] };
+    detail(blast({ status: "scheduled", scheduled_for: "2030-01-04T04:15:00Z", audience_filter: tree as never }));
+    expect(await screen.findByText("Audience: Status: Contacted")).toBeInTheDocument();
+  });
+
   it("says Not sent and why", () => {
     detail(blast({ status: "failed", failure_reason: "No leads matched the filter." }));
     expect(screen.getByText("Not sent")).toBeInTheDocument();
