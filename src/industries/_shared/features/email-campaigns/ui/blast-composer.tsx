@@ -432,30 +432,33 @@ export function BlastComposer({ blast, onSent, canSendEmail, isAdmin, designs, t
   const isOverCap = overCapBy > 0;
 
   return (
-    <div className="flex flex-col gap-6 max-w-3xl">
-      <div className="flex flex-col gap-1.5">
+    <div className="@container/composer">
+      {/* Two sides when the page area is wide enough. The DOM order stays the one-column order and every part is rendered once,
+          so a change of width never remounts the editor. The last row takes the email's extra height. */}
+      <div className="flex flex-col gap-6 @min-[900px]/composer:grid @min-[900px]/composer:grid-cols-[372px_minmax(0,1fr)] @min-[900px]/composer:grid-rows-[repeat(6,auto)_1fr] @min-[900px]/composer:items-start @min-[900px]/composer:gap-x-8">
+      <div className="flex min-w-0 flex-col gap-1.5 @min-[900px]/composer:col-start-1">
         <Label htmlFor="blast-name">Campaign name</Label>
         <Input id="blast-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. August intake reminder" disabled={!canSendEmail} />
       </div>
 
-      <div className="flex flex-col gap-1.5">
+      <div className="flex min-w-0 flex-col gap-1.5 @min-[900px]/composer:col-start-1">
         <Label htmlFor="blast-from-name">From name (optional)</Label>
         <Input
           id="blast-from-name"
           value={fromNameOverride}
           onChange={(e) => setFromNameOverride(e.target.value)}
-          placeholder="Leave blank to use the tenant default"
+          placeholder="Leave blank to use your company name"
           disabled={!canSendEmail}
         />
       </div>
 
-      <div className="flex flex-col gap-1.5">
+      <div className="flex min-w-0 flex-col gap-1.5 @min-[900px]/composer:col-start-1">
         <Label htmlFor="blast-subject">Subject</Label>
         <Input id="blast-subject" value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Hi {{first_name}}, …" disabled={!canSendEmail} />
       </div>
 
       {designs && (
-        <div className="flex flex-col gap-1.5">
+        <div className="flex min-w-0 flex-col gap-1.5 @min-[900px]/composer:col-start-1">
           <Label>Design</Label>
           <DesignPicker
             value={useDesign ? words.design : "html"}
@@ -471,7 +474,7 @@ export function BlastComposer({ blast, onSent, canSendEmail, isAdmin, designs, t
         </div>
       )}
 
-      <div className="flex flex-col gap-1.5">
+      <div className="flex min-w-0 flex-col gap-1.5 @min-[900px]/composer:col-start-2 @min-[900px]/composer:row-start-1 @min-[900px]/composer:row-span-7">
         <Label htmlFor={useDesign ? undefined : "blast-body"}>Email</Label>
         {useDesign ? (
           <>
@@ -485,7 +488,7 @@ export function BlastComposer({ blast, onSent, canSendEmail, isAdmin, designs, t
               </span>
             </div>
             {brand ? (
-              <div ref={editorRef} className="flex h-[560px] flex-col">
+              <div ref={editorRef} className="flex h-[560px] flex-col @min-[900px]/composer:h-[max(460px,calc(100dvh-280px))]">
                 <TemplateComposeBody state={words} setState={setWords} brand={brand} facts={{}} values={chipValues} senderName={null} />
               </div>
             ) : (
@@ -493,6 +496,7 @@ export function BlastComposer({ blast, onSent, canSendEmail, isAdmin, designs, t
             )}
           </>
         ) : (
+          <div className="@min-[900px]/composer:[&_textarea]:h-[max(460px,calc(100dvh-280px))]">
           <HtmlSourceEditor
             value={body}
             onChange={setBody}
@@ -502,12 +506,15 @@ export function BlastComposer({ blast, onSent, canSendEmail, isAdmin, designs, t
             showFormatToggle={false}
             disabled={!canSendEmail}
           />
+          </div>
         )}
         <p className="text-xs text-muted-foreground">{saving ? "Saving…" : savedAt ? `Saved ${formatTime(savedAt, timeZone)}` : "Draft"}</p>
       </div>
 
-      <div className="flex flex-col gap-1.5">
+      <div className="flex min-w-0 flex-col gap-1.5 @min-[900px]/composer:col-start-1">
         <Label>Audience</Label>
+        {/* Long filter chips wrap inside the narrow side instead of running over the email. */}
+        <div className="min-w-0 [&_[data-testid=filter-chip]]:min-w-0 [&_[data-testid=filter-chip]]:text-left [&_[data-testid=filter-chip]]:[overflow-wrap:anywhere] [&_div:has(>[data-testid=filter-chip])]:h-auto [&_div:has(>[data-testid=filter-chip])]:min-h-7 [&_div:has(>[data-testid=filter-chip])]:max-w-full [&_div:has(>[data-testid=filter-chip])]:shrink">
         <AdvancedFilterBar
           entity="leads"
           fields={fields}
@@ -518,13 +525,14 @@ export function BlastComposer({ blast, onSent, canSendEmail, isAdmin, designs, t
           onDraftConditionChange={setDraftCondition}
           hierarchicalGroups={hierarchicalGroups}
         />
+        </div>
         {audienceCountLoading ? (
           <p className="text-xs text-muted-foreground">Counting matches…</p>
         ) : audienceCount && audienceCount.matched === 0 ? (
           <p className="text-xs font-medium text-amber-600 dark:text-amber-500">No leads match this filter.</p>
         ) : audienceCount ? (
-          <div className="flex items-center gap-2">
-            <p className="text-xs text-muted-foreground">{formatAudienceCountLine(audienceCount)}</p>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <p className="min-w-0 break-words text-xs text-muted-foreground">{formatAudienceCountLine(audienceCount)}</p>
             {audienceCount.sendable > 0 && (
               <button
                 type="button"
@@ -545,12 +553,13 @@ export function BlastComposer({ blast, onSent, canSendEmail, isAdmin, designs, t
       </div>
 
       {canSendEmail && (
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 @min-[900px]/composer:col-start-1">
           <Button onClick={openReviewAndSend} disabled={!subject.trim() || (!useDesign && !body.trim()) || previewLoading || isOverCap}>
             {previewLoading ? "Preparing…" : "Review & send"}
           </Button>
         </div>
       )}
+      </div>
 
       <RecipientsPreviewDialog open={recipientsPreviewOpen} onOpenChange={setRecipientsPreviewOpen} blastId={blast.id} audienceFilter={tree} />
 

@@ -33,7 +33,8 @@ export function DesignPicker({
     [words.rev, brand?.name, brand?.logoUrl, brand?.color],
   );
   return (
-    <div role="group" aria-label="Design" className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+    <div className="@container">
+    <div role="group" aria-label="Design" className="grid grid-cols-3 gap-2 @min-[600px]:grid-cols-6">
       {DESIGNS.map((d, i) => (
         <button key={d.id} type="button" disabled={disabled} aria-pressed={value === d.id} onClick={() => onPick(d.id)} className={card(value === d.id)}>
           <Thumb html={thumbs[i] ?? ""} label={`${d.name} design`} height={96} />
@@ -44,6 +45,7 @@ export function DesignPicker({
         <span aria-hidden className="flex h-[96px] items-center justify-center bg-[#F3F4F7] font-mono text-xs text-muted-foreground">&lt;html&gt;</span>
         <span className="border-t px-2 py-1.5 text-xs font-medium">Own HTML</span>
       </button>
+    </div>
     </div>
   );
 }
