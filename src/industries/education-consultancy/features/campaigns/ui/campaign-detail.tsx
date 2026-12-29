@@ -53,6 +53,7 @@ import type { LeaderboardEntry } from "../lib/scoring";
 import type { IntegrityFlag } from "../lib/integrity";
 import { buildAgentPrompt } from "../lib/agent-prompt";
 import { CAMPAIGN_PUBLIC_BASE_URL } from "../lib/constants";
+import { CONTEST_STATUS } from "../lib/status-words";
 import { PageTitle } from "@/components/ui/page-title";
 import { StatusDot } from "@/components/ui/status-dot";
 import { formatDateTime } from "@/lib/date";
@@ -607,8 +608,8 @@ export function CampaignDetail({ campaignId }: { campaignId: string }) {
               Last updated {formatDateTime(campaign.updated_at)}
             </p>
           </div>
-          <StatusDot tone={campaign.status === "active" ? "success" : "neutral"} className="capitalize">
-            {campaign.status}
+          <StatusDot tone={campaign.status === "active" ? "success" : "neutral"} >
+            {CONTEST_STATUS[campaign.status]?.label ?? campaign.status}
           </StatusDot>
         </div>
         <div className="flex items-center gap-2">

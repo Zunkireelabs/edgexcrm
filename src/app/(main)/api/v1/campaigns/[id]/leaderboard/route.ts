@@ -49,8 +49,8 @@ export async function GET(
     .eq("id", id)
     .maybeSingle();
 
-  if (campaignError) return apiError("DB_ERROR", "Failed to fetch campaign", 500);
-  if (!campaignData) return apiNotFound("Campaign not found");
+  if (campaignError) return apiError("DB_ERROR", "Failed to fetch the contest", 500);
+  if (!campaignData) return apiNotFound("Contest");
 
   const campaign = campaignData as unknown as CampaignRow;
   if (!campaign.form_config_id) {
