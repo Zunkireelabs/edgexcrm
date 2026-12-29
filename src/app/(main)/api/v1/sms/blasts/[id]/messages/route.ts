@@ -23,7 +23,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
   const { id } = await params;
 
   const { data: blast, error: blastError } = await db.from("sms_blasts").select("id").eq("id", id).maybeSingle();
-  if (blastError || !blast) return apiNotFound("SMS blast");
+  if (blastError || !blast) return apiNotFound("SMS campaign");
 
   const { searchParams } = new URL(request.url);
   const page = Math.max(1, Number(searchParams.get("page")) || 1);
@@ -43,7 +43,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
 
   if (error) {
     log.error({ err: error, blastId: id }, "Failed to list sms blast recipient rows");
-    return apiServiceUnavailable("Failed to list blast recipients");
+    return apiServiceUnavailable("Failed to list campaign recipients");
   }
 
   const total = count ?? 0;

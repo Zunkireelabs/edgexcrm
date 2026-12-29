@@ -30,7 +30,7 @@ export async function GET(request: NextRequest) {
 
   if (error) {
     log.error({ err: error }, "Failed to list email blasts");
-    return apiServiceUnavailable("Failed to list email blasts");
+    return apiServiceUnavailable("Failed to list email campaigns");
   }
 
   const total = count ?? 0;
@@ -80,7 +80,7 @@ export async function POST(request: NextRequest) {
 
   if (error) {
     log.error({ err: error }, "Failed to create email blast");
-    return apiServiceUnavailable("Failed to create email blast");
+    return apiServiceUnavailable("Failed to create email campaign");
   }
 
   return apiSuccess(data, 201);

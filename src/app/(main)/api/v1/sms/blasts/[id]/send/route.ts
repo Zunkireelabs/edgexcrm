@@ -70,11 +70,11 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
     .select("id, body, audience_filter, status")
     .eq("id", id)
     .maybeSingle();
-  if (fetchError || !blast) return apiNotFound("SMS blast");
+  if (fetchError || !blast) return apiNotFound("SMS campaign");
   const blastRow = blast as unknown as BlastRow;
 
   if (blastRow.status !== "draft") {
-    return apiConflict(`Blast is "${blastRow.status}" — only a draft blast can be sent`);
+    return apiConflict(`Campaign is "${blastRow.status}" — only a draft campaign can be sent`);
   }
 
   // 3B creates drafts via POST /blasts with a " " placeholder body (the
@@ -84,7 +84,7 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
   // recipient on a blank SMS. The create route's placeholder stays as-is;
   // only sending an empty-after-trim body is rejected.
   if (blastRow.body.trim().length === 0) {
-    return apiValidationError({ body: ["Blast body is empty — add message text before sending"] });
+    return apiValidationError({ body: ["Campaign body is empty — add message text before sending"] });
   }
 
   // 1. Re-resolve the audience server-side. Never trust a client-supplied count.
@@ -97,7 +97,7 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
   const { audience } = audienceResult;
 
   if (audience.sendable.length === 0 && audience.suppressed.length === 0) {
-    return apiError("EMPTY_AUDIENCE", "No sendable recipients matched this blast's audience filter", 422);
+    return apiError("EMPTY_AUDIENCE", "No sendable recipients matched this campaign's audience filter", 422);
   }
 
   const settings = await loadTenantSmsSettings(db);
@@ -243,7 +243,7 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
   }
   const reserve = reserveResult as { ok: boolean; shortfall?: number; balance?: number };
   if (!reserve.ok) {
-    return apiError("INSUFFICIENT_CREDITS", "Not enough SMS credits to send this blast", 422, {
+    return apiError("INSUFFICIENT_CREDITS", "Not enough SMS credits to send this campaign", 422, {
       shortfall: reserve.shortfall ?? estimatedCredits,
       balance: reserve.balance ?? 0,
     });
@@ -268,7 +268,7 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
 
   if (updateError) {
     log.error({ err: updateError, blastId: id }, "Failed to update blast status after send");
-    return apiServiceUnavailable("Blast was queued but its status could not be updated — check sms_blasts directly");
+    return apiServiceUnavailable("Campaign was queued but its status could not be updated — check sms_blasts directly");
   }
 
   log.info({ blastId: id, sendable: audience.sendable.length, suppressed: audience.suppressed.length, estimatedCredits }, "sms blast queued for send");

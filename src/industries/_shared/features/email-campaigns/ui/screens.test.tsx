@@ -122,7 +122,7 @@ describe("after scheduling", () => {
     expect(await screen.findByText("Nepal Time · about 3 people · scheduled by Sam")).toBeInTheDocument();
     for (const name of ["Change time", "Cancel and edit"]) expect(screen.getByRole("button", { name })).toBeInTheDocument();
     expect(screen.queryByText("Recipients")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Cancel blast" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Cancel campaign" })).toBeNull();
   });
 
   it("says who it goes to in words, and All leads for an empty filter", async () => {

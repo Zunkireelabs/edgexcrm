@@ -58,7 +58,7 @@ export function EmailBlastSettingsCard({ isAdmin }: EmailBlastSettingsCardProps)
         if (d.daily_send_cap_min !== undefined) setDailyMin(d.daily_send_cap_min);
         if (d.daily_send_cap_max !== undefined) setDailyMax(d.daily_send_cap_max);
       })
-      .catch(() => toast.error("Couldn't load email blast settings. Try again."))
+      .catch(() => toast.error("Couldn't load email campaign settings. Try again."))
       .finally(() => setLoading(false));
   }, []);
 
@@ -133,7 +133,7 @@ export function EmailBlastSettingsCard({ isAdmin }: EmailBlastSettingsCardProps)
 
       <div className="space-y-1.5 max-w-xs">
         <Label htmlFor={isAdmin ? "email-blast-recipient-cap" : undefined}>
-          Recipient cap per blast
+          Recipient cap per campaign
         </Label>
         {isAdmin ? (
           <Input
@@ -149,8 +149,8 @@ export function EmailBlastSettingsCard({ isAdmin }: EmailBlastSettingsCardProps)
         )}
         <p className="text-xs text-muted-foreground">
           {isAdmin
-            ? `A blast to more leads than this is rejected, not truncated. Current: ${cap}.`
-            : "A blast to more leads than this is rejected, not truncated. Ask an owner or admin to change it."}
+            ? `A campaign to more leads than this won't be sent. Current: ${cap}.`
+            : "A campaign to more leads than this won't be sent. Ask an owner or admin to change it."}
         </p>
       </div>
 

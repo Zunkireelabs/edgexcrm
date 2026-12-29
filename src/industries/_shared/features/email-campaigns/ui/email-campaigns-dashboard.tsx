@@ -115,13 +115,13 @@ export function EmailCampaignsDashboard({ canSendEmail, timeZone }: EmailCampaig
     setCreatingDraft(true);
     try {
       const draft = await emailBlastSend<EmailBlastRow>("/api/v1/email-blasts", "POST", {
-        name: "Untitled blast",
+        name: "Untitled campaign",
         subject_template: " ",
         body_template: " ",
       });
       router.push(`/email-campaigns/${draft.id}`);
     } catch (e) {
-      toast.error(e instanceof EmailBlastApiError ? e.message : "Couldn't create draft blast. Try again.");
+      toast.error(e instanceof EmailBlastApiError ? e.message : "Couldn't create draft campaign. Try again.");
     } finally {
       setCreatingDraft(false);
     }
@@ -132,9 +132,9 @@ export function EmailCampaignsDashboard({ canSendEmail, timeZone }: EmailCampaig
     try {
       await emailBlastSend(`/api/v1/email-blasts/${blast.id}`, "DELETE");
       setBlasts((prev) => prev.filter((b) => b.id !== blast.id));
-      toast.success("Blast deleted");
+      toast.success("Campaign deleted");
     } catch (e) {
-      toast.error(e instanceof EmailBlastApiError ? e.message : "Couldn't delete blast. Try again.");
+      toast.error(e instanceof EmailBlastApiError ? e.message : "Couldn't delete campaign. Try again.");
     } finally {
       setDeletingId(null);
       setDeleteDialog({ open: false, blast: null });
@@ -148,9 +148,9 @@ export function EmailCampaignsDashboard({ canSendEmail, timeZone }: EmailCampaig
     try {
       await emailBlastSend(`/api/v1/email-blasts/${blast.id}`, "PATCH", { name: trimmed });
       setBlasts((prev) => prev.map((b) => (b.id === blast.id ? { ...b, name: trimmed } : b)));
-      toast.success("Blast renamed");
+      toast.success("Campaign renamed");
     } catch (e) {
-      toast.error(e instanceof EmailBlastApiError ? e.message : "Couldn't rename blast. Try again.");
+      toast.error(e instanceof EmailBlastApiError ? e.message : "Couldn't rename campaign. Try again.");
     } finally {
       setRenamingId(null);
       setRenameDialog({ open: false, blast: null, value: "" });
@@ -160,12 +160,12 @@ export function EmailCampaignsDashboard({ canSendEmail, timeZone }: EmailCampaig
   return (
     <div className="flex flex-col gap-6">
       <PageTitle
-        description="One-shot email blasts to your leads."
+        description="Send one email to many leads at once."
         count={loading ? undefined : blasts.length}
         actions={canSendEmail && (
           <Button variant="create" size="create" onClick={handleNewBlast} disabled={creatingDraft}>
             <PlusIcon />
-            New blast
+            New campaign
           </Button>
         )}
       >
@@ -175,9 +175,9 @@ export function EmailCampaignsDashboard({ canSendEmail, timeZone }: EmailCampaig
       {error && <div className="text-sm text-destructive">{error}</div>}
 
       {loading ? (
-        <div className="py-8 text-center text-sm text-muted-foreground">Loading blasts…</div>
+        <div className="py-8 text-center text-sm text-muted-foreground">Loading campaigns…</div>
       ) : blasts.length === 0 ? (
-        <EmptyState icon={<EnvelopeSimpleIcon />} title="No blasts yet." />
+        <EmptyState icon={<EnvelopeSimpleIcon />} title="No campaigns yet." />
       ) : (
         <ListBox>
           {blasts.map((b) => {
@@ -239,7 +239,7 @@ export function EmailCampaignsDashboard({ canSendEmail, timeZone }: EmailCampaig
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Delete Blast</DialogTitle>
+            <DialogTitle>Delete campaign</DialogTitle>
             <DialogDescription>
               Are you sure you want to delete &quot;{deleteDialog.blast?.name}&quot;? This action cannot be
               undone.
@@ -269,7 +269,7 @@ export function EmailCampaignsDashboard({ canSendEmail, timeZone }: EmailCampaig
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Rename Blast</DialogTitle>
+            <DialogTitle>Rename campaign</DialogTitle>
           </DialogHeader>
           <Input
             value={renameDialog.value}

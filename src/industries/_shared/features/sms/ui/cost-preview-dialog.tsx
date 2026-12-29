@@ -51,7 +51,7 @@ export function CostPreviewDialog({ open, onOpenChange, blastId, body, onContinu
       <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Cost preview</DialogTitle>
-          <DialogDescription>What this blast will actually cost and who it will reach.</DialogDescription>
+          <DialogDescription>What this campaign will actually cost and who it will reach.</DialogDescription>
         </DialogHeader>
 
         {loading && <div className="py-8 text-center text-sm text-muted-foreground">Calculating…</div>}

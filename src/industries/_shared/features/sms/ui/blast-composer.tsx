@@ -338,12 +338,12 @@ export function BlastComposer({ blast, onSent, canSendSms, sandboxed, isAdmin }:
     setSendError(null);
     try {
       await smsSend(`/api/v1/sms/blasts/${blast.id}/send`, "POST");
-      toast.success("Blast queued for send.");
+      toast.success("Campaign queued for send.");
       setConfirmOpen(false);
       onSent();
       router.refresh();
     } catch (e) {
-      setSendError(e instanceof SmsApiError ? e.message : "Failed to send blast.");
+      setSendError(e instanceof SmsApiError ? e.message : "Failed to send campaign.");
     } finally {
       setSending(false);
     }
@@ -361,7 +361,7 @@ export function BlastComposer({ blast, onSent, canSendSms, sandboxed, isAdmin }:
   return (
     <div className="flex flex-col gap-6 max-w-3xl">
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="blast-name">Blast name</Label>
+        <Label htmlFor="blast-name">Campaign name</Label>
         <Input id="blast-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. August intake reminder" disabled={!canSendSms} />
       </div>
 

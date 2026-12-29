@@ -244,8 +244,8 @@ export const smsBlastSend = inngest.createFunction(
               tenantId,
               userId,
               type: "sms_credits_low",
-              title: "SMS blast stopped — insufficient credits",
-              message: `Blast ${blastId} stopped mid-send: the tenant's SMS credit balance ran out. Remaining recipients were cancelled.`,
+              title: "SMS campaign stopped: not enough credits",
+              message: "An SMS campaign stopped partway because the SMS credits ran out. The remaining people did not get it.",
               link: `/sms/${blastId}`,
             })
           )

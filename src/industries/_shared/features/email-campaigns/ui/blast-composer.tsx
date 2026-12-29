@@ -411,13 +411,13 @@ export function BlastComposer({ blast, onSent, canSendEmail, isAdmin, designs, t
         toast.success("Campaign scheduled.");
       } else {
         await emailBlastSend(`/api/v1/email-blasts/${blast.id}/send`, "POST");
-        toast.success("Blast queued for send.");
+        toast.success("Campaign queued for send.");
       }
       setConfirmOpen(false);
       onSent();
       router.refresh();
     } catch (e) {
-      setSendError(e instanceof EmailBlastApiError ? e.message : "Failed to send blast.");
+      setSendError(e instanceof EmailBlastApiError ? e.message : "Failed to send campaign.");
     } finally {
       setSending(false);
     }

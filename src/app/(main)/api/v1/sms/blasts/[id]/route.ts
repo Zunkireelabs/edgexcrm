@@ -22,7 +22,7 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
   const { id } = await params;
 
   const { data, error } = await db.from("sms_blasts").select("*").eq("id", id).is("deleted_at", null).maybeSingle();
-  if (error || !data) return apiNotFound("SMS blast");
+  if (error || !data) return apiNotFound("SMS campaign");
   return apiSuccess(data);
 }
 
@@ -42,9 +42,9 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     .eq("id", id)
     .is("deleted_at", null)
     .maybeSingle();
-  if (fetchError || !existing) return apiNotFound("SMS blast");
+  if (fetchError || !existing) return apiNotFound("SMS campaign");
   if ((existing as unknown as BlastRow).status !== "draft") {
-    return apiConflict("Only a draft blast can be edited");
+    return apiConflict("Only a draft campaign can be edited");
   }
 
   const body = await request.json().catch(() => null);
@@ -79,7 +79,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
   const { data, error } = await db.from("sms_blasts").update(patch).eq("id", id).select("*").single();
   if (error) {
     log.error({ err: error }, "Failed to update sms blast");
-    return apiServiceUnavailable("Failed to update SMS blast");
+    return apiServiceUnavailable("Failed to update SMS campaign");
   }
 
   return apiSuccess(data);
@@ -109,11 +109,11 @@ export async function DELETE(_request: NextRequest, { params }: RouteParams) {
     .eq("id", id)
     .is("deleted_at", null)
     .maybeSingle();
-  if (fetchError || !existing) return apiNotFound("SMS blast");
+  if (fetchError || !existing) return apiNotFound("SMS campaign");
   const status = (existing as unknown as BlastRow).status;
 
   if (IN_FLIGHT_STATUSES.has(status)) {
-    return apiConflict("This blast is in progress — cancel it first, then delete it");
+    return apiConflict("This campaign is in progress — cancel it first, then delete it");
   }
 
   const { count: messageCount, error: countError } = await db
@@ -122,14 +122,14 @@ export async function DELETE(_request: NextRequest, { params }: RouteParams) {
     .eq("blast_id", id);
   if (countError) {
     log.error({ err: countError }, "Failed to check sms blast messages before delete");
-    return apiServiceUnavailable("Failed to delete SMS blast");
+    return apiServiceUnavailable("Failed to delete SMS campaign");
   }
 
   if ((messageCount ?? 0) === 0) {
     const { error: deleteError } = await db.from("sms_blasts").delete().eq("id", id);
     if (deleteError) {
       log.error({ err: deleteError }, "Failed to hard-delete sms blast");
-      return apiServiceUnavailable("Failed to delete SMS blast");
+      return apiServiceUnavailable("Failed to delete SMS campaign");
     }
     return apiSuccess({ id, deleted: true });
   }
@@ -142,7 +142,7 @@ export async function DELETE(_request: NextRequest, { params }: RouteParams) {
     .single();
   if (error) {
     log.error({ err: error }, "Failed to soft-delete sms blast");
-    return apiServiceUnavailable("Failed to delete SMS blast");
+    return apiServiceUnavailable("Failed to delete SMS campaign");
   }
 
   return apiSuccess(data);

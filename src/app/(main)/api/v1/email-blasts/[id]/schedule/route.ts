@@ -53,7 +53,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     .eq("id", id)
     .is("deleted_at", null)
     .maybeSingle();
-  if (fetchError || !blast) return apiNotFound("Email blast");
+  if (fetchError || !blast) return apiNotFound("Email campaign");
   const blastRow = blast as unknown as BlastRow;
   if (blastRow.status !== "draft" && blastRow.status !== "scheduled") {
     return apiConflict("This campaign has already started sending.");

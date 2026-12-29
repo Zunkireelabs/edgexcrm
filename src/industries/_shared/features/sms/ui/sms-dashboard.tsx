@@ -71,10 +71,10 @@ export function SmsDashboard({ canSendSms, isAdmin }: SmsDashboardProps) {
       // visible placeholder text in the composer textarea; blast-composer's
       // autosave overwrites it with the real body within AUTOSAVE_DEBOUNCE_MS
       // of the first keystroke.
-      const draft = await smsSend<SmsBlastRow>("/api/v1/sms/blasts", "POST", { name: "Untitled blast", body: " " });
+      const draft = await smsSend<SmsBlastRow>("/api/v1/sms/blasts", "POST", { name: "Untitled campaign", body: " " });
       router.push(`/sms/${draft.id}`);
     } catch (e) {
-      toast.error(e instanceof SmsApiError ? e.message : "Couldn't create draft blast. Try again.");
+      toast.error(e instanceof SmsApiError ? e.message : "Couldn't create draft campaign. Try again.");
     } finally {
       setCreatingDraft(false);
     }
@@ -85,12 +85,12 @@ export function SmsDashboard({ canSendSms, isAdmin }: SmsDashboardProps) {
   return (
     <div className="flex flex-col gap-6">
       <PageTitle
-        description="Blast messages to your leads."
+        description="Send one text message to many leads at once."
         count={loading ? undefined : blasts.length}
         actions={canSendSms && (
           <Button variant="create" size="create" onClick={handleNewBlast} disabled={creatingDraft}>
             <PlusIcon />
-            New blast
+            New campaign
           </Button>
         )}
       >
@@ -118,7 +118,7 @@ export function SmsDashboard({ canSendSms, isAdmin }: SmsDashboardProps) {
 
       <Tabs defaultValue="blasts">
         <TabsList variant="section" className="mb-4">
-          <TabsTrigger value="blasts">Blasts</TabsTrigger>
+          <TabsTrigger value="blasts">Campaigns</TabsTrigger>
           <TabsTrigger value="credits">Credits</TabsTrigger>
           <TabsTrigger value="suppressions">Suppressions</TabsTrigger>
           <TabsTrigger value="settings">Settings</TabsTrigger>
@@ -126,9 +126,9 @@ export function SmsDashboard({ canSendSms, isAdmin }: SmsDashboardProps) {
 
         <TabsContent value="blasts" className="pt-4">
           {loading ? (
-            <div className="py-8 text-center text-sm text-muted-foreground">Loading blasts…</div>
+            <div className="py-8 text-center text-sm text-muted-foreground">Loading campaigns…</div>
           ) : blasts.length === 0 ? (
-            <EmptyState icon={<ChatTextIcon />} title="No blasts yet." />
+            <EmptyState icon={<ChatTextIcon />} title="No campaigns yet." />
           ) : (
             <ListBox>
               {blasts.map((b) => (

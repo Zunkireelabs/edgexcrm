@@ -30,7 +30,7 @@ export async function GET(request: NextRequest) {
 
   if (error) {
     log.error({ err: error }, "Failed to list sms blasts");
-    return apiServiceUnavailable("Failed to list SMS blasts");
+    return apiServiceUnavailable("Failed to list SMS campaigns");
   }
 
   const total = count ?? 0;
@@ -77,7 +77,7 @@ export async function POST(request: NextRequest) {
 
   if (error) {
     log.error({ err: error }, "Failed to create sms blast");
-    return apiServiceUnavailable("Failed to create SMS blast");
+    return apiServiceUnavailable("Failed to create SMS campaign");
   }
 
   return apiSuccess(data, 201);

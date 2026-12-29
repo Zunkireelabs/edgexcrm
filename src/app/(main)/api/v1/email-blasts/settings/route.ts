@@ -46,7 +46,7 @@ export async function PATCH(request: NextRequest) {
   const guard = await requireEmailCampaignsAccess();
   if (!guard.ok) return guard.response;
   const { auth, db } = guard;
-  if (!requireAdmin(auth)) return apiForbidden("Only an owner or admin can change email blast settings");
+  if (!requireAdmin(auth)) return apiForbidden("Only an owner or admin can change email campaign settings");
 
   const body = await request.json().catch(() => null);
   if (!body || typeof body !== "object") return apiValidationError({ body: ["Request body must be a JSON object"] });
@@ -85,7 +85,7 @@ export async function PATCH(request: NextRequest) {
 
   if (error) {
     log.error({ err: error }, "Failed to update email blast settings");
-    return apiServiceUnavailable("Failed to update email blast settings");
+    return apiServiceUnavailable("Failed to update email campaign settings");
   }
 
   return apiSuccess(data);

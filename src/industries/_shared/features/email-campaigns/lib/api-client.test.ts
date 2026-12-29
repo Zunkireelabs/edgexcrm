@@ -61,7 +61,7 @@ describe("validation errors in plain words", () => {
   it("keeps code and details, and leaves other errors alone", async () => {
     const details = { design: ["Fix it."] };
     expect(await refusal("/b/preview", invalid(details))).toMatchObject({ code: "VALIDATION_ERROR", details });
-    const conflict = await refusal("/b/send", { code: "CONFLICT", message: "Only a draft blast can be sent", details }, 409);
-    expect(conflict.message).toBe("Only a draft blast can be sent");
+    const conflict = await refusal("/b/send", { code: "CONFLICT", message: "Only a draft campaign can be sent", details }, 409);
+    expect(conflict.message).toBe("Only a draft campaign can be sent");
   });
 });

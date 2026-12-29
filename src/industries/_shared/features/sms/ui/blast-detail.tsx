@@ -100,10 +100,10 @@ export function BlastDetail({ blast, canSendSms, onRefresh }: BlastDetailProps) 
     setCancelling(true);
     try {
       await smsSend(`/api/v1/sms/blasts/${blast.id}/cancel`, "POST");
-      toast.success("Blast canceled.");
+      toast.success("Campaign canceled.");
       onRefresh();
     } catch (e) {
-      toast.error(e instanceof SmsApiError ? e.message : "Couldn't cancel blast. Try again.");
+      toast.error(e instanceof SmsApiError ? e.message : "Couldn't cancel campaign. Try again.");
     } finally {
       setCancelling(false);
     }
@@ -121,7 +121,7 @@ export function BlastDetail({ blast, canSendSms, onRefresh }: BlastDetailProps) 
         </div>
         {canSendSms && CANCELLABLE_STATUSES.has(blast.status) && (
           <Button variant="destructive" onClick={handleCancel} disabled={cancelling}>
-            {cancelling ? "Cancelling…" : "Cancel blast"}
+            {cancelling ? "Cancelling…" : "Cancel campaign"}
           </Button>
         )}
       </div>
@@ -179,7 +179,7 @@ export function BlastDetail({ blast, canSendSms, onRefresh }: BlastDetailProps) 
         {recipientsLoading && recipients.length === 0 ? (
           <p className="text-sm text-muted-foreground py-6 text-center">Loading recipients…</p>
         ) : recipients.length === 0 ? (
-          <p className="text-sm text-muted-foreground py-6 text-center">No recipients materialized for this blast yet.</p>
+          <p className="text-sm text-muted-foreground py-6 text-center">No recipients yet.</p>
         ) : (
           <Table look="v2">
             <TableHeader>

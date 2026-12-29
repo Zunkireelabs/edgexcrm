@@ -50,7 +50,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     .select("id, subject_template, body_template, from_name_override, audience_filter, design")
     .eq("id", id)
     .maybeSingle();
-  if (fetchError || !blast) return apiNotFound("Email blast");
+  if (fetchError || !blast) return apiNotFound("Email campaign");
   const blastRow = blast as unknown as BlastRow;
 
   const overrides = (await request.json().catch(() => ({}))) as Record<string, unknown>;

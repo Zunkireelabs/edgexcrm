@@ -53,11 +53,11 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
     .select("id, status, reserved_credits")
     .eq("id", id)
     .maybeSingle();
-  if (fetchError || !blast) return apiNotFound("SMS blast");
+  if (fetchError || !blast) return apiNotFound("SMS campaign");
   const blastRow = blast as unknown as BlastRow;
 
   if (!CANCELLABLE_STATUSES.has(blastRow.status)) {
-    return apiConflict(`Blast is "${blastRow.status}" — only scheduled/queued/sending blasts can be cancelled`);
+    return apiConflict(`Campaign is "${blastRow.status}" — only scheduled/queued/sending campaigns can be cancelled`);
   }
 
   const { error: messagesError } = await db
@@ -117,7 +117,7 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
     .single();
   if (updateError) {
     log.error({ err: updateError, blastId: id }, "Failed to mark blast cancelled");
-    return apiServiceUnavailable("Failed to cancel blast");
+    return apiServiceUnavailable("Failed to cancel campaign");
   }
 
   return apiSuccess(updated);
