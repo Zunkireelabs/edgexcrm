@@ -3,6 +3,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, cleanup, fireEvent, act } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
+import { toast } from "sonner";
 import type { EmailBlastRow } from "../lib/types";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
@@ -72,6 +73,20 @@ describe("composer", () => {
     await wait(1000);
     expect(patches).toHaveLength(1);
     expect(patches[0]).not.toHaveProperty("design");
+  });
+});
+
+describe("a campaign that is not ready", () => {
+  it("says what is missing and keeps the review window closed", async () => {
+    const base = global.fetch;
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) =>
+      url.endsWith("/preview")
+        ? { ok: false, status: 422, json: async () => ({ error: { code: "VALIDATION_ERROR", message: "Validation failed", details: { design: ["Write your message first."] } } }) }
+        : base(url, init)));
+    composer(blast({ body_template: " " }));
+    fireEvent.click(screen.getByRole("button", { name: "Review & send" }));
+    await vi.waitFor(() => expect(toast.error).toHaveBeenCalledWith("Write your message first."));
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });
 
