@@ -12,7 +12,7 @@ import type { SmsBlastRecipientRow, SmsBlastRow, SmsBlastStatus, SmsSettings } f
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { SchedulePicker } from "../../email-campaigns/ui/schedule-picker";
-import { goesOutLabel, timeZoneLabel, toCompanyLocal } from "../../email-campaigns/lib/company-time";
+import { goesOutLabel, timeZoneLabel, toCompanyLocal, wallClockLabel } from "../../email-campaigns/lib/company-time";
 import { realSendTime } from "../lib/schedule";
 import { QuietHoursNote } from "./quiet-hours-note";
 import { PageTitle } from "@/components/ui/page-title";
@@ -305,7 +305,7 @@ export function BlastDetail({ blast, canSendSms, onRefresh }: BlastDetailProps) 
               Close
             </Button>
             <Button onClick={handleChangeTime} disabled={saving || !sendAt}>
-              {saving ? "Saving…" : "Save"}
+              {saving ? "Saving…" : sendAt ? `Schedule for ${wallClockLabel(sendAt)}` : "Schedule"}
             </Button>
           </DialogFooter>
         </DialogContent>

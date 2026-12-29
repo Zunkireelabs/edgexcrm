@@ -5,12 +5,20 @@ export function fakeTables(tables: Record<string, Row[]>) {
   const rpcCalls: { fn: string; args: Row }[] = [];
   const same = (a: unknown, b: unknown) => a === b || (typeof a === "string" && typeof b === "string" && /^\d{4}-/.test(a) && Date.parse(a) === Date.parse(b));
 
+  /** Make reads or writes of a table come back with an error. */
+  const failing = new Set<`${string}:${"read" | "write"}`>();
+  const errorFor = (table: string, write: boolean) => (failing.has(`${table}:${write ? "write" : "read"}`) ? { message: "boom" } : null);
+
   function from(table: string) {
     const filters: ((r: Row) => boolean)[] = [];
     let patch: Row | null = null;
+    const done = (pick: (rows: Row[]) => unknown) => {
+      const error = errorFor(table, patch !== null);
+      return Promise.resolve({ data: error ? null : pick(run()), error });
+    };
     const run = () => {
       const rows = (tables[table] ?? []).filter((r) => filters.every((f) => f(r)));
-      if (patch) rows.forEach((r) => Object.assign(r, patch));
+      if (patch && !errorFor(table, true)) rows.forEach((r) => Object.assign(r, patch));
       return rows.map((r) => ({ ...r }));
     };
     const add = (f: (r: Row) => boolean) => (filters.push(f), query);
@@ -23,10 +31,11 @@ export function fakeTables(tables: Record<string, Row[]>) {
       is: (col: string, v: unknown) => add((r) => (r[col] ?? null) === v),
       in: (col: string, v: unknown[]) => add((r) => v.includes(r[col])),
       lte: (col: string, v: string) => add((r) => Date.parse(r[col] as string) <= Date.parse(v)),
-      range: (a: number, b: number) => Promise.resolve({ data: run().slice(a, b + 1), error: null }),
-      maybeSingle: () => Promise.resolve({ data: run()[0] ?? null, error: null }),
-      single: () => Promise.resolve({ data: run()[0] ?? null, error: null }),
-      then: (ok: (v: { data: Row[]; error: null }) => unknown) => Promise.resolve({ data: run(), error: null }).then(ok),
+      limit: () => query,
+      range: (a: number, b: number) => done((rows) => rows.slice(a, b + 1)),
+      maybeSingle: () => done((rows) => rows[0] ?? null),
+      single: () => done((rows) => rows[0] ?? null),
+      then: (ok: (v: unknown) => unknown, fail?: (e: unknown) => unknown) => done((rows) => rows).then(ok, fail),
     };
     return query;
   }
@@ -36,5 +45,5 @@ export function fakeTables(tables: Record<string, Row[]>) {
     return Promise.resolve({ data: { ok: true }, error: null });
   };
 
-  return { db: { from, rpc }, tables, rpcCalls };
+  return { db: { from, rpc }, tables, rpcCalls, failing };
 }

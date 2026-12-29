@@ -71,18 +71,21 @@ interface MessageStatusRow {
   status: string;
 }
 
-async function loadBatchIds(tenantId: string, blastId: string): Promise<string[]> {
+export async function loadBatchIds(tenantId: string, blastId: string): Promise<string[]> {
   const db = await scopedClientForTenant(tenantId);
   // Nothing goes out for a cancelled campaign, even if its rows were not marked.
-  const { data: blast } = await db.from("sms_blasts").select("status").eq("id", blastId).maybeSingle();
+  const { data: blast, error: blastError } = await db.from("sms_blasts").select("status").eq("id", blastId).maybeSingle();
+  if (blastError) throw new Error(`loadBatchIds: ${blastError.message}`);
   if ((blast as { status?: string } | null)?.status === "cancelled") return [];
-  const { data } = await db
+  const { data, error } = await db
     .from("sms_messages")
     .select("id")
     .eq("blast_id", blastId)
     .in("status", ["queued", "deferred"])
     .order("created_at", { ascending: true })
     .limit(MAX_RECIPIENTS_PER_CALL);
+  // An empty list means "no one left" and finalizes, so a failed read must never look like one.
+  if (error) throw new Error(`loadBatchIds: ${error.message}`);
   return ((data ?? []) as unknown as QueuedIdRow[]).map((r) => r.id);
 }
 
@@ -119,13 +122,16 @@ export async function finalizeBlast(
 ): Promise<{ finalStatus: string; sent: number; failed: number; cancelled: number; suppressed: number }> {
   const db = await scopedClientForTenant(tenantId);
 
-  const { data: currentBlast } = await db.from("sms_blasts").select("status").eq("id", blastId).maybeSingle();
+  // Every read and write that decides the status throws on an error, so the step retries (the settle is idempotent).
+  const { data: currentBlast, error: currentError } = await db.from("sms_blasts").select("status").eq("id", blastId).maybeSingle();
+  if (currentError) throw new Error(`finalizeBlast: ${currentError.message}`);
   const wasCancelled = (currentBlast as unknown as BlastStatusRow | null)?.status === "cancelled";
 
   // /cancel already did this cleanup for a user-cancelled blast; only needed
   // here for the insufficient_balance/invalid_token stop paths.
   if (!wasCancelled) {
-    await db.from("sms_messages").update({ status: "cancelled" }).eq("blast_id", blastId).in("status", ["queued", "deferred"]);
+    const { error } = await db.from("sms_messages").update({ status: "cancelled" }).eq("blast_id", blastId).in("status", ["queued", "deferred"]);
+    if (error) throw new Error(`finalizeBlast: ${error.message}`);
   }
 
   const { error: settleError } = await db.rpc("sms_credits_settle", {
@@ -179,10 +185,14 @@ export async function finalizeBlast(
   };
   // A cancel that landed since the read above must not be overwritten.
   if (!wasCancelled) {
-    const { data: written } = await db.from("sms_blasts").update({ status: finalStatus, ...totals }).eq("id", blastId).neq("status", "cancelled").select("id");
+    const { data: written, error } = await db.from("sms_blasts").update({ status: finalStatus, ...totals }).eq("id", blastId).neq("status", "cancelled").select("id");
+    if (error) throw new Error(`finalizeBlast: ${error.message}`);
     if (!((written ?? []) as unknown[]).length) finalStatus = "cancelled";
   }
-  if (finalStatus === "cancelled") await db.from("sms_blasts").update({ status: "cancelled", ...totals }).eq("id", blastId);
+  if (finalStatus === "cancelled") {
+    const { error } = await db.from("sms_blasts").update({ status: "cancelled", ...totals }).eq("id", blastId);
+    if (error) throw new Error(`finalizeBlast: ${error.message}`);
+  }
 
   return { finalStatus, sent, failed, cancelled, suppressed };
 }
@@ -205,7 +215,8 @@ export const smsBlastSend = inngest.createFunction(
 
     const blast = await step.run("load-blast", async () => {
       const db = await scopedClientForTenant(tenantId);
-      const { data } = await db.from("sms_blasts").select("id, status, reserved_credits").eq("id", blastId).maybeSingle();
+      const { data, error } = await db.from("sms_blasts").select("id, status, reserved_credits").eq("id", blastId).maybeSingle();
+      if (error) throw new Error(`load-blast: ${error.message}`);
       return (data as unknown as BlastRow | null) ?? null;
     });
     if (!blast) return { skipped: true, reason: "blast not found" };

@@ -22,7 +22,7 @@ vi.mock("@/lib/logger", () => ({
   createRequestLogger: () => ({ error: vi.fn(), info: vi.fn(), warn: vi.fn() }),
 }));
 
-const { claimScheduled, claimSending } = await import("@/lib/inngest/functions/sms-blast-send");
+const { claimScheduled, claimSending, finalizeBlast, loadBatchIds } = await import("@/lib/inngest/functions/sms-blast-send");
 const { runDueSmsBlasts } = await import("./scheduled-runner");
 const { POST: cancel } = await import("@/app/(main)/api/v1/sms/blasts/[id]/cancel/route");
 
@@ -61,9 +61,24 @@ describe("the timer", () => {
     await runDueSmsBlasts();
     expect(h.send).toHaveBeenCalledTimes(2);
     const [first, second] = h.send.mock.calls.map((c) => c[0]);
-    expect(first).toEqual({ id: `sms-blast-b1-${Date.parse(DUE)}`, name: "sms/blast.send", data: { tenantId: "t1", blastId: "b1", scheduledFor: DUE } });
+    expect(first).toEqual({ id: `sms-blast-b1-${Date.parse(DUE)}-0`, name: "sms/blast.send", data: { tenantId: "t1", blastId: "b1", scheduledFor: DUE } });
     expect(second).toEqual(first);
     expect(row.status).toBe("scheduled");
+  });
+
+  it("keeps one event id for 15 minutes, then a new one, so a run that died is tried again", async () => {
+    setup();
+    for (const at of ["10:00:00", "10:13:59", "10:14:00", "10:28:59"]) {
+      vi.setSystemTime(new Date(`2027-01-03T${at}Z`)); // due at 09:59
+      await runDueSmsBlasts();
+    }
+    const ids = h.send.mock.calls.map((c) => c[0].id);
+    expect(ids[1]).toBe(ids[0]);
+    expect(ids[2]).not.toBe(ids[1]);
+    expect(ids[3]).toBe(ids[2]);
+    // Whichever run claims first wins; the one from the other period exits.
+    expect(await claimScheduled("t1", "b1", DUE, STAMP)).toBe(true);
+    expect(await claimScheduled("t1", "b1", DUE, "2027-01-03T10:14:00.000Z")).toBe(false);
   });
 
   it("keeps trying after an event could not be sent", async () => {
@@ -161,5 +176,34 @@ describe("cancel against the claim", () => {
     expect((await doCancel()).status).toBe(200);
     expect(row.status).toBe("cancelled");
     expect(settles()).toHaveLength(times);
+  });
+});
+
+describe("a failed read or write never decides how a campaign ended", () => {
+  const sentAll = () => {
+    const row = setup({ status: "sending" });
+    fake().tables.sms_messages[0].status = "submitted";
+    return row;
+  };
+
+  it.each([
+    "sms_blasts:read",
+    "sms_blasts:write",
+    "sms_messages:read",
+    "sms_messages:write",
+  ] as const)("finalizeBlast throws when %s fails, and a retry ends as sent", async (what) => {
+    const row = sentAll();
+    fake().failing.add(what);
+    await expect(finalizeBlast("t1", "b1", 20, 20, null)).rejects.toThrow("boom");
+    expect(row.status).toBe("sending");
+    fake().failing.clear();
+    expect((await finalizeBlast("t1", "b1", 20, 20, null)).finalStatus).toBe("sent");
+    expect(row.status).toBe("sent");
+  });
+
+  it.each(["sms_blasts:read", "sms_messages:read"] as const)("loading a batch throws when %s fails, instead of saying nobody is left", async (what) => {
+    setup({ status: "sending" });
+    fake().failing.add(what);
+    await expect(loadBatchIds("t1", "b1")).rejects.toThrow("boom");
   });
 });

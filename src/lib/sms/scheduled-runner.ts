@@ -1,6 +1,7 @@
 // Starts SMS campaigns scheduled for later (src/instrumentation.ts, about every 30s). It never changes the status of
 // a campaign it sends: it only emits sms/blast.send, and the job claims it. So a lost event or a restart just means the
-// next pass tries again, and the fixed event id drops the repeats.
+// next pass tries again. The event id holds the same for 15 minutes, which drops the 30s repeats; a run that died
+// before claiming gets another try in the next period, and the claim makes any extra run exit.
 import { inngest } from "@/lib/inngest/client";
 import { createServiceClient } from "@/lib/supabase/server";
 import { scopedClientForTenant } from "@/lib/supabase/scoped";
@@ -8,6 +9,8 @@ import { isSmsEnabled, isSmsEnabledForTenant } from "./flag";
 import { SCHEDULE_MAX_LATE_MS } from "@/lib/outbound/schedule-time";
 import { createNotifications, getTenantAdminRecipients, NotificationTypes } from "@/lib/notifications";
 import { logger } from "@/lib/logger";
+
+const RETRY_PERIOD_MS = 15 * 60 * 1000;
 
 interface DueRow {
   id: string;
@@ -69,7 +72,7 @@ export async function runDueSmsBlasts(): Promise<void> {
         await failBeforeSending(row, "SMS is turned off for your company.");
       } else {
         await inngest.send({
-          id: `sms-blast-${row.id}-${Date.parse(row.scheduled_for)}`,
+          id: `sms-blast-${row.id}-${Date.parse(row.scheduled_for)}-${Math.floor((Date.now() - Date.parse(row.scheduled_for)) / RETRY_PERIOD_MS)}`,
           name: "sms/blast.send",
           data: { tenantId: row.tenant_id, blastId: row.id, scheduledFor: row.scheduled_for },
         });
