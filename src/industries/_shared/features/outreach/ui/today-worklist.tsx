@@ -190,6 +190,9 @@ export function TodayWorklist({ isAdmin, channel = "email", timeZone = "Asia/Kat
     const plan = draft.sequence_enrollments?.email_sequences;
     const messages = plan?.email_sequence_steps?.[0]?.count ?? 0;
     const when = dueLabel(draft.due_at, timeZone);
+    // A failed message: only a plan that sends automatically tries again (at due_at, which the runner pushes on).
+    const days = when.text === "Tomorrow" ? "tomorrow" : when.late || when.text === "Today" ? "today" : when.text.toLowerCase();
+    const retry = draft.scheduled_error && plan?.auto_send && canSend ? `Tries again ${days}` : null;
     const text = preview(draft.body_html ?? "", isSms);
     const sendable = canSend && !!text && (isSms || !!draft.subject?.trim());
     return (
@@ -204,7 +207,9 @@ export function TodayWorklist({ isAdmin, channel = "email", timeZone = "Asia/Kat
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="min-w-0 text-sm font-semibold">{name}</h3>
             {/* a planned message runs on its planned time, so its due date says nothing */}
-            {!(needs === "edgex" && draft.scheduled_send_at) && <Pill tone={when.late ? "red" : "neutral"}>{when.text}</Pill>}
+            {draft.scheduled_error
+              ? retry && <Pill>{retry}</Pill>
+              : !(needs === "edgex" && draft.scheduled_send_at) && <Pill tone={when.late ? "red" : "neutral"}>{when.text}</Pill>}
             {needs === "edgex" && (
               <Pill tone="blue">{draft.scheduled_send_at ? `Goes out ${goesOutLabel(draft.scheduled_send_at, timeZone)}` : "Sends automatically"}</Pill>
             )}

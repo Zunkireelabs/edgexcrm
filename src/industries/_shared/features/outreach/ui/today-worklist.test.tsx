@@ -353,3 +353,36 @@ describe("nothing to send", () => {
     expect(screen.queryByText("Choose the days between them")).toBeNull();
   });
 });
+
+describe("the pill on a failed message", () => {
+  const show = async (auto: boolean, over: Record<string, unknown>) => {
+    const row = {
+      ...draft(1),
+      ...over,
+      sequence_enrollments: { sequence_id: "s1", status: "active", email_sequences: { name: "Welcome", auto_send: auto } },
+    };
+    globalThis.fetch = vi.fn(async (url: RequestInfo | URL) => {
+      const data = String(url).includes("send-capability") ? capability : [row];
+      return { ok: true, json: async () => ({ data, meta: { total: 1, totalPages: 1 } }) } as Response;
+    }) as typeof fetch;
+    render(<TodayWorklist isAdmin />);
+    await screen.findByText("Lead1 Rai");
+    await screen.findByRole("button", { name: "Edit the message for Lead1 Rai" });
+  };
+  const inFourDays = new Date(Date.now() + 4 * 86_400_000).toISOString();
+
+  it("says when an automatic plan tries again", async () => {
+    await show(true, { scheduled_error: "no address", due_at: inFourDays });
+    expect(screen.getByText("Tries again in 4 days")).toBeInTheDocument();
+  });
+
+  it("shows no date for a failed planned message", async () => {
+    await show(false, { scheduled_error: "no address", due_at: inFourDays });
+    expect(screen.queryByText(/Tries again|In 4 days/)).toBeNull();
+  });
+
+  it("keeps the due day on a normal row", async () => {
+    await show(true, { due_at: inFourDays });
+    expect(screen.getByText("In 4 days")).toBeInTheDocument();
+  });
+});
