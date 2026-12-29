@@ -5,8 +5,9 @@ import { validate, required, optionalMaxLength } from "@/lib/api/validation";
 import { filterTreeSchema } from "@/lib/filters/schema";
 import { EMPTY_TREE } from "@/lib/filters/types";
 import { createRequestLogger } from "@/lib/logger";
+import { parseBlastListFilters } from "@/lib/outbound/blast-list";
 
-// GET /api/v1/email-blasts — paginated list.
+// GET /api/v1/email-blasts — paginated list. Optional ?status=draft|scheduled|sent|attention and ?q= (part of the name).
 export async function GET(request: NextRequest) {
   const requestId = crypto.randomUUID();
   const log = createRequestLogger({ requestId, method: "GET", path: "/api/v1/email-blasts" });
@@ -21,11 +22,16 @@ export async function GET(request: NextRequest) {
   const from = (page - 1) * pageSize;
   const to = from + pageSize - 1;
 
-  const { data, error, count } = await db
-    .from("email_blasts")
-    .select("*", { count: "exact" })
-    .is("deleted_at", null)
+  const parsedFilters = parseBlastListFilters(searchParams);
+  if (!parsedFilters.ok) return apiValidationError(parsedFilters.errors);
+  const { statuses, namePattern } = parsedFilters.filters;
+
+  let query = db.from("email_blasts").select("*", { count: "exact" }).is("deleted_at", null);
+  if (statuses) query = query.in("status", [...statuses]);
+  if (namePattern) query = query.ilike("name", namePattern);
+  const { data, error, count } = await query
     .order("created_at", { ascending: false })
+    .order("id", { ascending: false })
     .range(from, to);
 
   if (error) {
@@ -57,6 +63,8 @@ export async function POST(request: NextRequest) {
     body_template: [required("body_template")],
   });
   if (!valid) return apiValidationError(errors);
+  const name = String((body as Record<string, unknown>).name).trim();
+  if (!name) return apiValidationError({ name: ["name is required"] });
 
   const audienceFilterRaw = (body as Record<string, unknown>).audience_filter ?? EMPTY_TREE;
   const parsed = filterTreeSchema.safeParse(audienceFilterRaw);
@@ -67,7 +75,7 @@ export async function POST(request: NextRequest) {
   const { data, error } = await db
     .from("email_blasts")
     .insert({
-      name: (body as Record<string, unknown>).name,
+      name,
       subject_template: (body as Record<string, unknown>).subject_template,
       body_template: (body as Record<string, unknown>).body_template,
       from_name_override: (body as Record<string, unknown>).from_name_override ?? null,

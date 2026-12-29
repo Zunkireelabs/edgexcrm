@@ -20,6 +20,8 @@ export function fakeTables(tables: Record<string, Row[]>) {
     let values: Row | undefined;
     let inserted: Row[] = [];
     let countOnly = false;
+    let wantCount = false;
+    const orders: [string, boolean][] = [];
     const rowsOf = () => (tables[table] ??= []);
     const run = () => {
       if (op === "insert") {
@@ -29,20 +31,29 @@ export function fakeTables(tables: Record<string, Row[]>) {
       const rows = rowsOf().filter((r) => filters.every((f) => f(r)));
       if (op === "update") rows.forEach((r) => Object.assign(r, values));
       if (op === "delete") tables[table] = rowsOf().filter((r) => !rows.includes(r));
-      return rows.map((r) => ({ ...r }));
+      // Stable: rows that tie on every key keep the order they were added in.
+      return rows
+        .map((r) => ({ ...r }))
+        .sort((a, b) => {
+          for (const [col, ascending] of orders) {
+            if (a[col] === b[col]) continue;
+            return (String(a[col] ?? "") < String(b[col] ?? "") ? -1 : 1) * (ascending ? 1 : -1);
+          }
+          return 0;
+        });
     };
     const done = (pick: (rows: Row[]) => unknown) => {
       const error = errorFor(table, op, values ?? inserted[0]);
       if (error) return Promise.resolve({ data: null, count: null, error });
       const rows = run();
-      return Promise.resolve(countOnly ? { data: null, count: rows.length, error } : { data: pick(rows), count: null, error });
+      return Promise.resolve(countOnly ? { data: null, count: rows.length, error } : { data: pick(rows), count: wantCount ? rows.length : null, error });
     };
     const add = (f: (r: Row) => boolean) => (filters.push(f), query);
     const test = (r: Row, col: string, operator: string, v: string) =>
       operator === "is" ? (r[col] ?? null) === null : r[col] != null && Date.parse(r[col] as string) < Date.parse(v);
     const query = {
-      select: (_cols?: string, opts?: { head?: boolean }) => ((countOnly = !!opts?.head), query),
-      order: () => query,
+      select: (_cols?: string, opts?: { head?: boolean; count?: string }) => ((countOnly = !!opts?.head), (wantCount = !!opts?.count), query),
+      order: (col: string, opts?: { ascending?: boolean }) => (orders.push([col, opts?.ascending !== false]), query),
       limit: () => query,
       update: (p: Row) => ((op = "update"), (values = p), query),
       delete: () => ((op = "delete"), query),
@@ -52,6 +63,14 @@ export function fakeTables(tables: Record<string, Row[]>) {
       is: (col: string, v: unknown) => add((r) => (r[col] ?? null) === v),
       in: (col: string, v: unknown[]) => add((r) => v.includes(r[col])),
       lte: (col: string, v: string) => add((r) => Date.parse(r[col] as string) <= Date.parse(v)),
+      gte: (col: string, v: string) => add((r) => Date.parse(r[col] as string) >= Date.parse(v)),
+      // LIKE as Postgres reads it: % any run, _ any one character, \ escapes the next one.
+      ilike: (col: string, pattern: string) => {
+        const source = pattern.replace(/\\(.)|(%)|(_)|([.*+?^${}()|[\]])/g, (_m, lit, any, one, special) =>
+          lit !== undefined ? lit.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") : any ? ".*" : one ? "." : `\\${special}`,
+        );
+        return add((r) => new RegExp(`^${source}$`, "i").test(String(r[col] ?? "")));
+      },
       // Only the forms used here: "col.is.null,col.lt.<iso>".
       or: (spec: string) =>
         add((r) =>
