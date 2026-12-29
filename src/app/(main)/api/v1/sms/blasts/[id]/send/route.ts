@@ -3,7 +3,8 @@ import { requireSmsAccess } from "@/lib/sms/api-guard";
 import { apiSuccess, apiNotFound, apiConflict, apiError, apiValidationError, apiServiceUnavailable } from "@/lib/api/response";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { resolveAudience, type AudienceRow } from "@/lib/sms/audience";
-import { loadTenantSmsSettings } from "@/lib/sms/settings";
+import { loadTenantSmsSettings, resolveTenantTimezone } from "@/lib/sms/settings";
+import { parseScheduleTime } from "@/lib/outbound/schedule-time";
 import { composeRecipientMessage } from "@/lib/sms/compose";
 import { ensureOptOutTokens } from "@/lib/sms/optout";
 import { materializeInChunks } from "@/lib/outbound/materialize-chunks";
@@ -42,7 +43,8 @@ const MATERIALIZE_CHUNK_SIZE = 200;
 // route exists to avoid on a retry.
 const EXISTING_ROWS_PAGE_SIZE = 1000;
 
-// POST /api/v1/sms/blasts/[id]/send — SMS-PHASE3A-BRIEF.md §6. Order is
+// POST /api/v1/sms/blasts/[id]/send { send_at_local? } — with a time (company wall clock) the campaign is scheduled:
+// same rows, same credit hold, no event (src/lib/sms/scheduled-runner.ts sends it when due). SMS-PHASE3A-BRIEF.md §6. Order is
 // fixed and load-bearing: re-resolve -> enforce cap -> materialize rows ->
 // reserve -> emit event. Do not reorder.
 //
@@ -56,7 +58,7 @@ const EXISTING_ROWS_PAGE_SIZE = 1000;
 // blast_id + status, not by the audience that triggered this call) still
 // covered every row from the original over-cap attempt. Checking the cap
 // against `audience.sendable.length` before any row exists closes that.
-export async function POST(_request: NextRequest, { params }: RouteParams) {
+export async function POST(request: NextRequest, { params }: RouteParams) {
   const requestId = crypto.randomUUID();
   const log = createRequestLogger({ requestId, method: "POST", path: "/api/v1/sms/blasts/[id]/send" });
 
@@ -69,6 +71,7 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
     .from("sms_blasts")
     .select("id, body, audience_filter, status")
     .eq("id", id)
+    .is("deleted_at", null)
     .maybeSingle();
   if (fetchError || !blast) return apiNotFound("SMS campaign");
   const blastRow = blast as unknown as BlastRow;
@@ -85,6 +88,24 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
   // only sending an empty-after-trim body is rejected.
   if (blastRow.body.trim().length === 0) {
     return apiValidationError({ body: ["Campaign body is empty — add message text before sending"] });
+  }
+
+  // The time is checked before any row is written or credit held. A body that cannot be read must never mean "send now".
+  const raw = await request.text();
+  let input: { send_at_local?: unknown } | null = null;
+  if (raw.trim()) {
+    try {
+      input = JSON.parse(raw);
+    } catch {
+      return apiValidationError({ body: ["Request body must be a JSON object"] });
+    }
+  }
+  let sendAt: Date | null = null;
+  if (input?.send_at_local !== undefined) {
+    const timeZone = await resolveTenantTimezone(db, auth.tenantId, (await loadTenantSmsSettings(db)).timezone);
+    const parsed = parseScheduleTime(input.send_at_local, timeZone);
+    if (!parsed.ok) return parsed.response;
+    sendAt = parsed.sendAt;
   }
 
   // 1. Re-resolve the audience server-side. Never trust a client-supplied count.
@@ -249,29 +270,40 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
     });
   }
 
-  // 5. Emit the Inngest event, set status='queued', stamp reserved_credits.
-  await inngest.send({ name: "sms/blast.send", data: { tenantId: auth.tenantId, blastId: id } });
-
+  // 5. Move the campaign out of draft, only if it is still a draft, BEFORE any event: the job claims it from 'queued'.
   const { data: updated, error: updateError } = await db
     .from("sms_blasts")
     .update({
-      status: "queued",
+      status: sendAt ? "scheduled" : "queued",
+      scheduled_for: sendAt ? sendAt.toISOString() : null,
       estimated_credits: estimatedCredits,
       reserved_credits: estimatedCredits,
       recipients_total: audience.sendable.length + audience.suppressed.length,
       recipients_suppressed: audience.suppressed.length,
-      started_at: new Date().toISOString(),
+      started_at: sendAt ? null : new Date().toISOString(),
     })
     .eq("id", id)
+    .eq("status", "draft")
     .select("*")
-    .single();
+    .maybeSingle();
 
   if (updateError) {
     log.error({ err: updateError, blastId: id }, "Failed to update blast status after send");
-    return apiServiceUnavailable("Campaign was queued but its status could not be updated — check sms_blasts directly");
+    return apiServiceUnavailable("Failed to start the campaign. Try again.");
+  }
+  if (!updated) return apiConflict("This campaign has already been sent or scheduled.");
+
+  if (!sendAt) {
+    try {
+      await inngest.send({ name: "sms/blast.send", data: { tenantId: auth.tenantId, blastId: id } });
+    } catch (err) {
+      // Nothing will run it, so it goes back to draft (only if nothing has claimed or cancelled it meanwhile).
+      await db.from("sms_blasts").update({ status: "draft", started_at: null }).eq("id", id).eq("status", "queued");
+      throw err;
+    }
   }
 
-  log.info({ blastId: id, sendable: audience.sendable.length, suppressed: audience.suppressed.length, estimatedCredits }, "sms blast queued for send");
+  log.info({ blastId: id, sendable: audience.sendable.length, suppressed: audience.suppressed.length, estimatedCredits, scheduledFor: sendAt }, "sms blast queued for send");
 
   return apiSuccess({ blast: updated, queued: audience.sendable.length, suppressed: audience.suppressed.length, reservedCredits: estimatedCredits });
 }

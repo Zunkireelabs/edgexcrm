@@ -1,5 +1,6 @@
 import { scopedClientForTenant } from "@/lib/supabase/scoped";
 import { createServiceClient } from "@/lib/supabase/server";
+import { SCHEDULE_MAX_LATE_MS } from "@/lib/outbound/schedule-time";
 import { fetchAllRows, type PageResult } from "@/lib/supabase/paginate";
 import { sendQueuedEmailBatch } from "@/lib/email/outbound/send";
 import { buildUserAuthContext, buildUserAuthContextStrict } from "@/lib/api/auth";
@@ -62,7 +63,6 @@ const MAX_RECIPIENTS_PER_CALL = 100;
 const MATERIALIZE_STUCK_GRACE_MS = 5 * 60 * 1000;
 const BETWEEN_BATCH_PACE_MS = 2000;
 // Same rule as Outreach: a campaign more than a day late is not sent.
-const SCHEDULE_MAX_LATE_MS = 24 * 60 * 60 * 1000;
 
 // Shown on the campaign itself and in the owners' notification; technical detail only goes to the log.
 const REASONS = {

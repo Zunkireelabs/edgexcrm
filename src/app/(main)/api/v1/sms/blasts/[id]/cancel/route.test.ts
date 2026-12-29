@@ -36,16 +36,14 @@ function fakeDb(opts: { blastStatus: string; reservedCredits?: number; chargedRo
       if (table === "sms_blasts") {
         return {
           select: () => ({ eq: () => ({ maybeSingle: () => Promise.resolve({ data: { ...blastRow }, error: null }) }) }),
-          update: (patch: Record<string, unknown>) => ({
-            eq: () => ({
-              select: () => ({
-                single: () => {
-                  Object.assign(blastRow, patch);
-                  return Promise.resolve({ data: { ...blastRow }, error: null });
-                },
-              }),
-            }),
-          }),
+          update: (patch: Record<string, unknown>) => {
+            const write = () => {
+              Object.assign(blastRow, patch);
+              return Promise.resolve({ data: { ...blastRow }, error: null });
+            };
+            const select = () => ({ maybeSingle: write, single: write });
+            return { eq: () => ({ select, eq: () => ({ select }) }) };
+          },
         };
       }
       if (table === "sms_messages") {

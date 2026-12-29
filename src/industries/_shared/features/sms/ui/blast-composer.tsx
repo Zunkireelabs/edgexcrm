@@ -333,12 +333,12 @@ export function BlastComposer({ blast, onSent, canSendSms, sandboxed, isAdmin }:
     };
   }, [tree, blast.id, draftCondition, isDraftValid]);
 
-  async function handleConfirmSend() {
+  async function handleConfirmSend(sendAtLocal?: string) {
     setSending(true);
     setSendError(null);
     try {
-      await smsSend(`/api/v1/sms/blasts/${blast.id}/send`, "POST");
-      toast.success("Campaign queued for send.");
+      await smsSend(`/api/v1/sms/blasts/${blast.id}/send`, "POST", sendAtLocal ? { send_at_local: sendAtLocal } : undefined);
+      toast.success(sendAtLocal ? "Campaign scheduled." : "Campaign queued for send.");
       setConfirmOpen(false);
       onSent();
       router.refresh();
@@ -455,6 +455,8 @@ export function BlastComposer({ blast, onSent, canSendSms, sandboxed, isAdmin }:
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
         recipientCount={confirmedPreview?.audience.sendable ?? 0}
+        credits={confirmedPreview?.cost.totalCredits ?? 0}
+        settings={smsSettings}
         sandboxed={sandboxed}
         sending={sending}
         error={sendError}

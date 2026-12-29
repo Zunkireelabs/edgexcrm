@@ -18,7 +18,7 @@ const inngestSendMock = vi.fn();
 vi.mock("@/lib/sms/api-guard", () => ({ requireSmsAccess: requireSmsAccessMock }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn().mockResolvedValue({}), createServiceClient: vi.fn().mockResolvedValue({}) }));
 vi.mock("@/lib/sms/audience", () => ({ resolveAudience: resolveAudienceMock }));
-vi.mock("@/lib/sms/settings", () => ({ loadTenantSmsSettings: loadTenantSmsSettingsMock }));
+vi.mock("@/lib/sms/settings", () => ({ loadTenantSmsSettings: loadTenantSmsSettingsMock, resolveTenantTimezone: () => Promise.resolve("Asia/Kathmandu") }));
 vi.mock("@/lib/sms/compose", () => ({ composeRecipientMessage: composeRecipientMessageMock }));
 vi.mock("@/lib/sms/optout", () => ({ ensureOptOutTokens: ensureOptOutTokensMock }));
 vi.mock("@/lib/inngest/client", () => ({ inngest: { send: inngestSendMock } }));
@@ -26,8 +26,8 @@ vi.mock("@/lib/inngest/client", () => ({ inngest: { send: inngestSendMock } }));
 const AUTH = { userId: "user-1", tenantId: "tenant-1", role: "owner" } as unknown as AuthContext;
 const params = Promise.resolve({ id: "blast-1" });
 
-function fakeReq(): NextRequest {
-  return {} as unknown as NextRequest;
+function fakeReq(body?: unknown): NextRequest {
+  return { text: () => Promise.resolve(body === undefined ? "" : JSON.stringify(body)) } as unknown as NextRequest;
 }
 
 interface ReserveResult {
@@ -37,7 +37,7 @@ interface ReserveResult {
   shortfall?: number;
 }
 
-function fakeDb(opts: { blastStatus?: string; maxRecipients?: number; body?: string; failInsertOnce?: boolean; failInsertAlways?: boolean } = {}) {
+function fakeDb(opts: { blastStatus?: string; maxRecipients?: number; body?: string; failInsertOnce?: boolean; failInsertAlways?: boolean; lostFlip?: boolean } = {}) {
   const messages: Record<string, unknown>[] = [];
   let insertCallCount = 0;
   let insertFailuresLeft = opts.failInsertOnce ? 1 : 0;
@@ -50,15 +50,16 @@ function fakeDb(opts: { blastStatus?: string; maxRecipients?: number; body?: str
     from(table: string) {
       if (table === "sms_blasts") {
         return {
-          select: () => ({ eq: () => ({ maybeSingle: () => Promise.resolve({ data: { ...blastRow }, error: null }) }) }),
+          select: () => ({ eq: () => ({ is: () => ({ maybeSingle: () => Promise.resolve({ data: { ...blastRow }, error: null }) }) }) }),
+          // update().eq("id").eq("status", expected): writes only when the status matches, like the database.
           update: (patch: Record<string, unknown>) => ({
             eq: () => ({
-              select: () => ({
-                single: () => {
-                  Object.assign(blastRow, patch);
-                  return Promise.resolve({ data: { ...blastRow }, error: null });
-                },
-              }),
+              eq: (_col: string, expected: string) => {
+                const hit = !opts.lostFlip && blastRow.status === expected;
+                if (hit) Object.assign(blastRow, patch);
+                const result = { data: hit ? { ...blastRow } : null, error: null };
+                return { select: () => ({ maybeSingle: () => Promise.resolve(result) }), then: (ok: (v: unknown) => unknown) => Promise.resolve(result).then(ok) };
+              },
             }),
           }),
         };
@@ -473,5 +474,68 @@ describe("POST /api/v1/sms/blasts/[id]/send", () => {
 
     expect(res.status).toBe(409);
     expect(resolveAudienceMock).not.toHaveBeenCalled();
+  });
+
+  const onePerson = () =>
+    resolveAudienceMock.mockResolvedValue({
+      ok: true,
+      audience: { matched: 1, sendable: [sendableRow("1")], suppressed: [], excluded: { noPhone: 0, foreignNumber: 0, malformed: 0, suppressed: 0, duplicatePhone: 0 } },
+    });
+
+  const inNepal = (ms: number) => new Date(Date.now() + ms + 345 * 60_000).toISOString().slice(0, 16);
+
+  async function post(body: unknown, opts?: Parameters<typeof fakeDb>[0]) {
+    const fake = fakeDb(opts);
+    requireSmsAccessMock.mockResolvedValue({ ok: true, auth: AUTH, db: fake.db });
+    onePerson();
+    const { POST } = await import("./route");
+    const res = await POST(fakeReq(body), { params });
+    return { res, fake };
+  }
+
+  it.each([
+    ["too soon", () => inNepal(60_000), "SCHEDULE_TOO_SOON"],
+    ["too far", () => inNepal(91 * 86_400_000), "SCHEDULE_TOO_FAR"],
+    ["not a real date", () => "2027-02-30T10:00", "VALIDATION_ERROR"],
+    ["not a time at all", () => null, "VALIDATION_ERROR"],
+  ])("a time that is %s writes no rows and holds no credits", async (_name, time, code) => {
+    const { res, fake } = await post({ send_at_local: time() });
+    expect((await res.json()).error.code).toBe(code);
+    expect(fake.messages).toHaveLength(0);
+    expect(fake.rpcCalls).toHaveLength(0);
+    expect(fake.blastRow.status).toBe("draft");
+  });
+
+  it("scheduling saves the people and holds the credits, but emits no event", async () => {
+    const local = inNepal(86_400_000);
+    const { res, fake } = await post({ send_at_local: local });
+    expect(res.status).toBe(200);
+    expect(fake.messages).toHaveLength(1);
+    expect(fake.rpcCalls.map((c) => c.fn)).toEqual(["sms_credits_reserve"]);
+    expect(fake.blastRow).toMatchObject({ status: "scheduled", started_at: null, scheduled_for: new Date(`${local}+05:45`).toISOString() });
+    expect(inngestSendMock).not.toHaveBeenCalled();
+  });
+
+  it("send now still queues and emits the event", async () => {
+    const { res, fake } = await post(undefined);
+    expect(res.status).toBe(200);
+    expect(fake.blastRow).toMatchObject({ status: "queued", scheduled_for: null });
+    expect(inngestSendMock).toHaveBeenCalledWith({ name: "sms/blast.send", data: { tenantId: "tenant-1", blastId: "blast-1" } });
+  });
+
+  it("if another request moved it first: 409 and no event", async () => {
+    const { res } = await post(undefined, { lostFlip: true });
+    expect(res.status).toBe(409);
+    expect(inngestSendMock).not.toHaveBeenCalled();
+  });
+
+  it("if the event cannot be sent it goes back to draft, so it can be retried", async () => {
+    inngestSendMock.mockRejectedValue(new Error("down"));
+    const fake = fakeDb();
+    requireSmsAccessMock.mockResolvedValue({ ok: true, auth: AUTH, db: fake.db });
+    onePerson();
+    const { POST } = await import("./route");
+    await expect(POST(fakeReq(), { params })).rejects.toThrow("down");
+    expect(fake.blastRow.status).toBe("draft");
   });
 });

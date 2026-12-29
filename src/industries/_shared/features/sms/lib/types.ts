@@ -151,4 +151,6 @@ export interface SmsSettings {
   optout_footer: string | null;
   max_recipients_per_blast: number;
   low_credit_threshold: number;
+  /** Sent by GET /sms/settings: the zone times are picked and shown in (`timezone`, else the company's). */
+  resolved_timezone?: string;
 }

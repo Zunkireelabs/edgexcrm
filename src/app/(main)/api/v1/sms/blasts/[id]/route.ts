@@ -70,17 +70,15 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     }
     patch.audience_filter = parsed.data;
   }
-  if (b.scheduled_for !== undefined) {
-    patch.scheduled_for = b.scheduled_for;
-  }
-
   if (Object.keys(patch).length === 0) return apiValidationError({ body: ["No editable fields provided"] });
 
-  const { data, error } = await db.from("sms_blasts").update(patch).eq("id", id).select("*").single();
+  // Still conditional on draft: it may have been sent or scheduled since the read above.
+  const { data, error } = await db.from("sms_blasts").update(patch).eq("id", id).eq("status", "draft").select("*").maybeSingle();
   if (error) {
     log.error({ err: error }, "Failed to update sms blast");
     return apiServiceUnavailable("Failed to update SMS campaign");
   }
+  if (!data) return apiConflict("Only a draft campaign can be edited");
 
   return apiSuccess(data);
 }
@@ -89,10 +87,10 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
 // Same three-way model as the email side (see email-blasts/[id]/route.ts):
 //   • never-sent (no sms_messages rows)      -> HARD delete the row
 //   • has send history                        -> SOFT hide (stamp deleted_at)
-//   • in-flight (queued/sending/throttled)    -> 409, must /cancel first
+//   • in-flight (scheduled/queued/sending)    -> 409, must /cancel first
 // sms_messages.blast_id has ON DELETE CASCADE, so a hard delete takes its
 // messages with it automatically.
-const IN_FLIGHT_STATUSES = new Set(["queued", "sending", "throttled"]);
+const IN_FLIGHT_STATUSES = new Set(["scheduled", "queued", "sending", "throttled"]);
 
 export async function DELETE(_request: NextRequest, { params }: RouteParams) {
   const requestId = crypto.randomUUID();
@@ -125,8 +123,11 @@ export async function DELETE(_request: NextRequest, { params }: RouteParams) {
     return apiServiceUnavailable("Failed to delete SMS campaign");
   }
 
+  // Both deletes are conditional on the status read above: a schedule or send that landed meanwhile must not be hidden.
+  const moved = "This campaign has just changed — reload and try again";
   if ((messageCount ?? 0) === 0) {
-    const { error: deleteError } = await db.from("sms_blasts").delete().eq("id", id);
+    const { data: gone, error: deleteError } = await db.from("sms_blasts").delete().eq("id", id).eq("status", status).select("id").maybeSingle();
+    if (!deleteError && !gone) return apiConflict(moved);
     if (deleteError) {
       log.error({ err: deleteError }, "Failed to hard-delete sms blast");
       return apiServiceUnavailable("Failed to delete SMS campaign");
@@ -138,8 +139,10 @@ export async function DELETE(_request: NextRequest, { params }: RouteParams) {
     .from("sms_blasts")
     .update({ deleted_at: new Date().toISOString() })
     .eq("id", id)
+    .eq("status", status)
     .select("*")
-    .single();
+    .maybeSingle();
+  if (!error && !data) return apiConflict(moved);
   if (error) {
     log.error({ err: error }, "Failed to soft-delete sms blast");
     return apiServiceUnavailable("Failed to delete SMS campaign");

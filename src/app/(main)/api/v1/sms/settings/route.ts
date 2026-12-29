@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { requireSmsAccess } from "@/lib/sms/api-guard";
 import { requireAdmin } from "@/lib/api/auth";
 import { apiSuccess, apiForbidden, apiValidationError, apiServiceUnavailable } from "@/lib/api/response";
-import { loadTenantSmsSettings } from "@/lib/sms/settings";
+import { loadTenantSmsSettings, resolveTenantTimezone } from "@/lib/sms/settings";
 import { createRequestLogger } from "@/lib/logger";
 
 const EDITABLE_FIELDS = [
@@ -23,7 +23,8 @@ export async function GET() {
   const { auth, db } = guard;
 
   const settings = await loadTenantSmsSettings(db);
-  return apiSuccess(settings);
+  // The zone scheduled campaigns are read and shown in (the SMS setting, else the company's).
+  return apiSuccess({ ...settings, resolved_timezone: await resolveTenantTimezone(db, auth.tenantId, settings.timezone) });
 }
 
 // PATCH /api/v1/sms/settings — admin-only (SMS-PHASE3A-BRIEF.md §4).

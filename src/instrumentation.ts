@@ -34,6 +34,12 @@ export async function register() {
       await runEmailBlastQueue();
     });
 
+    // SMS campaigns scheduled for later: this only emits the send event when one is due — src/lib/sms/scheduled-runner.ts
+    startRunnerTimer("sms-scheduled", async () => {
+      const { runDueSmsBlasts } = await import("@/lib/sms/scheduled-runner");
+      await runDueSmsBlasts();
+    });
+
     // Sequence drafts a rep SCHEDULED, sent within about a minute of the chosen time —
     // src/lib/email/outbound/sequence-schedule-runner.ts
     startRunnerTimer("sequence-schedule", async () => {

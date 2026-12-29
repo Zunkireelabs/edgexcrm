@@ -24,16 +24,17 @@ interface TenantRow {
 // Per-tenant grant, layered on top of the env kill switch. No new `tenants`
 // column — reuses the existing entitlement_overrides JSONB via
 // resolveEntitlements(), same mechanism as maxBranches/apiAccess etc.
-export async function isSmsEnabledForTenant(tenantId: string): Promise<boolean> {
+export async function isSmsEnabledForTenant(tenantId: string, { throwOnReadError = false } = {}): Promise<boolean> {
   if (!isSmsEnabled()) return false;
 
   const db = await scopedClientForTenant(tenantId);
-  const { data } = await db
+  const { data, error } = await db
     .fromGlobal("tenants")
     .select("plan, entitlement_overrides")
     .eq("id", tenantId)
     .maybeSingle();
 
+  if (error && throwOnReadError) throw new Error(`could not read the SMS setting: ${error.message}`);
   if (!data) return false;
   const entitlements = resolveEntitlements(data as TenantRow) as unknown as Record<string, unknown>;
   return entitlements.sms_enabled === true;

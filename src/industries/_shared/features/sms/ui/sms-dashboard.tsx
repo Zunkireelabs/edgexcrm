@@ -19,6 +19,8 @@ import type { SmsBlastRow, SmsBlastStatus, SmsCreditAccount, SmsSettings } from 
 import { PageTitle } from "@/components/ui/page-title";
 import { StatusDot, type StatusDotTone } from "@/components/ui/status-dot";
 import { formatDate } from "@/lib/date";
+import { goesOutLabel } from "../../email-campaigns/lib/company-time";
+import { realSendTime } from "../lib/schedule";
 import { EmptyState } from "@/components/ui/empty-state";
 import { StatTile, StatTileRow } from "@/components/ui/stat-tile";
 import { ListBox, ListRow } from "@/components/ui/list-row";
@@ -82,6 +84,12 @@ export function SmsDashboard({ canSendSms, isAdmin }: SmsDashboardProps) {
 
   const lowBalance = account && settings && account.balance <= settings.low_credit_threshold;
 
+  function whenLine(b: SmsBlastRow) {
+    const timeZone = settings?.resolved_timezone;
+    if (b.status !== "scheduled" || !b.scheduled_for || !settings || !timeZone) return `Updated ${formatDate(b.updated_at)}`;
+    return `Goes out ${goesOutLabel(realSendTime(new Date(b.scheduled_for), settings, timeZone).toISOString(), timeZone)}`;
+  }
+
   return (
     <div className="flex flex-col gap-6">
       <PageTitle
@@ -138,7 +146,7 @@ export function SmsDashboard({ canSendSms, isAdmin }: SmsDashboardProps) {
                   icon={<ChatTextIcon className="h-4 w-4" />}
                   title={b.name}
                   status={<StatusDot tone={STATUS_TONE[b.status]}>{b.status.replace(/_/g, " ")}</StatusDot>}
-                  details={<>{b.recipients_total > 0 ? `${b.recipients_total} recipients` : "No recipients yet"} · Updated {formatDate(b.updated_at)}</>}
+                  details={<>{b.recipients_total > 0 ? `${b.recipients_total} recipients` : "No recipients yet"} · {whenLine(b)}</>}
                 />
               ))}
             </ListBox>

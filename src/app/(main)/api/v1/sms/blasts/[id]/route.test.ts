@@ -28,21 +28,30 @@ function fakeDb(opts: { blastStatus?: string; messageCount?: number }) {
           select: () => ({
             eq: () => ({ is: () => ({ maybeSingle: () => Promise.resolve({ data: blastRow, error: null }) }) }),
           }),
+          // .eq("id").eq("status", read).select().maybeSingle() on both kinds of delete.
           update: (patch: Record<string, unknown>) => ({
             eq: () => ({
-              select: () => ({
-                single: () => {
-                  calls.blastSoftDeletedAt = (patch.deleted_at as string) ?? null;
-                  return Promise.resolve({ data: { ...blastRow, ...patch }, error: null });
-                },
+              eq: () => ({
+                select: () => ({
+                  maybeSingle: () => {
+                    calls.blastSoftDeletedAt = (patch.deleted_at as string) ?? null;
+                    return Promise.resolve({ data: { ...blastRow, ...patch }, error: null });
+                  },
+                }),
               }),
             }),
           }),
           delete: () => ({
-            eq: () => {
-              calls.blastHardDeleted = true;
-              return Promise.resolve({ error: null });
-            },
+            eq: () => ({
+              eq: () => ({
+                select: () => ({
+                  maybeSingle: () => {
+                    calls.blastHardDeleted = true;
+                    return Promise.resolve({ data: { id: "blast-1" }, error: null });
+                  },
+                }),
+              }),
+            }),
           }),
         };
       }
@@ -98,6 +107,16 @@ describe("DELETE /api/v1/sms/blasts/[id]", () => {
     const res = await DELETE(fakeReq(), { params });
     expect(res.status).toBe(409);
     expect(fake.calls.blastHardDeleted).toBe(false);
+  });
+
+  it("409s a scheduled blast — it holds credits, so it has to be cancelled first", async () => {
+    const fake = fakeDb({ blastStatus: "scheduled", messageCount: 5 });
+    requireSmsAccessMock.mockResolvedValue({ ok: true, auth: AUTH, db: fake.db });
+    const { DELETE } = await import("./route");
+
+    const res = await DELETE(fakeReq(), { params });
+    expect(res.status).toBe(409);
+    expect(fake.calls.blastSoftDeletedAt).toBeNull();
   });
 
   it("404s when the blast does not exist", async () => {
