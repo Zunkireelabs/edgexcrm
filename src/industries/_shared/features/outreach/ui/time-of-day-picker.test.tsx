@@ -6,6 +6,7 @@ import "@testing-library/jest-dom/vitest";
 vi.mock("@/components/ui/select", async () => await import("./test-select-mock"));
 
 import { DateTimePicker, TimeOfDayPicker } from "./time-of-day-picker";
+import { pickDay } from "./test-pick-day";
 
 afterEach(cleanup);
 
@@ -58,7 +59,40 @@ describe("DateTimePicker", () => {
     render(<DateTimePicker value="2026-10-05T09:00" onChange={onChange} ariaLabel="S" />);
     fireEvent.change(screen.getByLabelText("S — time"), { target: { value: "21:00" } });
     expect(onChange).toHaveBeenLastCalledWith("2026-10-05T21:00");
-    fireEvent.change(screen.getByLabelText("S — date"), { target: { value: "2026-10-06" } });
+    pickDay("S", "October 6, 2026");
     expect(onChange).toHaveBeenLastCalledWith("2026-10-06T09:00");
+  });
+
+  const button = (name: string | RegExp) => screen.getByRole("button", { name });
+
+  it("shows the chosen day as written, in a browser far from UTC", () => {
+    const tz = process.env.TZ;
+    for (const zone of ["Pacific/Kiritimati", "Pacific/Pago_Pago"]) {
+      process.env.TZ = zone;
+      const onChange = vi.fn();
+      render(<DateTimePicker value="2027-01-01T09:00" onChange={onChange} ariaLabel="Z" />);
+      fireEvent.click(button("Z — date: Fri, Jan 1, 2027"));
+      expect(button("January 1, 2027")).toHaveAttribute("aria-pressed", "true");
+      fireEvent.click(button("January 31, 2027"));
+      expect(onChange).toHaveBeenLastCalledWith("2027-01-31T09:00");
+      cleanup();
+    }
+    process.env.TZ = tz;
+  });
+
+  it("past days are disabled, today is marked, arrows move between days and Escape closes", async () => {
+    render(<DateTimePicker value="" min="2027-01-10T12:00" onChange={() => {}} ariaLabel="K" />);
+    fireEvent.click(button(/^K — date: Pick a date/));
+    expect(button("January 9, 2027")).toBeDisabled();
+    expect(button("Previous month")).toBeDisabled();
+    expect(button("January 10, 2027")).toHaveAttribute("aria-current", "date");
+    await vi.waitFor(() => expect(button("January 10, 2027")).toHaveFocus());
+    fireEvent.keyDown(button("January 10, 2027"), { key: "ArrowDown" });
+    await vi.waitFor(() => expect(button("January 17, 2027")).toHaveFocus());
+    fireEvent.keyDown(button("January 17, 2027"), { key: "ArrowUp" });
+    fireEvent.keyDown(button("January 10, 2027"), { key: "ArrowLeft" }); // cannot go before the first allowed day
+    await vi.waitFor(() => expect(button("January 10, 2027")).toHaveFocus());
+    fireEvent.keyDown(button("January 10, 2027"), { key: "Escape" });
+    await vi.waitFor(() => expect(screen.queryByRole("button", { name: "January 10, 2027" })).toBeNull());
   });
 });

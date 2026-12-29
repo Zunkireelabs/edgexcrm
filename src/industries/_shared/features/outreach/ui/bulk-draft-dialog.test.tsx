@@ -7,6 +7,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
+import { pickDay } from "./test-pick-day";
 
 class ResizeObserverStub {
   observe() {}
@@ -105,11 +106,10 @@ describe("Send now", () => {
 describe("Schedule", () => {
   it("sends the chosen time as an ISO instant and says when", async () => {
     const { onDone } = open("schedule", 3);
-    const date = screen.getByLabelText("Send on — date") as HTMLInputElement;
-    expect(date.value).toMatch(/^\d{4}-\d{2}-\d{2}$/); // tomorrow, 9:00 AM by default
+    expect(screen.getByRole("button", { name: /^Send on — date: \w{3}, \w{3} \d/ })).toBeInTheDocument(); // tomorrow, 9:00 AM by default
     expect(screen.getByLabelText("Send on — time")).toHaveValue("09:00");
 
-    fireEvent.change(date, { target: { value: "2030-01-02" } });
+    pickDay("Send on", "January 2, 2030");
     fireEvent.change(screen.getByLabelText("Send on — time"), { target: { value: "10:30" } });
     fireEvent.click(screen.getByRole("button", { name: "Schedule" }));
 
@@ -118,10 +118,14 @@ describe("Schedule", () => {
     expect(toastSuccess).toHaveBeenCalledWith(expect.stringMatching(/3 emails scheduled for/));
   });
 
-  it("can't be submitted without a time", () => {
+  it("can't be scheduled on a day already gone", () => {
     open("schedule", 3);
-    fireEvent.change(screen.getByLabelText("Send on — date"), { target: { value: "" } });
-    expect(screen.getByRole("button", { name: "Schedule" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: /^Send on — date/ }));
+    const yesterday = new Date(Date.now() - 86_400_000);
+    const name = yesterday.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+    const day = screen.queryByRole("button", { name }); // not drawn at all when yesterday was last month
+    if (day) expect(day).toBeDisabled();
+    else expect(screen.getByRole("button", { name: "Previous month" })).toBeDisabled();
   });
 });
 

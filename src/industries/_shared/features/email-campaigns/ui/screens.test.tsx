@@ -4,6 +4,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, cleanup, fireEvent, act } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { toast } from "sonner";
+import { pickDay } from "../../outreach/ui/test-pick-day";
 import type { EmailBlastRow } from "../lib/types";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
@@ -101,7 +102,7 @@ describe("review and send", () => {
     expect(screen.getByRole("button", { name: "Send now" })).toBeDisabled();
     fireEvent.click(screen.getByRole("radio", { name: "Send later" }));
     expect(screen.getByText("Nepal Time")).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("Send on — date"), { target: { value: "2030-01-04" } });
+    pickDay("Send on", "January 4, 2030");
     fireEvent.change(screen.getByLabelText(/Type/), { target: { value: "3" } });
     fireEvent.click(screen.getByRole("button", { name: "Schedule for Jan 4, 2030, 9:00 AM" }));
     expect(onConfirm).toHaveBeenCalledWith("2030-01-04T09:00");
