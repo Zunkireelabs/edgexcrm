@@ -455,7 +455,7 @@ export function BlastComposer({ blast, onSent, canSendSms, sandboxed, isAdmin }:
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
         recipientCount={confirmedPreview?.audience.sendable ?? 0}
-        credits={confirmedPreview?.cost.totalCredits ?? 0}
+        credits={confirmedPreview?.cost.held || (confirmedPreview?.cost.totalCredits ?? 0)}
         settings={smsSettings}
         sandboxed={sandboxed}
         sending={sending}

@@ -86,7 +86,7 @@ export interface SmsPreviewResponse {
     overheadChars: number;
     personalized: boolean;
   };
-  cost: { totalCredits: number; balance: number; balanceAfter: number; sufficient: boolean; shortfall: number };
+  cost: { totalCredits: number; balance: number; balanceAfter: number; sufficient: boolean; shortfall: number; held?: number };
   timing: { willSendAt: string; deferredByQuietHours: boolean; localTimeLabel: string };
   samples: string[];
 }

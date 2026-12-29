@@ -18,6 +18,7 @@ interface BlastRow {
   id: string;
   status: string;
   reserved_credits: number | null;
+  started_at: string | null;
 }
 
 const sameInstant = (a: string | null, b: string) => !!a && Date.parse(a) === Date.parse(b);
@@ -51,15 +52,20 @@ export async function claimScheduled(tenantId: string, blastId: string, schedule
  * finalize. True also for a retry ('sending') and for a cancel that got there first ('cancelled': no batch will load,
  * and finalize settles, which is a no-op if /cancel already did).
  */
-export async function claimSending(tenantId: string, blastId: string): Promise<boolean> {
+export async function claimSending(tenantId: string, blastId: string, stamp?: string): Promise<boolean> {
   const db = await scopedClientForTenant(tenantId);
-  const { data: claimed, error } = await db.from("sms_blasts").update({ status: "sending" }).eq("id", blastId).eq("status", "queued").select("id").maybeSingle();
+  let claim = db.from("sms_blasts").update({ status: "sending" }).eq("id", blastId).eq("status", "queued");
+  if (stamp) claim = claim.eq("started_at", stamp);
+  const { data: claimed, error } = await claim.select("id").maybeSingle();
   if (error) throw new Error(`claimSending: ${error.message}`);
   if (claimed) return true;
 
-  const { data, error: readError } = await db.from("sms_blasts").select("status").eq("id", blastId).maybeSingle();
+  const { data, error: readError } = await db.from("sms_blasts").select("status, started_at").eq("id", blastId).maybeSingle();
   if (readError) throw new Error(`claimSending: ${readError.message}`);
-  const status = (data as { status?: string } | null)?.status;
+  const row = data as unknown as { status: string; started_at: string | null } | null;
+  // Another attempt's campaign is not ours, whatever state it is in.
+  if (stamp && !sameInstant(row?.started_at ?? null, stamp)) return false;
+  const status = row?.status;
   return status === "sending" || status === "cancelled";
 }
 
@@ -205,23 +211,26 @@ export const smsBlastSend = inngest.createFunction(
     concurrency: [{ key: "event.data.tenantId", limit: 1 }],
   },
   async ({ event, step }) => {
-    const { tenantId, blastId, scheduledFor } = event.data as { tenantId: string; blastId: string; scheduledFor?: string };
+    const { tenantId, blastId, scheduledFor, stamp: sentStamp } = event.data as { tenantId: string; blastId: string; scheduledFor?: string; stamp?: string };
+    // Which attempt this run belongs to; it must match the campaign's started_at. Events sent before this had none.
+    const stamp = scheduledFor ? new Date(event.ts ?? 0).toISOString() : sentStamp;
 
     // A scheduled campaign: only the run that claims it for this exact time touches anything.
     if (scheduledFor) {
-      const claimed = await step.run("claim-scheduled", () => claimScheduled(tenantId, blastId, scheduledFor, new Date(event.ts ?? 0).toISOString()));
+      const claimed = await step.run("claim-scheduled", () => claimScheduled(tenantId, blastId, scheduledFor, stamp!));
       if (!claimed) return { skipped: true, reason: "not claimed" };
     }
 
     const blast = await step.run("load-blast", async () => {
       const db = await scopedClientForTenant(tenantId);
-      const { data, error } = await db.from("sms_blasts").select("id, status, reserved_credits").eq("id", blastId).maybeSingle();
+      const { data, error } = await db.from("sms_blasts").select("id, status, reserved_credits, started_at").eq("id", blastId).maybeSingle();
       if (error) throw new Error(`load-blast: ${error.message}`);
       return (data as unknown as BlastRow | null) ?? null;
     });
     if (!blast) return { skipped: true, reason: "blast not found" };
 
     if (blast.status === "draft" || blast.status === "scheduled") return { skipped: true, reason: `campaign is ${blast.status}` };
+    if (stamp && !sameInstant(blast.started_at, stamp)) return { skipped: true, reason: "an earlier attempt's event" };
 
     // Quiet hours: resolveSendWindow is pure (Phase 2) — this is where 3A
     // wires it. Not allowed right now -> defer every queued row and sleep
@@ -249,7 +258,7 @@ export const smsBlastSend = inngest.createFunction(
       });
     }
 
-    if (!(await step.run("claim-sending", () => claimSending(tenantId, blastId)))) return { skipped: true, reason: "not ours to send" };
+    if (!(await step.run("claim-sending", () => claimSending(tenantId, blastId, stamp)))) return { skipped: true, reason: "not ours to send" };
 
     let totalActualCredits = 0;
     let stopReason: "invalid_token" | "insufficient_balance" | null = null;
