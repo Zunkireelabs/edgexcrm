@@ -36,11 +36,10 @@ import { emailBlastSend, emailBlastGet, EmailBlastApiError } from "../lib/api-cl
 import type { EmailBlastAudienceCountResponse, EmailBlastRow, EmailBlastPreviewResponse, EmailBlastSettings } from "../lib/types";
 import { formatTime } from "@/lib/date";
 import { DesignPicker } from "./design-picker";
+import { brandOf, wordsFrom } from "../lib/design-words";
 import { TemplateComposeBody } from "@/industries/education-consultancy/features/email-templates/components/template-compose-body";
 import { useTemplateValues } from "@/industries/education-consultancy/features/email-templates/hooks/use-template-values";
-import type { TemplateBrand } from "@/industries/education-consultancy/features/email-templates/lib/render";
-import { initialTemplateState, type TemplateState } from "@/industries/education-consultancy/features/email-templates/lib/state";
-import type { DesignId } from "@/industries/education-consultancy/features/email-templates/lib/templates";
+import type { TemplateState } from "@/industries/education-consultancy/features/email-templates/lib/state";
 
 // Same fallback options as the SMS composer — no per-pipeline list on this
 // surface, and the same status/tag vocabulary leads-table.tsx offers.
@@ -217,16 +216,6 @@ export function useAudienceFields() {
   return { registry, fields, leadLists, overrides, ready };
 }
 
-/** The editor's state for a saved design, or the starter words (with a button label, so a Button link can be added). */
-export function wordsFrom(design: EmailBlastRow["design"]): TemplateState {
-  const start = initialTemplateState();
-  if (!design) return { ...start, ctaLabel: "Book a session" };
-  return {
-    ...start, design: design.design as DesignId, eyebrow: design.eyebrow, heading: design.heading, bodyHtml: design.body_html,
-    ctaLabel: design.cta_label, ctaUrl: design.cta_url, signoff: design.signoff,
-  };
-}
-
 function designOf(s: TemplateState) {
   return { design: s.design, eyebrow: s.eyebrow, heading: s.heading, body_html: s.bodyHtml, cta_label: s.ctaLabel, cta_url: s.ctaUrl, signoff: s.signoff };
 }
@@ -254,14 +243,7 @@ export function BlastComposer({ blast, onSent, canSendEmail, isAdmin, designs, t
   const [useDesign, setUseDesign] = useState(designs && (!!blast.design || !blast.body_template.trim()));
   const [words, setWords] = useState(() => wordsFrom(blast.design));
   const templateData = useTemplateValues(undefined, designs);
-  const brand = useMemo<TemplateBrand | null>(() => {
-    const b = templateData?.brand;
-    if (!b) return null;
-    return {
-      name: b.name, logoUrl: b.logoUrl, color: b.color, accent: b.accent, helpEmail: b.helpEmail, mailingAddress: templateData?.mailing_address ?? null,
-      links: b.links ?? null, iconBase: b.iconBase ?? null, assetBase: typeof window !== "undefined" ? window.location.origin : null,
-    };
-  }, [templateData]);
+  const brand = useMemo(() => brandOf(templateData), [templateData]);
   const chipValues = useMemo(() => ({ first_name: "there", company: brand?.name }), [brand?.name]);
   const editorRef = useRef<HTMLDivElement>(null);
   const [fromNameOverride, setFromNameOverride] = useState(blast.from_name_override ?? "");

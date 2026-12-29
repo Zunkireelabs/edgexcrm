@@ -105,6 +105,19 @@ export function BlastDetail({ blast, canSendEmail, onRefresh, designs, timeZone 
     }
   }
 
+  /** Back to draft (the page then shows the composer). Only offered when nobody got it. */
+  async function reopen() {
+    setBusy(true);
+    try {
+      await emailBlastSend(`/api/v1/email-blasts/${blast.id}/reopen`, "POST");
+    } catch (e) {
+      toast.error(e instanceof EmailBlastApiError ? e.message : "Couldn't open the campaign. Try again.");
+    } finally {
+      setBusy(false);
+      onRefresh();
+    }
+  }
+
   const loadRecipients = useCallback(
     async (page: number) => {
       setRecipientsLoading(true);
@@ -231,7 +244,12 @@ export function BlastDetail({ blast, canSendEmail, onRefresh, designs, timeZone 
 
       {notSent && (
         <div className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
-          {blast.failure_reason ?? "This campaign was not sent."}
+          <p>{blast.failure_reason ?? "This campaign was not sent."}</p>
+          {canSendEmail && (
+            <Button variant="outline" size="sm" className="mt-2 text-foreground" disabled={busy} onClick={reopen}>
+              Edit and try again
+            </Button>
+          )}
         </div>
       )}
 

@@ -11,6 +11,14 @@ import { smsGet, smsSend, SmsApiError } from "../lib/api-client";
 import type { SmsSuppressionRow } from "../lib/types";
 import { formatDate } from "@/lib/date";
 
+const REASON_LABEL: Record<SmsSuppressionRow["reason"], string> = {
+  opt_out: "Asked to stop",
+  manual: "Added by your team",
+  hard_bounce: "Number does not work",
+  complaint: "Complained",
+  invalid: "Not a valid number",
+};
+
 const REASON_BADGE: Record<SmsSuppressionRow["reason"], "default" | "secondary" | "outline" | "destructive"> = {
   opt_out: "secondary",
   manual: "outline",
@@ -46,10 +54,10 @@ export function SuppressionList({ canManage }: SuppressionListProps) {
     try {
       await smsSend("/api/v1/sms/suppressions", "POST", { phone: phone.trim() });
       setPhone("");
-      toast.success("Added to suppression list.");
+      toast.success("Number added to Do not text.");
       load();
     } catch (e) {
-      toast.error(e instanceof SmsApiError ? e.message : "Couldn't add suppression. Try again.");
+      toast.error(e instanceof SmsApiError ? e.message : "Couldn't add the number. Try again.");
     } finally {
       setAdding(false);
     }
@@ -59,9 +67,9 @@ export function SuppressionList({ canManage }: SuppressionListProps) {
     try {
       await smsSend(`/api/v1/sms/suppressions?id=${id}`, "DELETE");
       setRows((r) => r.filter((row) => row.id !== id));
-      toast.success("Removed from suppression list.");
+      toast.success("Number removed from Do not text.");
     } catch (e) {
-      toast.error(e instanceof SmsApiError ? e.message : "Couldn't remove suppression. Try again.");
+      toast.error(e instanceof SmsApiError ? e.message : "Couldn't remove the number. Try again.");
     }
   }
 
@@ -77,7 +85,7 @@ export function SuppressionList({ canManage }: SuppressionListProps) {
             onKeyDown={(e) => e.key === "Enter" && handleAdd()}
           />
           <Button onClick={handleAdd} disabled={adding || !phone.trim()}>
-            Add to DNC
+            Add number
           </Button>
         </div>
       )}
@@ -88,7 +96,7 @@ export function SuppressionList({ canManage }: SuppressionListProps) {
       {!loading && !error && (
         <>
           {rows.length === 0 ? (
-            <p className="text-sm text-muted-foreground py-6 text-center">No suppressed numbers.</p>
+            <p className="text-sm text-muted-foreground py-6 text-center">No numbers yet.</p>
           ) : (
             <Table>
               <TableHeader>
@@ -106,14 +114,14 @@ export function SuppressionList({ canManage }: SuppressionListProps) {
                     <TableCell className="font-mono text-sm">{row.phone_e164}</TableCell>
                     <TableCell>
                       <Badge variant={REASON_BADGE[row.reason]} className="text-xs">
-                        {row.reason.replace(/_/g, " ")}
+                        {REASON_LABEL[row.reason]}
                       </Badge>
                     </TableCell>
                     <TableCell className="text-xs text-muted-foreground">{row.note ?? "—"}</TableCell>
                     <TableCell className="text-xs text-muted-foreground">{formatDate(row.created_at)}</TableCell>
                     {canManage && (
                       <TableCell>
-                        <Button variant="ghost" size="icon-sm" onClick={() => handleRemove(row.id)} aria-label="Remove suppression">
+                        <Button variant="ghost" size="icon-sm" onClick={() => handleRemove(row.id)} aria-label="Remove number">
                           <TrashIcon className="h-3.5 w-3.5" />
                         </Button>
                       </TableCell>
