@@ -89,6 +89,7 @@ interface BlastRow {
   status: string;
   recipients_total: number | null;
   started_at: string | null;
+  from_name_override: string | null;
 }
 
 interface QueuedIdRow {
@@ -475,16 +476,17 @@ async function processOneBlastLocked(tenantId: string, blastId: string, senderId
 
   const { data } = await db
     .from("email_blasts")
-    .select("id, name, scheduled_for, scheduled_by, status, recipients_total, started_at")
+    .select("id, name, scheduled_for, scheduled_by, status, recipients_total, started_at, from_name_override")
     .eq("id", blastId)
     .maybeSingle();
   const blast = data as unknown as (Omit<BlastRow, "tenant_id"> & { tenant_id?: string }) | null;
   if (!blast) return { blastId, skipped: true, reason: "blast not found" };
+  const sendOptions = { capCaller: "blast" as const, fromName: blast.from_name_override };
 
   if (blast.status === "cancelled") {
     const strandedIds = await loadStrandedSendingIds(tenantId, blastId);
     if (strandedIds.length > 0) {
-      await sendQueuedEmailBatch(tenantId, strandedIds, { capCaller: "blast" });
+      await sendQueuedEmailBatch(tenantId, strandedIds, sendOptions);
       logger.info({ tenantId, blastId, strandedCount: strandedIds.length }, "[blast-runner] reclaimed row(s) stranded in 'sending' on an already-cancelled blast");
     }
     const outcome = await finalizeEmailBlast(tenantId, blastId);
@@ -557,7 +559,7 @@ async function processOneBlastLocked(tenantId: string, blastId: string, senderId
     const ids = await loadBatchIds(tenantId, blastId);
     if (ids.length === 0) break;
 
-    const result = await sendQueuedEmailBatch(tenantId, ids, { capCaller: "blast" });
+    const result = await sendQueuedEmailBatch(tenantId, ids, sendOptions);
     totalSent += result.sent;
     totalFailed += result.failed;
     totalSuppressed += result.suppressed;
@@ -591,7 +593,7 @@ async function processOneBlastLocked(tenantId: string, blastId: string, senderId
 
   const strandedIds = await loadStrandedSendingIds(tenantId, blastId);
   if (strandedIds.length > 0) {
-    const reclaimResult = await sendQueuedEmailBatch(tenantId, strandedIds, { capCaller: "blast" });
+    const reclaimResult = await sendQueuedEmailBatch(tenantId, strandedIds, sendOptions);
     totalSent += reclaimResult.sent;
     totalFailed += reclaimResult.failed;
     totalSuppressed += reclaimResult.suppressed;
