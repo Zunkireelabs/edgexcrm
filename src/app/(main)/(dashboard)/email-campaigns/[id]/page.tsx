@@ -2,6 +2,7 @@ import { redirect, notFound } from "next/navigation";
 import { getCurrentUserTenant } from "@/lib/supabase/queries";
 import { getFeatureAccess } from "@/industries/_loader";
 import { FEATURES } from "@/industries/_registry";
+import { safeTimeZone } from "@/lib/email/outbound/tenant-time-zone";
 import { isBulkEmailEnabledForTenant } from "@/lib/email/outbound/flag";
 import { BlastWorkspace } from "@/industries/_shared/features/email-campaigns/ui/blast-workspace";
 
@@ -21,7 +22,13 @@ export default async function EmailBlastRoute({ params }: RouteParams) {
 
   return (
     <div className="flex flex-col gap-6 p-6">
-      <BlastWorkspace blastId={id} canSendEmail={canSendEmail} isAdmin={canSendEmail} />
+      <BlastWorkspace
+        blastId={id}
+        canSendEmail={canSendEmail}
+        isAdmin={canSendEmail}
+        designs={getFeatureAccess(tenantData.tenant.industry_id, FEATURES.EMAIL_TEMPLATES)}
+        timeZone={safeTimeZone(tenantData.tenant.timezone)}
+      />
     </div>
   );
 }

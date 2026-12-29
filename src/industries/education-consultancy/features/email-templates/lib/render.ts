@@ -42,6 +42,9 @@ export interface TemplateContent {
 
 export interface TemplateFacts { university?: string | null; country?: string | null; course?: string | null; intake?: string | null }
 
+/** Where a bulk email's Unsubscribe link goes (below the footer); replaced by injectUnsubscribe. */
+export const UNSUBSCRIBE_SLOT = "<!--edgex:unsubscribe-->";
+
 export interface RenderInput {
   design: DesignId;
   content: TemplateContent;
@@ -58,6 +61,8 @@ export interface RenderInput {
   values: Record<string, string | null | undefined>;
   /** Preview only: mark the editable words with data-edit attributes (never set when sending). */
   editable?: boolean;
+  /** Bulk email only: leave the marker for the Unsubscribe link inside the document. */
+  unsubscribeSlot?: boolean;
 }
 
 export interface RenderedTemplate {
@@ -266,7 +271,7 @@ export function renderTemplateEmail(input: RenderInput): RenderedTemplate {
     const tc = dark ? "#D5DBF7" : MUTED, hc = dark ? "#ffffff" : TXT, lc = dark ? accent : color;
     // EDGEX-237: the company name, then the ONE shared footer body (same function as the company email footer).
     // The mailing address is not printed here any more (the field stays in the brand type).
-    return `<div style="font-family:${F};font-size:12px;line-height:19px;color:${tc};text-align:center"><div style="font-size:14px;font-weight:bold;color:${hc};margin-bottom:4px">${name}</div>${footerBody(brand, { muted: tc, light: !dark }, lc)}</div>`;
+    return `<div style="font-family:${F};font-size:12px;line-height:19px;color:${tc};text-align:center"><div style="font-size:14px;font-weight:bold;color:${hc};margin-bottom:4px">${name}</div>${footerBody(brand, { muted: tc, light: !dark }, lc)}${input.unsubscribeSlot ? UNSUBSCRIBE_SLOT : ""}</div>`;
   };
 
   const BODYTD = `font-family:${F};font-size:16px;line-height:26px;color:#3A4152`;

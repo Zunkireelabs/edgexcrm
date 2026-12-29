@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { requireEmailCampaignsAccess } from "@/lib/email/outbound/api-guard";
-import { apiSuccess, apiNotFound, apiValidationError } from "@/lib/api/response";
+import { apiSuccess, apiNotFound, apiForbidden, apiValidationError } from "@/lib/api/response";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { resolveAudience } from "@/lib/email/outbound/audience";
 import { composeRecipientEmail } from "@/lib/email/outbound/compose";
@@ -8,6 +8,11 @@ import { getDailyCapStatus } from "@/lib/email/outbound/cap";
 import { resolveTenantSender } from "@/lib/email/sender";
 import { filterTreeSchema } from "@/lib/filters/schema";
 import { EMPTY_TREE, type FilterTree } from "@/lib/filters/types";
+import { injectUnsubscribe } from "@/lib/email/outbound/unsubscribe";
+import { designProblem, loadDesignedCampaign } from "@/lib/email/outbound/blast-design";
+import { readDesign, type TemplateWords } from "@/lib/email/template-words";
+import { getFeatureAccess } from "@/industries/_loader";
+import { FEATURES } from "@/industries/_registry";
 import { createRequestLogger } from "@/lib/logger";
 
 interface RouteParams {
@@ -20,6 +25,7 @@ interface BlastRow {
   body_template: string;
   from_name_override: string | null;
   audience_filter: FilterTree | null;
+  design: TemplateWords | null;
 }
 
 const MERGE_TOKEN_RE = /\{\{\s*[a-zA-Z0-9_.]+\s*\}\}/;
@@ -41,7 +47,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
   const { data: blast, error: fetchError } = await db
     .from("email_blasts")
-    .select("id, subject_template, body_template, from_name_override, audience_filter")
+    .select("id, subject_template, body_template, from_name_override, audience_filter, design")
     .eq("id", id)
     .maybeSingle();
   if (fetchError || !blast) return apiNotFound("Email blast");
@@ -52,7 +58,25 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
   const subjectTemplate = typeof overrides.subject_template === "string" ? overrides.subject_template : blastRow.subject_template;
   const bodyTemplate = typeof overrides.body_template === "string" ? overrides.body_template : blastRow.body_template;
   if (!subjectTemplate || !subjectTemplate.trim()) return apiValidationError({ subject_template: ["subject_template is required"] });
-  if (!bodyTemplate || !bodyTemplate.trim()) return apiValidationError({ body_template: ["body_template is required"] });
+
+  // The composer may preview words it has not saved yet; null means Own HTML.
+  let design = blastRow.design ?? null;
+  if (overrides.design !== undefined) {
+    if (overrides.design === null) {
+      design = null;
+    } else {
+      if (!getFeatureAccess(auth.industryId, FEATURES.EMAIL_TEMPLATES)) return apiForbidden("Ready-made designs are not available for your company");
+      const read = readDesign(overrides.design);
+      if (!read.ok) return apiValidationError({ design: [read.message] });
+      design = read.words;
+    }
+  }
+  if (design) {
+    const problem = designProblem(subjectTemplate, design);
+    if (problem) return apiValidationError({ design: [problem] });
+  } else if (!bodyTemplate || !bodyTemplate.trim()) {
+    return apiValidationError({ body_template: ["body_template is required"] });
+  }
 
   let tree: FilterTree = blastRow.audience_filter ?? EMPTY_TREE;
   if (overrides.audience_filter !== undefined) {
@@ -69,7 +93,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
   if (!audienceResult.ok) return apiValidationError(audienceResult.errors);
   const { audience } = audienceResult;
 
-  const personalized = MERGE_TOKEN_RE.test(subjectTemplate) || MERGE_TOKEN_RE.test(bodyTemplate);
+  const personalized = MERGE_TOKEN_RE.test(subjectTemplate) || MERGE_TOKEN_RE.test(design ? Object.values(design).join(" ") : bodyTemplate);
 
   // tenants has no tenant_id column (it IS the tenant) — scopedClient's
   // auto-injected .eq("tenant_id", ...) would silently match nothing, so this
@@ -78,10 +102,14 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
   const tenantName = (tenantRow as { name?: string } | null)?.name;
 
   const picked = audience.sendable.slice(0, SAMPLE_COUNT);
-  const samples =
-    picked.length > 0
-      ? picked.map((r) => composeRecipientEmail(subjectTemplate, bodyTemplate, r.lead, tenantName))
-      : [composeRecipientEmail(subjectTemplate, bodyTemplate, {}, tenantName)];
+  const designed = design ? await loadDesignedCampaign(auth.tenantId, design) : null;
+  const compose = (lead: Record<string, unknown>) => {
+    const email = composeRecipientEmail(subjectTemplate, bodyTemplate, lead, tenantName, designed);
+    if (!designed) return email;
+    // The real link is added per person at send time; the preview shows the line without one.
+    return { ...email, bodyHtml: injectUnsubscribe(email.bodyHtml, null, { orgName: designed.brand.name, mailingAddress: designed.brand.mailingAddress }) };
+  };
+  const samples = picked.length > 0 ? picked.map((r) => compose(r.lead)) : [compose({})];
 
   const sender = await resolveTenantSender(auth.tenantId, { nameOverride: blastRow.from_name_override ?? undefined });
 

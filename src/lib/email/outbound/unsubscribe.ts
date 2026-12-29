@@ -3,6 +3,7 @@ import type { ScopedClient } from "@/lib/supabase/scoped";
 import { fetchAllRows, type PageResult } from "@/lib/supabase/paginate";
 import { APP_URL } from "../index";
 import { normalizeEmail } from "./suppression";
+import { UNSUBSCRIBE_SLOT } from "@/industries/education-consultancy/features/email-templates/lib/render";
 
 // Public, unauthenticated unsubscribe links. One STABLE token per (tenant,
 // email) — direct analogue of sms_optout_tokens / src/lib/sms/optout.ts, for
@@ -181,9 +182,20 @@ function escapeHtml(text: string): string {
 // footer until a tenant has one set on tenant_email_settings.mailing_address.
 export function injectUnsubscribe(
   bodyHtml: string,
-  url: string,
+  /** null = preview of a designed email: the line is shown without a working link. */
+  url: string | null,
   sender: { orgName: string; mailingAddress?: string | null }
 ): string {
+  // A ready-made design marks the place inside its own document (the last marker is the footer's).
+  const slot = bodyHtml.lastIndexOf(UNSUBSCRIBE_SLOT);
+  if (slot !== -1) {
+    const link = url
+      ? `<a href="${url}" style="color:inherit;text-decoration:underline;">Unsubscribe</a>`
+      : '<span style="text-decoration:underline;">Unsubscribe</span>';
+    const address = sender.mailingAddress ? `<div>${escapeHtml(sender.mailingAddress)}</div>` : "";
+    const block = `<div style="margin-top:10px;">${address}<div>${link} from these emails.</div></div>`;
+    return bodyHtml.slice(0, slot) + block + bodyHtml.slice(slot + UNSUBSCRIBE_SLOT.length);
+  }
   const identityLine = sender.mailingAddress
     ? `${escapeHtml(sender.orgName)} &middot; ${escapeHtml(sender.mailingAddress)}`
     : escapeHtml(sender.orgName);

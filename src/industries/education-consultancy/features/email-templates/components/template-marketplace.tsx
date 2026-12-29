@@ -15,7 +15,7 @@ import { CATEGORIES, DESIGNS, READY_EMAILS, readyEmail, type DesignId, type Emai
 const FRAME_W = 640; // the email is drawn at this width, then scaled to the card's width
 
 /** A real preview of one email in one design (the same renderer as the send), scaled to the card width. */
-function Thumb({ html, label }: { html: string; label: string }) {
+export function Thumb({ html, label, height = 210 }: { html: string; label: string; height?: number }) {
   const box = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(0.6);
   useEffect(() => {
@@ -26,7 +26,7 @@ function Thumb({ html, label }: { html: string; label: string }) {
     return () => ro.disconnect();
   }, []);
   return (
-    <div ref={box} className="relative h-[210px] w-full overflow-hidden rounded-t-[11px] bg-[#F3F4F7]">
+    <div ref={box} style={{ height }} className="relative w-full overflow-hidden rounded-t-[11px] bg-[#F3F4F7]">
       <iframe
         title={label} srcDoc={html} sandbox="" tabIndex={-1} aria-hidden loading="lazy" scrolling="no"
         style={{ width: FRAME_W, height: 760, border: 0, transform: `scale(${scale})`, transformOrigin: "top left", pointerEvents: "none" }}

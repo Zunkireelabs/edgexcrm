@@ -12,7 +12,8 @@ interface BlastRow {
   status: string;
 }
 
-const CANCELLABLE_STATUSES = new Set(["scheduled", "queued", "sending", "throttled"]);
+// A scheduled campaign is not cancelled here: DELETE .../schedule puts it back to draft.
+const CANCELLABLE_STATUSES = new Set(["queued", "sending", "throttled"]);
 
 // POST /api/v1/email-blasts/[id]/cancel — mirrors sms/blasts/[id]/cancel's
 // cancel-then-let-the-worker-notice shape, minus the credit settle step (no
@@ -34,7 +35,7 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
   const blastRow = blast as unknown as BlastRow;
 
   if (!CANCELLABLE_STATUSES.has(blastRow.status)) {
-    return apiConflict(`Blast is "${blastRow.status}" — only scheduled/queued/sending/throttled blasts can be cancelled`);
+    return apiConflict(`Blast is "${blastRow.status}" — only queued/sending/throttled blasts can be cancelled`);
   }
 
   const { error: messagesError } = await db

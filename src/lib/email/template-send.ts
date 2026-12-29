@@ -2,11 +2,12 @@ import type { AuthContext } from "@/lib/api/auth";
 import { apiError, apiForbidden, apiValidationError } from "@/lib/api/response";
 import { getFeatureAccess } from "@/industries/_loader";
 import { FEATURES } from "@/industries/_registry";
-import { isDesignId, isEmailId, readyEmail } from "@/industries/education-consultancy/features/email-templates/lib/templates";
-import { fillInsByPart, fillPlaceholders, missingByPart, renderTemplateEmail, type TemplateBrand } from "@/industries/education-consultancy/features/email-templates/lib/render";
+import { isEmailId, readyEmail } from "@/industries/education-consultancy/features/email-templates/lib/templates";
+import { fillInsByPart, fillPlaceholders, missingByPart, renderTemplateEmail } from "@/industries/education-consultancy/features/email-templates/lib/render";
 import { resolveUserNames } from "@/lib/supabase/queries";
 import type { ScopedClient } from "@/lib/supabase/scoped";
 import type { BrandedBrand } from "./template/branded-message";
+import { isSafeLink, LINK_MESSAGE, readTemplateWords, toTemplateBrand } from "./template-words";
 
 // The ready-made email path of POST /api/v1/email/send (company-send.ts, no-reply sender only). Validates the `template` block,
 // builds the placeholder values from the lead (never from the client), and renders the SAME pure renderer the pop-up's Preview uses.
@@ -14,9 +15,6 @@ import type { BrandedBrand } from "./template/branded-message";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Body = Record<string, any>;
-
-const MAX = { eyebrow: 120, heading: 300, cta_label: 80, signoff: 120, body_html: 200_000 };
-const str = (v: unknown) => (typeof v === "string" ? v : null);
 
 
 export interface TemplateValues {
@@ -140,17 +138,10 @@ export async function prepareTemplateEmail(args: {
 
   // 422: known lists, plain-text limits, a safe button link.
   if (!isEmailId(t.email_id)) return apiValidationError({ "template.email_id": ["Unknown ready email"] });
-  if (!isDesignId(t.design)) return apiValidationError({ "template.design": ["Unknown design"] });
-  const eyebrow = str(t.eyebrow) ?? "", heading = str(t.heading) ?? "", ctaLabel = str(t.cta_label) ?? "", signoff = str(t.signoff) ?? "";
-  const bodyHtml = str(t.body_html);
-  if (bodyHtml === null || bodyHtml.length > MAX.body_html) return apiValidationError({ "template.body_html": ["The message is missing or too long"] });
-  if (eyebrow.length > MAX.eyebrow || heading.length > MAX.heading || ctaLabel.length > MAX.cta_label || signoff.length > MAX.signoff) {
-    return apiValidationError({ template: ["A text field is too long"] });
-  }
-  const ctaUrl = (str(t.cta_url) ?? "").trim();
-  if (ctaUrl && !/^https:\/\/[^\s"'<>]+$/i.test(ctaUrl) && !/^mailto:[^\s"'<>]+$/i.test(ctaUrl)) {
-    return apiValidationError({ "template.cta_url": ["The button link must start with https:// or mailto:"] });
-  }
+  const read = readTemplateWords(t);
+  if (!read.ok) return apiValidationError({ [read.field ? `template.${read.field}` : "template"]: [read.message] });
+  const { design, eyebrow, heading, body_html: bodyHtml, cta_label: ctaLabel, cta_url: ctaUrl, signoff } = read.words;
+  if (ctaUrl && !isSafeLink(ctaUrl)) return apiValidationError({ "template.cta_url": [LINK_MESSAGE] });
 
   const { values, facts } = await loadTemplateValues(db, args.leadId, args.senderName);
   const sig = await resolveSignatureName(auth, db, body.sign_as_user_id);
@@ -158,14 +149,9 @@ export async function prepareTemplateEmail(args: {
   const senderPerson = sig.name;
 
   const ready = readyEmail(t.email_id);
-  const assetBase = (process.env.NEXT_PUBLIC_APP_URL ?? "").trim().replace(/\/+$/, "") || null;
-  const brand: TemplateBrand = {
-    name: args.brand.name, logoUrl: args.brand.logoUrl, color: args.brand.color, accent: args.brand.accent,
-    helpEmail: args.brand.helpEmail, mailingAddress: args.mailingAddress, assetBase,
-    links: args.brand.links ?? null, iconBase: args.brand.iconBase ?? null,
-  };
+  const brand = toTemplateBrand(args.brand, args.mailingAddress);
   const rendered = renderTemplateEmail({
-    design: t.design,
+    design,
     content: { eyebrow, heading, bodyHtml, ctaLabel, ctaUrl, signoff, preheader: ready.preheader, preheaderFallback: ready.preheaderFallback },
     brand, facts, step: ready.step, showFacts: ready.facts, icon: ready.icon, banner: ready.banner,
     sender: { name: senderPerson }, values,

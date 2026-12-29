@@ -1,9 +1,9 @@
 import { NextRequest, after } from "next/server";
 import { requireEmailCampaignsAccess } from "@/lib/email/outbound/api-guard";
-import { apiSuccess, apiNotFound, apiConflict, apiError, apiValidationError } from "@/lib/api/response";
-import { leadQueryScope } from "@/lib/api/permissions";
-import { POSITION_ROUTE_MAP } from "@/industries/education-consultancy/features/new-leads-triage/position-routing";
+import { apiSuccess, apiNotFound, apiConflict, apiError } from "@/lib/api/response";
+import { blastNotReady } from "@/lib/email/outbound/blast-ready";
 import { processOneBlast } from "@/lib/email/outbound/blast-runner";
+import type { TemplateWords } from "@/lib/email/template-words";
 import { createRequestLogger } from "@/lib/logger";
 
 interface RouteParams {
@@ -15,6 +15,7 @@ interface BlastRow {
   subject_template: string;
   body_template: string;
   status: string;
+  design: TemplateWords | null;
 }
 
 // POST /api/v1/email-blasts/[id]/send — the ONLY thing this route does
@@ -58,7 +59,7 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
 
   const { data: blast, error: fetchError } = await db
     .from("email_blasts")
-    .select("id, subject_template, body_template, status")
+    .select("id, subject_template, body_template, status, design")
     .eq("id", id)
     .maybeSingle();
   if (fetchError || !blast) return apiNotFound("Email blast");
@@ -67,22 +68,8 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
   if (blastRow.status !== "draft") {
     return apiConflict(`Blast is "${blastRow.status}" — only a draft blast can be sent`);
   }
-  if (!blastRow.subject_template.trim() || !blastRow.body_template.trim()) {
-    return apiValidationError({ body: ["Blast subject and body must not be empty before sending"] });
-  }
-
-  const poolSlug =
-    auth.industryId === "education_consultancy" && auth.positionSlug && auth.branchId
-      ? (POSITION_ROUTE_MAP[auth.positionSlug] ?? null)
-      : null;
-  const scope = leadQueryScope(auth.permissions, auth.userId, auth.branchId, poolSlug);
-  if (scope.restrictToSelf || scope.branchId) {
-    return apiError(
-      "RESTRICTED_SENDER_SCOPE",
-      "Only a sender with full (unrestricted) lead access can send a blast — this account's lead visibility is scoped.",
-      422
-    );
-  }
+  const notReady = blastNotReady(auth, blastRow);
+  if (notReady) return notReady;
 
   // Flip status FIRST (awaited), then schedule the background send via
   // after() — unlike the old Inngest handoff, there's no separate async event
@@ -90,7 +77,7 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
   // the time after() fires, the row is guaranteed to already be 'queued'.
   const { data: updated, error: updateError } = await db
     .from("email_blasts")
-    .update({ status: "queued", started_at: new Date().toISOString() })
+    .update({ status: "queued", started_at: new Date().toISOString(), scheduled_for: null })
     .eq("id", id)
     .eq("status", "draft")
     .select("*")

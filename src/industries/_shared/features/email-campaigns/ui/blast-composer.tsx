@@ -6,6 +6,8 @@
 // exactly; the differences are email-specific fields (subject, HTML body,
 // from-name override) and no character/credit counter (email has none).
 //
+// Education companies pick a ready-made design and edit the words in the email itself (EDGEX-312); Own HTML is below.
+//
 // The HTML body reuses HtmlSourceEditor (built for confirmation emails +
 // email rules, #435) with the format toggle hidden — body_template is
 // always HTML here, no rich-text/plain-text ambiguity to disambiguate. The
@@ -33,6 +35,12 @@ import { SendConfirmDialog } from "./send-confirm-dialog";
 import { emailBlastSend, emailBlastGet, EmailBlastApiError } from "../lib/api-client";
 import type { EmailBlastAudienceCountResponse, EmailBlastRow, EmailBlastPreviewResponse, EmailBlastSettings } from "../lib/types";
 import { formatTime } from "@/lib/date";
+import { DesignPicker } from "./design-picker";
+import { TemplateComposeBody } from "@/industries/education-consultancy/features/email-templates/components/template-compose-body";
+import { useTemplateValues } from "@/industries/education-consultancy/features/email-templates/hooks/use-template-values";
+import type { TemplateBrand } from "@/industries/education-consultancy/features/email-templates/lib/render";
+import { initialTemplateState, type TemplateState } from "@/industries/education-consultancy/features/email-templates/lib/state";
+import type { DesignId } from "@/industries/education-consultancy/features/email-templates/lib/templates";
 
 // Same fallback options as the SMS composer — no per-pipeline list on this
 // surface, and the same status/tag vocabulary leads-table.tsx offers.
@@ -151,38 +159,8 @@ export function buildStageHierarchy(leadLists: ComposerLeadList[], isAdmin: bool
   };
 }
 
-interface BlastComposerProps {
-  blast: EmailBlastRow;
-  onSent: () => void;
-  canSendEmail: boolean;
-  isAdmin: boolean;
-}
-
-const AUTOSAVE_DEBOUNCE_MS = 800;
-const PREVIEW_DEBOUNCE_MS = 600;
-
-export function BlastComposer({ blast, onSent, canSendEmail, isAdmin }: BlastComposerProps) {
-  const router = useRouter();
-
-  const [name, setName] = useState(blast.name);
-  const [subject, setSubject] = useState(blast.subject_template);
-  const [body, setBody] = useState(blast.body_template);
-  const [fromNameOverride, setFromNameOverride] = useState(blast.from_name_override ?? "");
-  const [tree, setTree] = useState<FilterTree>(blast.audience_filter ?? EMPTY_TREE);
-  const [draftCondition, setDraftCondition] = useState<FilterCondition | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [savedAt, setSavedAt] = useState<Date | null>(null);
-
-  const [audienceCount, setAudienceCount] = useState<{ matched: number; sendable: number; sampleNames: string[] } | null>(null);
-  const [audienceCountLoading, setAudienceCountLoading] = useState(false);
-  const [recipientsPreviewOpen, setRecipientsPreviewOpen] = useState(false);
-  const [previewLoading, setPreviewLoading] = useState(false);
-  const [preview, setPreview] = useState<EmailBlastPreviewResponse | null>(null);
-  const [previewError, setPreviewError] = useState<string | null>(null);
-  const [confirmOpen, setConfirmOpen] = useState(false);
-  const [sending, setSending] = useState(false);
-  const [sendError, setSendError] = useState<string | null>(null);
-
+/** The audience filter's fields and the company's own option lists; shared by the composer and the scheduled view. */
+export function useAudienceFields() {
   const registry = useMemo(
     () => leadFields({ tz: "UTC", now: new Date(0), industryId: "education_consultancy", permissions: {} } satisfies CompileCtx),
     []
@@ -194,6 +172,114 @@ export function BlastComposer({ blast, onSent, canSendEmail, isAdmin }: BlastCom
   const [assigneeFacet, setAssigneeFacet] = useState<{ name: string; count: number }[]>([]);
   const [roster, setRoster] = useState<{ user_id: string; name: string }[]>([]);
   const [leadLists, setLeadLists] = useState<{ id: string; name: string; slug: string; is_staging?: boolean; is_archive: boolean }[]>([]);
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([
+      emailBlastGet<{ id: string; name: string }[]>("/api/v1/form-configs")
+        .then(({ data }) => {
+          if (!cancelled) setForms(data);
+        })
+        .catch(() => void 0),
+      emailBlastGet<{ id: string; name: string; slug: string; is_staging?: boolean; is_archive: boolean }[]>("/api/v1/lead-lists")
+        .then(({ data }) => {
+          if (!cancelled) setLeadLists(data);
+        })
+        .catch(() => void 0),
+      emailBlastGet<{
+        facets?: { source?: { options: { name: string; count: number }[] } | null; assignee?: { options: { name: string; count: number }[] } | null };
+      }>("/api/v1/leads?facets=source,assignee")
+        .then(({ data }) => {
+          if (cancelled) return;
+          setSourceFacet(data.facets?.source?.options ?? []);
+          setAssigneeFacet(data.facets?.assignee?.options ?? []);
+        })
+        .catch(() => void 0),
+      emailBlastGet<{ user_id: string; name: string }[]>("/api/v1/team?minimal=1")
+        .then(({ data }) => {
+          if (!cancelled) setRoster(data);
+        })
+        .catch(() => void 0),
+    ]).then(() => {
+      if (!cancelled) setReady(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const { fieldsOfStudy: eduFieldsOfStudy, studyLevels: eduStudyLevels } = useEduTaxonomy();
+  const overrides = useMemo(
+    () => buildAudienceOptionOverrides({ forms, sourceFacet, assigneeFacet, roster, leadLists, fieldsOfStudy: eduFieldsOfStudy, studyLevels: eduStudyLevels }),
+    [forms, sourceFacet, assigneeFacet, roster, leadLists, eduFieldsOfStudy, eduStudyLevels]
+  );
+  return { registry, fields, leadLists, overrides, ready };
+}
+
+/** The editor's state for a saved design, or the starter words (with a button label, so a Button link can be added). */
+export function wordsFrom(design: EmailBlastRow["design"]): TemplateState {
+  const start = initialTemplateState();
+  if (!design) return { ...start, ctaLabel: "Book a session" };
+  return {
+    ...start, design: design.design as DesignId, eyebrow: design.eyebrow, heading: design.heading, bodyHtml: design.body_html,
+    ctaLabel: design.cta_label, ctaUrl: design.cta_url, signoff: design.signoff,
+  };
+}
+
+function designOf(s: TemplateState) {
+  return { design: s.design, eyebrow: s.eyebrow, heading: s.heading, body_html: s.bodyHtml, cta_label: s.ctaLabel, cta_url: s.ctaUrl, signoff: s.signoff };
+}
+
+interface BlastComposerProps {
+  /** Education companies only: the ready-made designs. */
+  designs: boolean;
+  timeZone: string;
+  blast: EmailBlastRow;
+  onSent: () => void;
+  canSendEmail: boolean;
+  isAdmin: boolean;
+}
+
+const AUTOSAVE_DEBOUNCE_MS = 800;
+const PREVIEW_DEBOUNCE_MS = 600;
+
+export function BlastComposer({ blast, onSent, canSendEmail, isAdmin, designs, timeZone }: BlastComposerProps) {
+  const router = useRouter();
+
+  const [name, setName] = useState(blast.name);
+  const [subject, setSubject] = useState(blast.subject_template);
+  const [body, setBody] = useState(blast.body_template.trim() ? blast.body_template : "");
+  // A new campaign starts with a design; a draft that already has HTML opens as Own HTML, unchanged.
+  const [useDesign, setUseDesign] = useState(designs && (!!blast.design || !blast.body_template.trim()));
+  const [words, setWords] = useState(() => wordsFrom(blast.design));
+  const templateData = useTemplateValues(undefined, designs);
+  const brand = useMemo<TemplateBrand | null>(() => {
+    const b = templateData?.brand;
+    if (!b) return null;
+    return {
+      name: b.name, logoUrl: b.logoUrl, color: b.color, accent: b.accent, helpEmail: b.helpEmail, mailingAddress: templateData?.mailing_address ?? null,
+      links: b.links ?? null, iconBase: b.iconBase ?? null, assetBase: typeof window !== "undefined" ? window.location.origin : null,
+    };
+  }, [templateData]);
+  const chipValues = useMemo(() => ({ first_name: "there", company: brand?.name }), [brand?.name]);
+  const editorRef = useRef<HTMLDivElement>(null);
+  const [fromNameOverride, setFromNameOverride] = useState(blast.from_name_override ?? "");
+  const [tree, setTree] = useState<FilterTree>(blast.audience_filter ?? EMPTY_TREE);
+  const [draftCondition, setDraftCondition] = useState<FilterCondition | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [savedAt, setSavedAt] = useState<Date | null>(null);
+
+  const [audienceCount, setAudienceCount] = useState<{ matched: number; sendable: number; sampleNames: string[] } | null>(null);
+  const [audienceCountLoading, setAudienceCountLoading] = useState(false);
+  const [recipientsPreviewOpen, setRecipientsPreviewOpen] = useState(false);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [preview, setPreview] = useState<EmailBlastPreviewResponse | null>(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState<string | null>(null);
+
+  const { fields, leadLists, overrides: audienceOptionOverrides } = useAudienceFields();
   // Tenant's per-blast recipient cap (F4, docs/BLAST-F3-F4-FIX-BRIEF.md) —
   // mirrors the SMS composer's smsSettings fetch exactly, so the audience
   // count line can warn BEFORE Review & send, not leave the server's 422
@@ -202,34 +288,6 @@ export function BlastComposer({ blast, onSent, canSendEmail, isAdmin }: BlastCom
 
   useEffect(() => {
     let cancelled = false;
-
-    emailBlastGet<{ id: string; name: string }[]>("/api/v1/form-configs")
-      .then(({ data }) => {
-        if (!cancelled) setForms(data);
-      })
-      .catch(() => void 0);
-
-    emailBlastGet<{ id: string; name: string; slug: string; is_staging?: boolean; is_archive: boolean }[]>("/api/v1/lead-lists")
-      .then(({ data }) => {
-        if (!cancelled) setLeadLists(data);
-      })
-      .catch(() => void 0);
-
-    emailBlastGet<{
-      facets?: { source?: { options: { name: string; count: number }[] } | null; assignee?: { options: { name: string; count: number }[] } | null };
-    }>("/api/v1/leads?facets=source,assignee")
-      .then(({ data }) => {
-        if (cancelled) return;
-        setSourceFacet(data.facets?.source?.options ?? []);
-        setAssigneeFacet(data.facets?.assignee?.options ?? []);
-      })
-      .catch(() => void 0);
-
-    emailBlastGet<{ user_id: string; name: string }[]>("/api/v1/team?minimal=1")
-      .then(({ data }) => {
-        if (!cancelled) setRoster(data);
-      })
-      .catch(() => void 0);
 
     emailBlastGet<EmailBlastSettings>("/api/v1/email-blasts/settings")
       .then(({ data }) => {
@@ -242,11 +300,6 @@ export function BlastComposer({ blast, onSent, canSendEmail, isAdmin }: BlastCom
     };
   }, []);
 
-  const { fieldsOfStudy: eduFieldsOfStudy, studyLevels: eduStudyLevels } = useEduTaxonomy();
-  const audienceOptionOverrides = useMemo(
-    () => buildAudienceOptionOverrides({ forms, sourceFacet, assigneeFacet, roster, leadLists, fieldsOfStudy: eduFieldsOfStudy, studyLevels: eduStudyLevels }),
-    [forms, sourceFacet, assigneeFacet, roster, leadLists, eduFieldsOfStudy, eduStudyLevels]
-  );
   const hierarchicalGroups = useMemo(() => ({ stage: buildStageHierarchy(leadLists, isAdmin) }), [leadLists, isAdmin]);
 
   const autosaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -254,26 +307,58 @@ export function BlastComposer({ blast, onSent, canSendEmail, isAdmin }: BlastCom
 
   // Autosave — same posture as the SMS composer: the parent only mounts this
   // component while blast.status === "draft".
-  useEffect(() => {
-    if (autosaveTimer.current) clearTimeout(autosaveTimer.current);
-    autosaveTimer.current = setTimeout(() => {
+  const payload = {
+    name,
+    subject_template: subject,
+    // The API needs a body; a designed campaign keeps whatever own HTML there was.
+    body_template: body || " ",
+    from_name_override: fromNameOverride.trim() || null,
+    audience_filter: tree,
+    ...(designs ? { design: useDesign ? designOf(words) : null } : {}),
+  };
+  const payloadKey = JSON.stringify(payload);
+  // What was on screen when the draft opened: opening it must not save anything.
+  const savedKey = useRef(payloadKey);
+  const saveChain = useRef<Promise<unknown>>(Promise.resolve());
+  /** Saves in order, so an older save can never land after a newer one. */
+  function save(): Promise<unknown> {
+    const key = payloadKey;
+    const run = saveChain.current.then(async () => {
       setSaving(true);
-      emailBlastSend<EmailBlastRow>(`/api/v1/email-blasts/${blast.id}`, "PATCH", {
-        name,
-        subject_template: subject,
-        body_template: body,
-        from_name_override: fromNameOverride.trim() || null,
-        audience_filter: tree,
-      })
-        .then(() => setSavedAt(new Date()))
-        .catch((e: EmailBlastApiError) => toast.error(`Autosave failed: ${e.message}`))
-        .finally(() => setSaving(false));
+      try {
+        await emailBlastSend<EmailBlastRow>(`/api/v1/email-blasts/${blast.id}`, "PATCH", JSON.parse(key));
+        savedKey.current = key;
+        setSavedAt(new Date());
+      } finally {
+        setSaving(false);
+      }
+    });
+    saveChain.current = run.catch(() => void 0);
+    return run;
+  }
+
+  useEffect(() => {
+    if (payloadKey === savedKey.current) return;
+    autosaveTimer.current = setTimeout(() => {
+      save().catch((e: EmailBlastApiError) => toast.error(`Autosave failed: ${e.message}`));
     }, AUTOSAVE_DEBOUNCE_MS);
     return () => {
       if (autosaveTimer.current) clearTimeout(autosaveTimer.current);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [name, subject, body, fromNameOverride, tree]);
+  }, [payloadKey]);
+
+  function insertFirstName() {
+    const selection = window.getSelection();
+    const node = selection?.anchorNode;
+    const element = node instanceof Element ? node : node?.parentElement;
+    if (!element?.closest("[data-edit]") || !editorRef.current?.contains(element)) {
+      toast.info("Click in the email where the name should go, then press Insert first name.");
+      return;
+    }
+    // Typed through the browser so the editor reads it like any other edit, and undo works.
+    document.execCommand("insertText", false, "{{first_name}}");
+  }
 
   // Audience match count — decoupled from subject/body, same F-12/F-13
   // posture as the SMS composer: fires on mount and whenever the filter tree
@@ -296,30 +381,38 @@ export function BlastComposer({ blast, onSent, canSendEmail, isAdmin }: BlastCom
 
   async function openReviewAndSend() {
     setPreviewLoading(true);
-    setPreviewError(null);
     try {
+      // Send and Schedule use the saved campaign, so the last save has to land first.
+      if (autosaveTimer.current) clearTimeout(autosaveTimer.current);
+      await save();
       const p = await emailBlastSend<EmailBlastPreviewResponse>(`/api/v1/email-blasts/${blast.id}/preview`, "POST", {
         subject_template: subject,
         body_template: body,
         audience_filter: tree,
+        ...(designs ? { design: useDesign ? designOf(words) : null } : {}),
       });
       setPreview(p);
       setSendError(null);
       setConfirmOpen(true);
     } catch (e) {
-      setPreviewError(e instanceof EmailBlastApiError ? e.message : "Failed to build preview.");
-      toast.error(previewError ?? "Couldn't build preview. Try again.");
+      toast.error(e instanceof EmailBlastApiError ? e.message : "Couldn't build preview. Try again.");
     } finally {
       setPreviewLoading(false);
     }
   }
 
-  async function handleConfirmSend() {
+  /** `sendAtLocal` = schedule for that company time; without it, send now. */
+  async function handleConfirmSend(sendAtLocal?: string) {
     setSending(true);
     setSendError(null);
     try {
-      await emailBlastSend(`/api/v1/email-blasts/${blast.id}/send`, "POST");
-      toast.success("Blast queued for send.");
+      if (sendAtLocal) {
+        await emailBlastSend(`/api/v1/email-blasts/${blast.id}/schedule`, "POST", { send_at_local: sendAtLocal });
+        toast.success("Campaign scheduled.");
+      } else {
+        await emailBlastSend(`/api/v1/email-blasts/${blast.id}/send`, "POST");
+        toast.success("Blast queued for send.");
+      }
       setConfirmOpen(false);
       onSent();
       router.refresh();
@@ -341,7 +434,7 @@ export function BlastComposer({ blast, onSent, canSendEmail, isAdmin }: BlastCom
   return (
     <div className="flex flex-col gap-6 max-w-3xl">
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="blast-name">Blast name</Label>
+        <Label htmlFor="blast-name">Campaign name</Label>
         <Input id="blast-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. August intake reminder" disabled={!canSendEmail} />
       </div>
 
@@ -361,18 +454,56 @@ export function BlastComposer({ blast, onSent, canSendEmail, isAdmin }: BlastCom
         <Input id="blast-subject" value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Hi {{first_name}}, …" disabled={!canSendEmail} />
       </div>
 
+      {designs && (
+        <div className="flex flex-col gap-1.5">
+          <Label>Design</Label>
+          <DesignPicker
+            value={useDesign ? words.design : "html"}
+            words={words}
+            brand={brand}
+            disabled={!canSendEmail}
+            onPick={(design) => {
+              setUseDesign(design !== "html");
+              // The words stay; only the look changes.
+              if (design !== "html") setWords((w) => ({ ...w, design, rev: w.rev + 1 }));
+            }}
+          />
+        </div>
+      )}
+
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="blast-body">Body (HTML)</Label>
-        <HtmlSourceEditor
-          value={body}
-          onChange={setBody}
-          placeholder="<p>Hi {{first_name}}, …</p>"
-          format="html"
-          onFormatChange={() => void 0}
-          showFormatToggle={false}
-          disabled={!canSendEmail}
-        />
-        <p className="text-xs text-muted-foreground">{saving ? "Saving…" : savedAt ? `Saved ${formatTime(savedAt)}` : "Draft"}</p>
+        <Label htmlFor={useDesign ? undefined : "blast-body"}>Email</Label>
+        {useDesign ? (
+          <>
+            <div className="flex flex-wrap items-center gap-2">
+              {/* mousedown is cancelled so the cursor stays in the email */}
+              <Button type="button" variant="outline" size="sm" disabled={!canSendEmail} onMouseDown={(e) => e.preventDefault()} onClick={insertFirstName}>
+                Insert first name
+              </Button>
+              <span className="text-xs text-muted-foreground">
+                Click any words in the email to change them. If a lead has no first name, the email says “Hi there”.
+              </span>
+            </div>
+            {brand ? (
+              <div ref={editorRef} className="flex h-[560px] flex-col">
+                <TemplateComposeBody state={words} setState={setWords} brand={brand} facts={{}} values={chipValues} senderName={null} />
+              </div>
+            ) : (
+              <p className="py-6 text-center text-sm text-muted-foreground">Loading email…</p>
+            )}
+          </>
+        ) : (
+          <HtmlSourceEditor
+            value={body}
+            onChange={setBody}
+            placeholder="<p>Hi {{first_name}}, …</p>"
+            format="html"
+            onFormatChange={() => void 0}
+            showFormatToggle={false}
+            disabled={!canSendEmail}
+          />
+        )}
+        <p className="text-xs text-muted-foreground">{saving ? "Saving…" : savedAt ? `Saved ${formatTime(savedAt, timeZone)}` : "Draft"}</p>
       </div>
 
       <div className="flex flex-col gap-1.5">
@@ -415,7 +546,7 @@ export function BlastComposer({ blast, onSent, canSendEmail, isAdmin }: BlastCom
 
       {canSendEmail && (
         <div className="flex items-center gap-2">
-          <Button onClick={openReviewAndSend} disabled={!subject.trim() || !body.trim() || previewLoading || isOverCap}>
+          <Button onClick={openReviewAndSend} disabled={!subject.trim() || (!useDesign && !body.trim()) || previewLoading || isOverCap}>
             {previewLoading ? "Preparing…" : "Review & send"}
           </Button>
         </div>
@@ -429,6 +560,7 @@ export function BlastComposer({ blast, onSent, canSendEmail, isAdmin }: BlastCom
         preview={preview}
         sending={sending}
         error={sendError}
+        timeZone={timeZone}
         onConfirm={handleConfirmSend}
       />
     </div>
