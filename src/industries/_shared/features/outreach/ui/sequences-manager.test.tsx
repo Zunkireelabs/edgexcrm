@@ -78,7 +78,7 @@ describe("SequencesManager — bulk enroll entry points", () => {
     render(<SequencesManager isAdmin industryId="education_consultancy" />);
     fireEvent.click(screen.getAllByRole("button", { name: "Add people" })[0]);
 
-    expect(screen.getByTestId("bulk-dialog")).toHaveTextContent("Add people to “Welcome”");
+    expect(screen.getByTestId("bulk-dialog")).toHaveTextContent("Add people");
     expect(dialogProps).toHaveBeenLastCalledWith(
       expect.objectContaining({ presetSequenceId: "seq-1", audiencePicker: { industryId: "education_consultancy", isAdmin: true } }),
     );

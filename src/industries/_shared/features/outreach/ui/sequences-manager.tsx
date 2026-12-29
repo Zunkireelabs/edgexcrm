@@ -184,7 +184,7 @@ export function SequencesManager({ isAdmin, industryId, channel = "email", creat
             changed();
           }}
           audiencePicker={{ industryId, isAdmin }}
-          sourceLabel={`Add people to “${enrollTarget.name}”`}
+          sourceLabel="Add people"
           presetSequenceId={enrollTarget.id}
         />
       )}

@@ -30,6 +30,7 @@ const DAY_START = "2026-03-09T18:15:00.000Z";
 const BEFORE = "2026-03-09T18:00:00Z";
 const AFTER = "2026-03-09T18:30:00Z";
 const LATER = "2026-03-11T04:00:00Z";
+const THIS_EVENING = "2026-03-10T12:00:00Z";
 
 const draft = (id: string, plan: string, over: Record<string, unknown> = {}) => ({
   id,
@@ -68,8 +69,12 @@ const DRAFTS = [
   draft("deleted-lead", "manual", { "leads.deleted_at": AFTER }),
   draft("next-week", "manual", { due_at: LATER }),
   draft("planned", "manual", { due_at: BEFORE, scheduled_send_at: LATER }),
+  // due days ago, but somebody chose this evening: neither late nor waiting for a person
+  draft("planned-today", "manual", { due_at: "2026-03-05T04:00:00Z", scheduled_send_at: THIS_EVENING }),
   draft("auto", "auto"),
   draft("auto-failed", "auto", { due_at: LATER, scheduled_error: "no address" }),
+  // a planned send that failed (the time is cleared) on a message due later: in neither of today's groups
+  draft("planned-failed", "manual", { due_at: LATER, scheduled_error: "no address" }),
 ];
 
 const PEOPLE = [
@@ -112,26 +117,28 @@ beforeEach(() => {
 
 describe("needs: the two groups of the list", () => {
   it("never overlap and together are today's list", async () => {
-    const all = ids((await get(draftsGET, "?due=today&channel=email&page=1")).body);
     const you = ids(await list("you"));
     const edgex = ids(await list("edgex"));
     expect(you).toEqual(["late", "someone-else", "today"]);
-    // the failed one is listed although its retry is tomorrow
-    expect(edgex).toEqual(["auto", "auto-failed", "planned"]);
-    expect([...you, ...edgex].sort()).toEqual([...all, "auto-failed"].sort());
+    // planned for tomorrow ("planned") is not today's; this evening's is
+    expect(edgex).toEqual(["auto", "planned-today"]);
+  });
+
+  it("lists every send that did not go out, whatever its date", async () => {
+    expect(ids(await list("failed"))).toEqual(["auto-failed", "planned-failed"]);
   });
 
   it("when EdgeX may not send, everything waits for a person", async () => {
     state.sends = false;
-    expect(ids(await list("you"))).toEqual(["auto", "late", "planned", "someone-else", "today"]);
+    expect(ids(await list("you"))).toEqual(["auto", "late", "planned", "planned-today", "someone-else", "today"]);
     expect(ids(await list("edgex"))).toEqual([]);
   });
 
   it("pages across the queries a group is made of", async () => {
-    const first = await list("edgex", "&pageSize=2");
-    const second = (await get(draftsGET, "?due=today&channel=email&needs=edgex&pageSize=2&page=2")).body;
-    expect(first.meta.total).toBe(3);
-    expect([...ids(first), ...ids(second)].sort()).toEqual(["auto", "auto-failed", "planned"]);
+    const first = await list("edgex", "&pageSize=1");
+    const second = (await get(draftsGET, "?due=today&channel=email&needs=edgex&pageSize=1&page=2")).body;
+    expect(first.meta.total).toBe(2);
+    expect([...ids(first), ...ids(second)].sort()).toEqual(["auto", "planned-today"]);
   });
 
   it("is refused without a channel", async () => {
@@ -141,7 +148,7 @@ describe("needs: the two groups of the list", () => {
   });
 
   it("select all acts on the same group as the list", async () => {
-    for (const needs of ["you", "edgex"] as const) {
+    for (const needs of ["you", "edgex", "failed"] as const) {
       const parsed = parseBulkDraftBody({ action: "skip", selection: { mode: "all", due: "today", channel: "email", needs } });
       if (!parsed.ok) throw new Error("refused");
       const db = { ...(state.fake.db as object), raw: () => state.fake.db } as never;
@@ -155,9 +162,9 @@ describe("needs: the two groups of the list", () => {
 describe("summary", () => {
   const summary = async () => (await get(summaryGET, "?channel=email")).body.data;
 
-  it("splits late from today at the company's midnight, and counts a failed send whatever its date", async () => {
+  it("splits late from today at the company's midnight, dates a planned message by its planned time, counts every failed send", async () => {
     expect(DAY_START > BEFORE && DAY_START < AFTER).toBe(true);
-    expect(await summary()).toMatchObject({ toSend: 3, late: 1, edgexDue: 2, edgexLate: 1, failed: 1, replied: 2 });
+    expect(await summary()).toMatchObject({ toSend: 3, late: 1, edgexDue: 2, edgexLate: 0, failed: 2, replied: 2 });
     expect((await summary()).people).toEqual({ all: 7, active: 2, replied: 2, paused: 1, finished: 1 });
   });
 

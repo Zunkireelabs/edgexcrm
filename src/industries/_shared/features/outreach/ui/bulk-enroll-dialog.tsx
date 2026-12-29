@@ -306,7 +306,7 @@ export function BulkEnrollDialog({
   const subLabel = !runId
     ? sourceLabel
     : !run || !final
-      ? "enrolling"
+      ? "adding"
       : run.status === "completed"
         ? "done"
         : run.status === "cancelled"
@@ -319,7 +319,7 @@ export function BulkEnrollDialog({
       <CommandDialog
         open={open}
         onClose={() => onOpenChange(false)}
-        title={`Add ${sourceLabel} to a message plan`}
+        title={audiencePicker ? "Add people to a message plan" : `Add ${sourceLabel} to a message plan`}
         placeholder="Search message plans…"
         items={items}
         mode="single"
@@ -515,7 +515,7 @@ export function BulkEnrollDialog({
             )}
             {run && (
               <div className="grid grid-cols-3 gap-2">
-                <Stat label="Enrolled" value={run.enrolled_count} good />
+                <Stat label="Added" value={run.enrolled_count} good />
                 <Stat label="Skipped" value={run.skipped_count} />
                 <Stat label="Failed" value={run.failed_count} />
               </div>

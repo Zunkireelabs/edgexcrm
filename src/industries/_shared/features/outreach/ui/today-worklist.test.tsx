@@ -334,3 +334,22 @@ describe("one message", () => {
     await waitFor(() => expect(draftUrls().at(-1)).toContain("needs=you"));
   });
 });
+
+describe("nothing to send", () => {
+  const show = (all: number) => {
+    total = 0;
+    globalThis.fetch = vi.fn(async () => ({ ok: true, json: async () => ({ data: [], meta: { total: 0, totalPages: 1 } }) }) as Response) as typeof fetch;
+    render(<TodayWorklist isAdmin summary={{ edgexDue: 0, edgexLate: 0, failed: 0, people: { all } } as OutreachSummary} />);
+  };
+
+  it("shows the three first steps only when nobody is in a plan yet", async () => {
+    show(0);
+    expect(await screen.findByText("Choose the days between them")).toBeInTheDocument();
+  });
+
+  it("says you're caught up when people are in plans", async () => {
+    show(7);
+    expect(await screen.findByText("You're all caught up.")).toBeInTheDocument();
+    expect(screen.queryByText("Choose the days between them")).toBeNull();
+  });
+});

@@ -10,7 +10,7 @@ import { draftParts } from "@/industries/_shared/features/outreach/lib/draft-gro
 
 const MAX_PAGE_SIZE = 100;
 
-// GET /api/v1/outreach/drafts?due=today|all&assigned_to=<uuid>&lead_id=<uuid>&channel=email|sms[&page=1&pageSize=50][&needs=you|edgex]
+// GET /api/v1/outreach/drafts?due=today|all&assigned_to=<uuid>&lead_id=<uuid>&channel=email|sms[&page=1&pageSize=50][&needs=you|edgex|failed]
 //
 // `needs` (with `page` and `channel`) narrows to one group of the Outreach page: see lib/draft-groups.ts.
 //
@@ -35,7 +35,7 @@ export async function GET(request: NextRequest) {
   const needs = searchParams.get("needs");
   const pageParam = searchParams.get("page");
   if (needs !== null && !(isNeedsGroup(needs) && filters.channel && pageParam !== null)) {
-    return apiValidationError({ needs: ["Must be you or edgex, with a channel and a page"] });
+    return apiValidationError({ needs: ["Must be you, edgex or failed, with a channel and a page"] });
   }
   if (pageParam !== null) {
     const page = Math.max(1, parseInt(pageParam, 10) || 1);
@@ -45,7 +45,7 @@ export async function GET(request: NextRequest) {
     // due_at then id: a stable order, so a draft never appears on two pages (or none) while paging
     const list = (part?: DraftPart) =>
       buildDraftsQuery(db, auth, { ...filters, part }, undefined, { count: "exact" })
-        .order("due_at", { ascending: true })
+        .order(part?.planned ? "scheduled_send_at" : "due_at", { ascending: true })
         .order("id", { ascending: true });
     const answer = (rows: unknown[], total: number) =>
       apiPaginated(rows, { page, pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)) });

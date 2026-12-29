@@ -14,11 +14,12 @@ import type { ScopedClient } from "@/lib/supabase/scoped";
 //
 // The caller's `select` must embed both `leads!inner(...)` and `sequence_enrollments!inner(...)`: the scope filters on them.
 
-/** "you" = a person has to send it; "edgex" = EdgeX sends it by itself (an auto-send plan, or a planned time). */
-export type NeedsGroup = "you" | "edgex";
+/** "you" = a person has to send it; "edgex" = EdgeX sends it by itself (an auto-send plan, or a planned time);
+ *  "failed" = a send that did not go out, whatever its date. */
+export type NeedsGroup = "you" | "edgex" | "failed";
 
 export function isNeedsGroup(value: unknown): value is NeedsGroup {
-  return value === "you" || value === "edgex";
+  return value === "you" || value === "edgex" || value === "failed";
 }
 
 /** One query's worth of a needs group (see draft-groups.ts). The parts of a group never overlap. */
@@ -26,8 +27,10 @@ export interface DraftPart {
   inPlans?: string[];
   notInPlans?: string[][];
   planned?: boolean;
-  /** With `due: "today"`, also keep failed sends: a retry is pushed hours ahead and would otherwise drop off the list. */
-  orFailed?: boolean;
+  /** Set with `planned: true`: a planned message is "today" by the time somebody chose (before this), not by its due date. */
+  todayEnds?: string;
+  /** Only sends that did not go out. A retry is pushed hours ahead, so the date is ignored. */
+  failed?: boolean;
 }
 
 export interface DraftScopeFilters {
@@ -78,9 +81,9 @@ export function buildDraftsQuery(
   if (part?.inPlans) query = query.in("sequence_enrollments.sequence_id", part.inPlans);
   for (const ids of part?.notInPlans ?? []) query = query.not("sequence_enrollments.sequence_id", "in", `(${ids.join(",")})`);
 
-  if (filters.due === "today") {
-    const now = new Date().toISOString();
-    query = part?.orFailed ? query.or(`due_at.lte.${now},scheduled_error.not.is.null`) : query.lte("due_at", now);
+  if (part?.failed) query = query.not("scheduled_error", "is", null);
+  else if (filters.due === "today") {
+    query = part?.todayEnds ? query.lt("scheduled_send_at", part.todayEnds) : query.lte("due_at", new Date().toISOString());
   }
 
   return query;

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
-import { DotsThreeIcon } from "@/components/icons";
+import { CheckIcon, DotsThreeIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -66,7 +66,8 @@ interface BulkJob {
   count: number;
 }
 
-// The "To send" list: the messages a person has to send ("you"), or the ones EdgeX sends by itself ("edgex"). PAGED (50 at a
+// The "To send" list: the messages a person has to send ("you"), the ones EdgeX sends by itself ("edgex"), or the ones that
+// could not be sent ("failed"). PAGED (50 at a
 // time, with a true total). Ticking every row on the page offers "select all N", and the bulk bar then acts on ALL of them
 // (the server resolves the same group the list shows). Send always asks first, also for one message.
 export function TodayWorklist({ isAdmin, channel = "email", timeZone = "Asia/Kathmandu", summary, onChanged, onNewPlan }: TodayWorklistProps) {
@@ -164,7 +165,7 @@ export function TodayWorklist({ isAdmin, channel = "email", timeZone = "Asia/Kat
   const pageIds = drafts.map((d) => d.id);
   const allPageSelected = pageIds.length > 0 && pageIds.every((id) => selected.has(id));
   const selectedCount = allMatching ? total : selected.size;
-  const what = needs === "edgex" ? "going out by itself" : showLater ? "waiting" : "to send";
+  const what = needs === "failed" ? "that could not be sent" : needs === "edgex" ? "going out by itself" : showLater ? "waiting" : "to send";
 
   const toggleOne = (id: string, checked: boolean) => {
     setAllMatching(false);
@@ -202,7 +203,8 @@ export function TodayWorklist({ isAdmin, channel = "email", timeZone = "Asia/Kat
         <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="min-w-0 text-sm font-semibold">{name}</h3>
-            <Pill tone={when.late ? "red" : "neutral"}>{when.text}</Pill>
+            {/* a planned message runs on its planned time, so its due date says nothing */}
+            {!(needs === "edgex" && draft.scheduled_send_at) && <Pill tone={when.late ? "red" : "neutral"}>{when.text}</Pill>}
             {needs === "edgex" && (
               <Pill tone="blue">{draft.scheduled_send_at ? `Goes out ${goesOutLabel(draft.scheduled_send_at, timeZone)}` : "Sends automatically"}</Pill>
             )}
@@ -218,7 +220,7 @@ export function TodayWorklist({ isAdmin, channel = "email", timeZone = "Asia/Kat
           {draft.scheduled_error && <p className="mt-1.5 text-[13px] text-destructive">Not sent: {draft.scheduled_error}</p>}
         </div>
         <div className="col-start-2 flex shrink-0 items-center gap-2 self-center">
-          {needs === "you" && sendable && (
+          {needs !== "edgex" && sendable && (
             <Button size="sm" variant="outline" aria-label={`Send to ${name}`} onClick={() => one("send", draft.id)}>
               Send
             </Button>
@@ -244,7 +246,7 @@ export function TodayWorklist({ isAdmin, channel = "email", timeZone = "Asia/Kat
 
   return (
     <div className="@container/list flex flex-col gap-3 pt-2">
-      {needs === "edgex" && (
+      {needs !== "you" && (
         <button type="button" className="self-start text-sm font-medium text-[#2272B4]" onClick={() => show({ needs: "you" })}>
           Back to messages for you
         </button>
@@ -276,7 +278,9 @@ export function TodayWorklist({ isAdmin, channel = "email", timeZone = "Asia/Kat
       ) : (
         drafts.length > 0 && (
           <p className="text-sm text-muted-foreground">
-            {needs === "edgex"
+            {needs === "failed"
+              ? "These could not be sent. Read why, then send again or skip."
+              : needs === "edgex"
               ? "EdgeX sends these by itself."
               : canSend
                 ? "Read it, then press Send. Tick a few to send them together."
@@ -285,13 +289,17 @@ export function TodayWorklist({ isAdmin, channel = "email", timeZone = "Asia/Kat
         )
       )}
 
-      {loading && drafts.length === 0 ? (
+      {!loaded?.failed && drafts.length === 0 && (loading || (summary === undefined && needs === "you")) ? (
         <ListLoading />
       ) : loaded?.failed ? (
         <LoadFailed onRetry={load} />
       ) : drafts.length === 0 ? (
         needs === "you" && !showLater ? (
-          <OutreachEmpty title="Nothing to send" onNew={onNewPlan} />
+          summary?.people.all === 0 ? (
+            <OutreachEmpty title="Nothing to send" onNew={onNewPlan} />
+          ) : (
+            <EmptyState icon={<CheckIcon />} title="Nothing to send" line="You're all caught up." />
+          )
         ) : (
           <EmptyState icon={<DotsThreeIcon />} title="Nothing here" line="No messages are waiting." />
         )
@@ -333,12 +341,14 @@ export function TodayWorklist({ isAdmin, channel = "email", timeZone = "Asia/Kat
       {needs === "you" && summary && summary.failed > 0 && (
         <p className="text-sm text-destructive">
           {n(summary.failed)} {summary.failed === 1 ? "message" : "messages"} could not be sent.{" "}
-          <button type="button" className="font-medium underline" aria-label="Show the messages that could not be sent" onClick={() => show({ needs: "edgex" })}>Show</button>
+          <button type="button" className="font-medium underline" aria-label="Show the messages that could not be sent" onClick={() => show({ needs: "failed" })}>Show</button>
         </p>
       )}
-      <button type="button" className="self-start text-sm font-medium text-muted-foreground hover:text-foreground" onClick={() => show({ later: !showLater })}>
-        {showLater ? "Show only what is due" : "Show later ones too"}
-      </button>
+      {needs !== "failed" && (
+        <button type="button" className="self-start text-sm font-medium text-muted-foreground hover:text-foreground" onClick={() => show({ later: !showLater })}>
+          {showLater ? "Show only what is due" : "Show later ones too"}
+        </button>
+      )}
 
       <DraftReviewPanel
         draft={activeDraft?.channel === "sms" ? null : activeDraft}

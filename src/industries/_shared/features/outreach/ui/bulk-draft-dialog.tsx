@@ -24,7 +24,7 @@ import { DateTimePicker } from "./time-of-day-picker";
 // type the action word first.
 
 export type BulkDraftAction = "send" | "schedule" | "skip";
-export type BulkDraftSelection = { mode: "ids"; ids: string[] } | { mode: "all"; due: "today" | "all"; channel?: "email" | "sms"; needs?: "you" | "edgex" };
+export type BulkDraftSelection = { mode: "ids"; ids: string[] } | { mode: "all"; due: "today" | "all"; channel?: "email" | "sms"; needs?: "you" | "edgex" | "failed" };
 
 interface BulkDraftDialogProps {
   open: boolean;

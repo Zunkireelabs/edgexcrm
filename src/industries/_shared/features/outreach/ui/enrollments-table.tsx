@@ -59,7 +59,7 @@ function status(person: Enrollment): { text: string; tone: "neutral" | "blue" | 
 /** "done", not "sent": a skipped message counts too. Never more than the plan still has. */
 function progress(person: Enrollment): string {
   const total = person.email_sequences?.email_sequence_steps?.[0]?.count ?? 0;
-  const done = Math.min(total, person.status === "completed" ? total : Math.max(0, person.current_step_order - 1));
+  const done = Math.min(total, person.status === "completed" ? total : Math.max(0, person.current_step_order));
   if (total === 0) return "";
   return done === 0 ? "not started" : `${done} of ${total} messages done`;
 }

@@ -3,15 +3,12 @@ import { authenticateRequest } from "@/lib/api/auth";
 import { apiSuccess, apiUnauthorized, apiForbidden, apiError, apiValidationError } from "@/lib/api/response";
 import { createRequestLogger } from "@/lib/logger";
 import { scopedClient } from "@/lib/supabase/scoped";
-import { loadTenantTimeZone } from "@/lib/email/outbound/tenant-time-zone";
 import { getFeatureAccess } from "@/industries/_loader";
 import { FEATURES } from "@/industries/_registry";
 import { isOutreachChannel } from "@/industries/_shared/features/outreach/lib/channel";
 import { buildDraftsQuery, type DraftPart } from "@/industries/_shared/features/outreach/lib/draft-scope";
-import { draftParts } from "@/industries/_shared/features/outreach/lib/draft-groups";
+import { companyToday, draftParts } from "@/industries/_shared/features/outreach/lib/draft-groups";
 import { buildPeopleQuery, PEOPLE_VIEWS } from "@/industries/_shared/features/outreach/lib/people";
-import { zonedTimeToUtcMs } from "@/industries/_shared/features/outreach/lib/send-window";
-import { toCompanyLocal } from "@/industries/_shared/features/email-campaigns/lib/company-time";
 
 // GET /api/v1/outreach/summary?channel=email|sms — the numbers on top of the Outreach page and on its filters.
 // Count queries only (a row list stops at 1,000). One failed read fails the answer: never a made-up zero.
@@ -32,27 +29,24 @@ export async function GET(request: NextRequest) {
   };
 
   try {
-    const [you, edgex, timeZone] = await Promise.all([
+    const [you, edgex, failedParts, today] = await Promise.all([
       draftParts(db, auth, channel, "you"),
       draftParts(db, auth, channel, "edgex"),
-      loadTenantTimeZone(db, auth.tenantId),
+      draftParts(db, auth, channel, "failed"),
+      companyToday(db, auth.tenantId),
     ]);
-    const [y, m, d] = toCompanyLocal(new Date(), timeZone).slice(0, 10).split("-").map(Number);
-    const startOfToday = new Date(zonedTimeToUtcMs(y, m, d, 0, 0, timeZone)).toISOString();
 
-    const drafts = async (parts: DraftPart[], due: "today" | "all", only?: "late" | "failed") => {
+    const drafts = async (parts: DraftPart[], due: "today" | "all", only?: "late") => {
       const each = await Promise.all(
         parts.map((part) => {
           let q = buildDraftsQuery(
             db,
             auth,
-            // the numbers say "due", so a failed send with a later date is counted by `failed` alone
-            { due, channel, part: { ...part, orFailed: false } },
+            { due, channel, part },
             "id, leads!inner(id), sequence_enrollments!inner(id)",
             { count: "exact", head: true }
           );
-          if (only === "late") q = q.lt("due_at", startOfToday);
-          if (only === "failed") q = q.not("scheduled_error", "is", null);
+          if (only === "late") q = q.lt(part.todayEnds ? "scheduled_send_at" : "due_at", today.start);
           return count(q);
         })
       );
@@ -64,7 +58,7 @@ export async function GET(request: NextRequest) {
       drafts(you, "today", "late"),
       drafts(edgex, "today"),
       drafts(edgex, "today", "late"),
-      drafts(edgex, "all", "failed"),
+      drafts(failedParts, "all"),
       ...PEOPLE_VIEWS.map((view) =>
         count(buildPeopleQuery(db, auth, { view, channel }, "id, leads!inner(id)", { count: "exact", head: true }))
       ),

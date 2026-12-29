@@ -546,7 +546,7 @@ export function SequenceEditorDialog({ open, onOpenChange, sequence, onSaved, in
           </div>
 
           <div className="space-y-3">
-            <Label>Steps</Label>
+            <Label>Messages</Label>
             {lockedUpTo > 0 && (
               <p className="text-xs text-muted-foreground">
                 {liveEnrollments.toLocaleString()} lead{liveEnrollments === 1 ? " is" : "s are"} getting this plan. Messages 1–{lockedUpTo} are

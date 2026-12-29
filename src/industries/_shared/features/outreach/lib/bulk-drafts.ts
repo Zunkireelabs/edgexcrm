@@ -61,7 +61,7 @@ export function parseBulkDraftBody(
   } else if (sel?.mode === "all") {
     // a group we cannot apply must never widen into "every draft"
     if (sel.needs !== undefined && !(isNeedsGroup(sel.needs) && isOutreachChannel(sel.channel))) {
-      return { ok: false, status: 422, code: "VALIDATION", message: "selection.needs must be you or edgex, with a channel", errors: { selection: ["Choose which messages."] } };
+      return { ok: false, status: 422, code: "VALIDATION", message: "selection.needs must be you, edgex or failed, with a channel", errors: { selection: ["Choose which messages."] } };
     }
     selection = { mode: "all", due: sel.due === "today" ? "today" : "all", assignedTo: cleanUuid(typeof sel.assigned_to === "string" ? sel.assigned_to : null), ...(isOutreachChannel(sel.channel) ? { channel: sel.channel } : {}), ...(isNeedsGroup(sel.needs) ? { needs: sel.needs } : {}) };
   } else {

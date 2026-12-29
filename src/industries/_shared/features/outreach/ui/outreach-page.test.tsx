@@ -92,8 +92,15 @@ describe("People", () => {
   it("says done, not sent, and never more than the plan has", async () => {
     people = [person("Asha"), person("Bina", { current_step_order: 5, status: "completed" })];
     show();
-    expect(await screen.findByText("Welcome, 2 of 3 messages done")).toBeInTheDocument();
-    expect(screen.getByText("Welcome, 3 of 3 messages done")).toBeInTheDocument();
+    await screen.findByText("Asha Rai");
+    expect(screen.getAllByText("Welcome, 3 of 3 messages done")).toHaveLength(2);
+  });
+
+  it("counts the message just sent as done", async () => {
+    people = [person("Asha", { current_step_order: 0 }), person("Bina", { current_step_order: 1 })];
+    show();
+    expect(await screen.findByText("Welcome, not started")).toBeInTheDocument();
+    expect(screen.getByText("Welcome, 1 of 3 messages done")).toBeInTheDocument();
   });
 
   it("gives the menu to an admin or the person the lead belongs to, never for finished or removed", async () => {
