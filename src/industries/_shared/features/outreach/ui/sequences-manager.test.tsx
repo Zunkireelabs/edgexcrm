@@ -43,6 +43,13 @@ vi.mock("./sequence-editor-dialog", () => ({
     ) : null,
 }));
 
+// menus draw their items at once: opening them is Radix's job, not ours
+vi.mock("@/components/ui/dropdown-menu", () => ({
+  DropdownMenu: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  DropdownMenuTrigger: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  DropdownMenuContent: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  DropdownMenuItem: ({ children, onClick }: { children: React.ReactNode; onClick: () => void }) => <button onClick={onClick}>{children}</button>,
+}));
 const dialogProps = vi.fn();
 vi.mock("./bulk-enroll-dialog", () => ({
   BulkEnrollDialog: (props: Record<string, unknown>) => {
@@ -57,6 +64,9 @@ vi.mock("./sequence-report-dialog", () => ({
 
 import { SequencesManager } from "./sequences-manager";
 
+const STATS = [{ id: "seq-1", gettingNow: 2, replied: 1 }];
+globalThis.fetch = vi.fn(async () => ({ ok: true, json: async () => ({ data: STATS }) }) as Response) as typeof fetch;
+
 beforeEach(() => {
   refresh.mockClear();
   dialogProps.mockClear();
@@ -64,26 +74,25 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("SequencesManager — bulk enroll entry points", () => {
-  it("'Enroll leads' on a sequence opens the dialog with the filter picker, preset to that sequence", () => {
+  it("'Add people' on a plan opens the dialog with the filter picker, preset to that sequence", () => {
     render(<SequencesManager isAdmin industryId="education_consultancy" />);
-    fireEvent.click(screen.getAllByRole("button", { name: "Enroll leads" })[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: "Add people" })[0]);
 
-    expect(screen.getByTestId("bulk-dialog")).toHaveTextContent("Enroll leads in “Welcome”");
+    expect(screen.getByTestId("bulk-dialog")).toHaveTextContent("Add people to “Welcome”");
     expect(dialogProps).toHaveBeenLastCalledWith(
       expect.objectContaining({ presetSequenceId: "seq-1", audiencePicker: { industryId: "education_consultancy", isAdmin: true } }),
     );
   });
 
-  it("a non-admin can still enroll leads (same as the single-lead enroll) but sees no Pause all / Resume all", () => {
+  it("a non-admin can still add people (same as adding one lead) but has no menu", () => {
     render(<SequencesManager isAdmin={false} industryId="education_consultancy" />);
-    expect(screen.getAllByRole("button", { name: "Enroll leads" })).toHaveLength(2);
-    expect(screen.queryByRole("button", { name: "Pause all" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Resume all" })).toBeNull();
+    expect(screen.getAllByRole("button", { name: "Add people" })).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: "Pause everyone" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Resume everyone" })).toBeNull();
   });
 
   it("creating a sequence offers 'Who should get it?'; Choose leads opens the dialog for the new sequence", () => {
-    render(<SequencesManager isAdmin industryId="education_consultancy" />);
-    fireEvent.click(screen.getByRole("button", { name: /New sequence/ }));
+    render(<SequencesManager isAdmin industryId="education_consultancy" creating />);
     fireEvent.click(screen.getByText("save-created"));
 
     expect(refresh).toHaveBeenCalled();
@@ -94,8 +103,7 @@ describe("SequencesManager — bulk enroll entry points", () => {
   });
 
   it("'Skip for now' closes the prompt without opening the dialog", () => {
-    render(<SequencesManager isAdmin industryId="education_consultancy" />);
-    fireEvent.click(screen.getByRole("button", { name: /New sequence/ }));
+    render(<SequencesManager isAdmin industryId="education_consultancy" creating />);
     fireEvent.click(screen.getByText("save-created"));
     fireEvent.click(screen.getByRole("button", { name: "Skip for now" }));
 
@@ -112,10 +120,10 @@ describe("SequencesManager — bulk enroll entry points", () => {
     expect(screen.queryByText(/Who should get/)).toBeNull();
   });
 
-  it("admins get Pause all and Resume all on every sequence", () => {
+  it("admins get Pause everyone and Resume everyone on every plan", () => {
     render(<SequencesManager isAdmin industryId="education_consultancy" />);
-    expect(screen.getAllByRole("button", { name: "Pause all" })).toHaveLength(2);
-    expect(screen.getAllByRole("button", { name: "Resume all" })).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: "Pause everyone" })).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: "Resume everyone" })).toHaveLength(2);
   });
 
   it("admins get a Report button that opens the report for that sequence; non-admins do not see it", () => {
@@ -129,13 +137,15 @@ describe("SequencesManager — bulk enroll entry points", () => {
   });
 });
 
-describe("SequencesManager — stage auto-enroll pill", () => {
-  it("a sequence that auto-enrolls shows its stages in stage order (inactive rules ignored); one that doesn't shows nothing", () => {
+describe("SequencesManager — what a plan's row says", () => {
+  it("names the stages that start it, in stage order (inactive rules ignored); else you choose", () => {
     render(<SequencesManager isAdmin industryId="education_consultancy" />);
-    const pill = screen.getByText("Auto-enroll · Qualified, Prospects");
-    expect(pill).toBeInTheDocument();
-    expect(pill.closest("span")).toHaveAttribute("title", expect.stringContaining("Qualified or Prospects"));
-    // only the Welcome row has rules: exactly one pill on the page
-    expect(screen.getAllByText(/^Auto-enroll ·/)).toHaveLength(1);
+    expect(screen.getByText("No messages yet. Starts when a lead enters Qualified or Prospects.")).toBeInTheDocument();
+    expect(screen.getByText("No messages yet. You choose who gets it.")).toBeInTheDocument();
+  });
+
+  it("shows how many are getting it and how many replied", async () => {
+    render(<SequencesManager isAdmin industryId="education_consultancy" />);
+    expect(await screen.findByText("2 people are getting them. 1 replied.")).toBeInTheDocument();
   });
 });
