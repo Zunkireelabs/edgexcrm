@@ -30,13 +30,13 @@ export async function POST(request: NextRequest, { params }: Props) {
   const db = await scopedClient(auth);
 
   const { data: draft } = await db.from("sequence_step_drafts").select("assigned_to").eq("id", id).maybeSingle();
-  if (!draft) return apiNotFound("Draft");
+  if (!draft) return apiNotFound("Message");
   const draftRow = draft as unknown as { assigned_to: string | null };
   const isAdminTier = auth.role === "owner" || auth.role === "admin";
   if (!isAdminTier && draftRow.assigned_to !== auth.userId) return apiForbidden();
 
   const result = await markDraftSent(db, auth, id, { edited: Boolean(body.edited) });
-  if (!result) return apiNotFound("Draft");
+  if (!result) return apiNotFound("Message");
 
   log.info({ draftId: id, activityId: result.activityId }, "Sequence draft marked sent");
   return apiSuccess(result);

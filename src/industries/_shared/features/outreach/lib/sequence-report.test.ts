@@ -136,7 +136,7 @@ describe("buildSequenceReport", () => {
   });
 });
 
-describe("buildSequenceReport — SMS sequences", () => {
+describe("buildSequenceReport — SMS plans", () => {
   const smsSent = (id: string, step_order: number, smsStatus: string | null) => ({
     id, status: "sent", step_order, due_at: PAST,
     sequence_enrollments: { sequence_id: "seq-1", status: "active" },

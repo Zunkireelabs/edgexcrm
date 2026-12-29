@@ -13,9 +13,9 @@ describe("auto-enroll pill", () => {
     expect(autoEnrollPillText([])).toBe("");
   });
   it("names up to two stages, then abbreviates", () => {
-    expect(autoEnrollPillText(["Qualified"])).toBe("Auto-enroll · Qualified");
-    expect(autoEnrollPillText(["Qualified", "Prospects"])).toBe("Auto-enroll · Qualified, Prospects");
-    expect(autoEnrollPillText(["Qualified", "Prospects", "Applications"])).toBe("Auto-enroll · Qualified +2");
+    expect(autoEnrollPillText(["Qualified"])).toBe("Adds automatically · Qualified");
+    expect(autoEnrollPillText(["Qualified", "Prospects"])).toBe("Adds automatically · Qualified, Prospects");
+    expect(autoEnrollPillText(["Qualified", "Prospects", "Applications"])).toBe("Adds automatically · Qualified +2");
   });
   it("a deleted stage still renders (never crashes the list)", () => {
     expect(autoEnrollStageNames({ sequence_stage_triggers: [{ list_id: "x", is_active: true, lead_lists: null }] })).toEqual(["Deleted stage"]);

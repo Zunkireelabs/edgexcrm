@@ -36,11 +36,10 @@ import { emailBlastSend, emailBlastGet, EmailBlastApiError } from "../lib/api-cl
 import type { EmailBlastAudienceCountResponse, EmailBlastRow, EmailBlastPreviewResponse, EmailBlastSettings } from "../lib/types";
 import { formatTime } from "@/lib/date";
 import { DesignPicker } from "./design-picker";
+import { brandOf, wordsFrom } from "../lib/design-words";
 import { TemplateComposeBody } from "@/industries/education-consultancy/features/email-templates/components/template-compose-body";
 import { useTemplateValues } from "@/industries/education-consultancy/features/email-templates/hooks/use-template-values";
-import type { TemplateBrand } from "@/industries/education-consultancy/features/email-templates/lib/render";
-import { initialTemplateState, type TemplateState } from "@/industries/education-consultancy/features/email-templates/lib/state";
-import type { DesignId } from "@/industries/education-consultancy/features/email-templates/lib/templates";
+import type { TemplateState } from "@/industries/education-consultancy/features/email-templates/lib/state";
 
 // Same fallback options as the SMS composer — no per-pipeline list on this
 // surface, and the same status/tag vocabulary leads-table.tsx offers.
@@ -217,16 +216,6 @@ export function useAudienceFields() {
   return { registry, fields, leadLists, overrides, ready };
 }
 
-/** The editor's state for a saved design, or the starter words (with a button label, so a Button link can be added). */
-export function wordsFrom(design: EmailBlastRow["design"]): TemplateState {
-  const start = initialTemplateState();
-  if (!design) return { ...start, ctaLabel: "Book a session" };
-  return {
-    ...start, design: design.design as DesignId, eyebrow: design.eyebrow, heading: design.heading, bodyHtml: design.body_html,
-    ctaLabel: design.cta_label, ctaUrl: design.cta_url, signoff: design.signoff,
-  };
-}
-
 function designOf(s: TemplateState) {
   return { design: s.design, eyebrow: s.eyebrow, heading: s.heading, body_html: s.bodyHtml, cta_label: s.ctaLabel, cta_url: s.ctaUrl, signoff: s.signoff };
 }
@@ -254,14 +243,7 @@ export function BlastComposer({ blast, onSent, canSendEmail, isAdmin, designs, t
   const [useDesign, setUseDesign] = useState(designs && (!!blast.design || !blast.body_template.trim()));
   const [words, setWords] = useState(() => wordsFrom(blast.design));
   const templateData = useTemplateValues(undefined, designs);
-  const brand = useMemo<TemplateBrand | null>(() => {
-    const b = templateData?.brand;
-    if (!b) return null;
-    return {
-      name: b.name, logoUrl: b.logoUrl, color: b.color, accent: b.accent, helpEmail: b.helpEmail, mailingAddress: templateData?.mailing_address ?? null,
-      links: b.links ?? null, iconBase: b.iconBase ?? null, assetBase: typeof window !== "undefined" ? window.location.origin : null,
-    };
-  }, [templateData]);
+  const brand = useMemo(() => brandOf(templateData), [templateData]);
   const chipValues = useMemo(() => ({ first_name: "there", company: brand?.name }), [brand?.name]);
   const editorRef = useRef<HTMLDivElement>(null);
   const [fromNameOverride, setFromNameOverride] = useState(blast.from_name_override ?? "");
@@ -411,13 +393,13 @@ export function BlastComposer({ blast, onSent, canSendEmail, isAdmin, designs, t
         toast.success("Campaign scheduled.");
       } else {
         await emailBlastSend(`/api/v1/email-blasts/${blast.id}/send`, "POST");
-        toast.success("Blast queued for send.");
+        toast.success("Campaign queued for send.");
       }
       setConfirmOpen(false);
       onSent();
       router.refresh();
     } catch (e) {
-      setSendError(e instanceof EmailBlastApiError ? e.message : "Failed to send blast.");
+      setSendError(e instanceof EmailBlastApiError ? e.message : "Failed to send campaign.");
     } finally {
       setSending(false);
     }
@@ -432,30 +414,33 @@ export function BlastComposer({ blast, onSent, canSendEmail, isAdmin, designs, t
   const isOverCap = overCapBy > 0;
 
   return (
-    <div className="flex flex-col gap-6 max-w-3xl">
-      <div className="flex flex-col gap-1.5">
+    <div className="@container/composer">
+      {/* Two sides when the page area is wide enough. The DOM order stays the one-column order and every part is rendered once,
+          so a change of width never remounts the editor. The last row takes the email's extra height. */}
+      <div className="flex flex-col gap-6 @min-[900px]/composer:grid @min-[900px]/composer:grid-cols-[372px_minmax(0,1fr)] @min-[900px]/composer:grid-rows-[repeat(6,auto)_1fr] @min-[900px]/composer:items-start @min-[900px]/composer:gap-x-8">
+      <div className="flex min-w-0 flex-col gap-1.5 @min-[900px]/composer:col-start-1">
         <Label htmlFor="blast-name">Campaign name</Label>
         <Input id="blast-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. August intake reminder" disabled={!canSendEmail} />
       </div>
 
-      <div className="flex flex-col gap-1.5">
+      <div className="flex min-w-0 flex-col gap-1.5 @min-[900px]/composer:col-start-1">
         <Label htmlFor="blast-from-name">From name (optional)</Label>
         <Input
           id="blast-from-name"
           value={fromNameOverride}
           onChange={(e) => setFromNameOverride(e.target.value)}
-          placeholder="Leave blank to use the tenant default"
+          placeholder="Leave blank to use your company name"
           disabled={!canSendEmail}
         />
       </div>
 
-      <div className="flex flex-col gap-1.5">
+      <div className="flex min-w-0 flex-col gap-1.5 @min-[900px]/composer:col-start-1">
         <Label htmlFor="blast-subject">Subject</Label>
         <Input id="blast-subject" value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Hi {{first_name}}, …" disabled={!canSendEmail} />
       </div>
 
       {designs && (
-        <div className="flex flex-col gap-1.5">
+        <div className="flex min-w-0 flex-col gap-1.5 @min-[900px]/composer:col-start-1">
           <Label>Design</Label>
           <DesignPicker
             value={useDesign ? words.design : "html"}
@@ -471,7 +456,7 @@ export function BlastComposer({ blast, onSent, canSendEmail, isAdmin, designs, t
         </div>
       )}
 
-      <div className="flex flex-col gap-1.5">
+      <div className="flex min-w-0 flex-col gap-1.5 @min-[900px]/composer:col-start-2 @min-[900px]/composer:row-start-1 @min-[900px]/composer:row-span-7">
         <Label htmlFor={useDesign ? undefined : "blast-body"}>Email</Label>
         {useDesign ? (
           <>
@@ -485,7 +470,7 @@ export function BlastComposer({ blast, onSent, canSendEmail, isAdmin, designs, t
               </span>
             </div>
             {brand ? (
-              <div ref={editorRef} className="flex h-[560px] flex-col">
+              <div ref={editorRef} className="flex h-[560px] flex-col @min-[900px]/composer:h-[max(460px,calc(100dvh-280px))]">
                 <TemplateComposeBody state={words} setState={setWords} brand={brand} facts={{}} values={chipValues} senderName={null} />
               </div>
             ) : (
@@ -493,6 +478,7 @@ export function BlastComposer({ blast, onSent, canSendEmail, isAdmin, designs, t
             )}
           </>
         ) : (
+          <div className="@min-[900px]/composer:[&_textarea]:h-[max(460px,calc(100dvh-280px))]">
           <HtmlSourceEditor
             value={body}
             onChange={setBody}
@@ -502,12 +488,15 @@ export function BlastComposer({ blast, onSent, canSendEmail, isAdmin, designs, t
             showFormatToggle={false}
             disabled={!canSendEmail}
           />
+          </div>
         )}
         <p className="text-xs text-muted-foreground">{saving ? "Saving…" : savedAt ? `Saved ${formatTime(savedAt, timeZone)}` : "Draft"}</p>
       </div>
 
-      <div className="flex flex-col gap-1.5">
+      <div className="flex min-w-0 flex-col gap-1.5 @min-[900px]/composer:col-start-1">
         <Label>Audience</Label>
+        {/* Long filter chips wrap inside the narrow side instead of running over the email. */}
+        <div className="min-w-0 [&_[data-testid=filter-chip]]:min-w-0 [&_[data-testid=filter-chip]]:text-left [&_[data-testid=filter-chip]]:[overflow-wrap:anywhere] [&_div:has(>[data-testid=filter-chip])]:h-auto [&_div:has(>[data-testid=filter-chip])]:min-h-7 [&_div:has(>[data-testid=filter-chip])]:max-w-full [&_div:has(>[data-testid=filter-chip])]:shrink">
         <AdvancedFilterBar
           entity="leads"
           fields={fields}
@@ -518,13 +507,14 @@ export function BlastComposer({ blast, onSent, canSendEmail, isAdmin, designs, t
           onDraftConditionChange={setDraftCondition}
           hierarchicalGroups={hierarchicalGroups}
         />
+        </div>
         {audienceCountLoading ? (
           <p className="text-xs text-muted-foreground">Counting matches…</p>
         ) : audienceCount && audienceCount.matched === 0 ? (
           <p className="text-xs font-medium text-amber-600 dark:text-amber-500">No leads match this filter.</p>
         ) : audienceCount ? (
-          <div className="flex items-center gap-2">
-            <p className="text-xs text-muted-foreground">{formatAudienceCountLine(audienceCount)}</p>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <p className="min-w-0 break-words text-xs text-muted-foreground">{formatAudienceCountLine(audienceCount)}</p>
             {audienceCount.sendable > 0 && (
               <button
                 type="button"
@@ -545,12 +535,13 @@ export function BlastComposer({ blast, onSent, canSendEmail, isAdmin, designs, t
       </div>
 
       {canSendEmail && (
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 @min-[900px]/composer:col-start-1">
           <Button onClick={openReviewAndSend} disabled={!subject.trim() || (!useDesign && !body.trim()) || previewLoading || isOverCap}>
             {previewLoading ? "Preparing…" : "Review & send"}
           </Button>
         </div>
       )}
+      </div>
 
       <RecipientsPreviewDialog open={recipientsPreviewOpen} onOpenChange={setRecipientsPreviewOpen} blastId={blast.id} audienceFilter={tree} />
 

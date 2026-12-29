@@ -10,10 +10,13 @@ import type { FormConfig } from "@/types/database";
 
 export default async function EditFormPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ tab?: string | string[] }>;
 }) {
   const { id } = await params;
+  const { tab } = await searchParams;
 
   const tenantData = await getCurrentUserTenant();
   if (!tenantData) redirect("/login");
@@ -46,6 +49,7 @@ export default async function EditFormPage({
       tenantSlug={tenantData.tenant.slug}
       industryId={tenantData.tenant.industry_id}
       smsEnabled={smsEnabled}
+      initialTab={typeof tab === "string" ? tab : undefined}
     />
   );
 }

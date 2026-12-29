@@ -7,12 +7,12 @@ import type { SmsCreditAccount, SmsCreditLedgerRow } from "../lib/types";
 import { formatDateTime } from "@/lib/date";
 
 const REASON_LABEL: Record<SmsCreditLedgerRow["reason"], string> = {
-  grant: "Grant",
-  reserve: "Reserve",
-  settle: "Settle",
-  settle_overage: "Settle (overage)",
+  grant: "Credits added",
+  reserve: "Held for a campaign",
+  settle: "Campaign finished, unused credits returned",
+  settle_overage: "Campaign used extra credits",
   refund: "Refund",
-  adjustment: "Adjustment",
+  adjustment: "Correction",
   reconcile_note: "Note",
 };
 
@@ -32,43 +32,43 @@ export function CreditLedgerTable() {
       .finally(() => setLoading(false));
   }, []);
 
-  if (loading) return <div className="py-8 text-center text-sm text-muted-foreground">Loading credits…</div>;
+  if (loading) return <div className="py-8 text-center text-sm text-muted-foreground">Loading credit history…</div>;
   if (error) return <div className="py-4 text-sm text-destructive">{error}</div>;
 
   return (
     <div className="flex flex-col gap-4">
       {account && (
-        <div className="grid grid-cols-4 gap-3">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <div className="rounded-md border p-3">
-            <p className="text-xs text-muted-foreground">Balance</p>
+            <p className="text-xs text-muted-foreground">Credits left</p>
             <p className="text-lg font-semibold tabular-nums">{account.balance}</p>
           </div>
           <div className="rounded-md border p-3">
-            <p className="text-xs text-muted-foreground">Reserved</p>
+            <p className="text-xs text-muted-foreground">Credits held</p>
             <p className="text-lg font-semibold tabular-nums">{account.reserved}</p>
           </div>
           <div className="rounded-md border p-3">
-            <p className="text-xs text-muted-foreground">Lifetime granted</p>
+            <p className="text-xs text-muted-foreground">Added in total</p>
             <p className="text-lg font-semibold tabular-nums">{account.lifetime_granted}</p>
           </div>
           <div className="rounded-md border p-3">
-            <p className="text-xs text-muted-foreground">Lifetime consumed</p>
+            <p className="text-xs text-muted-foreground">Used in total</p>
             <p className="text-lg font-semibold tabular-nums">{account.lifetime_consumed}</p>
           </div>
         </div>
       )}
 
       {ledger.length === 0 ? (
-        <p className="text-sm text-muted-foreground py-6 text-center">No ledger activity yet.</p>
+        <p className="text-sm text-muted-foreground py-6 text-center">No credit history yet.</p>
       ) : (
         <Table>
           <TableHeader>
             <TableRow>
               <TableHead>When</TableHead>
-              <TableHead>Reason</TableHead>
-              <TableHead className="text-right">Delta</TableHead>
-              <TableHead className="text-right">Balance after</TableHead>
-              <TableHead>Ref</TableHead>
+              <TableHead>What happened</TableHead>
+              <TableHead className="text-right">Change</TableHead>
+              <TableHead className="text-right">Credits left after</TableHead>
+              <TableHead>From</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -81,7 +81,7 @@ export function CreditLedgerTable() {
                   {row.delta}
                 </TableCell>
                 <TableCell className="text-right tabular-nums">{row.balance_after}</TableCell>
-                <TableCell className="text-xs text-muted-foreground">{row.ref_type ?? "—"}</TableCell>
+                <TableCell className="text-xs text-muted-foreground">{row.ref_type === "sms_blast" ? "Campaign" : (row.ref_type?.replace(/_/g, " ") ?? "—")}</TableCell>
               </TableRow>
             ))}
           </TableBody>

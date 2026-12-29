@@ -129,7 +129,7 @@ describe("POST queue next", () => {
   it("refuses when that channel is free — the user should Enroll instead (nothing queued)", async () => {
     const res = await POST(post({ sequence_id: SEQ_SMS }), ctx());
     expect(res.status).toBe(409);
-    expect(await message(res)).toMatch(/isn't in an SMS sequence/);
+    expect(await message(res)).toMatch(/isn't in an SMS message plan/);
     expect(waiting()).toHaveLength(0);
   });
 
@@ -144,7 +144,7 @@ describe("POST queue next", () => {
     state.tables.email_sequences.push({ id: "aaaaaaaa-0000-4000-8000-000000000009", status: "active", channel: "email" });
     const res = await POST(post({ sequence_id: "aaaaaaaa-0000-4000-8000-000000000009" }), ctx());
     expect(res.status).toBe(409);
-    expect(await message(res)).toMatch(/already has an email sequence waiting/);
+    expect(await message(res)).toMatch(/already has an email message plan waiting/);
     expect(waiting()).toHaveLength(1);
   });
 
@@ -154,7 +154,7 @@ describe("POST queue next", () => {
     expect(waiting()).toHaveLength(0);
   });
 
-  it("422 for an SMS sequence when the lead has no phone we can text", async () => {
+  it("422 for an SMS plan when the lead has no phone we can text", async () => {
     state.lead = { id: LEAD_ID, assigned_to: "u-me", phone: null };
     state.tables.sequence_enrollments.push({ id: "e-2", lead_id: LEAD_ID, sequence_id: "x", channel: "sms", status: "active" });
     expect((await POST(post({ sequence_id: SEQ_SMS }), ctx())).status).toBe(422);

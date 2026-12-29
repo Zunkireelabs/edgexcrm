@@ -55,7 +55,7 @@ export function RecipientsPreviewDialog({ open, onOpenChange, blastId, audienceF
       <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Preview recipients</DialogTitle>
-          <DialogDescription>Who this filter matches — the leads this blast will reach.</DialogDescription>
+          <DialogDescription>Who this filter matches — the leads this campaign will reach.</DialogDescription>
         </DialogHeader>
 
         {loading && <div className="py-8 text-center text-sm text-muted-foreground">Loading…</div>}

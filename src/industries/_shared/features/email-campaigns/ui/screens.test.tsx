@@ -3,6 +3,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, cleanup, fireEvent, act } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
+import { toast } from "sonner";
+import { pickDay } from "../../outreach/ui/test-pick-day";
 import type { EmailBlastRow } from "../lib/types";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
@@ -75,6 +77,20 @@ describe("composer", () => {
   });
 });
 
+describe("a campaign that is not ready", () => {
+  it("says what is missing and keeps the review window closed", async () => {
+    const base = global.fetch;
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) =>
+      url.endsWith("/preview")
+        ? { ok: false, status: 422, json: async () => ({ error: { code: "VALIDATION_ERROR", message: "Validation failed", details: { design: ["Write your message first."] } } }) }
+        : base(url, init)));
+    composer(blast({ body_template: " " }));
+    fireEvent.click(screen.getByRole("button", { name: "Review & send" }));
+    await vi.waitFor(() => expect(toast.error).toHaveBeenCalledWith("Write your message first."));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
 describe("review and send", () => {
   it("schedules the picked company time, and only after the count is typed", () => {
     const onConfirm = vi.fn();
@@ -86,7 +102,7 @@ describe("review and send", () => {
     expect(screen.getByRole("button", { name: "Send now" })).toBeDisabled();
     fireEvent.click(screen.getByRole("radio", { name: "Send later" }));
     expect(screen.getByText("Nepal Time")).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("Send on — date"), { target: { value: "2030-01-04" } });
+    pickDay("Send on", "January 4, 2030");
     fireEvent.change(screen.getByLabelText(/Type/), { target: { value: "3" } });
     fireEvent.click(screen.getByRole("button", { name: "Schedule for Jan 4, 2030, 9:00 AM" }));
     expect(onConfirm).toHaveBeenCalledWith("2030-01-04T09:00");
@@ -107,7 +123,7 @@ describe("after scheduling", () => {
     expect(await screen.findByText("Nepal Time · about 3 people · scheduled by Sam")).toBeInTheDocument();
     for (const name of ["Change time", "Cancel and edit"]) expect(screen.getByRole("button", { name })).toBeInTheDocument();
     expect(screen.queryByText("Recipients")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Cancel blast" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Cancel campaign" })).toBeNull();
   });
 
   it("says who it goes to in words, and All leads for an empty filter", async () => {

@@ -3494,7 +3494,7 @@ export function LeadsTable({
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded transition-colors"
               >
                 <GitBranchIcon className="h-4 w-4" />
-                Enroll in sequence
+                Add to a message plan
               </button>
             )}
             {(isAdmin || isTeamScoped) && teamMembers.length > 0 && (

@@ -83,7 +83,7 @@ export async function GET(_request: NextRequest, { params }: Props) {
     .select("id, sequence_id, lead_id, assigned_to, status, current_step_order")
     .eq("id", id)
     .maybeSingle();
-  if (!enrollment) return apiNotFound("Enrollment");
+  if (!enrollment) return apiNotFound("Person in this plan");
   const enrollmentRow = enrollment as unknown as EnrollmentRow;
 
   // Owner/admin see any enrollment; everyone else (incl. counselors via
@@ -91,7 +91,7 @@ export async function GET(_request: NextRequest, { params }: Props) {
   // drafts/enrollments list routes.
   const isAdminTier = auth.role === "owner" || auth.role === "admin";
   if ((!isAdminTier || shouldRestrictToSelf(auth.permissions)) && enrollmentRow.assigned_to !== auth.userId) {
-    return apiNotFound("Enrollment");
+    return apiNotFound("Person in this plan");
   }
 
   const [{ data: sequence }, { data: steps }, { data: drafts }, { data: lead }, { data: tenant }] = await Promise.all([
@@ -116,7 +116,7 @@ export async function GET(_request: NextRequest, { params }: Props) {
 
   if (!sequence) {
     log.error({ enrollmentId: id, sequenceId: enrollmentRow.sequence_id }, "Enrollment references a missing sequence");
-    return apiNotFound("Sequence");
+    return apiNotFound("Message plan");
   }
   const sequenceRow = sequence as unknown as { id: string; name: string; auto_send: boolean; channel?: string | null };
   const isSms = sequenceRow.channel === "sms";

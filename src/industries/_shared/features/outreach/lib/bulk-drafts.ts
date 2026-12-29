@@ -2,7 +2,8 @@ import { isOutreachChannel, type OutreachChannel } from "./channel";
 import { toProviderRecipient } from "@/lib/sms/phone";
 import type { AuthContext } from "@/lib/api/auth";
 import type { ScopedClient } from "@/lib/supabase/scoped";
-import { buildDraftsQuery, cleanUuid } from "./draft-scope";
+import { buildDraftsQuery, cleanUuid, isNeedsGroup, type NeedsGroup } from "./draft-scope";
+import { draftParts } from "./draft-groups";
 import { BULK_DRAFT_MAX, SKIP_BATCH, BULK_DRAFT_CONFIRM_FROM } from "./bulk-draft-constants";
 
 // Bulk actions on drafts in Outreach -> Today (Phase 6): Send now / Schedule / Skip for many drafts at once.
@@ -27,7 +28,7 @@ export type BulkDraftAction = "send" | "schedule" | "skip";
 
 export type BulkDraftSelection =
   | { mode: "ids"; ids: string[] }
-  | { mode: "all"; due: "today" | "all"; assignedTo: string | null; channel?: OutreachChannel };
+  | { mode: "all"; due: "today" | "all"; assignedTo: string | null; channel?: OutreachChannel; needs?: NeedsGroup };
 
 export interface ParsedBulkDraftBody {
   action: BulkDraftAction;
@@ -51,16 +52,20 @@ export function parseBulkDraftBody(
   if (sel?.mode === "ids") {
     const ids = sel.ids;
     if (!Array.isArray(ids) || ids.length === 0 || !ids.every((i) => typeof i === "string" && UUID_RE.test(i))) {
-      return { ok: false, status: 422, code: "VALIDATION", message: "selection.ids must be a non-empty list of ids", errors: { selection: ["Pick at least one draft."] } };
+      return { ok: false, status: 422, code: "VALIDATION", message: "selection.ids must be a non-empty list of ids", errors: { selection: ["Pick at least one message."] } };
     }
     if (ids.length > BULK_DRAFT_MAX) {
-      return { ok: false, status: 422, code: "VALIDATION", message: "too many drafts", errors: { selection: [`At most ${BULK_DRAFT_MAX} drafts at a time.`] } };
+      return { ok: false, status: 422, code: "VALIDATION", message: "too many drafts", errors: { selection: [`At most ${BULK_DRAFT_MAX} messages at a time.`] } };
     }
     selection = { mode: "ids", ids: [...new Set(ids as string[])] };
   } else if (sel?.mode === "all") {
-    selection = { mode: "all", due: sel.due === "today" ? "today" : "all", assignedTo: cleanUuid(typeof sel.assigned_to === "string" ? sel.assigned_to : null), ...(isOutreachChannel(sel.channel) ? { channel: sel.channel } : {}) };
+    // a group we cannot apply must never widen into "every draft"
+    if (sel.needs !== undefined && !(isNeedsGroup(sel.needs) && isOutreachChannel(sel.channel))) {
+      return { ok: false, status: 422, code: "VALIDATION", message: "selection.needs must be you, edgex or failed, with a channel", errors: { selection: ["Choose which messages."] } };
+    }
+    selection = { mode: "all", due: sel.due === "today" ? "today" : "all", assignedTo: cleanUuid(typeof sel.assigned_to === "string" ? sel.assigned_to : null), ...(isOutreachChannel(sel.channel) ? { channel: sel.channel } : {}), ...(isNeedsGroup(sel.needs) ? { needs: sel.needs } : {}) };
   } else {
-    return { ok: false, status: 422, code: "VALIDATION", message: 'selection.mode must be "ids" or "all"', errors: { selection: ['Choose drafts: mode must be "ids" or "all".'] } };
+    return { ok: false, status: 422, code: "VALIDATION", message: 'selection.mode must be "ids" or "all"', errors: { selection: ['Choose messages: mode must be "ids" or "all".'] } };
   }
 
   let sendAt: Date | null = null;
@@ -126,17 +131,20 @@ export async function resolveEligibleDrafts(
     }
     matched = found.length;
   } else {
-    const filters = { due: selection.due, assignedTo: selection.assignedTo, channel: selection.channel } as const;
-    const { count } = await buildDraftsQuery(db, auth, filters, ELIGIBLE_SELECT, { count: "exact", head: true });
-    matched = count ?? 0;
-    for (let from = 0; from < Math.min(matched, opts.limit + 1); from += PAGE) {
-      const { data, error } = await buildDraftsQuery(db, auth, filters, ELIGIBLE_SELECT)
-        .order("due_at", { ascending: true })
-        .order("id", { ascending: true })
-        .range(from, from + PAGE - 1);
-      if (error) throw new Error(`bulk drafts: ${error.message}`);
-      found.push(...((data ?? []) as unknown as EligibleDraft[]));
-      if ((data ?? []).length < PAGE) break;
+    const parts = selection.needs ? await draftParts(db, auth, selection.channel!, selection.needs) : [undefined];
+    for (const part of parts) {
+      const filters = { due: selection.due, assignedTo: selection.assignedTo, channel: selection.channel, part };
+      const { count } = await buildDraftsQuery(db, auth, filters, ELIGIBLE_SELECT, { count: "exact", head: true });
+      matched += count ?? 0;
+      for (let from = 0; from < (count ?? 0) && found.length <= opts.limit; from += PAGE) {
+        const { data, error } = await buildDraftsQuery(db, auth, filters, ELIGIBLE_SELECT)
+          .order("due_at", { ascending: true })
+          .order("id", { ascending: true })
+          .range(from, from + PAGE - 1);
+        if (error) throw new Error(`bulk drafts: ${error.message}`);
+        found.push(...((data ?? []) as unknown as EligibleDraft[]));
+        if ((data ?? []).length < PAGE) break;
+      }
     }
   }
 

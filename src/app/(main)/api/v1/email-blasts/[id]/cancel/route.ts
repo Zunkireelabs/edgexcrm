@@ -31,11 +31,11 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
   const { id } = await params;
 
   const { data: blast, error: fetchError } = await db.from("email_blasts").select("id, status").eq("id", id).maybeSingle();
-  if (fetchError || !blast) return apiNotFound("Email blast");
+  if (fetchError || !blast) return apiNotFound("Email campaign");
   const blastRow = blast as unknown as BlastRow;
 
   if (!CANCELLABLE_STATUSES.has(blastRow.status)) {
-    return apiConflict(`Blast is "${blastRow.status}" — only queued/sending/throttled blasts can be cancelled`);
+    return apiConflict(`Campaign is "${blastRow.status}" — only queued/sending/throttled campaigns can be cancelled`);
   }
 
   const { error: messagesError } = await db
@@ -57,7 +57,7 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
     .single();
   if (updateError) {
     log.error({ err: updateError, blastId: id }, "Failed to mark blast cancelled");
-    return apiServiceUnavailable("Failed to cancel blast");
+    return apiServiceUnavailable("Failed to cancel campaign");
   }
 
   return apiSuccess(updated);

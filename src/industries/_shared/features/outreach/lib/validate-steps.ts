@@ -31,9 +31,9 @@ export function validateSequenceSteps(steps: unknown, channel: OutreachChannel =
       return "delay_days must be a non-negative integer";
     }
     if (channel === "sms") {
-      if (s.subject_template?.trim()) return "SMS steps have no subject";
+      if (s.subject_template?.trim()) return "SMS messages have no subject";
       // An empty text would go out as just the sender name and the opt-out link.
-      if (!(s.body_template ?? "").trim()) return "Every SMS step needs a message";
+      if (!(s.body_template ?? "").trim()) return "Every SMS message needs text";
       if ((s.body_template ?? "").length > SMS_BODY_TEMPLATE_MAX) {
         return `SMS message must be ${SMS_BODY_TEMPLATE_MAX} characters or fewer`;
       }

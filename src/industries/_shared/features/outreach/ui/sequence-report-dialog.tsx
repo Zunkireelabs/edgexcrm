@@ -66,7 +66,7 @@ export function SequenceReportDialog({ sequence, onClose }: SequenceReportDialog
       <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Report — {sequence?.name}</DialogTitle>
-          <DialogDescription>Counts across every lead that has been in this sequence.</DialogDescription>
+          <DialogDescription>Counts across every lead that has been in this message plan.</DialogDescription>
         </DialogHeader>
 
         {loading && (
@@ -83,7 +83,7 @@ export function SequenceReportDialog({ sequence, onClose }: SequenceReportDialog
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
                 <Stat label="In total" value={report.enrollments.total} />
                 <Stat label="Running" value={report.enrollments.running} />
-                <Stat label="Paused" value={report.enrollments.paused} hint={report.enrollments.pausedByStopAll > 0 ? `${report.enrollments.pausedByStopAll.toLocaleString()} by Pause all` : null} />
+                <Stat label="Paused" value={report.enrollments.paused} hint={report.enrollments.pausedByStopAll > 0 ? `${report.enrollments.pausedByStopAll.toLocaleString()} by Pause everyone` : null} />
                 <Stat label="Completed" value={report.enrollments.completed} />
                 <Stat label="Ended early" value={report.enrollments.ended} />
               </div>
@@ -93,7 +93,7 @@ export function SequenceReportDialog({ sequence, onClose }: SequenceReportDialog
                   <Stat
                     label="Replied"
                     value={report.enrollments.replied}
-                    hint={report.sequence.on_reply === "continue" ? "Not tracked: this sequence keeps sending after a reply" : pctText(report.rates.repliedPct)}
+                    hint={report.sequence.on_reply === "continue" ? "Not tracked: this plan keeps sending after a reply" : pctText(report.rates.repliedPct)}
                   />
                 )}
                 <Stat label={isSms ? "Do not contact (opted out)" : "Do not contact (unsubscribed / bounced)"} value={report.enrollments.doNotContact} />
@@ -116,11 +116,11 @@ export function SequenceReportDialog({ sequence, onClose }: SequenceReportDialog
 
             {report.steps.length > 0 && (
               <section className="space-y-2">
-                <h3 className="text-sm font-medium">{isSms ? "Texts" : "Emails"} sent at each step</h3>
+                <h3 className="text-sm font-medium">{isSms ? "Texts" : "Emails"} sent at each message</h3>
                 <ul className="space-y-1.5">
                   {report.steps.map((s) => (
                     <li key={s.stepOrder} className="flex items-center gap-3 text-sm">
-                      <span className="w-14 shrink-0 text-muted-foreground">Step {s.stepOrder}</span>
+                      <span className="w-14 shrink-0 text-muted-foreground">Msg {s.stepOrder}</span>
                       <div className="h-2 flex-1 overflow-hidden rounded bg-muted">
                         <div className="h-full bg-primary" style={{ width: `${Math.round((s.sent / maxStep) * 100)}%` }} />
                       </div>

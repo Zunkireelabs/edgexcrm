@@ -146,12 +146,12 @@ export function CadenceTimeline({
   };
 
   if (loading && !data) {
-    return <p className="text-xs text-muted-foreground px-1 py-2">Loading cadence...</p>;
+    return <p className="text-xs text-muted-foreground px-1 py-2">Loading messages...</p>;
   }
   if (!data || data.timeline.length === 0) return null;
 
   return (
-    <div className="rounded-lg border divide-y" role="list" aria-label={`${sequenceName} cadence timeline`}>
+    <div className="rounded-lg border divide-y" role="list" aria-label={`${sequenceName} messages`}>
       {data.timeline.map((item) => {
         const isSent = item.state === "sent";
         const isSkipped = item.state === "skipped";
@@ -191,7 +191,7 @@ export function CadenceTimeline({
             </div>
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
-                <span className="text-xs font-medium text-muted-foreground shrink-0">Step {item.step_order}</span>
+                <span className="text-xs font-medium text-muted-foreground shrink-0">Message {item.step_order}</span>
                 <span className={`text-sm truncate ${isSkipped ? "line-through text-muted-foreground" : ""}`}>
                   {item.subject || (isSms ? "(empty message)" : "(no subject)")}
                 </span>
@@ -210,7 +210,7 @@ export function CadenceTimeline({
               role="listitem"
               onClick={() => openDue(item)}
               className="w-full flex items-center gap-3 px-3 py-2.5 min-h-11 text-left bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/30 dark:hover:bg-amber-950/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              aria-label={`Step ${item.step_order} due now — open to review and send`}
+              aria-label={`Message ${item.step_order} due now — open to review and send`}
             >
               {rowInner}
             </button>
@@ -225,7 +225,7 @@ export function CadenceTimeline({
             className={`flex items-center gap-3 px-3 py-2.5 min-h-11 ${
               isProjected || isScheduled || isSkipped ? "opacity-70" : ""
             }`}
-            aria-label={`Step ${item.step_order} — ${statusLabel}`}
+            aria-label={`Message ${item.step_order} — ${statusLabel}`}
           >
             {rowInner}
           </div>

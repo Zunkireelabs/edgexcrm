@@ -16,8 +16,57 @@ const MAX_RECIPIENTS_PER_CALL = 100;
 
 interface BlastRow {
   id: string;
-  scheduled_for: string | null;
+  status: string;
   reserved_credits: number | null;
+  started_at: string | null;
+}
+
+const sameInstant = (a: string | null, b: string) => !!a && Date.parse(a) === Date.parse(b);
+
+/**
+ * scheduled -> queued, only for the time this event was sent for. `runStamp` (the event's own timestamp) is stored in
+ * started_at, so a retry of the same run carries on and any other run does not.
+ */
+export async function claimScheduled(tenantId: string, blastId: string, scheduledFor: string, runStamp: string): Promise<boolean> {
+  const db = await scopedClientForTenant(tenantId);
+  const { data: claimed, error } = await db
+    .from("sms_blasts")
+    .update({ status: "queued", started_at: runStamp })
+    .eq("id", blastId)
+    .eq("status", "scheduled")
+    .eq("scheduled_for", scheduledFor)
+    .is("deleted_at", null)
+    .select("id")
+    .maybeSingle();
+  if (error) throw new Error(`claimScheduled: ${error.message}`);
+  if (claimed) return true;
+
+  const { data, error: readError } = await db.from("sms_blasts").select("status, scheduled_for, started_at").eq("id", blastId).maybeSingle();
+  if (readError) throw new Error(`claimScheduled: ${readError.message}`);
+  const row = data as unknown as { status: string; scheduled_for: string | null; started_at: string | null } | null;
+  return !!row && (row.status === "queued" || row.status === "sending") && sameInstant(row.started_at, runStamp) && sameInstant(row.scheduled_for, scheduledFor);
+}
+
+/**
+ * queued -> sending, just before the first batch, so /cancel knows a batch may be in flight and leaves the settle to
+ * finalize. True also for a retry ('sending') and for a cancel that got there first ('cancelled': no batch will load,
+ * and finalize settles, which is a no-op if /cancel already did).
+ */
+export async function claimSending(tenantId: string, blastId: string, stamp?: string): Promise<boolean> {
+  const db = await scopedClientForTenant(tenantId);
+  let claim = db.from("sms_blasts").update({ status: "sending" }).eq("id", blastId).eq("status", "queued");
+  if (stamp) claim = claim.eq("started_at", stamp);
+  const { data: claimed, error } = await claim.select("id").maybeSingle();
+  if (error) throw new Error(`claimSending: ${error.message}`);
+  if (claimed) return true;
+
+  const { data, error: readError } = await db.from("sms_blasts").select("status, started_at").eq("id", blastId).maybeSingle();
+  if (readError) throw new Error(`claimSending: ${readError.message}`);
+  const row = data as unknown as { status: string; started_at: string | null } | null;
+  // Another attempt's campaign is not ours, whatever state it is in.
+  if (stamp && !sameInstant(row?.started_at ?? null, stamp)) return false;
+  const status = row?.status;
+  return status === "sending" || status === "cancelled";
 }
 
 interface QueuedIdRow {
@@ -28,15 +77,21 @@ interface MessageStatusRow {
   status: string;
 }
 
-async function loadBatchIds(tenantId: string, blastId: string): Promise<string[]> {
+export async function loadBatchIds(tenantId: string, blastId: string): Promise<string[]> {
   const db = await scopedClientForTenant(tenantId);
-  const { data } = await db
+  // Nothing goes out for a cancelled campaign, even if its rows were not marked.
+  const { data: blast, error: blastError } = await db.from("sms_blasts").select("status").eq("id", blastId).maybeSingle();
+  if (blastError) throw new Error(`loadBatchIds: ${blastError.message}`);
+  if ((blast as { status?: string } | null)?.status === "cancelled") return [];
+  const { data, error } = await db
     .from("sms_messages")
     .select("id")
     .eq("blast_id", blastId)
     .in("status", ["queued", "deferred"])
     .order("created_at", { ascending: true })
     .limit(MAX_RECIPIENTS_PER_CALL);
+  // An empty list means "no one left" and finalizes, so a failed read must never look like one.
+  if (error) throw new Error(`loadBatchIds: ${error.message}`);
   return ((data ?? []) as unknown as QueuedIdRow[]).map((r) => r.id);
 }
 
@@ -73,13 +128,16 @@ export async function finalizeBlast(
 ): Promise<{ finalStatus: string; sent: number; failed: number; cancelled: number; suppressed: number }> {
   const db = await scopedClientForTenant(tenantId);
 
-  const { data: currentBlast } = await db.from("sms_blasts").select("status").eq("id", blastId).maybeSingle();
+  // Every read and write that decides the status throws on an error, so the step retries (the settle is idempotent).
+  const { data: currentBlast, error: currentError } = await db.from("sms_blasts").select("status").eq("id", blastId).maybeSingle();
+  if (currentError) throw new Error(`finalizeBlast: ${currentError.message}`);
   const wasCancelled = (currentBlast as unknown as BlastStatusRow | null)?.status === "cancelled";
 
   // /cancel already did this cleanup for a user-cancelled blast; only needed
   // here for the insufficient_balance/invalid_token stop paths.
   if (!wasCancelled) {
-    await db.from("sms_messages").update({ status: "cancelled" }).eq("blast_id", blastId).in("status", ["queued", "deferred"]);
+    const { error } = await db.from("sms_messages").update({ status: "cancelled" }).eq("blast_id", blastId).in("status", ["queued", "deferred"]);
+    if (error) throw new Error(`finalizeBlast: ${error.message}`);
   }
 
   const { error: settleError } = await db.rpc("sms_credits_settle", {
@@ -124,17 +182,23 @@ export async function finalizeBlast(
     finalStatus = "partially_failed";
   }
 
-  await db
-    .from("sms_blasts")
-    .update({
-      status: finalStatus,
-      actual_credits: actualCredits,
-      recipients_sent: sent,
-      recipients_failed: failed,
-      recipients_suppressed: suppressed,
-      completed_at: new Date().toISOString(),
-    })
-    .eq("id", blastId);
+  const totals = {
+    actual_credits: actualCredits,
+    recipients_sent: sent,
+    recipients_failed: failed,
+    recipients_suppressed: suppressed,
+    completed_at: new Date().toISOString(),
+  };
+  // A cancel that landed since the read above must not be overwritten.
+  if (!wasCancelled) {
+    const { data: written, error } = await db.from("sms_blasts").update({ status: finalStatus, ...totals }).eq("id", blastId).neq("status", "cancelled").select("id");
+    if (error) throw new Error(`finalizeBlast: ${error.message}`);
+    if (!((written ?? []) as unknown[]).length) finalStatus = "cancelled";
+  }
+  if (finalStatus === "cancelled") {
+    const { error } = await db.from("sms_blasts").update({ status: "cancelled", ...totals }).eq("id", blastId);
+    if (error) throw new Error(`finalizeBlast: ${error.message}`);
+  }
 
   return { finalStatus, sent, failed, cancelled, suppressed };
 }
@@ -147,22 +211,26 @@ export const smsBlastSend = inngest.createFunction(
     concurrency: [{ key: "event.data.tenantId", limit: 1 }],
   },
   async ({ event, step }) => {
-    const { tenantId, blastId } = event.data as { tenantId: string; blastId: string };
+    const { tenantId, blastId, scheduledFor, stamp: sentStamp } = event.data as { tenantId: string; blastId: string; scheduledFor?: string; stamp?: string };
+    // Which attempt this run belongs to; it must match the campaign's started_at. Events sent before this had none.
+    const stamp = scheduledFor ? new Date(event.ts ?? 0).toISOString() : sentStamp;
+
+    // A scheduled campaign: only the run that claims it for this exact time touches anything.
+    if (scheduledFor) {
+      const claimed = await step.run("claim-scheduled", () => claimScheduled(tenantId, blastId, scheduledFor, stamp!));
+      if (!claimed) return { skipped: true, reason: "not claimed" };
+    }
 
     const blast = await step.run("load-blast", async () => {
       const db = await scopedClientForTenant(tenantId);
-      const { data } = await db.from("sms_blasts").select("id, scheduled_for, reserved_credits").eq("id", blastId).maybeSingle();
+      const { data, error } = await db.from("sms_blasts").select("id, status, reserved_credits, started_at").eq("id", blastId).maybeSingle();
+      if (error) throw new Error(`load-blast: ${error.message}`);
       return (data as unknown as BlastRow | null) ?? null;
     });
     if (!blast) return { skipped: true, reason: "blast not found" };
 
-    // Scheduled send: park the whole run until the requested time.
-    if (blast.scheduled_for) {
-      const when = new Date(blast.scheduled_for);
-      if (when.getTime() > Date.now()) {
-        await step.sleepUntil("wait-for-scheduled-time", when);
-      }
-    }
+    if (blast.status === "draft" || blast.status === "scheduled") return { skipped: true, reason: `campaign is ${blast.status}` };
+    if (stamp && !sameInstant(blast.started_at, stamp)) return { skipped: true, reason: "an earlier attempt's event" };
 
     // Quiet hours: resolveSendWindow is pure (Phase 2) — this is where 3A
     // wires it. Not allowed right now -> defer every queued row and sleep
@@ -189,6 +257,8 @@ export const smsBlastSend = inngest.createFunction(
         await db.from("sms_messages").update({ status: "queued" }).eq("blast_id", blastId).eq("status", "deferred");
       });
     }
+
+    if (!(await step.run("claim-sending", () => claimSending(tenantId, blastId, stamp)))) return { skipped: true, reason: "not ours to send" };
 
     let totalActualCredits = 0;
     let stopReason: "invalid_token" | "insufficient_balance" | null = null;
@@ -244,8 +314,8 @@ export const smsBlastSend = inngest.createFunction(
               tenantId,
               userId,
               type: "sms_credits_low",
-              title: "SMS blast stopped — insufficient credits",
-              message: `Blast ${blastId} stopped mid-send: the tenant's SMS credit balance ran out. Remaining recipients were cancelled.`,
+              title: "SMS campaign stopped: not enough credits",
+              message: "An SMS campaign stopped partway because the SMS credits ran out. The remaining people did not get it.",
               link: `/sms/${blastId}`,
             })
           )

@@ -21,14 +21,14 @@ export function blastNotReady(
   blast: { subject_template: string; body_template: string; design?: TemplateWords | null }
 ): Response | null {
   if (!blast.subject_template.trim() || (!blast.design && !blast.body_template.trim())) {
-    return apiValidationError({ body: ["Blast subject and body must not be empty before sending"] });
+    return apiValidationError({ body: ["Campaign subject and body must not be empty before sending"] });
   }
   const problem = blast.design ? designProblem(blast.subject_template, blast.design) : null;
   if (problem) return apiValidationError({ design: [problem] });
   if (!hasFullLeadAccess(auth)) {
     return apiError(
       "RESTRICTED_SENDER_SCOPE",
-      "Only a sender with full (unrestricted) lead access can send a blast — this account's lead visibility is scoped.",
+      "Only a sender with full (unrestricted) lead access can send a campaign — this account's lead visibility is scoped.",
       422
     );
   }

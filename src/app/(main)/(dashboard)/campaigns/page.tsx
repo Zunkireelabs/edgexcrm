@@ -14,7 +14,7 @@ export default async function CampaignsRoute() {
 
   return (
     <PageContainer>
-      <PageTitle description="Prediction leaderboards and engagement campaigns.">Campaigns</PageTitle>
+      <PageTitle description="Prediction games and their leaderboards.">Contests</PageTitle>
       <CampaignsList />
     </PageContainer>
   );

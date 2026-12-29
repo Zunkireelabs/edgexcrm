@@ -166,7 +166,7 @@ export function SendConfirmDialog({ open, onOpenChange, preview, sending, error,
                       This audience ({preview.audience.sendable}) exceeds today&apos;s remaining send capacity (
                       {preview.cap.remaining} of {preview.cap.dailyCap}/day, {preview.cap.sentToday} already sent today).
                       The first {preview.cap.remaining} will send now; the remaining {preview.cap.overCapBy} will send
-                      automatically once the cap resets, shown as &ldquo;Throttled&rdquo; on the blast until it completes.
+                      automatically once the cap resets, shown as &ldquo;Throttled&rdquo; on the campaign until it completes.
                     </span>
                   </div>
                 )}

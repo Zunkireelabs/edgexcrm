@@ -37,10 +37,10 @@ export function BlastWorkspace({ blastId, canSendSms, sandboxed, isAdmin }: Blas
     <div className="flex flex-col gap-4">
       <Link href="/sms" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground w-fit">
         <ArrowLeftIcon className="h-3.5 w-3.5" />
-        All blasts
+        All campaigns
       </Link>
 
-      {loading && <div className="py-12 text-center text-sm text-muted-foreground">Loading blast…</div>}
+      {loading && <div className="py-12 text-center text-sm text-muted-foreground">Loading campaign…</div>}
       {error && <div className="py-4 text-sm text-destructive">{error}</div>}
 
       {blast && !loading && (

@@ -75,16 +75,16 @@ export async function POST(request: NextRequest) {
   }
 
   if (found.eligible.length === 0) {
-    return apiError("NOTHING_TO_DO", "None of these drafts can be used — they may be sent already, not yours, paused, or missing a subject, email or phone number.", 422);
+    return apiError("NOTHING_TO_DO", "None of these messages can be used — they may be sent already, not yours, paused, or missing a subject, email or phone number.", 422);
   }
   if (sending && found.truncated) {
-    return apiError("TOO_MANY", `That is more than ${BULK_DRAFT_MAX.toLocaleString()} drafts — narrow it (for example "Show due today") and run it again.`, 422);
+    return apiError("TOO_MANY", `That is more than ${BULK_DRAFT_MAX.toLocaleString()} messages — narrow it (for example "Show only what is due") and run it again.`, 422);
   }
 
   // The size of the whole job decides whether it needs an explicit confirmation (skip runs in batches, so use the total).
   const jobSize = sending ? found.eligible.length : found.matched;
   if (jobSize >= BULK_DRAFT_CONFIRM_FROM && !confirm) {
-    return apiValidationError({ confirm: [`Acting on ${BULK_DRAFT_CONFIRM_FROM} or more drafts needs an explicit confirmation.`] });
+    return apiValidationError({ confirm: [`Acting on ${BULK_DRAFT_CONFIRM_FROM} or more messages needs an explicit confirmation.`] });
   }
 
   const ids = found.eligible.map((d) => d.id);

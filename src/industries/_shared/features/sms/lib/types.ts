@@ -86,7 +86,7 @@ export interface SmsPreviewResponse {
     overheadChars: number;
     personalized: boolean;
   };
-  cost: { totalCredits: number; balance: number; balanceAfter: number; sufficient: boolean; shortfall: number };
+  cost: { totalCredits: number; balance: number; balanceAfter: number; sufficient: boolean; shortfall: number; held?: number };
   timing: { willSendAt: string; deferredByQuietHours: boolean; localTimeLabel: string };
   samples: string[];
 }
@@ -151,4 +151,6 @@ export interface SmsSettings {
   optout_footer: string | null;
   max_recipients_per_blast: number;
   low_credit_threshold: number;
+  /** Sent by GET /sms/settings: the zone times are picked and shown in (`timezone`, else the company's). */
+  resolved_timezone?: string;
 }

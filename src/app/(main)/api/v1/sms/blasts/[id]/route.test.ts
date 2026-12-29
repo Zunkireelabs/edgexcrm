@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { fakeTables } from "@/lib/sms/test-fake-db";
 import type { NextRequest } from "next/server";
 import type { AuthContext } from "@/lib/api/auth";
 
@@ -18,42 +19,19 @@ function fakeReq(): NextRequest {
 }
 
 function fakeDb(opts: { blastStatus?: string; messageCount?: number }) {
-  const calls = { blastHardDeleted: false, blastSoftDeletedAt: null as string | null };
-  const blastRow = opts.blastStatus ? { id: "blast-1", status: opts.blastStatus, deleted_at: null } : null;
-
-  const db = {
-    from(table: string) {
-      if (table === "sms_blasts") {
-        return {
-          select: () => ({
-            eq: () => ({ is: () => ({ maybeSingle: () => Promise.resolve({ data: blastRow, error: null }) }) }),
-          }),
-          update: (patch: Record<string, unknown>) => ({
-            eq: () => ({
-              select: () => ({
-                single: () => {
-                  calls.blastSoftDeletedAt = (patch.deleted_at as string) ?? null;
-                  return Promise.resolve({ data: { ...blastRow, ...patch }, error: null });
-                },
-              }),
-            }),
-          }),
-          delete: () => ({
-            eq: () => {
-              calls.blastHardDeleted = true;
-              return Promise.resolve({ error: null });
-            },
-          }),
-        };
-      }
-      if (table === "sms_messages") {
-        return { select: () => ({ eq: () => Promise.resolve({ count: opts.messageCount ?? 0, error: null }) }) };
-      }
-      throw new Error(`unexpected table: ${table}`);
+  const fake = fakeTables({
+    sms_blasts: opts.blastStatus ? [{ id: "blast-1", status: opts.blastStatus, started_at: null, deleted_at: null }] : [],
+    sms_messages: Array.from({ length: opts.messageCount ?? 0 }, () => ({ blast_id: "blast-1" })),
+  });
+  const calls = {
+    get blastHardDeleted() {
+      return !!opts.blastStatus && fake.tables.sms_blasts.length === 0;
+    },
+    get blastSoftDeletedAt() {
+      return (fake.tables.sms_blasts[0]?.deleted_at as string | null) ?? null;
     },
   };
-
-  return { db, calls };
+  return { db: fake.db, calls };
 }
 
 describe("DELETE /api/v1/sms/blasts/[id]", () => {
@@ -98,6 +76,16 @@ describe("DELETE /api/v1/sms/blasts/[id]", () => {
     const res = await DELETE(fakeReq(), { params });
     expect(res.status).toBe(409);
     expect(fake.calls.blastHardDeleted).toBe(false);
+  });
+
+  it("409s a scheduled blast — it holds credits, so it has to be cancelled first", async () => {
+    const fake = fakeDb({ blastStatus: "scheduled", messageCount: 5 });
+    requireSmsAccessMock.mockResolvedValue({ ok: true, auth: AUTH, db: fake.db });
+    const { DELETE } = await import("./route");
+
+    const res = await DELETE(fakeReq(), { params });
+    expect(res.status).toBe(409);
+    expect(fake.calls.blastSoftDeletedAt).toBeNull();
   });
 
   it("404s when the blast does not exist", async () => {

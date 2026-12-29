@@ -105,6 +105,19 @@ export function BlastDetail({ blast, canSendEmail, onRefresh, designs, timeZone 
     }
   }
 
+  /** Back to draft (the page then shows the composer). Only offered when nobody got it. */
+  async function reopen() {
+    setBusy(true);
+    try {
+      await emailBlastSend(`/api/v1/email-blasts/${blast.id}/reopen`, "POST");
+    } catch (e) {
+      toast.error(e instanceof EmailBlastApiError ? e.message : "Couldn't open the campaign. Try again.");
+    } finally {
+      setBusy(false);
+      onRefresh();
+    }
+  }
+
   const loadRecipients = useCallback(
     async (page: number) => {
       setRecipientsLoading(true);
@@ -149,10 +162,10 @@ export function BlastDetail({ blast, canSendEmail, onRefresh, designs, timeZone 
     setCancelling(true);
     try {
       await emailBlastSend(`/api/v1/email-blasts/${blast.id}/cancel`, "POST");
-      toast.success("Blast canceled.");
+      toast.success("Campaign canceled.");
       onRefresh();
     } catch (e) {
-      toast.error(e instanceof EmailBlastApiError ? e.message : "Couldn't cancel blast. Try again.");
+      toast.error(e instanceof EmailBlastApiError ? e.message : "Couldn't cancel campaign. Try again.");
     } finally {
       setCancelling(false);
     }
@@ -183,7 +196,7 @@ export function BlastDetail({ blast, canSendEmail, onRefresh, designs, timeZone 
         </div>
         {canSendEmail && CANCELLABLE_STATUSES.has(blast.status) && (
           <Button variant="destructive" onClick={handleCancel} disabled={cancelling}>
-            {cancelling ? "Cancelling…" : "Cancel blast"}
+            {cancelling ? "Cancelling…" : "Cancel campaign"}
           </Button>
         )}
       </div>
@@ -231,7 +244,12 @@ export function BlastDetail({ blast, canSendEmail, onRefresh, designs, timeZone 
 
       {notSent && (
         <div className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
-          {blast.failure_reason ?? "This campaign was not sent."}
+          <p>{blast.failure_reason ?? "This campaign was not sent."}</p>
+          {canSendEmail && (
+            <Button variant="outline" size="sm" className="mt-2 text-foreground" disabled={busy} onClick={reopen}>
+              Edit and try again
+            </Button>
+          )}
         </div>
       )}
 
@@ -293,7 +311,7 @@ export function BlastDetail({ blast, canSendEmail, onRefresh, designs, timeZone 
         {recipientsLoading && recipients.length === 0 ? (
           <p className="text-sm text-muted-foreground py-6 text-center">Loading recipients…</p>
         ) : recipients.length === 0 ? (
-          <p className="text-sm text-muted-foreground py-6 text-center">No recipients materialized for this blast yet.</p>
+          <p className="text-sm text-muted-foreground py-6 text-center">No recipients yet.</p>
         ) : (
           <Table look="v2">
             <TableHeader>

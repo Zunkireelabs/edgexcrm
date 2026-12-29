@@ -120,7 +120,7 @@ itself and is not touched by this.
 
 ## Background timers — runner health (added 2026-10, Outreach Phase 4)
 
-The email-blast, scheduled-send, bulk-enroll (and, from Phase 4b, auto-send) workers are **in-process timers** started
+The email-blast, SMS scheduled-send, scheduled-send, bulk-enroll (and, from Phase 4b, auto-send) workers are **in-process timers** started
 from `src/instrumentation.ts` via `startRunnerTimer` (`src/lib/ops/runner-timer.ts`) — **not Inngest** (its shared quota
 was exhausted once and silently blocked every blast). A timer that stops or wedges fails *silently*: scheduled emails
 simply never go out. So every pass records a heartbeat row (`runner_heartbeats`, mig 261) and

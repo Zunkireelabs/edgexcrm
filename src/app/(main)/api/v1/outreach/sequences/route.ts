@@ -42,7 +42,7 @@ export async function GET(request: NextRequest) {
     .order("step_order", { referencedTable: "email_sequence_steps", ascending: true })
     .order("created_at", { ascending: false });
 
-  if (error) return apiError("DB_ERROR", "Failed to fetch sequences", 500);
+  if (error) return apiError("DB_ERROR", "Failed to fetch message plans", 500);
   return apiSuccess(data ?? []);
 }
 
@@ -105,8 +105,8 @@ export async function POST(request: NextRequest) {
     .single();
 
   if (seqError || !sequence) {
-    log.error({ error: seqError }, "Failed to create sequence");
-    return apiError("DB_ERROR", "Failed to create sequence", 500);
+    log.error({ error: seqError }, "Failed to create the message plan");
+    return apiError("DB_ERROR", "Failed to create the message plan", 500);
   }
 
   const sequenceRow = sequence as { id: string };
@@ -127,8 +127,8 @@ export async function POST(request: NextRequest) {
     .select("*");
 
   if (stepsInsertError) {
-    log.error({ error: stepsInsertError }, "Failed to create sequence steps");
-    return apiError("DB_ERROR", "Failed to create sequence steps", 500);
+    log.error({ error: stepsInsertError }, "Failed to save the messages");
+    return apiError("DB_ERROR", "Failed to save the messages", 500);
   }
 
   log.info({ sequenceId: sequenceRow.id }, "Sequence created");

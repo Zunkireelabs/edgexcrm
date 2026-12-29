@@ -43,11 +43,11 @@ describe("SequenceReportDialog", () => {
     expect(fetch).toHaveBeenCalledWith("/api/v1/outreach/sequences/seq-1/report");
 
     expect(screen.getByText("5,000")).toBeInTheDocument(); // in total
-    expect(screen.getByText("120 by Pause all")).toBeInTheDocument();
+    expect(screen.getByText("120 by Pause everyone")).toBeInTheDocument();
     expect(screen.getByText("12,000")).toBeInTheDocument(); // sent
     expect(screen.getByText("95%")).toBeInTheDocument(); // delivered
     expect(screen.getByText("5%")).toBeInTheDocument(); // replied
-    expect(screen.getByText("Step 2")).toBeInTheDocument();
+    expect(screen.getByText("Msg 2")).toBeInTheDocument();
     expect(screen.getByText("4,000")).toBeInTheDocument();
     expect(screen.getByText(/800 due now/)).toBeInTheDocument();
     expect(screen.getByText(/2,200 scheduled for later/)).toBeInTheDocument();
@@ -56,7 +56,7 @@ describe("SequenceReportDialog", () => {
   it("says replies are not tracked when the sequence keeps sending after a reply", async () => {
     body = { data: { ...report, sequence: { ...report.sequence, on_reply: "continue" }, enrollments: { ...report.enrollments, replied: 0 } } };
     open();
-    await screen.findByText(/Not tracked: this sequence keeps sending after a reply/);
+    await screen.findByText(/Not tracked: this plan keeps sending after a reply/);
   });
 
   it("explains that delivered trails sent", async () => {

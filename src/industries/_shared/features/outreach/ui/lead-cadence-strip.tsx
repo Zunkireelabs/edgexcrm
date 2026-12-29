@@ -190,12 +190,12 @@ function ChannelCadenceStrip({
       });
       const json = await res.json();
       if (!res.ok) {
-        if (res.status === 409) toast.error(`Lead is already in ${isSms ? "an SMS" : "an email"} sequence`);
-        else if (res.status === 404) toast.error(json?.error?.message ?? "Lead or sequence not found");
-        else toast.error(json?.error?.message ?? "Couldn't enroll lead. Try again.");
+        if (res.status === 409) toast.error(`Lead is already in ${isSms ? "an SMS" : "an email"} message plan`);
+        else if (res.status === 404) toast.error(json?.error?.message ?? "Lead or message plan not found");
+        else toast.error(json?.error?.message ?? "Couldn't add the lead. Try again.");
         return;
       }
-      toast.success("Lead enrolled");
+      toast.success("Lead added");
       fetchEnrollment();
       onChanged?.();
     } finally {
@@ -214,11 +214,11 @@ function ChannelCadenceStrip({
       });
       if (!res.ok) {
         const json = await res.json().catch(() => null);
-        toast.error(json?.error?.message ?? "Couldn't update enrollment. Try again.");
+        toast.error(json?.error?.message ?? "That didn't work. Try again.");
         return;
       }
       toast.success(
-        action === "pause" ? "Sequence paused" : action === "resume" ? "Sequence resumed" : "Lead unenrolled",
+        action === "pause" ? "Messages paused" : action === "resume" ? "Messages resumed" : "Lead removed",
       );
       fetchEnrollment();
       onChanged?.();
@@ -246,11 +246,11 @@ function ChannelCadenceStrip({
       });
       if (!res.ok) {
         const json = await res.json().catch(() => null);
-        toast.error(json?.error?.message ?? "Couldn't update auto-enroll for this lead. Try again.");
+        toast.error(json?.error?.message ?? "Couldn't change automatic adding for this lead. Try again.");
         return;
       }
       setAutoEnrollOff(mode === "off");
-      toast.success(mode === "off" ? "Auto-enroll is off for this lead" : "Auto-enroll is back on for this lead");
+      toast.success(mode === "off" ? "This lead won't be added automatically" : "This lead can be added automatically again");
       onChanged?.();
     } finally {
       setBusy(false);
@@ -269,12 +269,12 @@ function ChannelCadenceStrip({
         <ChannelBox channel={channel}>
           <p className="text-sm text-muted-foreground">Not running</p>
           {sequences.length === 0 ? (
-            <p className="text-xs text-muted-foreground">No {isSms ? "SMS " : ""}sequences yet — create one in Outreach &rsaquo; Sequences.</p>
+            <p className="text-xs text-muted-foreground">No {isSms ? "SMS " : ""}message plans yet — create one in Outreach &rsaquo; Message plans.</p>
           ) : (
             <div className="flex flex-wrap items-center gap-2">
               <Select value={selectedSequenceId} onValueChange={setSelectedSequenceId}>
-                <SelectTrigger className="h-8 min-w-0 flex-1 basis-40" aria-label={isSms ? "Enroll in SMS sequence" : "Enroll in email sequence"}>
-                  <SelectValue placeholder="Pick a sequence…" />
+                <SelectTrigger className="h-8 min-w-0 flex-1 basis-40" aria-label={isSms ? "Add to an SMS plan" : "Add to an email plan"}>
+                  <SelectValue placeholder="Pick a message plan…" />
                 </SelectTrigger>
                 <SelectContent>
                   {sequences.map((s) => (
@@ -285,13 +285,13 @@ function ChannelCadenceStrip({
                 </SelectContent>
               </Select>
               <Button type="button" size="sm" disabled={!selectedSequenceId || busy} onClick={handleEnroll}>
-                {busy ? <CircleNotchIcon className="h-3.5 w-3.5 animate-spin" /> : "Enroll"}
+                {busy ? <CircleNotchIcon className="h-3.5 w-3.5 animate-spin" /> : "Add"}
               </Button>
             </div>
           )}
           {autoEnrollOff && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-dashed px-2.5 py-2 text-xs text-muted-foreground">
-              <span>Auto-enroll by stage is off for this lead ({isSms ? "SMS" : "email"}).</span>
+              <span>Adding automatically by stage is off for this lead ({isSms ? "SMS" : "email"}).</span>
               {canManage && (
                 <button type="button" disabled={busy} className="font-medium text-foreground underline underline-offset-2 disabled:opacity-50" onClick={() => setOptOut("on")}>
                   Turn back on
@@ -307,7 +307,7 @@ function ChannelCadenceStrip({
         <div className="flex items-center gap-2 rounded-lg border bg-muted/30 px-3 py-2">
           <GitBranchIcon className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
           <span className="text-sm text-muted-foreground">
-            No sequences yet — create one in Outreach &rsaquo; Sequences.
+            No message plans yet — create one in Outreach &rsaquo; Message plans.
           </span>
         </div>
       );
@@ -315,10 +315,10 @@ function ChannelCadenceStrip({
     return (
       <div className="flex items-center gap-2 rounded-lg border bg-muted/30 px-3 py-2">
         <GitBranchIcon className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-        <span className="text-sm text-muted-foreground shrink-0">{isSms ? "Not in an SMS sequence" : "Not in a sequence"}</span>
+        <span className="text-sm text-muted-foreground shrink-0">{isSms ? "Not in an SMS plan" : "Not in a message plan"}</span>
         <Select value={selectedSequenceId} onValueChange={setSelectedSequenceId}>
           <SelectTrigger className="h-8 w-56 ml-auto">
-            <SelectValue placeholder={isSms ? "Enroll in SMS sequence..." : "Enroll in sequence..."} />
+            <SelectValue placeholder={isSms ? "Add to an SMS plan..." : "Add to a message plan..."} />
           </SelectTrigger>
           <SelectContent>
             {sequences.map((s) => (
@@ -329,27 +329,27 @@ function ChannelCadenceStrip({
           </SelectContent>
         </Select>
         <Button type="button" size="sm" disabled={!selectedSequenceId || busy} onClick={handleEnroll}>
-          {busy ? <CircleNotchIcon className="h-3.5 w-3.5 animate-spin" /> : "Enroll"}
+          {busy ? <CircleNotchIcon className="h-3.5 w-3.5 animate-spin" /> : "Add"}
         </Button>
       </div>
     );
   }
 
   const totalSteps = sequences.find((s) => s.id === enrollment.sequence_id)?.email_sequence_steps.length;
-  const sequenceName = enrollment.email_sequences?.name ?? "Sequence";
+  const sequenceName = enrollment.email_sequences?.name ?? "Message plan";
 
   const running = (
     <div className="space-y-2">
       <div className="rounded-lg border bg-muted/30 px-3 py-2 space-y-1.5">
         <div className="flex items-center gap-2 flex-wrap">
           <GitBranchIcon className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-          <span className="text-sm text-muted-foreground shrink-0">{isSms ? "In SMS sequence:" : "In sequence:"}</span>
+          <span className="text-sm text-muted-foreground shrink-0">{isSms ? "In SMS plan:" : "In message plan:"}</span>
           <span className="text-sm font-medium truncate min-w-0 max-w-full">{sequenceName}</span>
           <span className="text-sm text-muted-foreground whitespace-nowrap">
-            {" · Step "}
+            {" · Message "}
             {enrollment.current_step_order}
             {totalSteps ? `/${totalSteps}` : ""}
-            {nextDraftDueAt && ` · next draft ${formatDate(nextDraftDueAt)}`}
+            {nextDraftDueAt && ` · next message ${formatDate(nextDraftDueAt)}`}
           </span>
         </div>
 
@@ -361,12 +361,12 @@ function ChannelCadenceStrip({
               title="Started automatically by a stage rule"
             >
               <LightningIcon className="h-3 w-3" aria-hidden />
-              Auto-enrolled{enrollment.triggerStageName ? ` · entered ${enrollment.triggerStageName}` : ""}
+              Added automatically{enrollment.triggerStageName ? ` · entered ${enrollment.triggerStageName}` : ""}
             </span>
           )}
           {enrollment.stop_reason === "replied" && (
             <span className="text-xs text-muted-foreground">
-              {enrollment.status === "paused" ? "Paused — the lead replied. Resume or unenroll when you've followed up." : "Ended — the lead replied."}
+              {enrollment.status === "paused" ? "Paused — the lead replied. Resume or remove them when you've followed up." : "Ended — the lead replied."}
             </span>
           )}
 
@@ -392,7 +392,7 @@ function ChannelCadenceStrip({
                     className="text-destructive hover:text-destructive"
                     onClick={() => (enrollment.source === "stage_rule" ? setConfirmingUnenroll(true) : runAction("unenroll"))}
                   >
-                    <UserMinusIcon className="h-3.5 w-3.5 mr-1.5" /> Unenroll
+                    <UserMinusIcon className="h-3.5 w-3.5 mr-1.5" /> Remove
                   </Button>
                 </>
               )}
@@ -423,9 +423,9 @@ function ChannelCadenceStrip({
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Unenroll from &ldquo;{sequenceName}&rdquo;?</AlertDialogTitle>
+            <AlertDialogTitle>Remove from &ldquo;{sequenceName}&rdquo;?</AlertDialogTitle>
             <AlertDialogDescription>
-              {leadFirstName ?? "This lead"} won&apos;t get any more {isSms ? "texts" : "emails"} from this sequence. Steps not yet sent are cancelled.
+              {leadFirstName ?? "This lead"} won&apos;t get any more {isSms ? "texts" : "emails"} from this plan. Messages not yet sent are cancelled.
               It started automatically, so it won&apos;t restart on its own.
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -433,15 +433,15 @@ function ChannelCadenceStrip({
             <Checkbox id={`optout-${channel}`} checked={alsoOptOut} onCheckedChange={(c) => setAlsoOptOut(c === true)} />
             <div className="space-y-0.5">
               <Label htmlFor={`optout-${channel}`} className="text-sm font-normal cursor-pointer">
-                Also don&apos;t auto-enroll {leadFirstName ?? "this lead"} into other stages&apos; {isSms ? "SMS" : "email"} sequences
+                Also don&apos;t add {leadFirstName ?? "this lead"} automatically to other stages&apos; {isSms ? "SMS" : "email"} plans
               </Label>
-              <p className="text-xs text-muted-foreground">Stage moves won&apos;t start any automatic {isSms ? "SMS" : "email"} sequence for this lead. You can still enroll them by hand.</p>
+              <p className="text-xs text-muted-foreground">Stage moves won&apos;t start any automatic {isSms ? "SMS" : "email"} plan for this lead. You can still add them by hand.</p>
             </div>
           </div>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction className="bg-destructive text-white hover:bg-destructive/90" onClick={confirmUnenroll}>
-              Unenroll
+              Remove
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -456,10 +456,10 @@ function ChannelBox({ channel, children }: { channel: OutreachChannel; children:
   const isSms = channel === "sms";
   const Icon = isSms ? ChatTextIcon : EnvelopeSimpleIcon;
   return (
-    <section className="min-w-0 flex-1 space-y-2 rounded-lg border bg-card p-3" aria-label={isSms ? "SMS sequence" : "Email sequence"}>
+    <section className="min-w-0 flex-1 space-y-2 rounded-lg border bg-card p-3" aria-label={isSms ? "SMS messages" : "Email messages"}>
       <h5 className="flex items-center gap-1.5 text-sm font-medium">
         <Icon className={`h-4 w-4 ${isSms ? "text-emerald-600" : "text-blue-600"}`} />
-        {isSms ? "SMS sequence" : "Email sequence"}
+        {isSms ? "SMS messages" : "Email messages"}
       </h5>
       {children}
     </section>

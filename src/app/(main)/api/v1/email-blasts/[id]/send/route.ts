@@ -62,11 +62,11 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
     .select("id, subject_template, body_template, status, design")
     .eq("id", id)
     .maybeSingle();
-  if (fetchError || !blast) return apiNotFound("Email blast");
+  if (fetchError || !blast) return apiNotFound("Email campaign");
   const blastRow = blast as unknown as BlastRow;
 
   if (blastRow.status !== "draft") {
-    return apiConflict(`Blast is "${blastRow.status}" — only a draft blast can be sent`);
+    return apiConflict(`Campaign is "${blastRow.status}" — only a draft campaign can be sent`);
   }
   const notReady = blastNotReady(auth, blastRow);
   if (notReady) return notReady;
@@ -87,13 +87,13 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
     log.error({ err: updateError, blastId: id }, "Failed to update blast status when handing off to the background sender");
     return apiError(
       "SERVICE_UNAVAILABLE",
-      `Blast could not be queued for background send — check email_blasts directly (ref: ${requestId})`,
+      `Campaign could not be queued for background send — check email_blasts directly (ref: ${requestId})`,
       503
     );
   }
 
   if (!updated) {
-    return apiConflict(`Blast is "${blastRow.status}" — only a draft blast can be sent`);
+    return apiConflict(`Campaign is "${blastRow.status}" — only a draft campaign can be sent`);
   }
 
   // senderId: the person actually clicking Send right now, not necessarily

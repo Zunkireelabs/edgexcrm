@@ -2,9 +2,11 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 
-/** The box that holds a list of rows (EDGEX-211 step 6b): rounded, hairline dividers. */
-export function ListBox({ children, className }: { children: ReactNode; className?: string }) {
-  return <div data-look="v2" className={cn("divide-y overflow-hidden rounded-xl border bg-card", className)}>{children}</div>;
+/** The box that holds a list of rows (EDGEX-211 step 6b): rounded, hairline dividers. `raised` (EDGEX-321): a soft shadow instead of the border. */
+export function ListBox({ children, raised, className }: { children: ReactNode; raised?: boolean; className?: string }) {
+  // Raised does not clip, so a row can show a pop-up picture past the box.
+  const look = raised ? "rounded-[14px] shadow-[0_0_0_1px_rgba(0,0,0,.06),0_1px_2px_rgba(16,17,18,.04),0_6px_16px_-10px_rgba(16,17,18,.12)]" : "overflow-hidden rounded-xl border";
+  return <div data-look="v2" className={cn("divide-y bg-card", look, className)}>{children}</div>;
 }
 
 /**

@@ -72,7 +72,7 @@ export async function startQueuedEnrollment(
   ]);
   const sequence = seq as unknown as { status: string } | null;
   const leadRow = lead as unknown as { assigned_to: string | null; deleted_at: string | null } | null;
-  if (!sequence || sequence.status !== "active") return fail("The queued sequence is no longer active.");
+  if (!sequence || sequence.status !== "active") return fail("The queued message plan is no longer active.");
   if (!leadRow || leadRow.deleted_at) return fail("The lead was deleted.");
 
   const auth = row.queued_by ? await buildUserAuthContext(row.queued_by, tenantId) : null;

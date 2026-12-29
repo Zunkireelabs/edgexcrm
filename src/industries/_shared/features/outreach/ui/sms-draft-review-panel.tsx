@@ -136,7 +136,7 @@ export function SmsDraftReviewPanel({ draft, onOpenChange, onSent, onSkipped, on
         toast.error(json?.error?.message ?? "Couldn't skip. Try again.");
         return;
       }
-      toast.success("Step skipped");
+      toast.success("Message skipped");
       onSkipped(draft.id);
     } finally {
       setBusy(null);
@@ -151,7 +151,7 @@ export function SmsDraftReviewPanel({ draft, onOpenChange, onSent, onSkipped, on
             {leadName} <Badge variant="outline">SMS</Badge>
           </DialogTitle>
           <DialogDescription>
-            {sequenceName ? `${sequenceName} · ` : ""}Step {draft.step_order}. Plain text; your sender name and the opt-out link are added when it sends.
+            {sequenceName ? `${sequenceName} · ` : ""}Message {draft.step_order}. Plain text; your sender name and the opt-out link are added when it sends.
           </DialogDescription>
         </DialogHeader>
 
@@ -192,7 +192,7 @@ export function SmsDraftReviewPanel({ draft, onOpenChange, onSent, onSkipped, on
         <DialogFooter className="gap-2 sm:justify-between">
           <Button type="button" variant="ghost" onClick={handleSkip} disabled={busy !== null}>
             {busy === "skip" ? <CircleNotchIcon className="h-4 w-4 mr-1.5 animate-spin" /> : <SkipForwardIcon className="h-4 w-4 mr-1.5" />}
-            Skip step
+            Skip message
           </Button>
           <div className="flex gap-2">
             <Button type="button" variant="outline" onClick={openSchedule} disabled={busy !== null || empty}>

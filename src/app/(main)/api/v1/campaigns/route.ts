@@ -16,7 +16,7 @@ export async function GET() {
     .select("id, name, slug, type, status, form_config_id, config, created_at, updated_at")
     .order("created_at", { ascending: false });
 
-  if (error) return apiError("DB_ERROR", "Failed to fetch campaigns", 500);
+  if (error) return apiError("DB_ERROR", "Failed to fetch contests", 500);
 
   return apiSuccess(data ?? []);
 }

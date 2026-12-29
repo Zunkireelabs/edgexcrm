@@ -47,8 +47,8 @@ export async function PATCH(
     .eq("id", id)
     .maybeSingle();
 
-  if (campaignError) return apiError("DB_ERROR", "Failed to fetch campaign", 500);
-  if (!campaign) return apiNotFound("Campaign not found");
+  if (campaignError) return apiError("DB_ERROR", "Failed to fetch the contest", 500);
+  if (!campaign) return apiNotFound("Contest");
 
   const campaignRow = campaign as unknown as { id: string; form_config_id: string | null; config: CampaignConfig };
 
@@ -66,7 +66,7 @@ export async function PATCH(
       }
 
       if (!campaignRow.form_config_id) {
-        return apiValidationError({ set_winner: ["Campaign has no form configured"] });
+        return apiValidationError({ set_winner: ["This contest has no form set up"] });
       }
 
       const config = campaignRow.config;
@@ -101,7 +101,7 @@ export async function PATCH(
       const isApplicant = applicants.some((e) => e.email === normalizedInput);
 
       if (!isApplicant) {
-        return apiValidationError({ set_winner: ["Not an applicant on this campaign's leaderboard"] });
+        return apiValidationError({ set_winner: ["Not an applicant on this contest's leaderboard"] });
       }
 
       patch = { winner_email: normalizedInput };

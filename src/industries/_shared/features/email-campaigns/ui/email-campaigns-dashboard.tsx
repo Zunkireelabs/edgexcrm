@@ -1,302 +1,156 @@
 "use client";
 
-// /email-campaigns — recent blasts + New blast button. Mirrors sms/ui/sms-dashboard.tsx
-// minus the credits/settings/suppressions tabs (no credit ledger for email;
-// suppressions and settings already exist elsewhere — email_suppressions has
-// no dedicated UI yet, out of this phase's scope). Owns the only "New blast"
-// entry point: POST /email-blasts creates the draft, then routes to
-// /email-campaigns/[id] where blast-composer takes over.
+// /email-campaigns: the numbers, the campaign list and "New campaign" (EDGEX-321). The write page is /email-campaigns/[id].
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import {
-  CircleNotchIcon,
-  EnvelopeSimpleIcon,
-  DotsThreeIcon,
-  PencilSimpleIcon,
-  PlusIcon,
-  TrashIcon,
-} from "@/components/icons";
-import { emailBlastGet, emailBlastSend, EmailBlastApiError } from "../lib/api-client";
-import type { EmailBlastAudienceCountResponse, EmailBlastRow, EmailBlastStatus } from "../lib/types";
-import { EMPTY_TREE } from "@/lib/filters/types";
 import { PageTitle } from "@/components/ui/page-title";
-import { StatusDot, type StatusDotTone } from "@/components/ui/status-dot";
-import { formatDate, formatDateTime } from "@/lib/date";
-import { EmptyState } from "@/components/ui/empty-state";
-import { ListBox, ListRow } from "@/components/ui/list-row";
+import { StatTile, StatTileRow } from "@/components/ui/stat-tile";
+import { Skeleton } from "@/components/ui/skeleton";
+import { EnvelopeSimpleIcon, PlusIcon, WarningIcon } from "@/components/icons";
+import { useTemplateValues } from "@/industries/education-consultancy/features/email-templates/hooks/use-template-values";
+import { EMPTY_TREE } from "@/lib/filters/types";
+import { emailBlastGet, emailBlastSend } from "../lib/api-client";
+import { goesOutLabel, timeZoneLabel } from "../lib/company-time";
+import { brandOf } from "../lib/design-words";
+import type { EmailBlastAudienceCountResponse, EmailBlastRow } from "../lib/types";
+import { useCampaignList } from "../lib/use-campaign-list";
+import { CampaignList, NewCampaignDialog, WeekBars } from "./campaign-list";
+import { CampaignPicture } from "./campaign-picture";
 
 interface EmailCampaignsDashboardProps {
   canSendEmail: boolean;
   timeZone: string;
+  /** Education companies only: the ready-made designs. */
+  designs: boolean;
 }
 
-const STATUS_TONE: Record<EmailBlastStatus, StatusDotTone> = {
-  draft: "neutral",
-  scheduled: "info",
-  queued: "info",
-  sending: "warning",
-  throttled: "warning",
-  sent: "success",
-  partially_failed: "danger",
-  failed: "danger",
-  cancelled: "danger",
-};
-
-/** The line under a campaign's name: when it goes out, why it did not, or how many got it. */
-function detailsOf(b: EmailBlastRow, timeZone: string, audience: number | undefined): string {
-  if (b.status === "scheduled" && b.scheduled_for) {
-    return [`Goes out ${formatDateTime(b.scheduled_for, timeZone)}`, audience !== undefined ? `about ${audience} people` : null].filter(Boolean).join(" · ");
-  }
-  if (b.status === "failed" && b.recipients_total === 0) {
-    const due = b.scheduled_for ? `Was due ${formatDateTime(b.scheduled_for, timeZone)}` : null;
-    return [due, b.failure_reason ?? `Updated ${formatDate(b.updated_at, timeZone)}`].filter(Boolean).join(" · ");
-  }
-  const count = b.recipients_total > 0 ? `${b.recipients_total} recipients` : "No recipients yet";
-  return b.status === "sent" && b.completed_at
-    ? `${count} · Sent ${formatDate(b.completed_at, timeZone)}`
-    : `${count} · Updated ${formatDate(b.updated_at, timeZone)}`;
-}
-
-export function EmailCampaignsDashboard({ canSendEmail, timeZone }: EmailCampaignsDashboardProps) {
+export function EmailCampaignsDashboard({ canSendEmail, timeZone, designs }: EmailCampaignsDashboardProps) {
   const router = useRouter();
-  const [blasts, setBlasts] = useState<EmailBlastRow[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [creatingDraft, setCreatingDraft] = useState(false);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [deleteDialog, setDeleteDialog] = useState<{ open: boolean; blast: EmailBlastRow | null }>({
-    open: false,
-    blast: null,
-  });
-  const [renamingId, setRenamingId] = useState<string | null>(null);
-  const [renameDialog, setRenameDialog] = useState<{ open: boolean; blast: EmailBlastRow | null; value: string }>({
-    open: false,
-    blast: null,
-    value: "",
-  });
-
+  const list = useCampaignList<EmailBlastRow>("/api/v1/email-blasts", emailBlastGet);
+  const { summary, items } = list;
+  const templateData = useTemplateValues(undefined, designs);
+  const brand = useMemo(() => brandOf(templateData), [templateData]);
+  const [creating, setCreating] = useState(false);
   const [audiences, setAudiences] = useState<Record<string, number>>({});
 
+  // Scheduled rows say about how many people will get them; asked once per campaign.
+  const [asked] = useState(() => new Set<string>());
   useEffect(() => {
-    for (const b of blasts.filter((x) => x.status === "scheduled")) {
+    for (const b of items.filter((x) => x.status === "scheduled" && !asked.has(x.id))) {
+      asked.add(b.id);
       emailBlastSend<EmailBlastAudienceCountResponse>(`/api/v1/email-blasts/${b.id}/audience-count`, "POST", { audience_filter: b.audience_filter ?? EMPTY_TREE })
         .then((r) => setAudiences((prev) => ({ ...prev, [b.id]: r.sendable })))
         .catch(() => void 0);
     }
-  }, [blasts]);
+  }, [items, asked]);
 
-  useEffect(() => {
-    emailBlastGet<EmailBlastRow[]>("/api/v1/email-blasts?page=1&pageSize=20")
-      .then(({ data }) => setBlasts(data))
-      .catch((e: EmailBlastApiError) => setError(e.message))
-      .finally(() => setLoading(false));
-  }, []);
+  const create = useCallback(
+    async (name: string) => {
+      try {
+        const draft = await emailBlastSend<EmailBlastRow>("/api/v1/email-blasts", "POST", { name, subject_template: " ", body_template: " " });
+        router.push(`/email-campaigns/${draft.id}`);
+        return true;
+      } catch (e) {
+        toast.error((e as Error).message || "Couldn't create the campaign. Try again.");
+        return false;
+      }
+    },
+    [router],
+  );
 
-  async function handleNewBlast() {
-    setCreatingDraft(true);
+  // Pressed twice, the second reopen would answer "conflict" although the first worked.
+  const fixing = useRef(false);
+  const [fixBusy, setFixBusy] = useState(false);
+  const fixProblem = async (id: string) => {
+    if (fixing.current) return;
+    fixing.current = true;
+    setFixBusy(true);
     try {
-      const draft = await emailBlastSend<EmailBlastRow>("/api/v1/email-blasts", "POST", {
-        name: "Untitled blast",
-        subject_template: " ",
-        body_template: " ",
-      });
-      router.push(`/email-campaigns/${draft.id}`);
+      await emailBlastSend(`/api/v1/email-blasts/${id}/reopen`, "POST");
     } catch (e) {
-      toast.error(e instanceof EmailBlastApiError ? e.message : "Couldn't create draft blast. Try again.");
-    } finally {
-      setCreatingDraft(false);
+      // Still opens the campaign, where the reason is shown.
+      toast.error((e as Error).message);
     }
-  }
+    router.push(`/email-campaigns/${id}`);
+  };
 
-  async function handleDelete(blast: EmailBlastRow) {
-    setDeletingId(blast.id);
-    try {
-      await emailBlastSend(`/api/v1/email-blasts/${blast.id}`, "DELETE");
-      setBlasts((prev) => prev.filter((b) => b.id !== blast.id));
-      toast.success("Blast deleted");
-    } catch (e) {
-      toast.error(e instanceof EmailBlastApiError ? e.message : "Couldn't delete blast. Try again.");
-    } finally {
-      setDeletingId(null);
-      setDeleteDialog({ open: false, blast: null });
-    }
-  }
-
-  async function handleRename(blast: EmailBlastRow, name: string) {
-    const trimmed = name.trim();
-    if (!trimmed) return;
-    setRenamingId(blast.id);
-    try {
-      await emailBlastSend(`/api/v1/email-blasts/${blast.id}`, "PATCH", { name: trimmed });
-      setBlasts((prev) => prev.map((b) => (b.id === blast.id ? { ...b, name: trimmed } : b)));
-      toast.success("Blast renamed");
-    } catch (e) {
-      toast.error(e instanceof EmailBlastApiError ? e.message : "Couldn't rename blast. Try again.");
-    } finally {
-      setRenamingId(null);
-      setRenameDialog({ open: false, blast: null, value: "" });
-    }
-  }
+  const firstTime = list.loaded && !list.loading && !list.filtered && list.total === 0;
+  const zoneName = timeZoneLabel(timeZone);
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       <PageTitle
-        description="One-shot email blasts to your leads."
-        count={loading ? undefined : blasts.length}
+        className="max-sm:[&_p]:hidden"
+        description="Send one email to many leads at once."
+        count={summary?.counts.all}
         actions={canSendEmail && (
-          <Button variant="create" size="create" onClick={handleNewBlast} disabled={creatingDraft}>
+          <Button variant="create" size="create" onClick={() => setCreating(true)}>
             <PlusIcon />
-            New blast
+            New campaign
           </Button>
         )}
       >
         Email campaigns
       </PageTitle>
 
-      {error && <div className="text-sm text-destructive">{error}</div>}
-
-      {loading ? (
-        <div className="py-8 text-center text-sm text-muted-foreground">Loading blasts…</div>
-      ) : blasts.length === 0 ? (
-        <EmptyState icon={<EnvelopeSimpleIcon />} title="No blasts yet." />
-      ) : (
-        <ListBox>
-          {blasts.map((b) => {
-            const tone = STATUS_TONE[b.status];
-            return (
-              <ListRow
-                key={b.id}
-                icon={<EnvelopeSimpleIcon className="h-4 w-4" />}
-                title={b.name}
-                status={<StatusDot tone={tone}>{b.status === "failed" && b.recipients_total === 0 ? "Not sent" : b.status.replace(/_/g, " ")}</StatusDot>}
-                details={detailsOf(b, timeZone, audiences[b.id])}
-                actions={
-                  <>
-                  <Button size="sm" variant="ghost" asChild>
-                    <Link href={`/email-campaigns/${b.id}`}>
-                      {b.status === "draft" && <PencilSimpleIcon className="h-3.5 w-3.5 mr-1.5" />}
-                      {b.status === "draft" ? "Edit" : "View"}
-                    </Link>
-                  </Button>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button size="icon" variant="ghost" className="h-8 w-8" disabled={deletingId === b.id}>
-                        {deletingId === b.id ? (
-                          <CircleNotchIcon className="h-4 w-4 animate-spin" />
-                        ) : (
-                          <DotsThreeIcon className="h-4 w-4" />
-                        )}
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      {b.status === "draft" && (
-                        <DropdownMenuItem
-                          onClick={() => setRenameDialog({ open: true, blast: b, value: b.name })}
-                        >
-                          <PencilSimpleIcon className="h-3.5 w-3.5 mr-2" />
-                          Rename
-                        </DropdownMenuItem>
-                      )}
-                      <DropdownMenuItem
-                        variant="destructive"
-                        onClick={() => setDeleteDialog({ open: true, blast: b })}
-                      >
-                        <TrashIcon className="h-3.5 w-3.5 mr-2" />
-                        Delete
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                  </>
-                }
-              />
-            );
-          })}
-        </ListBox>
+      {!firstTime && summary?.problem && (
+        <div className="flex flex-wrap items-center gap-2.5 rounded-xl bg-[#fdf6f5] px-3.5 py-2.5 text-[13px]">
+          <WarningIcon aria-hidden className="h-4 w-4 shrink-0 text-red-700" />
+          <span className="min-w-0 flex-[1_1_220px] [overflow-wrap:anywhere]">
+            <b className="font-semibold">&quot;{summary.problem.name}&quot; was not sent.</b> {summary.problem.failure_reason}
+          </span>
+          {canSendEmail && (
+            <button type="button" disabled={fixBusy} onClick={() => fixProblem(summary.problem!.id)} className="font-semibold underline underline-offset-4 disabled:opacity-50">
+              Fix it
+            </button>
+          )}
+        </div>
       )}
 
-      <Dialog
-        open={deleteDialog.open}
-        onOpenChange={(open) => !open && setDeleteDialog({ open: false, blast: null })}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Delete Blast</DialogTitle>
-            <DialogDescription>
-              Are you sure you want to delete &quot;{deleteDialog.blast?.name}&quot;? This action cannot be
-              undone.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setDeleteDialog({ open: false, blast: null })}>
-              Cancel
-            </Button>
-            <Button
-              variant="destructive"
-              disabled={deletingId === deleteDialog.blast?.id}
-              onClick={() => deleteDialog.blast && handleDelete(deleteDialog.blast)}
-            >
-              {deletingId === deleteDialog.blast?.id ? (
-                <CircleNotchIcon className="h-4 w-4 animate-spin mr-2" />
-              ) : null}
-              Delete
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog
-        open={renameDialog.open}
-        onOpenChange={(open) => !open && setRenameDialog({ open: false, blast: null, value: "" })}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Rename Blast</DialogTitle>
-          </DialogHeader>
-          <Input
-            value={renameDialog.value}
-            onChange={(e) => setRenameDialog((prev) => ({ ...prev, value: e.target.value }))}
-            autoFocus
+      {summary === undefined ? (
+        <Skeleton className="h-[100px] w-full rounded-[16px]" />
+      ) : summary && !firstTime ? (
+        <StatTileRow raised columns={3}>
+          <StatTile
+            label="Next to go out"
+            value={summary.next ? goesOutLabel(summary.next.scheduled_for, timeZone) : "Nothing scheduled"}
+            note={summary.next?.name}
           />
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => setRenameDialog({ open: false, blast: null, value: "" })}
-            >
-              Cancel
-            </Button>
-            <Button
-              disabled={
-                !renameDialog.value.trim() || renamingId === renameDialog.blast?.id
-              }
-              onClick={() => renameDialog.blast && handleRename(renameDialog.blast, renameDialog.value)}
-            >
-              {renamingId === renameDialog.blast?.id ? (
-                <CircleNotchIcon className="h-4 w-4 animate-spin mr-2" />
-              ) : null}
-              Save
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          <StatTile
+            label="Emails sent, last 30 days"
+            value={summary.last30.sent.toLocaleString("en-US")}
+            note={`${summary.last30.campaigns} ${summary.last30.campaigns === 1 ? "campaign" : "campaigns"}`}
+            aside={<WeekBars weeks={summary.weeks} />}
+          />
+          <StatTile label="Failed, last 30 days" value={summary.last30.failed.toLocaleString("en-US")} note="See why inside the campaign" />
+        </StatTileRow>
+      ) : null}
+
+      <CampaignList
+        list={list}
+        path="/email-campaigns"
+        send={emailBlastSend}
+        emptyIcon={<EnvelopeSimpleIcon />}
+        emptyTitle="No email campaigns yet"
+        emptyLine="Write your message and choose who gets it."
+        onNew={canSendEmail ? () => setCreating(true) : undefined}
+        row={(b) => ({
+          picture: <CampaignPicture design={b.design} ownHtml={b.body_template} brand={brand} />,
+          words: b.subject_template,
+          facts: {
+            timeZone,
+            zoneName,
+            goesOut: b.scheduled_for ? goesOutLabel(b.scheduled_for, timeZone) : undefined,
+            people: audiences[b.id] !== undefined ? `About ${audiences[b.id].toLocaleString("en-US")} people` : undefined,
+            reason: b.failure_reason,
+          },
+        })}
+      />
+
+      <NewCampaignDialog open={creating} onClose={() => setCreating(false)} onCreate={create} />
     </div>
   );
 }

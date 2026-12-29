@@ -23,7 +23,7 @@ vi.mock("@/lib/leads/applications-readiness", async (orig) => {
   const actual = await orig<typeof import("@/lib/leads/applications-readiness")>();
   return { ...actual, checkApplicationsReadiness: vi.fn(async () => ({ ready: false, missing: ["Processing fee", "Basic info (Passport Number)", "Consent signed"] })) };
 });
-vi.mock("@/lib/supabase/queries", () => ({ resolveUserNames: async () => new Map([["user-1", "Binod Rai"]]) }));
+vi.mock("@/lib/supabase/queries", () => ({ resolveUserNames: async () => new Map([["user-1", "Binod Rai"], ["user-2", "Sita Lama"]]) }));
 vi.mock("@/lib/supabase/server", () => ({ createServiceClient: async () => ({}) }));
 const scoped = vi.hoisted(() => ({ from: null as unknown as (t: string) => unknown }));
 vi.mock("@/lib/supabase/scoped", () => ({
@@ -102,6 +102,35 @@ describe("GET /api/v1/leads/:id/preview", () => {
     expect(data.activity.at(-1)).toMatchObject({ kind: "created", verb: "created", source: "Lead", object: "· Source: Manual Entry · Added by: not recorded" });
     expect(data).toHaveProperty("source_name");
     expect(data).toHaveProperty("branch_name");
+  });
+
+  describe("leads made from a chat (EDGEX-315)", () => {
+    const made = (id: string, source: string | null, day: number, user_id: string | null) => ({
+      id, action: "lead.created", entity_type: "lead", user_id, created_at: `2026-10-${day}T00:00:00Z`,
+      changes: source ? { source: { old: null, new: source } } : { created_via: { old: null, new: "manual" } },
+    });
+    const lines = async (rows: ReturnType<typeof made>[]) => {
+      state.tables.audit_logs = { data: rows };
+      const { data } = await (await call()).json();
+      return (data.activity as Array<{ kind: string; actor_name: string | null; source: string | null; verb: string; object: string | null }>)
+        .filter((a) => a.kind === "created").map((a) => `${a.actor_name ?? a.source} ${a.verb} ${a.object ?? ""}`.trim());
+    };
+
+    it("names the chat on the preview too", async () => {
+      expect(await lines([made("w", "whatsapp_chat", 10, "user-1")])).toEqual(["Binod Rai created the lead from WhatsApp message · Source: Manual Entry"]);
+      expect(await lines([made("w", "website_chat", 10, null)])).toEqual(["Lead created from website chat · Source: Manual Entry"]);
+    });
+
+    it.each([
+      ["typed first, WhatsApp by another person later", [10, "user-1"], [11, "user-2"], "Binod Rai created the lead manually"],
+      ["WhatsApp by another person first, typed later", [11, "user-1"], [10, "user-2"], "Sita Lama created the lead from WhatsApp message"],
+      ["typed first, WhatsApp by nobody later", [10, "user-1"], [11, null], "Binod Rai created the lead manually"],
+      ["WhatsApp by nobody first, typed later", [11, "user-1"], [10, null], "Binod Rai created the lead manually"],
+    ] as const)("merged lead, %s: one line, person and 'how' from the same row", async (_name, typed, chat, expected) => {
+      const rows = [made("m", null, typed[0], typed[1]), made("w", "whatsapp_chat", chat[0], chat[1])];
+      expect(await lines(rows)).toEqual([`${expected} · Source: Manual Entry`]);
+      expect(await lines([...rows].reverse())).toEqual([`${expected} · Source: Manual Entry`]);
+    });
   });
 
   describe("who added the lead (EDGEX-282)", () => {

@@ -117,7 +117,7 @@ export function toSequenceRows(rows: RawEnrollment[]): SubscribedSequence[] {
     return {
       id: r.id,
       sequenceId: r.sequence_id,
-      sequenceName: r.email_sequences?.name ?? "Deleted sequence",
+      sequenceName: r.email_sequences?.name ?? "Deleted message plan",
       channel: channelOf(r.channel),
       status,
       live,
@@ -140,7 +140,7 @@ export function toQueuedRows(rows: RawQueueRow[]): QueuedSequence[] {
   return rows.map((r) => ({
     id: r.id,
     sequenceId: r.sequence_id,
-    sequenceName: r.email_sequences?.name ?? "Deleted sequence",
+    sequenceName: r.email_sequences?.name ?? "Deleted message plan",
     channel: channelOf(r.channel),
     queuedAt: r.created_at,
   }));
@@ -176,9 +176,9 @@ export function toCampaignRows(emails: RawMessage[], texts: RawMessage[], emailB
 export function endedBecause(s: SubscribedSequence): string {
   if (s.stopReason === "replied") return "Stopped — the lead replied";
   if (s.stopReason === "suppressed") return "Stopped — unsubscribed or bounced";
-  if (s.stopReason === "sequence_paused") return "Stopped — the sequence was paused";
+  if (s.stopReason === "sequence_paused") return "Stopped — the message plan was paused";
   if (s.stopReason === "stage_left") return "Stopped — the lead moved to another stage";
-  return s.status === "completed" ? "Finished all steps" : "Removed from the sequence";
+  return s.status === "completed" ? "Finished all messages" : "Removed from the plan";
 }
 
 /** Plain-words delivery state of a campaign message. */

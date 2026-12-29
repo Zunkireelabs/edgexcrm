@@ -50,7 +50,7 @@ export async function GET(_request: NextRequest, { params }: Props) {
 
   const db = await scopedClient(auth);
   const { data: seq } = await db.from("email_sequences").select("id").eq("id", id).maybeSingle();
-  if (!seq) return apiNotFound("Sequence");
+  if (!seq) return apiNotFound("Message plan");
 
   const [active, pausedByStopAll, pausedOther] = await Promise.all([
     countWhere(db, id, "active", undefined),
@@ -83,7 +83,7 @@ export async function POST(request: NextRequest, { params }: Props) {
 
   const db = await scopedClient(auth);
   const { data: seq } = await db.from("email_sequences").select("id").eq("id", id).maybeSingle();
-  if (!seq) return apiNotFound("Sequence");
+  if (!seq) return apiNotFound("Message plan");
 
   const nowIso = new Date().toISOString();
   const query =
@@ -102,7 +102,7 @@ export async function POST(request: NextRequest, { params }: Props) {
   const { data, error } = await query.select("id");
   if (error) {
     log.error({ error }, "pause-all failed");
-    return apiError("DB_ERROR", `Failed to ${action} the sequence`, 500);
+    return apiError("DB_ERROR", `Failed to ${action} the message plan`, 500);
   }
   const affected = (data ?? []).length;
 

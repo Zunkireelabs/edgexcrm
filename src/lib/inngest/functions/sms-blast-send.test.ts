@@ -35,7 +35,8 @@ function fakeDb(initialBlastStatus: string, messageRows: FakeMessageRow[]) {
             }),
             update: (patch: Record<string, unknown>) => {
               blastUpdateCalls.push(patch);
-              return { eq: () => Promise.resolve({ data: null, error: null }) };
+              const done = Promise.resolve({ data: null, error: null });
+              return { eq: () => Object.assign(done, { neq: () => ({ select: () => Promise.resolve({ data: [{ id: "blast-1" }], error: null }) }) }) };
             },
           };
         }

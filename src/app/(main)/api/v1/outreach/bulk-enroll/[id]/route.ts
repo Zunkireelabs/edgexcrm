@@ -24,10 +24,10 @@ export async function GET(_request: NextRequest, { params }: Props) {
     .eq("id", id)
     .maybeSingle();
   const run = data as unknown as { created_by: string | null } | null;
-  if (!run) return apiNotFound("Bulk enrollment");
+  if (!run) return apiNotFound("Bulk add");
 
   const isAdminTier = auth.role === "owner" || auth.role === "admin";
-  if (!isAdminTier && run.created_by !== auth.userId) return apiNotFound("Bulk enrollment");
+  if (!isAdminTier && run.created_by !== auth.userId) return apiNotFound("Bulk add");
 
   // Leads parked behind their current sequence ("Queue next") are recorded as skipped with this reason.
   const { count: queuedCount } = await db

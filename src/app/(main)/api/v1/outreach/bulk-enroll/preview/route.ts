@@ -50,12 +50,12 @@ export async function POST(request: NextRequest) {
     send_window?: unknown;
     channel?: string | null;
   } | null;
-  if (!seq || seq.status !== "active") return apiNotFound("Sequence");
+  if (!seq || seq.status !== "active") return apiNotFound("Message plan");
   const channel = channelOf(seq);
   // Same standing as Start (see bulk-enroll/route.ts): SMS on for the account + permission to send SMS.
   if (channel === "sms") {
     if (!(await isSmsEnabledForTenant(auth.tenantId))) return apiForbidden("SMS isn't turned on for your account.");
-    if (!auth.permissions.canSendSms) return apiForbidden("You need SMS permission to enroll many leads in an SMS sequence.");
+    if (!auth.permissions.canSendSms) return apiForbidden("You need SMS permission to add many leads to an SMS plan.");
   }
 
   const planned = await planBulkEnroll(

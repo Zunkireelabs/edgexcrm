@@ -19,24 +19,16 @@ interface CreditRow {
 
 const CANCELLABLE_STATUSES = new Set(["scheduled", "queued", "sending"]);
 
-// POST /api/v1/sms/blasts/[id]/cancel — cancels remaining queued/deferred
-// sms_messages rows. Whether it also settles immediately depends on the
-// blast's status (SMS-PHASE3A-FIX-F5-BRIEF.md):
+// POST /api/v1/sms/blasts/[id]/cancel — flips the campaign to 'cancelled' first, only from the status it was read in,
+// so the job's claim and this can never both win. Then cancels the unsent rows. Whether it also settles depends on the
+// status it was flipped FROM (SMS-PHASE3A-FIX-F5-BRIEF.md):
 //
-//   scheduled/queued -> settle immediately. No batch can be running (the
-//   Inngest run is either parked in step.sleepUntil or never fired), so a
-//   sum(provider_credit) snapshot taken here is accurate. Without this,
-//   credits sit reserved for days (scheduled) or forever (undelivered
-//   event) — that's the case F-2 was written for.
+//   scheduled/queued -> settle now. No batch can be running or start (the job sets 'sending' before its first batch).
+//   If the settle fails, sms-credit-reaper picks it up: a cancelled campaign with no settle ledger row.
 //
-//   sending -> do NOT settle here. A send-batch-N step may be running RIGHT
-//   NOW and submit more messages to the provider after our snapshot is
-//   taken; because sms_credits_settle is idempotent on ref_id, settling
-//   early here would make finalizeBlast's later (correct, complete) settle
-//   a no-op and permanently undercharge the ledger vs. what the provider
-//   actually billed (F-5). finalizeBlast reaches its own settle step within
-//   seconds of the batch loop noticing the cancelled rows, and F-1
-//   guarantees it will not transition the blast out of 'cancelled'.
+//   sending -> do NOT settle here. A send-batch-N step may be running RIGHT NOW and submit more messages after our
+//   snapshot; sms_credits_settle is idempotent on ref_id, so settling early would make finalizeBlast's later, complete
+//   settle a no-op and undercharge the ledger (F-5).
 //
 // Do not collapse this back into one unconditional settle call.
 export async function POST(_request: NextRequest, { params }: RouteParams) {
@@ -48,17 +40,31 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
   const { db } = guard;
   const { id } = await params;
 
-  const { data: blast, error: fetchError } = await db
-    .from("sms_blasts")
-    .select("id, status, reserved_credits")
-    .eq("id", id)
-    .maybeSingle();
-  if (fetchError || !blast) return apiNotFound("SMS blast");
-  const blastRow = blast as unknown as BlastRow;
+  let was: string | null = null;
+  let blastRow: BlastRow | null = null;
+  // The status only moves forward (scheduled -> queued -> sending), so three reads cover every race with the job.
+  for (let attempt = 0; attempt < 3 && !blastRow; attempt++) {
+    const { data: blast, error: fetchError } = await db.from("sms_blasts").select("id, status, reserved_credits").eq("id", id).maybeSingle();
+    if (fetchError || !blast) return apiNotFound("SMS campaign");
+    was = (blast as unknown as BlastRow).status;
+    if (!CANCELLABLE_STATUSES.has(was)) {
+      return apiConflict(`Campaign is "${was}" — only scheduled/queued/sending campaigns can be cancelled`);
+    }
 
-  if (!CANCELLABLE_STATUSES.has(blastRow.status)) {
-    return apiConflict(`Blast is "${blastRow.status}" — only scheduled/queued/sending blasts can be cancelled`);
+    const { data: flipped, error: flipError } = await db
+      .from("sms_blasts")
+      .update({ status: "cancelled" })
+      .eq("id", id)
+      .eq("status", was)
+      .select("*")
+      .maybeSingle();
+    if (flipError) {
+      log.error({ err: flipError, blastId: id }, "Failed to mark blast cancelled");
+      return apiServiceUnavailable("Failed to cancel campaign");
+    }
+    blastRow = flipped as unknown as BlastRow | null;
   }
+  if (!blastRow) return apiConflict("This campaign is changing right now. Try again.");
 
   const { error: messagesError } = await db
     .from("sms_messages")
@@ -66,58 +72,46 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
     .eq("blast_id", id)
     .in("status", ["queued", "deferred"]);
   if (messagesError) {
+    // The job sends nothing for a cancelled campaign, so these rows cannot go out.
     log.error({ err: messagesError, blastId: id }, "Failed to cancel pending sms_messages rows");
-    return apiServiceUnavailable("Failed to cancel pending messages");
   }
 
-  // 'sending' means a send-batch-N Inngest step may be running RIGHT NOW and
-  // submitting more messages after we've taken our snapshot below — settling
-  // here would undercharge the ledger (F-5). Only scheduled/queued blasts are
-  // safe to settle immediately: no batch can be in flight for those.
-  const settleNow = blastRow.status !== "sending";
+  // 'sending': leave settling to finalizeBlast, which reaches it within seconds, with the true total charged.
+  if (was === "sending") return apiSuccess(blastRow);
 
-  let blastUpdate: Record<string, unknown> = { status: "cancelled" };
-
-  if (settleNow) {
-    // actual = what the provider has ALREADY charged for this blast, not 0 —
-    // settling at 0 after some messages went out would refund credits we
-    // really spent.
-    const { data: chargedRows, error: chargedError } = await db
-      .from("sms_messages")
-      .select("provider_credit")
-      .eq("blast_id", id)
-      .in("status", ["submitted", "delivered"]);
-    if (chargedError) {
-      log.error({ err: chargedError, blastId: id }, "Failed to total already-charged sms credits");
-      return apiServiceUnavailable("Failed to total charged credits");
-    }
-    const actualCredits = ((chargedRows ?? []) as unknown as CreditRow[]).reduce((sum, r) => sum + (r.provider_credit ?? 0), 0);
-
-    const { error: settleError } = await db.rpc("sms_credits_settle", {
-      p_ref_id: id,
-      p_reserved: blastRow.reserved_credits ?? 0,
-      p_actual: actualCredits,
-      p_ref_type: "sms_blast",
-    });
-    if (settleError) {
-      log.error({ err: settleError, blastId: id }, "sms_credits_settle failed on cancel");
-      return apiServiceUnavailable("Failed to settle SMS credits");
-    }
-
-    blastUpdate = { ...blastUpdate, actual_credits: actualCredits, completed_at: new Date().toISOString() };
+  // actual = what the provider has ALREADY charged for this blast, not 0 — settling at 0 after some messages went out
+  // would refund credits we really spent.
+  const { data: chargedRows, error: chargedError } = await db
+    .from("sms_messages")
+    .select("provider_credit")
+    .eq("blast_id", id)
+    .in("status", ["submitted", "delivered"]);
+  if (chargedError) {
+    log.error({ err: chargedError, blastId: id }, "Failed to total already-charged sms credits");
+    return apiServiceUnavailable("The campaign is cancelled. Its held credits will be returned within a day.");
   }
-  // else: leave settling to finalizeBlast, which reaches it within seconds of
-  // the batch loop noticing the cancelled rows, with the true total charged.
+  const actualCredits = ((chargedRows ?? []) as unknown as CreditRow[]).reduce((sum, r) => sum + (r.provider_credit ?? 0), 0);
+
+  const { error: settleError } = await db.rpc("sms_credits_settle", {
+    p_ref_id: id,
+    p_reserved: blastRow.reserved_credits ?? 0,
+    p_actual: actualCredits,
+    p_ref_type: "sms_blast",
+  });
+  if (settleError) {
+    log.error({ err: settleError, blastId: id }, "sms_credits_settle failed on cancel");
+    return apiServiceUnavailable("The campaign is cancelled. Its held credits will be returned within a day.");
+  }
 
   const { data: updated, error: updateError } = await db
     .from("sms_blasts")
-    .update(blastUpdate)
+    .update({ actual_credits: actualCredits, completed_at: new Date().toISOString() })
     .eq("id", id)
     .select("*")
     .single();
   if (updateError) {
-    log.error({ err: updateError, blastId: id }, "Failed to mark blast cancelled");
-    return apiServiceUnavailable("Failed to cancel blast");
+    log.error({ err: updateError, blastId: id }, "Failed to stamp the cancelled blast");
+    return apiSuccess({ ...blastRow, actual_credits: actualCredits });
   }
 
   return apiSuccess(updated);

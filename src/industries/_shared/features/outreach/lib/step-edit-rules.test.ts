@@ -55,8 +55,8 @@ describe("checkStepEdit", () => {
     const edited = same().map((s) => (s.step_order === 2 ? { ...s, delay_days: 10 } : s));
     const result = checkStepEdit(existing, edited, 3);
     expect(result.ok).toBe(false);
-    expect(!result.ok && result.message).toMatch(/Steps 1–3 are already in use/);
-    expect(!result.ok && result.message).toMatch(/from step 4 on/);
+    expect(!result.ok && result.message).toMatch(/Messages 1–3 are already in use/);
+    expect(!result.ok && result.message).toMatch(/from message 4 on/);
   });
 
   it("changing the drafting kind of a locked step is refused", () => {

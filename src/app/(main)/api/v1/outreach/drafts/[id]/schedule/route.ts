@@ -30,7 +30,7 @@ async function loadAllowedDraft(
   id: string
 ): Promise<{ error: NextResponse } | { draft: DraftRow }> {
   const { data } = await db.from("sequence_step_drafts").select("id, subject, body_html, channel, status, assigned_to").eq("id", id).maybeSingle();
-  if (!data) return { error: apiNotFound("Draft") };
+  if (!data) return { error: apiNotFound("Message") };
   const draft = data as unknown as DraftRow;
   const isAdminTier = auth.role === "owner" || auth.role === "admin";
   if (!isAdminTier && draft.assigned_to !== auth.userId) return { error: apiForbidden() };
@@ -75,7 +75,7 @@ export async function POST(request: NextRequest, { params }: Props) {
   } else if (!(await isBulkEmailEnabledForTenant(auth.tenantId))) {
     return apiConflict("Sending from EdgeX isn't turned on for your account, so a send can't be scheduled.");
   }
-  if (draft.status !== "pending") return apiConflict("This step was already sent or skipped.");
+  if (draft.status !== "pending") return apiConflict("This message was already sent or skipped.");
   if (!isSms && !draft.subject?.trim()) return apiError("SUBJECT_REQUIRED", "Add a subject before scheduling.", 422);
   if (isSms && !draft.body_html?.trim()) return apiError("MESSAGE_REQUIRED", "Write a message before scheduling.", 422);
 
@@ -100,7 +100,7 @@ export async function DELETE(_request: NextRequest, { params }: Props) {
   const db = await scopedClient(auth);
   const loaded = await loadAllowedDraft(auth, db, id);
   if ("error" in loaded) return loaded.error;
-  if (loaded.draft.status !== "pending") return apiConflict("This step was already sent or skipped.");
+  if (loaded.draft.status !== "pending") return apiConflict("This message was already sent or skipped.");
 
   await db
     .from("sequence_step_drafts")

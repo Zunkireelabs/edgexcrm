@@ -18,7 +18,10 @@ export default async function EmailCampaignsRoute() {
 
   return (
     <PageContainer>
-      <EmailCampaignsDashboard canSendEmail={canSendEmail} timeZone={safeTimeZone(tenantData.tenant.timezone)} />
+      <EmailCampaignsDashboard canSendEmail={canSendEmail}
+        designs={getFeatureAccess(tenantData.tenant.industry_id, FEATURES.EMAIL_TEMPLATES)}
+        timeZone={safeTimeZone(tenantData.tenant.timezone)}
+      />
     </PageContainer>
   );
 }

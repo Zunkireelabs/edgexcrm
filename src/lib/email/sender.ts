@@ -5,6 +5,8 @@ export type ResolvedSender = {
   from: string;
   replyTo?: string;
   orgName: string;
+  /** The company's own name, also when `nameOverride` changes who the email is From. */
+  companyName: string;
   mailingAddress?: string | null;
 };
 
@@ -55,21 +57,24 @@ export async function resolveVerifiedCompanySender(tenantId: string): Promise<Ve
 
 /**
  * Resolve the outbound sender identity for a tenant's AUTOMATION emails.
- * Falls back to the global EdgeX sender on any miss/error — never throws.
- * @param nameOverride optional per-rule display-name override (email-forward rules)
+ * Falls back to the global EdgeX sender on any miss/error — never throws, except with `throwOnReadError`: a campaign must
+ * wait rather than go out under the fallback. No settings row is not an error.
+ * @param nameOverride optional display-name override (email-forward rules, a campaign's From name)
  */
 export async function resolveTenantSender(
   tenantId: string,
-  opts?: { nameOverride?: string }
+  opts?: { nameOverride?: string; throwOnReadError?: boolean }
 ): Promise<ResolvedSender> {
   try {
     const supabase = await createServiceClient();
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("tenant_email_settings")
       .select("from_name, from_address, reply_to, domain_verified, mailing_address")
       .eq("tenant_id", tenantId)
       .maybeSingle();
+    if (error && opts?.throwOnReadError) throw new Error(`could not read the sender settings: ${error.message}`);
 
+    const companyName = sanitizeName(data?.from_name || "EdgeX") || "EdgeX";
     const rawName = opts?.nameOverride || data?.from_name || "EdgeX";
     const name = sanitizeName(rawName) || "EdgeX";
 
@@ -83,8 +88,9 @@ export async function resolveTenantSender(
     const replyToRaw = data?.reply_to || customAddr || null;
     const replyTo = replyToRaw && isValidEmail(replyToRaw) ? replyToRaw : undefined;
 
-    return { from: `${name} <${address}>`, replyTo, orgName: name, mailingAddress: data?.mailing_address ?? null };
-  } catch {
-    return { from: EMAIL_FROM, orgName: "EdgeX" };
+    return { from: `${name} <${address}>`, replyTo, orgName: name, companyName, mailingAddress: data?.mailing_address ?? null };
+  } catch (err) {
+    if (opts?.throwOnReadError) throw err;
+    return { from: EMAIL_FROM, orgName: "EdgeX", companyName: "EdgeX" };
   }
 }

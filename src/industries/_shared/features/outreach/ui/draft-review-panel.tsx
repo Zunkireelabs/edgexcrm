@@ -312,7 +312,7 @@ export function DraftReviewPanel({ draft, isAdmin, onOpenChange, onSent, onSkipp
         toast.error(json?.error?.message ?? "Couldn't skip. Try again.");
         return;
       }
-      toast.success("Draft skipped");
+      toast.success("Message skipped");
       onSkipped(draft.id);
     } finally {
       setSkipping(false);
@@ -326,7 +326,7 @@ export function DraftReviewPanel({ draft, isAdmin, onOpenChange, onSent, onSkipp
       const res = await fetch(`/api/v1/outreach/drafts/${draft.id}/regenerate`, { method: "POST" });
       const json = await res.json().catch(() => null);
       if (!res.ok) {
-        toast.error(json?.error?.message ?? "Couldn't draft with AI. Try again.");
+        toast.error(json?.error?.message ?? "AI couldn't write it. Try again.");
         return;
       }
       const updated = json.data as Draft;
@@ -334,7 +334,7 @@ export function DraftReviewPanel({ draft, isAdmin, onOpenChange, onSent, onSkipp
       setBodyHtml(updated.body_html);
       setDirty(false);
       onUpdated(updated);
-      toast.success("Drafted with AI");
+      toast.success("AI wrote it — check it before sending");
     } finally {
       setDrafting(false);
     }
@@ -355,7 +355,7 @@ export function DraftReviewPanel({ draft, isAdmin, onOpenChange, onSent, onSkipp
       const seqRes = await fetch(`/api/v1/outreach/sequences/${sequenceId}`);
       const seqJson = await seqRes.json().catch(() => null);
       if (!seqRes.ok || !seqJson?.data) {
-        toast.error("Couldn't load the sequence. Try again.");
+        toast.error("Couldn't load the message plan. Try again.");
         return;
       }
       const steps = (seqJson.data.email_sequence_steps as SequenceStepPayload[]).map((s) =>
@@ -372,7 +372,7 @@ export function DraftReviewPanel({ draft, isAdmin, onOpenChange, onSent, onSkipp
         toast.error(patchJson?.error?.message ?? "Couldn't save as template. Try again.");
         return;
       }
-      toast.success("Saved as template — future enrollments start from this copy");
+      toast.success("Saved as template — people added later start from this copy");
       setSaveTemplateOpen(false);
     } finally {
       setSavingTemplate(false);
@@ -388,11 +388,11 @@ export function DraftReviewPanel({ draft, isAdmin, onOpenChange, onSent, onSkipp
           <SheetTitle className="flex items-center gap-2">
             {leadName}
             <Badge variant={draft.draft_source === "ai" ? "default" : "outline"} className="text-[10px]">
-              {draft.draft_source === "ai" ? "AI-drafted" : "Template"}
+              {draft.draft_source === "ai" ? "Written by AI" : "Template"}
             </Badge>
           </SheetTitle>
           <SheetDescription>
-            {draft.sequence_enrollments?.email_sequences?.name ?? "Sequence"} · Step {draft.step_order}
+            {draft.sequence_enrollments?.email_sequences?.name ?? "Message plan"} · Message {draft.step_order}
             {draft.leads?.email ? ` · ${draft.leads.email}` : ""}
           </SheetDescription>
         </SheetHeader>
@@ -401,14 +401,14 @@ export function DraftReviewPanel({ draft, isAdmin, onOpenChange, onSent, onSkipp
           <p className="text-xs text-muted-foreground bg-muted/50 rounded-md p-2">
             {sendCapability ? (
               <>
-                Click <strong>Send now</strong> to send this from EdgeX — it&apos;s logged and the next step is scheduled
+                Click <strong>Send now</strong> to send this from EdgeX — it&apos;s logged and the next message is scheduled
                 automatically. Or copy it into your own inbox, send it there, then come back and click{" "}
-                <strong>Mark sent</strong> so the cadence advances and the lead timeline stays accurate.
+                <strong>Mark sent</strong> so the plan moves on and the lead timeline stays accurate.
               </>
             ) : (
               <>
                 EdgeX doesn&apos;t send this for you — copy it into your own inbox, send it, then come back and mark
-                it sent so the cadence advances and the lead timeline stays accurate.
+                it sent so the plan moves on and the lead timeline stays accurate.
               </>
             )}
           </p>
@@ -485,7 +485,7 @@ export function DraftReviewPanel({ draft, isAdmin, onOpenChange, onSent, onSkipp
                 ) : (
                   <SparkleIcon className="h-3.5 w-3.5 mr-1.5" />
                 )}
-                Draft with AI
+                Write with AI
               </Button>
             )}
             {isAdmin && (
@@ -624,9 +624,9 @@ export function DraftReviewPanel({ draft, isAdmin, onOpenChange, onSent, onSkipp
           <DialogHeader>
             <DialogTitle>Save as template</DialogTitle>
             <DialogDescription>
-              This draft was written for {leadName}. Replace lead-specific details with merge tags —{" "}
+              This message was written for {leadName}. Replace lead-specific details with merge tags —{" "}
               <code className="text-xs">{"{{first_name}}"}</code>, <code className="text-xs">{"{{last_name}}"}</code>,{" "}
-              <code className="text-xs">{"{{city}}"}</code> — so future leads on this step get a personalized,
+              <code className="text-xs">{"{{city}}"}</code> — so future leads on this message get a personalized,
               reusable template instead of {leadName}&apos;s exact details.
             </DialogDescription>
           </DialogHeader>
@@ -660,7 +660,7 @@ export function DraftReviewPanel({ draft, isAdmin, onOpenChange, onSent, onSkipp
             </Button>
             <Button type="button" onClick={confirmSaveAsTemplate} disabled={savingTemplate}>
               {savingTemplate && <CircleNotchIcon className="h-4 w-4 mr-1.5 animate-spin" />}
-              Save as step {draft.step_order} template
+              Save as message {draft.step_order} template
             </Button>
           </DialogFooter>
         </DialogContent>

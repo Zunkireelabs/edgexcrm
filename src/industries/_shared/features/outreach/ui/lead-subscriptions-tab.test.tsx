@@ -76,9 +76,9 @@ describe("Subscribed tab", () => {
     expect(stripProps).toHaveBeenCalledWith(expect.objectContaining({ leadId: LEAD, readFromLead: true, labelled: true }));
 
     // Email is busy -> a Queue next picker, offering only OTHER active email sequences. SMS is free -> no queue row (the strip enrolls).
-    const picker = screen.getByRole("combobox", { name: "Queue next Email sequence" }) as HTMLSelectElement;
+    const picker = screen.getByRole("combobox", { name: "Queue next Email plan" }) as HTMLSelectElement;
     expect([...picker.options].map((o) => o.textContent)).toEqual(["Follow-up"]);
-    expect(screen.queryByRole("combobox", { name: "Queue next SMS sequence" })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "Queue next SMS plan" })).toBeNull();
 
     expect(screen.getByText("Text nudge")).toBeInTheDocument();
     expect(screen.getByText("Stopped — the lead replied")).toBeInTheDocument();
@@ -88,7 +88,7 @@ describe("Subscribed tab", () => {
   it("Queue next posts the chosen sequence, then reloads and refreshes the running strip", async () => {
     respond = (u, m) => (u.endsWith("/subscriptions/queue") && m === "POST" ? { status: 201, body: { data: { queued: true, startedNow: false } } } : null);
     renderTab();
-    const picker = await screen.findByRole("combobox", { name: "Queue next Email sequence" });
+    const picker = await screen.findByRole("combobox", { name: "Queue next Email plan" });
     const stripRendersBefore = stripProps.mock.calls.length;
 
     fireEvent.change(picker, { target: { value: "s-next" } });
@@ -104,7 +104,7 @@ describe("Subscribed tab", () => {
     respond = (u, m) =>
       u.endsWith("/subscriptions/queue") && m === "POST" ? { status: 409, body: { error: { message: "This lead already has an email sequence waiting." } } } : null;
     renderTab();
-    fireEvent.change(await screen.findByRole("combobox", { name: "Queue next Email sequence" }), { target: { value: "s-next" } });
+    fireEvent.change(await screen.findByRole("combobox", { name: "Queue next Email plan" }), { target: { value: "s-next" } });
     fireEvent.click(screen.getByRole("button", { name: "Queue next" }));
     await waitFor(() => expect(toastError).toHaveBeenCalledWith("This lead already has an email sequence waiting."));
   });
@@ -114,7 +114,7 @@ describe("Subscribed tab", () => {
     respond = (u, m) => (m === "DELETE" ? { status: 200, body: { data: { removed: true } } } : null);
     renderTab();
     await screen.findByText("starts after Welcome");
-    expect(screen.queryByRole("combobox", { name: "Queue next Email sequence" })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "Queue next Email plan" })).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: /Remove/ }));
     await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith("Removed from the queue"));
@@ -131,15 +131,15 @@ describe("Subscribed tab", () => {
       campaigns: [],
     };
     renderTab();
-    expect(await screen.findByText("Auto-enrolled · entered New Leads (Unrouted)")).toBeInTheDocument();
+    expect(await screen.findByText("Added automatically · entered New Leads (Unrouted)")).toBeInTheDocument();
     // only the rule-started row carries the tag
-    expect(screen.getAllByText(/Auto-enrolled/)).toHaveLength(1);
+    expect(screen.getAllByText(/Added automatically/)).toHaveLength(1);
   });
 
   it("plain empty states when there is no history and no campaign", async () => {
     data = { sequences: [], queued: [], campaigns: [] };
     renderTab();
-    await screen.findByText("No past sequences yet.");
+    await screen.findByText("No past message plans yet.");
     expect(screen.getByText("This lead hasn't been sent any campaigns.")).toBeInTheDocument();
     expect(screen.queryByText("Queue next")).toBeNull(); // nothing running -> nothing to queue behind
   });
@@ -149,7 +149,7 @@ describe("Subscribed tab", () => {
     renderTab();
     const box = (await screen.findByText(/Couldn.t load this lead.s subscriptions/)).parentElement!;
     expect(within(box).getByRole("button", { name: "Try again" })).toBeInTheDocument();
-    expect(screen.queryByText("No past sequences yet.")).toBeNull();
+    expect(screen.queryByText("No past message plans yet.")).toBeNull();
   });
 
   it("tags every row Email or SMS, shows counts, marks deleted campaigns, and folds long lists behind Show all", async () => {
@@ -169,7 +169,7 @@ describe("Subscribed tab", () => {
 
     expect(screen.getByRole("heading", { name: "Campaigns (7)" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "History (1)" })).toBeInTheDocument();
-    // History row "Text nudge" is an SMS sequence; first campaign is SMS, the rest email.
+    // History row "Text nudge" is an SMS plan; first campaign is SMS, the rest email.
     expect(screen.getByText("Text nudge").closest("li")).toHaveTextContent("SMS");
     expect(screen.getByText("Campaign 0").closest("li")).toHaveTextContent("SMS");
     expect(screen.getByText("Campaign 2").closest("li")).toHaveTextContent("Email");

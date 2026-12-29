@@ -63,18 +63,18 @@ async function handle(request: NextRequest, { params }: Props, mode: "off" | "on
       );
     if (error) {
       log.error({ err: error, leadId: id }, "Failed to switch auto-enroll off for the lead");
-      return apiError("DB_ERROR", "Failed to update auto-enroll for this lead", 500);
+      return apiError("DB_ERROR", "Failed to change automatic adding for this lead", 500);
     }
   } else {
     const { error } = await db.from("lead_auto_enroll_optouts").delete().eq("lead_id", id).in("channel", parsed.channels);
     if (error) {
       log.error({ err: error, leadId: id }, "Failed to switch auto-enroll back on for the lead");
-      return apiError("DB_ERROR", "Failed to update auto-enroll for this lead", 500);
+      return apiError("DB_ERROR", "Failed to change automatic adding for this lead", 500);
     }
   }
 
   const { data, error } = await db.from("lead_auto_enroll_optouts").select("channel").eq("lead_id", id);
-  if (error) return apiError("DB_ERROR", "Failed to read the lead's auto-enroll setting", 500);
+  if (error) return apiError("DB_ERROR", "Failed to read the lead's automatic adding setting", 500);
   return apiSuccess({ autoEnrollOptOuts: toOptOuts((data ?? []) as unknown as { channel: string }[]) });
 }
 

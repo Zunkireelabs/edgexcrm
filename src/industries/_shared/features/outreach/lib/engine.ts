@@ -80,7 +80,7 @@ export interface GeneratedDraft {
 
 export class EnrollmentConflictError extends Error {
   constructor() {
-    super("Lead already has an active or paused sequence enrollment");
+    super("Lead is already in a message plan");
     this.name = "EnrollmentConflictError";
   }
 }

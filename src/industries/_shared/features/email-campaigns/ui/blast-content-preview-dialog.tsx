@@ -57,7 +57,7 @@ export function BlastContentPreviewDialog({ open, onOpenChange, blastId, pending
       <DialogContent className="flex h-[85vh] w-[95vw] max-w-3xl flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
         <DialogHeader className="shrink-0 space-y-1 border-b px-6 py-4 text-left">
           <DialogTitle>{pending ? "The email in this campaign" : "Email content"}</DialogTitle>
-          <DialogDescription>{pending ? "What this campaign will send" : "What this blast sent"}, rendered for a real recipient.</DialogDescription>
+          <DialogDescription>{pending ? "What this campaign will send" : "What this campaign sent"}, rendered for a real recipient.</DialogDescription>
         </DialogHeader>
 
         {loading ? (

@@ -61,6 +61,8 @@ export interface SendQueuedEmailBatchOptions {
    * remaining. See cap.ts's GetDailyCapStatusOptions doc for the mechanism.
    */
   capCaller?: "blast" | "drip";
+  /** A campaign's typed From name. Used only with capCaller "blast". */
+  fromName?: string | null;
 }
 
 export async function sendQueuedEmailBatch(
@@ -184,7 +186,14 @@ export async function sendQueuedEmailBatch(
   }
 
   // Step 4: sender resolution — already live, do not reimplement.
-  const sender = await resolveTenantSender(tenantId);
+  // A campaign waits when the settings cannot be read (nothing has been touched yet, so its rows stay queued);
+  // every other email keeps the fallback sender.
+  const isCampaign = opts.capCaller === "blast";
+  const sender = isCampaign
+    ? await resolveTenantSender(tenantId, { nameOverride: opts.fromName || undefined, throwOnReadError: true })
+    : await resolveTenantSender(tenantId);
+  // The From name may be a person; the footer and reply address still name the company.
+  const orgName = isCampaign ? sender.companyName : sender.orgName;
 
   // Reply capture (see reply-capture.ts): when inbound is enabled, point each message's
   // Reply-To at a per-message EdgeX address so the lead's reply lands on the lead and can
@@ -193,7 +202,7 @@ export async function sendQueuedEmailBatch(
   const replyCapture = await provisionBulkReplyCapture(
     db,
     withinCap.map((m) => ({ id: m.id, lead_id: m.lead_id, subject: m.subject })),
-    sender.orgName
+    orgName
   );
   const sentReplyRecords = new Map<string, SentReplyRecord>();
   const senderParts = parseFromHeader(sender.from);
@@ -256,7 +265,7 @@ export async function sendQueuedEmailBatch(
     const token = await getOrCreateUnsubscribeToken(db, tenantId, msg.to_email, msg.lead_id);
     const unsubUrl = unsubscribeUrl(token);
     const bodyWithFooter = injectUnsubscribe(msg.body_html, unsubUrl, {
-      orgName: sender.orgName,
+      orgName,
       mailingAddress: sender.mailingAddress,
     });
     const headers = buildBulkEmailHeaders(unsubUrl);

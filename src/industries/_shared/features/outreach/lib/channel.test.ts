@@ -26,12 +26,12 @@ describe("validateSequenceSteps by channel", () => {
   });
 
   it("rejects a subject on an SMS step", () => {
-    expect(validateSequenceSteps([{ ...smsStep, subject_template: "Hello" }], "sms")).toBe("SMS steps have no subject");
+    expect(validateSequenceSteps([{ ...smsStep, subject_template: "Hello" }], "sms")).toBe("SMS messages have no subject");
   });
 
   it("rejects an SMS step with no message (it would go out as just the sender name and the opt-out link)", () => {
-    expect(validateSequenceSteps([{ ...smsStep, body_template: "   " }], "sms")).toBe("Every SMS step needs a message");
-    expect(validateSequenceSteps([{ step_order: 1, delay_days: 0 }], "sms")).toBe("Every SMS step needs a message");
+    expect(validateSequenceSteps([{ ...smsStep, body_template: "   " }], "sms")).toBe("Every SMS message needs text");
+    expect(validateSequenceSteps([{ step_order: 1, delay_days: 0 }], "sms")).toBe("Every SMS message needs text");
   });
 
   it("rejects an over-long SMS body", () => {
