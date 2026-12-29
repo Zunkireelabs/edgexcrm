@@ -14,7 +14,24 @@ import type { ScopedClient } from "@/lib/supabase/scoped";
 //
 // The caller's `select` must embed both `leads!inner(...)` and `sequence_enrollments!inner(...)`: the scope filters on them.
 
+/** "you" = a person has to send it; "edgex" = EdgeX sends it by itself (an auto-send plan, or a planned time). */
+export type NeedsGroup = "you" | "edgex";
+
+export function isNeedsGroup(value: unknown): value is NeedsGroup {
+  return value === "you" || value === "edgex";
+}
+
+/** One query's worth of a needs group (see draft-groups.ts). The parts of a group never overlap. */
+export interface DraftPart {
+  inPlans?: string[];
+  notInPlans?: string[][];
+  planned?: boolean;
+  /** With `due: "today"`, also keep failed sends: a retry is pushed hours ahead and would otherwise drop off the list. */
+  orFailed?: boolean;
+}
+
 export interface DraftScopeFilters {
+  part?: DraftPart;
   due?: "today" | "all" | null;
   assignedTo?: string | null;
   leadId?: string | null;
@@ -23,7 +40,7 @@ export interface DraftScopeFilters {
 }
 
 export const DRAFT_LIST_SELECT =
-  "*, leads!inner(first_name, last_name, email, phone), sequence_enrollments!inner(sequence_id, status, email_sequences(name))";
+  "*, leads!inner(first_name, last_name, email, phone), sequence_enrollments!inner(sequence_id, status, email_sequences(name, auto_send, email_sequence_steps(count)))";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -55,7 +72,16 @@ export function buildDraftsQuery(
 
   if (filters.leadId) query = query.eq("lead_id", filters.leadId);
   if (filters.channel) query = query.eq("channel", filters.channel);
-  if (filters.due === "today") query = query.lte("due_at", new Date().toISOString());
+  const part = filters.part;
+  if (part?.planned === true) query = query.not("scheduled_send_at", "is", null);
+  if (part?.planned === false) query = query.is("scheduled_send_at", null);
+  if (part?.inPlans) query = query.in("sequence_enrollments.sequence_id", part.inPlans);
+  for (const ids of part?.notInPlans ?? []) query = query.not("sequence_enrollments.sequence_id", "in", `(${ids.join(",")})`);
+
+  if (filters.due === "today") {
+    const now = new Date().toISOString();
+    query = part?.orFailed ? query.or(`due_at.lte.${now},scheduled_error.not.is.null`) : query.lte("due_at", now);
+  }
 
   return query;
 }

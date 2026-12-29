@@ -49,8 +49,28 @@ export function fakeTables(tables: Record<string, Row[]>) {
       return Promise.resolve(countOnly ? { data: null, count: rows.length, error } : { data: pick(rows), count: wantCount ? rows.length : null, error });
     };
     const add = (f: (r: Row) => boolean) => (filters.push(f), query);
-    const test = (r: Row, col: string, operator: string, v: string) =>
-      operator === "is" ? (r[col] ?? null) === null : r[col] != null && Date.parse(r[col] as string) < Date.parse(v);
+    // LIKE as Postgres reads it: % any run, _ any one character, \ escapes the next one.
+    const like = (value: unknown, pattern: string) => {
+      const source = pattern.replace(/\\(.)|(%)|(_)|([.*+?^${}()|[\]])/g, (_m, lit, any, one, special) =>
+        lit !== undefined ? lit.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") : any ? ".*" : one ? "." : `\\${special}`,
+      );
+      return new RegExp(`^${source}$`, "i").test(String(value ?? ""));
+    };
+    const test = (r: Row, col: string, operator: string, v: string): boolean => {
+      if (operator === "not") {
+        const [inner, ...rest] = v.split(".");
+        return !test(r, col, inner, rest.join("."));
+      }
+      const value = r[col] ?? null;
+      if (operator === "is") return value === null;
+      if (operator === "in") return v.slice(1, -1).split(",").includes(String(value));
+      if (value === null) return false;
+      if (operator === "neq") return value !== v;
+      // a quoted value is unescaped first, as the database side does
+      if (operator === "ilike") return like(value, v.startsWith('"') ? v.slice(1, -1).replace(/\\(.)/g, "$1") : v);
+      const diff = Date.parse(value as string) - Date.parse(v);
+      return operator === "lte" ? diff <= 0 : diff < 0;
+    };
     const query = {
       select: (_cols?: string, opts?: { head?: boolean; count?: string }) => ((countOnly = !!opts?.head), (wantCount = !!opts?.count), query),
       order: (col: string, opts?: { ascending?: boolean }) => (orders.push([col, opts?.ascending !== false]), query),
@@ -63,20 +83,16 @@ export function fakeTables(tables: Record<string, Row[]>) {
       is: (col: string, v: unknown) => add((r) => (r[col] ?? null) === v),
       in: (col: string, v: unknown[]) => add((r) => v.includes(r[col])),
       lte: (col: string, v: string) => add((r) => Date.parse(r[col] as string) <= Date.parse(v)),
+      lt: (col: string, v: string) => add((r) => test(r, col, "lt", v)),
       gte: (col: string, v: string) => add((r) => Date.parse(r[col] as string) >= Date.parse(v)),
-      // LIKE as Postgres reads it: % any run, _ any one character, \ escapes the next one.
-      ilike: (col: string, pattern: string) => {
-        const source = pattern.replace(/\\(.)|(%)|(_)|([.*+?^${}()|[\]])/g, (_m, lit, any, one, special) =>
-          lit !== undefined ? lit.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") : any ? ".*" : one ? "." : `\\${special}`,
-        );
-        return add((r) => new RegExp(`^${source}$`, "i").test(String(r[col] ?? "")));
-      },
-      // Only the forms used here: "col.is.null,col.lt.<iso>".
-      or: (spec: string) =>
+      not: (col: string, operator: string, v: unknown) => add((r) => !test(r, col, operator, v as string)),
+      ilike: (col: string, pattern: string) => add((r) => like(r[col], pattern)),
+      // "col.op.value,col.op.value"; a value with a comma in it is not understood.
+      or: (spec: string, opts?: { referencedTable?: string }) =>
         add((r) =>
           spec.split(",").some((part) => {
             const [col, operator, ...v] = part.split(".");
-            return test(r, col, operator, v.join("."));
+            return test(r, opts?.referencedTable ? `${opts.referencedTable}.${col}` : col, operator, v.join("."));
           }),
         ),
       range: (a: number, b: number) => done((rows) => rows.slice(a, b + 1)),
