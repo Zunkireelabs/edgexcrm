@@ -118,7 +118,7 @@ describe("stopEnrollmentsForSuppressedEmail", () => {
     expect(tables.sequence_enrollments[0].stopped_at).toEqual(expect.any(String));
   });
 
-  it("leaves the lead's SMS sequence running: an email unsubscribe says nothing about SMS", async () => {
+  it("leaves the lead's SMS plan running: an email unsubscribe says nothing about SMS", async () => {
     tables.sequence_enrollments.push({ id: "esms", lead_id: "lead-1", sequence_id: "s-sms", status: "active", channel: "sms", stop_reason: null });
     await stopEnrollmentsForSuppressedEmail(makeDb(), P);
     expect(tables.sequence_enrollments.find((e) => e.id === "esms")?.status).toBe("active");

@@ -106,7 +106,7 @@ describe("sendDraftViaSms", () => {
     expect(sendQueuedBatchMock).not.toHaveBeenCalled();
   });
 
-  it("never texts an opted-out number and ends that lead's SMS sequence", async () => {
+  it("never texts an opted-out number and ends that lead's SMS plan", async () => {
     loadSuppressedMock.mockResolvedValue(new Set(["+9779801234567"]));
     const { db } = fakeDb();
     const r = await sendDraftViaSms(db, "t1", draft);

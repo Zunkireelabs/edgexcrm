@@ -139,7 +139,7 @@ describe("setSequenceStages", () => {
     expect(tables.sequence_stage_triggers.map((t) => [t.sequence_id, t.list_id])).toEqual([["seq-1", A]]);
   });
 
-  it("the other channel never conflicts (a stage can have one email AND one SMS sequence)", async () => {
+  it("the other channel never conflicts (a stage can have one email AND one SMS plan)", async () => {
     tables.sequence_stage_triggers = [rule({ sequence_id: "seq-sms", list_id: A, channel: "sms" })];
     const res = await setSequenceStages(makeDb(), { ...base, listIds: [A] });
     expect(res.ok).toBe(true);

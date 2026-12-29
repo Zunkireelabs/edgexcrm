@@ -66,8 +66,8 @@ export async function GET(_request: NextRequest, { params }: Props) {
     .order("step_order", { referencedTable: "email_sequence_steps", ascending: true })
     .maybeSingle();
 
-  if (error) return apiError("DB_ERROR", "Failed to fetch sequence", 500);
-  if (!data) return apiNotFound("Sequence");
+  if (error) return apiError("DB_ERROR", "Failed to fetch the message plan", 500);
+  if (!data) return apiNotFound("Message plan");
 
   // Which steps running leads depend on — the editor locks those steps' structure (their wording stays editable).
   const steps = (data as unknown as { email_sequence_steps?: unknown[] }).email_sequence_steps ?? [];
@@ -103,7 +103,7 @@ export async function PATCH(request: NextRequest, { params }: Props) {
   const db = await scopedClient(auth);
 
   const { data: existing } = await db.from("email_sequences").select("id, channel").eq("id", id).maybeSingle();
-  if (!existing) return apiNotFound("Sequence");
+  if (!existing) return apiNotFound("Message plan");
   // The channel is fixed at creation (a body.channel is ignored): steps are validated against the sequence's own.
   const sequenceChannel = channelOf(existing as { channel?: string | null });
 
@@ -118,8 +118,8 @@ export async function PATCH(request: NextRequest, { params }: Props) {
   if (Object.keys(updates).length > 0) {
     const { error: updateError } = await db.from("email_sequences").update(updates).eq("id", id);
     if (updateError) {
-      log.error({ error: updateError }, "Failed to update sequence");
-      return apiError("DB_ERROR", "Failed to update sequence", 500);
+      log.error({ error: updateError }, "Failed to save the message plan");
+      return apiError("DB_ERROR", "Failed to save the message plan", 500);
     }
   }
 
@@ -158,7 +158,7 @@ export async function PATCH(request: NextRequest, { params }: Props) {
       // the authoritative lock check inside the transaction (our read above may be a moment stale)
       if (applyError.message?.includes("STEPS_LOCKED")) return apiConflict(stepsLockedMessage(Number(applyError.hint) || 0));
       log.error({ error: applyError }, "Failed to apply sequence steps");
-      return apiError("DB_ERROR", "Failed to update sequence steps", 500);
+      return apiError("DB_ERROR", "Failed to save the messages", 500);
     }
   }
 
@@ -181,7 +181,7 @@ export async function DELETE(_request: NextRequest, { params }: Props) {
 
   const db = await scopedClient(auth);
   const { data: existing } = await db.from("email_sequences").select("id").eq("id", id).maybeSingle();
-  if (!existing) return apiNotFound("Sequence");
+  if (!existing) return apiNotFound("Message plan");
 
   const { error } = await db.from("email_sequences").update({ status: "archived" }).eq("id", id);
   // An archived sequence must stop claiming stages (one active rule per stage per channel) — migration 277.
@@ -189,7 +189,7 @@ export async function DELETE(_request: NextRequest, { params }: Props) {
     const { error: ruleError } = await db.from("sequence_stage_triggers").delete().eq("sequence_id", id);
     if (ruleError) log.warn({ err: ruleError, sequenceId: id }, "Could not clear the archived sequence's stage rules (non-fatal)");
   }
-  if (error) return apiError("DB_ERROR", "Failed to archive sequence", 500);
+  if (error) return apiError("DB_ERROR", "Failed to archive the message plan", 500);
 
   return apiSuccess({ id, status: "archived" });
 }

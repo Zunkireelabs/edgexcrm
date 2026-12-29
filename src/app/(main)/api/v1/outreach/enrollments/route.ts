@@ -44,7 +44,7 @@ export async function GET(request: NextRequest) {
     const page = Math.max(1, parseInt(pageParam, 10) || 1);
     const filters = { view, channel: isOutreachChannel(channelParam) ? channelParam : null, search: searchParams.get("q") };
     const counted = await buildPeopleQuery(db, auth, filters, PEOPLE_SELECT, { count: "exact", head: true });
-    if (counted.error) return apiError("DB_ERROR", "Failed to fetch enrollments", 500);
+    if (counted.error) return apiError("DB_ERROR", "Failed to fetch people", 500);
     const total = counted.count ?? 0;
     const from = (page - 1) * PEOPLE_PAGE;
     let rows: unknown[] = [];
@@ -54,7 +54,7 @@ export async function GET(request: NextRequest) {
         .order("started_at", { ascending: false })
         .order("id", { ascending: true })
         .range(from, from + PEOPLE_PAGE - 1);
-      if (error) return apiError("DB_ERROR", "Failed to fetch enrollments", 500);
+      if (error) return apiError("DB_ERROR", "Failed to fetch people", 500);
       rows = data ?? [];
     }
     return apiPaginated(rows, { page, pageSize: PEOPLE_PAGE, total, totalPages: Math.max(1, Math.ceil(total / PEOPLE_PAGE)) });
@@ -77,7 +77,7 @@ export async function GET(request: NextRequest) {
   }
 
   const { data, error } = await query.order("started_at", { ascending: false });
-  if (error) return apiError("DB_ERROR", "Failed to fetch enrollments", 500);
+  if (error) return apiError("DB_ERROR", "Failed to fetch people", 500);
   return apiSuccess(data ?? []);
 }
 
@@ -124,11 +124,11 @@ export async function POST(request: NextRequest) {
     .select("id, status, channel")
     .eq("id", String(body.sequence_id))
     .maybeSingle();
-  if (!sequence || (sequence as unknown as { status: string }).status !== "active") return apiNotFound("Sequence");
+  if (!sequence || (sequence as unknown as { status: string }).status !== "active") return apiNotFound("Message plan");
 
   // A text sequence needs a number we can actually text: refuse up front rather than enrolling a lead whose steps can never send.
   if (channelOf(sequence as { channel?: string | null }) === "sms" && !toProviderRecipient(leadRow.phone).ok) {
-    return apiError("NO_PHONE", "This lead has no valid phone number, so they can't be added to an SMS sequence.", 422);
+    return apiError("NO_PHONE", "This lead has no valid phone number, so they can't be added to an SMS plan.", 422);
   }
 
   const assignedTo = body.assigned_to ? String(body.assigned_to) : (leadRow.assigned_to ?? auth.userId);
@@ -144,7 +144,7 @@ export async function POST(request: NextRequest) {
     return apiSuccess(enrollment, 201);
   } catch (err) {
     if (err instanceof EnrollmentConflictError) return apiConflict(err.message);
-    log.error({ err }, "Failed to enroll lead");
-    return apiError("DB_ERROR", "Failed to enroll lead", 500);
+    log.error({ err }, "Failed to add the lead");
+    return apiError("DB_ERROR", "Failed to add the lead", 500);
   }
 }

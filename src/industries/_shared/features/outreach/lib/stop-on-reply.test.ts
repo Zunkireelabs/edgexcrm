@@ -117,7 +117,7 @@ describe("stopEnrollmentsOnReply", () => {
     );
   });
 
-  it("an email reply never touches the lead's SMS sequence", async () => {
+  it("an email reply never touches the lead's SMS plan", async () => {
     const tables = {
       sequence_enrollments: [
         { id: "e1", sequence_id: "s1", lead_id: "lead-1", status: "active", channel: "email" },

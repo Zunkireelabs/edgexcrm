@@ -41,7 +41,7 @@ export function parseStageIds(raw: unknown): { ok: true; listIds: string[] } | {
   if (!Array.isArray(raw)) return { ok: false, error: "list_ids must be an array of stage ids" };
   const ids = [...new Set(raw.map((v) => (typeof v === "string" ? v.trim() : "")))];
   if (ids.some((id) => !UUID_REGEX.test(id))) return { ok: false, error: "Every stage id must be a valid UUID" };
-  if (ids.length > 20) return { ok: false, error: "A sequence can auto-enroll from at most 20 stages" };
+  if (ids.length > 20) return { ok: false, error: "A message plan can add people from at most 20 stages" };
   return { ok: true, listIds: ids };
 }
 
@@ -88,7 +88,7 @@ export async function listActiveStageRules(db: ScopedClient): Promise<ActiveStag
       listId: r.list_id,
       listName: r.lead_lists?.name ?? "Deleted stage",
       sequenceId: r.sequence_id,
-      sequenceName: r.email_sequences?.name ?? "Deleted sequence",
+      sequenceName: r.email_sequences?.name ?? "Deleted message plan",
       channel: r.channel === "sms" ? ("sms" as const) : ("email" as const),
     }));
 }
@@ -115,7 +115,7 @@ export async function findTakenStages(db: ScopedClient, sequenceId: string, chan
       listId: r.list_id,
       listName: r.lead_lists?.name ?? "Deleted stage",
       sequenceId: r.sequence_id,
-      sequenceName: r.email_sequences?.name ?? "Deleted sequence",
+      sequenceName: r.email_sequences?.name ?? "Deleted message plan",
       sequenceArchived: !r.email_sequences || r.email_sequences.status !== "active",
     }));
 }

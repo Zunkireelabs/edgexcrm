@@ -30,6 +30,6 @@ export async function GET(request: NextRequest) {
     }
     return apiSuccess({ rules, leads_in_stages: leadsInStages });
   } catch {
-    return apiError("DB_ERROR", "Failed to load the auto-enroll rules", 500);
+    return apiError("DB_ERROR", "Failed to load the automatic adding rules", 500);
   }
 }

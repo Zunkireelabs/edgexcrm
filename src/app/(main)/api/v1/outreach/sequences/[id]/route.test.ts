@@ -173,7 +173,7 @@ describe("PATCH sequence steps with leads running", () => {
 
     expect(res.status).toBe(409);
     const json = (await res.json()) as { error: { message: string } };
-    expect(json.error.message).toMatch(/Steps 1–3 are already in use/);
+    expect(json.error.message).toMatch(/Messages 1–3 are already in use/);
     expect(rpcCalls).toHaveLength(0); // refused before anything is written
     expect(ops).toEqual([]);
     expect(tables.email_sequence_steps.find((s) => s.step_order === 3)!.delay_days).toBe(3);
@@ -199,7 +199,7 @@ describe("PATCH sequence steps with leads running", () => {
 
     expect(res.status).toBe(409);
     const json = (await res.json()) as { error: { message: string } };
-    expect(json.error.message).toMatch(/Steps 1–4 are already in use/);
+    expect(json.error.message).toMatch(/Messages 1–4 are already in use/);
   });
 
   it("any other database failure is a 500, not a silent success", async () => {

@@ -208,7 +208,7 @@ export function BulkBar({
             </button>
           </PopoverTrigger>
           <PopoverContent align="end" side="top" sideOffset={12} className={`${POP} w-[220px] rounded-[12px]`}>
-            {actions.more.includes("enroll") && moreItem("enroll", "Enroll in sequence", <GitBranchIcon className="size-4 text-ds-faint" />, handlers.onEnroll)}
+            {actions.more.includes("enroll") && moreItem("enroll", "Add to a message plan", <GitBranchIcon className="size-4 text-ds-faint" />, handlers.onEnroll)}
             {actions.more.includes("branch") && moreItem("branch", "Share to branch", <BuildingsIcon className="size-4 text-ds-faint" />, handlers.onBranch)}
             {actions.more.includes("graduate") && moreItem("graduate", "Graduate → Sales Leads", <ArrowCircleUpIcon className="size-4 text-ds-faint" />, handlers.onGraduate)}
             {actions.more.includes("merge") && moreItem("merge", "Merge", <GitMergeIcon className="size-4 text-ds-faint" />, handlers.onMerge)}

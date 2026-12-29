@@ -215,7 +215,7 @@ async function runOnePass(tenantId: string, runId: string, budgetMs: number): Pr
 
   const { data: seq } = await db.from("email_sequences").select("id, status, channel").eq("id", run.sequence_id).maybeSingle();
   if (!seq || (seq as unknown as { status: string }).status !== "active") {
-    await finish(db, runId, "failed", "The sequence is no longer active.");
+    await finish(db, runId, "failed", "The message plan is no longer active.");
     summary.finished = true;
     return summary;
   }

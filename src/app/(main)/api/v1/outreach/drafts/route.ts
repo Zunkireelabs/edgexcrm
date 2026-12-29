@@ -52,7 +52,7 @@ export async function GET(request: NextRequest) {
 
     if (!isNeedsGroup(needs)) {
       const { data, error, count } = await list().range(from, from + pageSize - 1);
-      if (error) return apiError("DB_ERROR", "Failed to fetch drafts", 500);
+      if (error) return apiError("DB_ERROR", "Failed to fetch messages", 500);
       return answer(data ?? [], count ?? 0);
     }
 
@@ -61,7 +61,7 @@ export async function GET(request: NextRequest) {
     const counts = await Promise.all(
       parts.map((part) => buildDraftsQuery(db, auth, { ...filters, part }, undefined, { count: "exact", head: true }))
     );
-    if (counts.some((c) => c.error)) return apiError("DB_ERROR", "Failed to fetch drafts", 500);
+    if (counts.some((c) => c.error)) return apiError("DB_ERROR", "Failed to fetch messages", 500);
     const rows: unknown[] = [];
     let before = 0;
     for (const [i, part] of parts.entries()) {
@@ -70,13 +70,13 @@ export async function GET(request: NextRequest) {
       before += count;
       if (rows.length >= pageSize || start >= count) continue;
       const { data, error } = await list(part).range(start, start + (pageSize - rows.length) - 1);
-      if (error) return apiError("DB_ERROR", "Failed to fetch drafts", 500);
+      if (error) return apiError("DB_ERROR", "Failed to fetch messages", 500);
       rows.push(...(data ?? []));
     }
     return answer(rows, before);
   }
 
   const { data, error } = await buildDraftsQuery(db, auth, filters).order("due_at", { ascending: true });
-  if (error) return apiError("DB_ERROR", "Failed to fetch drafts", 500);
+  if (error) return apiError("DB_ERROR", "Failed to fetch messages", 500);
   return apiSuccess(data ?? []);
 }

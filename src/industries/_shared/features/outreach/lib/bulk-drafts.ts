@@ -52,10 +52,10 @@ export function parseBulkDraftBody(
   if (sel?.mode === "ids") {
     const ids = sel.ids;
     if (!Array.isArray(ids) || ids.length === 0 || !ids.every((i) => typeof i === "string" && UUID_RE.test(i))) {
-      return { ok: false, status: 422, code: "VALIDATION", message: "selection.ids must be a non-empty list of ids", errors: { selection: ["Pick at least one draft."] } };
+      return { ok: false, status: 422, code: "VALIDATION", message: "selection.ids must be a non-empty list of ids", errors: { selection: ["Pick at least one message."] } };
     }
     if (ids.length > BULK_DRAFT_MAX) {
-      return { ok: false, status: 422, code: "VALIDATION", message: "too many drafts", errors: { selection: [`At most ${BULK_DRAFT_MAX} drafts at a time.`] } };
+      return { ok: false, status: 422, code: "VALIDATION", message: "too many drafts", errors: { selection: [`At most ${BULK_DRAFT_MAX} messages at a time.`] } };
     }
     selection = { mode: "ids", ids: [...new Set(ids as string[])] };
   } else if (sel?.mode === "all") {
@@ -65,7 +65,7 @@ export function parseBulkDraftBody(
     }
     selection = { mode: "all", due: sel.due === "today" ? "today" : "all", assignedTo: cleanUuid(typeof sel.assigned_to === "string" ? sel.assigned_to : null), ...(isOutreachChannel(sel.channel) ? { channel: sel.channel } : {}), ...(isNeedsGroup(sel.needs) ? { needs: sel.needs } : {}) };
   } else {
-    return { ok: false, status: 422, code: "VALIDATION", message: 'selection.mode must be "ids" or "all"', errors: { selection: ['Choose drafts: mode must be "ids" or "all".'] } };
+    return { ok: false, status: 422, code: "VALIDATION", message: 'selection.mode must be "ids" or "all"', errors: { selection: ['Choose messages: mode must be "ids" or "all".'] } };
   }
 
   let sendAt: Date | null = null;

@@ -31,7 +31,7 @@ export async function PATCH(request: NextRequest, { params }: Props) {
 
   const db = await scopedClient(auth);
   const { data: enrollment } = await db.from("sequence_enrollments").select("*").eq("id", id).maybeSingle();
-  if (!enrollment) return apiNotFound("Enrollment");
+  if (!enrollment) return apiNotFound("Person in this plan");
   const enrollmentRow = enrollment as unknown as { assigned_to: string | null };
 
   const isAdminTier = auth.role === "owner" || auth.role === "admin";
@@ -47,7 +47,7 @@ export async function PATCH(request: NextRequest, { params }: Props) {
       .from("sequence_enrollments")
       .update({ status, stop_reason: null, stopped_at: null })
       .eq("id", id);
-    if (error) return apiError("DB_ERROR", "Failed to update enrollment", 500);
+    if (error) return apiError("DB_ERROR", "Failed to update", 500);
   }
 
   const { data: updated } = await db.from("sequence_enrollments").select("*").eq("id", id).maybeSingle();

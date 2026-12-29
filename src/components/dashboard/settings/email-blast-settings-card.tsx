@@ -170,7 +170,7 @@ export function EmailBlastSettingsCard({ isAdmin }: EmailBlastSettingsCardProps)
             <p className="text-sm font-medium">{dailyCap.toLocaleString()}</p>
           )}
           <p className="text-xs text-muted-foreground">
-            The most emails EdgeX sends per day for this account — campaigns and sequences share it. Anything above it
+            The most emails EdgeX sends per day for this account — campaigns and message plans share it. Anything above it
             waits for the next day; nothing is dropped.
             {isAdmin
               ? ` Allowed: ${dailyMin.toLocaleString()}–${dailyMax.toLocaleString()}. Current: ${dailyCap.toLocaleString()}.`

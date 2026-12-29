@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// SequenceEditorDialog × "Auto-enroll by stage" (migration 277) — the SAVE flow. Pins: the sequence is saved first, then the
+// SequenceEditorDialog × "Add automatically by stage" (migration 277) — the SAVE flow. Pins: the sequence is saved first, then the
 // rule through its own endpoint with exactly what the person chose; an untouched card never calls it; ticking the card with no
 // stage blocks the save; a stage another sequence holds is sent with replace:true (the on-screen warning was the confirmation);
 // a failing rule save is reported but never loses the sequence; unticking an existing rule sends an empty list.
@@ -90,9 +90,9 @@ function open(sequence: Sequence | null, channel: "email" | "sms" = "email") {
 }
 
 const ruleCalls = () => calls.filter((c) => c.url.includes("/stage-triggers") && c.method === "PUT");
-const saveButton = () => screen.getByRole("button", { name: /^(Create sequence|Save changes|Save)$/ });
+const saveButton = () => screen.getByRole("button", { name: /^(Create plan|Save changes|Save)$/ });
 const stagePicker = async () => {
-  await screen.findByRole("checkbox", { name: /Auto-enroll by stage/ });
+  await screen.findByRole("checkbox", { name: /Add automatically by stage/ });
   return screen.getAllByRole("combobox").find((s) => within(s).queryByText("Prospects")) as HTMLSelectElement;
 };
 
@@ -100,9 +100,9 @@ describe("creating a sequence with a stage rule", () => {
   it("saves the sequence first, then sends the rule with exactly what was chosen", async () => {
     const { onSaved } = open(null);
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Qualified follow-up" } });
-    fireEvent.click(await screen.findByRole("checkbox", { name: /Auto-enroll by stage/ }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: /Add automatically by stage/ }));
     fireEvent.change(await stagePicker(), { target: { value: QUALIFIED } });
-    fireEvent.click(await screen.findByLabelText(/Also enroll the 40 leads/));
+    fireEvent.click(await screen.findByLabelText(/Also add the 40 leads/));
     fireEvent.click(saveButton());
 
     await waitFor(() => expect(ruleCalls()).toHaveLength(1));
@@ -115,7 +115,7 @@ describe("creating a sequence with a stage rule", () => {
   it("a card nobody touched never calls the rule endpoint", async () => {
     open(null);
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Plain sequence" } });
-    await screen.findByRole("checkbox", { name: /Auto-enroll by stage/ });
+    await screen.findByRole("checkbox", { name: /Add automatically by stage/ });
     fireEvent.click(saveButton());
     await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.url === "/api/v1/outreach/sequences")).toBe(true));
     expect(ruleCalls()).toHaveLength(0);
@@ -124,9 +124,9 @@ describe("creating a sequence with a stage rule", () => {
   it("ticked with no stage chosen blocks the save — nothing is created", async () => {
     open(null);
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "No stage" } });
-    fireEvent.click(await screen.findByRole("checkbox", { name: /Auto-enroll by stage/ }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: /Add automatically by stage/ }));
     fireEvent.click(saveButton());
-    await waitFor(() => expect(toastError).toHaveBeenCalledWith("Choose at least one stage for auto-enroll, or untick it"));
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith("Choose at least one stage for adding automatically, or untick it"));
     expect(calls.some((c) => c.method === "POST")).toBe(false);
   });
 
@@ -134,7 +134,7 @@ describe("creating a sequence with a stage rule", () => {
     rules = [{ listId: QUALIFIED, listName: "Qualified", sequenceId: "seq-other", sequenceName: "Qualified nudge", channel: "email" }];
     open(null);
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Qualified follow-up" } });
-    fireEvent.click(await screen.findByRole("checkbox", { name: /Auto-enroll by stage/ }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: /Add automatically by stage/ }));
     fireEvent.change(await stagePicker(), { target: { value: QUALIFIED } });
     expect(await screen.findByRole("alert")).toHaveTextContent("Qualified nudge");
     fireEvent.click(saveButton());
@@ -143,13 +143,13 @@ describe("creating a sequence with a stage rule", () => {
   });
 
   it("if the rule can't be saved, the sequence is still saved and the person is told why", async () => {
-    ruleResponse = { status: 403, body: { error: { message: "You need SMS permission to auto-enroll leads in an SMS sequence." } } };
+    ruleResponse = { status: 403, body: { error: { message: "You need SMS permission to auto-enroll leads in an SMS plan." } } };
     const { onSaved, onOpenChange } = open(null);
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Qualified follow-up" } });
-    fireEvent.click(await screen.findByRole("checkbox", { name: /Auto-enroll by stage/ }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: /Add automatically by stage/ }));
     fireEvent.change(await stagePicker(), { target: { value: QUALIFIED } });
     fireEvent.click(saveButton());
-    await waitFor(() => expect(toastError).toHaveBeenCalledWith(expect.stringContaining("The sequence was saved, but auto-enroll wasn't")));
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith(expect.stringContaining("The message plan was saved, but adding people automatically wasn't")));
     expect(toastError.mock.calls[0][0]).toContain("You need SMS permission");
     expect(onSaved).toHaveBeenCalled();
     expect(onOpenChange).toHaveBeenCalledWith(false);
@@ -159,34 +159,34 @@ describe("creating a sequence with a stage rule", () => {
 describe("editing an existing sequence", () => {
   it("shows the stages it already auto-enrolls from, ticked", async () => {
     open(existing);
-    expect(await screen.findByRole("checkbox", { name: /Auto-enroll by stage/ })).toBeChecked();
+    expect(await screen.findByRole("checkbox", { name: /Add automatically by stage/ })).toBeChecked();
     expect(await screen.findByText("Qualified", { selector: "span" })).toBeInTheDocument();
   });
 
   it("unticking switches it off — an empty list is sent", async () => {
     open(existing);
-    fireEvent.click(await screen.findByRole("checkbox", { name: /Auto-enroll by stage/ }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: /Add automatically by stage/ }));
     fireEvent.click(saveButton());
     await waitFor(() => expect(ruleCalls()).toHaveLength(1));
     expect(ruleCalls()[0].url).toBe("/api/v1/outreach/sequences/seq-1/stage-triggers");
     expect(ruleCalls()[0].body).toEqual({ list_ids: [], replace: false, enroll_existing: false });
-    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith("Auto-enroll is off for this sequence"));
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith("People are no longer added automatically"));
   });
 
   it("editing only the wording never touches the rule", async () => {
     open(existing);
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Welcome (new)" } });
-    await screen.findByRole("checkbox", { name: /Auto-enroll by stage/ });
+    await screen.findByRole("checkbox", { name: /Add automatically by stage/ });
     fireEvent.click(saveButton());
     await waitFor(() => expect(calls.some((c) => c.method === "PATCH")).toBe(true));
     expect(ruleCalls()).toHaveLength(0);
   });
 });
 
-describe("an SMS sequence", () => {
+describe("an SMS plan", () => {
   it("gets the same card, in SMS words", async () => {
     open(null, "sms");
-    fireEvent.click(await screen.findByRole("checkbox", { name: /Auto-enroll by stage/ }));
-    expect(await screen.findByText(/start this SMS sequence automatically\. If a lead/)).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("checkbox", { name: /Add automatically by stage/ }));
+    expect(await screen.findByText(/start this SMS plan automatically\. If a lead/)).toBeInTheDocument();
   });
 });

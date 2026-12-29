@@ -98,7 +98,7 @@ const pickSeq = (id: string) => {
   fireEvent.click(screen.getByRole("option", { name: new RegExp(NAMES[id]) }));
   fireEvent.click(screen.getByRole("button", { name: /^Preview/ }));
 };
-const enrollBtn = () => screen.getByRole("button", { name: /^Enroll [\d,]+ leads?/ });
+const enrollBtn = () => screen.getByRole("button", { name: /^Add [\d,]+ leads?/ });
 
 const previewCalls = () => calls.filter((c) => c.url.endsWith("/bulk-enroll/preview"));
 const selected = { mode: "selected" as const, leadIds: ["l1", "l2"] };
@@ -111,7 +111,7 @@ describe("BulkEnrollDialog — selected rows", () => {
     open();
     pickSeq("seq-1");
 
-    await screen.findByText(/will be enrolled/);
+    await screen.findByText(/will be added/);
     expect(previewCalls()).toHaveLength(1);
     expect(previewCalls()[0].body).toEqual({
       sequence_id: "seq-1",
@@ -125,7 +125,7 @@ describe("BulkEnrollDialog — selected rows", () => {
   it("from 100 leads Start stays disabled until ENROLL is typed, then starts with confirm:true and shows the result", async () => {
     open();
     pickSeq("seq-1");
-    await screen.findByText(/will be enrolled/);
+    await screen.findByText(/will be added/);
 
     const start = enrollBtn();
     expect(start).toBeDisabled();
@@ -134,7 +134,7 @@ describe("BulkEnrollDialog — selected rows", () => {
 
     fireEvent.click(start);
 
-    await screen.findByText(/118 leads enrolled/);
+    await screen.findByText(/118 leads added/);
     const startCall = calls.find((c) => c.url.endsWith("/bulk-enroll") && c.method === "POST")!;
     expect(startCall.body).toMatchObject({ sequence_id: "seq-1", conflict_policy: "skip", confirm: true });
     expect(screen.getByText("118")).toBeInTheDocument();
@@ -146,23 +146,23 @@ describe("BulkEnrollDialog — selected rows", () => {
 
   it("the primary button names the action and the count once the preview is in", async () => {
     open();
-    expect(screen.queryByRole("button", { name: /^Enroll/ })).toBeNull(); // step 1 is the list
+    expect(screen.queryByRole("button", { name: /^Add [\d,]/ })).toBeNull(); // step 1 is the list
     expect(screen.getByRole("button", { name: /^Preview/ })).toHaveTextContent("Preview “Welcome”"); // the highlighted row
     pickSeq("seq-1");
-    await screen.findByText(/will be enrolled/);
-    expect(enrollBtn()).toHaveTextContent("Enroll 120 leads");
+    await screen.findByText(/will be added/);
+    expect(enrollBtn()).toHaveTextContent("Add 120 leads");
   });
 
   it("Back returns to the sequence list", async () => {
     open();
     pickSeq("seq-1");
-    await screen.findByText(/will be enrolled/);
+    await screen.findByText(/will be added/);
     fireEvent.click(screen.getByRole("button", { name: /Back/ }));
     expect(screen.getByRole("option", { name: /Welcome/ })).toBeInTheDocument();
     // picking the SAME sequence again must fetch a fresh preview (regression: it used to stay blank)
     fireEvent.click(screen.getByRole("option", { name: /Welcome/ }));
     fireEvent.click(screen.getByRole("button", { name: /^Preview/ }));
-    await screen.findByText(/will be enrolled/);
+    await screen.findByText(/will be added/);
     expect(previewCalls()).toHaveLength(2);
   });
 
@@ -170,11 +170,11 @@ describe("BulkEnrollDialog — selected rows", () => {
     previewData = { ...basePreview, willEnroll: 40, matched: 40 };
     open();
     pickSeq("seq-1");
-    await screen.findByText(/will be enrolled/);
+    await screen.findByText(/will be added/);
 
     expect(screen.queryByLabelText(/Type/)).toBeNull();
     fireEvent.click(enrollBtn());
-    await screen.findByText(/118 leads enrolled/);
+    await screen.findByText(/118 leads added/);
     expect(calls.find((c) => c.url.endsWith("/bulk-enroll") && c.method === "POST")!.body).not.toHaveProperty("confirm");
   });
 
@@ -182,7 +182,7 @@ describe("BulkEnrollDialog — selected rows", () => {
     previewData = { ...basePreview, willEnroll: 0, matched: 5 };
     open();
     pickSeq("seq-1");
-    await screen.findByText(/will be enrolled/);
+    await screen.findByText(/will be added/);
     expect(enrollBtn()).toBeDisabled();
 
     cleanup();
@@ -207,13 +207,13 @@ describe("BulkEnrollDialog — conflict policy", () => {
 
     await waitFor(() => expect(previewCalls()).toHaveLength(2));
     expect(previewCalls()[1].body).toMatchObject({ conflict_policy: "switch" });
-    await screen.findByText(/12 of them leave their current sequence/);
+    await screen.findByText(/12 of them leave their current plan/);
   });
 
   it("does not show the choice when nobody is in another sequence", async () => {
     open();
     pickSeq("seq-1");
-    await screen.findByText(/will be enrolled/);
+    await screen.findByText(/will be added/);
     expect(screen.queryByRole("radio")).toBeNull();
   });
 
@@ -221,7 +221,7 @@ describe("BulkEnrollDialog — conflict policy", () => {
     previewData = { ...basePreview, sequence: { id: "seq-1", name: "Welcome", auto_send: false, send_window_text: "Mon, Tue, Wed, Thu, Fri at 10:00 AM–12:00 PM" } };
     open();
     pickSeq("seq-1");
-    await screen.findByText(/This sequence sends Mon, Tue, Wed, Thu, Fri at 10:00 AM–12:00 PM/);
+    await screen.findByText(/This plan sends Mon, Tue, Wed, Thu, Fri at 10:00 AM–12:00 PM/);
     expect(screen.getByText(/first emails wait/)).toBeInTheDocument();
   });
 
@@ -246,13 +246,13 @@ describe("BulkEnrollDialog — started from a sequence (filter picker)", () => {
 
     const tree = { id: "root", conjunction: "and", conditions: [{ id: "c1", field: "status", op: "is", value: "new" }] };
     emitTree!(tree);
-    await screen.findByText(/will be enrolled/, undefined, { timeout: 3000 });
+    await screen.findByText(/will be added/, undefined, { timeout: 3000 });
     expect(previewCalls()).toHaveLength(1);
     expect(previewCalls()[0].body).toMatchObject({ sequence_id: "seq-1", source: { mode: "filter", tree } });
   });
 });
 
-describe("BulkEnrollDialog — SMS sequences", () => {
+describe("BulkEnrollDialog — SMS plans", () => {
   const smsPreview = (over: Record<string, unknown> = {}) => ({
     ...basePreview,
     channel: "sms",
@@ -265,18 +265,18 @@ describe("BulkEnrollDialog — SMS sequences", () => {
   });
   const pick = () => pickSeq("seq-sms");
 
-  it("groups the SMS sequence under SMS in the picker, with its step count", () => {
+  it("groups the SMS plan under SMS in the picker, with its step count", () => {
     open();
     expect(screen.getByText("SMS")).toBeInTheDocument();
-    expect(screen.getByRole("option", { name: /Text follow-up.*2 steps/ })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: /Text follow-up.*2 messages/ })).toBeInTheDocument();
   });
 
   it("shows phone skip reasons (not email ones) and the credits instead of the daily email limit", async () => {
     previewData = smsPreview();
     open();
     pick();
-    await screen.findByText(/will be enrolled/);
-    for (const label of ["No phone number", "Not a Nepal mobile number", "Invalid phone number", "Opted out of SMS", "Same number as another lead", "Already in an SMS sequence"]) {
+    await screen.findByText(/will be added/);
+    for (const label of ["No phone number", "Not a Nepal mobile number", "Invalid phone number", "Opted out of SMS", "Same number as another lead", "Already in an SMS plan"]) {
       expect(screen.getByText(label)).toBeInTheDocument();
     }
     expect(screen.queryByText("No email address")).toBeNull();
@@ -295,7 +295,7 @@ describe("BulkEnrollDialog — SMS sequences", () => {
     previewData = smsPreview({ sms: { creditsFirstStep: 55, creditsAllSteps: 110, stepCount: 2, balance: 60, sufficientFirstStep: true, sufficientAllSteps: false } });
     open();
     pick();
-    await screen.findByText(/cover the first texts but not the whole sequence/);
+    await screen.findByText(/cover the first texts but not the whole plan/);
   });
 
   it("uses text wording for auto-send and the sandbox warnings, and mentions quiet hours", async () => {
@@ -311,7 +311,7 @@ describe("BulkEnrollDialog — SMS sequences", () => {
     previewData = smsPreview({ willEnroll: 10 });
     open();
     pick();
-    await screen.findByText(/will be enrolled/);
+    await screen.findByText(/will be added/);
     fireEvent.click(enrollBtn());
     await waitFor(() => expect(calls.some((c) => c.url.endsWith("/bulk-enroll") && c.method === "POST")).toBe(true));
     expect(calls.find((c) => c.url.endsWith("/bulk-enroll") && c.method === "POST")?.body).toMatchObject({ sequence_id: "seq-sms" });

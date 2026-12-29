@@ -19,10 +19,10 @@ export async function POST(_request: NextRequest, { params }: Props) {
   const db = await scopedClient(auth);
   const { data } = await db.from("sequence_bulk_enrollments").select("id, created_by, status").eq("id", id).maybeSingle();
   const run = data as unknown as { created_by: string | null; status: string } | null;
-  if (!run) return apiNotFound("Bulk enrollment");
+  if (!run) return apiNotFound("Bulk add");
 
   const isAdminTier = auth.role === "owner" || auth.role === "admin";
-  if (!isAdminTier && run.created_by !== auth.userId) return apiNotFound("Bulk enrollment");
+  if (!isAdminTier && run.created_by !== auth.userId) return apiNotFound("Bulk add");
 
   if (!(await requestCancel(db, id))) return apiConflict(`This run is already ${run.status}`);
   return apiSuccess({ cancel_requested: true });

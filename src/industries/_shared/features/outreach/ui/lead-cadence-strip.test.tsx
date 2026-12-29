@@ -57,7 +57,7 @@ describe("LeadCadenceStrip", () => {
     render(<LeadCadenceStrip leadId={LEAD} isAdmin currentUserId="u1" />);
     await waitFor(() => expect(urls.some((u) => u.includes("/outreach/drafts"))).toBe(true));
     expect(urls.find((u) => u.includes("/outreach/drafts"))).toBe(`/api/v1/outreach/drafts?due=all&lead_id=${LEAD}&channel=email`);
-    await screen.findByText(/next draft/);
+    await screen.findByText(/next message/);
   });
 
   it("does not ask for drafts at all when the enrollment is paused", async () => {
@@ -73,27 +73,27 @@ describe("LeadCadenceStrip", () => {
     await screen.findByText(/the lead replied/);
   });
 
-  it("shows a lead's SMS sequence next to the email one, each asked for by its own channel", async () => {
+  it("shows a lead's SMS plan next to the email one, each asked for by its own channel", async () => {
     smsSequences = [{ id: "ss1", name: "Text follow-up", email_sequence_steps: [{}, {}] }];
     smsEnrollment = { id: "e2", sequence_id: "ss1", status: "active", current_step_order: 1, assigned_to: "u1", email_sequences: { name: "Text follow-up" } };
     render(<LeadCadenceStrip leadId={LEAD} isAdmin currentUserId="u1" />);
-    await screen.findByText("In SMS sequence:");
-    await screen.findByText("In sequence:");
+    await screen.findByText("In SMS plan:");
+    await screen.findByText("In message plan:");
     expect(urls).toContain(`/api/v1/outreach/enrollments?lead_id=${LEAD}&channel=email`);
     expect(urls).toContain(`/api/v1/outreach/enrollments?lead_id=${LEAD}&channel=sms`);
     expect(urls).toContain(`/api/v1/outreach/drafts?due=all&lead_id=${LEAD}&channel=sms`);
   });
 
-  it("offers an SMS sequence to a lead that is only in an email one", async () => {
+  it("offers an SMS plan to a lead that is only in an email one", async () => {
     smsSequences = [{ id: "ss1", name: "Text follow-up", email_sequence_steps: [{}] }];
     render(<LeadCadenceStrip leadId={LEAD} isAdmin currentUserId="u1" />);
-    await screen.findByText("Not in an SMS sequence");
-    await screen.findByText("In sequence:");
+    await screen.findByText("Not in an SMS plan");
+    await screen.findByText("In message plan:");
   });
 
-  it("says nothing about SMS when the account has no SMS sequences and the lead is in none", async () => {
+  it("says nothing about SMS when the account has no SMS plans and the lead is in none", async () => {
     render(<LeadCadenceStrip leadId={LEAD} isAdmin currentUserId="u1" />);
-    await screen.findByText("In sequence:");
+    await screen.findByText("In message plan:");
     expect(screen.queryByText(/SMS/)).toBeNull();
   });
 });
@@ -124,7 +124,7 @@ describe("LeadCadenceStrip — readFromLead (the Subscribed tab)", () => {
     render(<LeadCadenceStrip leadId={LEAD} isAdmin={false} currentUserId="u1" readFromLead onChanged={onChanged} />);
     await screen.findByText("Welcome");
     expect(urls.some((u) => u.includes("/outreach/enrollments"))).toBe(false);
-    expect(screen.queryByText(/Not in a sequence/)).toBeNull();
+    expect(screen.queryByText(/Not in a message plan/)).toBeNull();
   });
 
   it("without readFromLead (the Emails tab) it still reads the outreach list exactly as before", async () => {
@@ -135,19 +135,19 @@ describe("LeadCadenceStrip — readFromLead (the Subscribed tab)", () => {
 });
 
 describe("LeadCadenceStrip — labelled (the Subscribed tab)", () => {
-  it("shows each channel in its own titled box: 'Email sequence' and 'SMS sequence'", async () => {
+  it("shows each channel in its own titled box: 'Email messages' and 'SMS messages'", async () => {
     smsSequences = [{ id: "ss1", name: "Text follow-up", email_sequence_steps: [{}] }];
     render(<LeadCadenceStrip leadId={LEAD} isAdmin currentUserId="u1" labelled />);
-    const email = await screen.findByRole("region", { name: "Email sequence" });
-    const sms = await screen.findByRole("region", { name: "SMS sequence" });
+    const email = await screen.findByRole("region", { name: "Email messages" });
+    const sms = await screen.findByRole("region", { name: "SMS messages" });
     expect(email).toHaveTextContent("Welcome"); // the running email sequence
     expect(sms).toHaveTextContent("Not running"); // free SMS channel, with its picker
-    expect(within(sms).getByRole("button", { name: "Enroll" })).toBeInTheDocument();
+    expect(within(sms).getByRole("button", { name: "Add" })).toBeInTheDocument();
   });
 
-  it("hides the SMS box for a tenant with no SMS sequences (no empty box)", async () => {
+  it("hides the SMS box for a tenant with no SMS plans (no empty box)", async () => {
     render(<LeadCadenceStrip leadId={LEAD} isAdmin currentUserId="u1" labelled />);
-    await screen.findByRole("region", { name: "Email sequence" });
-    expect(screen.queryByRole("region", { name: "SMS sequence" })).toBeNull();
+    await screen.findByRole("region", { name: "Email messages" });
+    expect(screen.queryByRole("region", { name: "SMS messages" })).toBeNull();
   });
 });

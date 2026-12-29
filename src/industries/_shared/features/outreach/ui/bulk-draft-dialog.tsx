@@ -194,7 +194,7 @@ export function BulkDraftDialog({
                 ? "EdgeX sends them at the time you choose. Each text uses SMS credits."
                 : "EdgeX sends them at the time you choose, within your daily send limit.")}
             {action === "skip" &&
-              `Each lead moves on to the next step of their sequence without this ${noun}. This can't be undone.`}
+              `Each lead moves on to the next message of their plan without this ${noun}. This can't be undone.`}
           </DialogDescription>
         </DialogHeader>
 

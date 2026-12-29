@@ -68,7 +68,7 @@ export function SendWindowEditor({ value, onChange, defaultWindow, officeTimeZon
           </Label>
           <p className="text-xs text-muted-foreground">
             Off: each email goes out as soon as it is due, any day, any hour. On: only on the days and at the time you
-            choose — and the first email waits for the next window too (use Send now on a draft to send earlier).
+            choose — and the first email waits for the next window too (use Send on a waiting message to send earlier).
           </p>
         </div>
       </div>

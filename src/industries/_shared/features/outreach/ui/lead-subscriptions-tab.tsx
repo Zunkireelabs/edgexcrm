@@ -101,7 +101,7 @@ export function LeadSubscriptionsTab({ plainHeaders = false, ...props }: LeadSub
   return (
     <PlainHeadersContext.Provider value={plainHeaders}>
     <div className="space-y-4">
-      <Section title="Running now" hint="A lead runs at most one email and one SMS sequence at a time.">
+      <Section title="Running now" hint="A lead runs at most one email and one SMS plan at a time.">
         <LeadCadenceStrip key={stripKey} {...props} readFromLead labelled onChanged={load} />
       </Section>
 
@@ -124,7 +124,7 @@ export function LeadSubscriptionsTab({ plainHeaders = false, ...props }: LeadSub
       {status === "ready" && (
         <>
           {busyChannels.length > 0 && (
-            <Section title="Queue next" hint="Starts automatically when the current sequence on that channel ends.">
+            <Section title="Queue next" hint="Starts automatically when the current plan on that channel ends.">
               <div className="space-y-2">
                 {busyChannels.map((channel) => (
                   <QueueRow
@@ -142,7 +142,7 @@ export function LeadSubscriptionsTab({ plainHeaders = false, ...props }: LeadSub
 
           <Section title="History" count={past.length}>
             {past.length === 0 ? (
-              <Empty>No past sequences yet.</Empty>
+              <Empty>No past message plans yet.</Empty>
             ) : (
               <ShortList items={past} render={(s) => <PastRow key={s.id} s={s} />} />
             )}
@@ -222,7 +222,7 @@ function PastRow({ s }: { s: SubscribedSequence }) {
         {s.source === "stage_rule" && (
           <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
             <LightningIcon className="h-3 w-3" aria-hidden />
-            Auto-enrolled{s.triggerStageName ? ` · entered ${s.triggerStageName}` : ""}
+            Added automatically{s.triggerStageName ? ` · entered ${s.triggerStageName}` : ""}
           </span>
         )}
         <span className="text-xs text-muted-foreground">{endedBecause(s)}</span>
@@ -264,10 +264,10 @@ function QueueRow({
       });
       const json = await res.json().catch(() => null);
       if (!res.ok) {
-        toast.error(json?.error?.message ?? "Couldn't queue the sequence");
+        toast.error(json?.error?.message ?? "Couldn't queue the message plan");
         return;
       }
-      toast.success(json?.data?.startedNow ? "The current sequence had ended — the new one started now." : "Queued — it starts when the current one ends.");
+      toast.success(json?.data?.startedNow ? "The current plan had ended — the new one started now." : "Queued — it starts when the current one ends.");
       setSelected("");
       onChanged();
     } finally {
@@ -305,12 +305,12 @@ function QueueRow({
           </Button>
         </>
       ) : choices.length === 0 ? (
-        <span className="text-muted-foreground">No other active {CHANNEL_LABEL[channel].toLowerCase()} sequence to queue.</span>
+        <span className="text-muted-foreground">No other active {CHANNEL_LABEL[channel].toLowerCase()} plan to queue.</span>
       ) : (
         <>
           <Select value={selected} onValueChange={setSelected}>
-            <SelectTrigger className="h-8 w-56" aria-label={`Queue next ${CHANNEL_LABEL[channel]} sequence`}>
-              <SelectValue placeholder="Pick a sequence…" />
+            <SelectTrigger className="h-8 w-56" aria-label={`Queue next ${CHANNEL_LABEL[channel]} plan`}>
+              <SelectValue placeholder="Pick a message plan…" />
             </SelectTrigger>
             <SelectContent>
               {choices.map((s) => (

@@ -46,7 +46,7 @@ export async function POST(_request: NextRequest, { params }: Props) {
     .select("id, lead_id, subject, body_html, channel, sms_message_id, status, assigned_to, leads!inner(deleted_at), sequence_enrollments!inner(status)")
     .eq("id", id)
     .maybeSingle();
-  if (!data) return apiNotFound("Draft");
+  if (!data) return apiNotFound("Message");
   const draft = data as unknown as DraftRow;
 
   const isAdminTier = auth.role === "owner" || auth.role === "admin";
@@ -54,9 +54,9 @@ export async function POST(_request: NextRequest, { params }: Props) {
 
   const isSms = draft.channel === "sms";
 
-  if (draft.status !== "pending") return apiConflict("This step was already sent or skipped.");
+  if (draft.status !== "pending") return apiConflict("This message was already sent or skipped.");
   if (draft.leads?.deleted_at || draft.sequence_enrollments?.status !== "active") {
-    return apiConflict(`This lead's sequence isn't active, so this ${isSms ? "text" : "email"} can't be sent.`);
+    return apiConflict(`This lead's message plan isn't active, so this ${isSms ? "text" : "email"} can't be sent.`);
   }
 
   // SMS drafts go through the SMS spine (credits, opt-out, provider) - gated by the tenant's SMS grant inside the sender.
@@ -78,13 +78,13 @@ export async function POST(_request: NextRequest, { params }: Props) {
       case "no_credits":
         return apiError(
           "INSUFFICIENT_SMS_CREDITS",
-          "Not enough SMS credits. The step stays pending and can be sent after a top-up.",
+          "Not enough SMS credits. The message stays waiting and can be sent after a top-up.",
           402
         );
       case "already_handled":
         return apiError(
           "SEND_ALREADY_FAILED",
-          smsResult.errorMessage ?? `A previous send attempt ended as "${smsResult.messageStatus}". Skip this step.`,
+          smsResult.errorMessage ?? `A previous send attempt ended as "${smsResult.messageStatus}". Skip this message.`,
           409,
           { error_code: smsResult.errorCode }
         );
@@ -93,8 +93,8 @@ export async function POST(_request: NextRequest, { params }: Props) {
         return apiError(
           smsResult.suppressed ? "RECIPIENT_SUPPRESSED" : "SEND_FAILED",
           smsResult.suppressed
-            ? "This number has opted out of SMS, so EdgeX won't text it. Skip the step."
-            : (smsResult.errorMessage ?? "The text couldn't be sent. Try again or skip the step."),
+            ? "This number has opted out of SMS, so EdgeX won't text it. Skip the message."
+            : (smsResult.errorMessage ?? "The text couldn't be sent. Try again or skip the message."),
           422,
           { error_code: smsResult.errorCode }
         );
@@ -121,13 +121,13 @@ export async function POST(_request: NextRequest, { params }: Props) {
     case "throttled":
       return apiError(
         "DAILY_CAP_REACHED",
-        "Today's sending limit is reached. The step stays pending and can be sent tomorrow.",
+        "Today's sending limit is reached. The message stays waiting and can be sent tomorrow.",
         429
       );
     case "already_handled":
       return apiError(
         "SEND_ALREADY_FAILED",
-        result.errorMessage ?? `A previous send attempt ended as "${result.messageStatus}". Skip this step or send it manually.`,
+        result.errorMessage ?? `A previous send attempt ended as "${result.messageStatus}". Skip this message or send it manually.`,
         409,
         { error_code: result.errorCode }
       );
@@ -136,8 +136,8 @@ export async function POST(_request: NextRequest, { params }: Props) {
       return apiError(
         result.suppressed ? "RECIPIENT_SUPPRESSED" : "SEND_FAILED",
         result.suppressed
-          ? "This address has unsubscribed or bounced, so EdgeX won't send to it. Skip the step or send it manually."
-          : (result.errorMessage ?? "The email couldn't be sent. Try again, skip the step, or send it manually."),
+          ? "This address has unsubscribed or bounced, so EdgeX won't send to it. Skip the message or send it manually."
+          : (result.errorMessage ?? "The email couldn't be sent. Try again, skip the message, or send it manually."),
         422,
         { error_code: result.errorCode }
       );

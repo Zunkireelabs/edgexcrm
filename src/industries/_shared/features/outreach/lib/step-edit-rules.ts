@@ -29,8 +29,8 @@ export function lockedUpToStep(maxCurrentStepOrder: number | null, existingStepC
 /** The plain-words reason an edit is refused (also built from the database's STEPS_LOCKED error). */
 export function stepsLockedMessage(lockedUpTo: number): string {
   return (
-    `Steps 1–${lockedUpTo} are already in use by leads in this sequence, so their order, wait, send time and drafting can't change. ` +
-    `You can still edit their wording, and change anything from step ${lockedUpTo + 1} on.`
+    `Messages 1–${lockedUpTo} are already in use by leads in this plan, so their order, wait, send time and writer can't change. ` +
+    `You can still edit their wording, and change anything from message ${lockedUpTo + 1} on.`
   );
 }
 

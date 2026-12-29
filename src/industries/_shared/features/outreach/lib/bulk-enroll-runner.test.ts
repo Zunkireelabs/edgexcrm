@@ -240,7 +240,7 @@ describe("processBulkEnrollRun", () => {
     seed({ leads: 2, seqStatus: "archived" });
     await processBulkEnrollRun(T, RUN);
     expect(enrollCalls).toHaveLength(0);
-    expect(run()).toMatchObject({ status: "failed", error: "The sequence is no longer active." });
+    expect(run()).toMatchObject({ status: "failed", error: "The message plan is no longer active." });
   });
 
   it("fails the run when the person who started it no longer has access", async () => {

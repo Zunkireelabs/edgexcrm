@@ -20,9 +20,9 @@ describe("lead subscriptions mapping", () => {
 
   it("is safe with odd data: missing sequence, unknown status / reason / channel", () => {
     const [row] = toSequenceRows([enr({ email_sequences: null, status: "weird", stop_reason: "nope", channel: null })]);
-    expect(row).toMatchObject({ sequenceName: "Deleted sequence", status: "unenrolled", live: false, stopReason: null, channel: "email" });
+    expect(row).toMatchObject({ sequenceName: "Deleted message plan", status: "unenrolled", live: false, stopReason: null, channel: "email" });
     expect(toQueuedRows([{ id: "q", sequence_id: "s", channel: "sms", created_at: "x", email_sequences: null }])[0]).toMatchObject({
-      sequenceName: "Deleted sequence",
+      sequenceName: "Deleted message plan",
       channel: "sms",
     });
   });
@@ -36,11 +36,11 @@ describe("lead subscriptions mapping", () => {
       enr({ status: "unenrolled", stop_reason: "sequence_paused" }),
     ]);
     expect([finished, removed, replied, unsub, paused].map(endedBecause)).toEqual([
-      "Finished all steps",
-      "Removed from the sequence",
+      "Finished all messages",
+      "Removed from the plan",
       "Stopped — the lead replied",
       "Stopped — unsubscribed or bounced",
-      "Stopped — the sequence was paused",
+      "Stopped — the message plan was paused",
     ]);
   });
 
