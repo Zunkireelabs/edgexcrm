@@ -23,6 +23,8 @@ interface Loaded<T> {
   total: number;
   /** Whether a filter or search produced this result: decides between "Nothing found" and the first-time page. */
   filtered: boolean;
+  /** "Show more" has asked for the last page: there is nothing further to fetch. */
+  atEnd: boolean;
 }
 
 export function useCampaignList<T extends { id: string }>(base: string, get: CampaignGet) {
@@ -47,23 +49,39 @@ export function useCampaignList<T extends { id: string }>(base: string, get: Cam
   }, [query]);
 
   const load = useCallback(
-    async (page: number, append: boolean) => {
+    /** `onScreen` (Show more only): the ids already listed. */
+    async (page: number, onScreen?: Set<string>) => {
       const mine = ++latest.current;
-      const params = new URLSearchParams({ page: String(page), pageSize: String(PAGE_SIZE) });
+      const params = new URLSearchParams({ pageSize: String(PAGE_SIZE) });
       if (filter !== "all") params.set("status", filter);
       if (search) params.set("q", search);
       try {
-        const { data, meta } = await get<T[]>(`${base}?${params}`);
+        const fetchPage = () => {
+          params.set("page", String(page));
+          return get<T[]>(`${base}?${params}`);
+        };
+        let { data, meta } = await fetchPage();
+        // Campaigns created meanwhile push rows down, so a page can be all repeats: go on until one brings something new.
+        while (onScreen && mine === latest.current && data.every((b) => onScreen.has(b.id)) && page * PAGE_SIZE < (meta?.total ?? 0)) {
+          page += 1;
+          ({ data, meta } = await fetchPage());
+        }
         if (mine !== latest.current) return;
+        const total = meta?.total ?? data.length;
         setLoaded((prev) => {
-          const kept = append ? (prev?.items ?? []) : [];
+          const kept = onScreen ? (prev?.items ?? []) : [];
           const seen = new Set(kept.map((b) => b.id));
-          return { items: [...kept, ...data.filter((b) => !seen.has(b.id))], total: meta?.total ?? data.length, filtered: filter !== "all" || !!search };
+          return {
+            items: [...kept, ...data.filter((b) => !seen.has(b.id))],
+            total,
+            filtered: filter !== "all" || !!search,
+            atEnd: !!onScreen && page * PAGE_SIZE >= total,
+          };
         });
         setAnswered({ key: `${filter} ${search}`, error: null });
       } catch (e) {
         if (mine !== latest.current) return;
-        if (!append) setLoaded(null);
+        if (!onScreen) setLoaded(null);
         setAnswered({ key: `${filter} ${search}`, error: (e as Error).message });
       }
       setLoadingMore(false);
@@ -77,7 +95,7 @@ export function useCampaignList<T extends { id: string }>(base: string, get: Cam
       .catch(() => setSummary(null));
   }, [base, get]);
 
-  useEffect(() => void Promise.resolve().then(() => load(1, false)), [load]);
+  useEffect(() => void Promise.resolve().then(() => load(1)), [load]);
   useEffect(loadSummary, [loadSummary]);
 
   return {
@@ -88,6 +106,7 @@ export function useCampaignList<T extends { id: string }>(base: string, get: Cam
     items: loaded?.items ?? [],
     total: loaded?.total ?? 0,
     filtered: loaded?.filtered ?? false,
+    hasMore: !!loaded && !loaded.atEnd && loaded.items.length < loaded.total,
     loaded: !!loaded,
     loading,
     loadingMore,
@@ -97,7 +116,8 @@ export function useCampaignList<T extends { id: string }>(base: string, get: Cam
     showMore: () => {
       setLoadingMore(true);
       setAnswered((prev) => prev && { ...prev, error: null });
-      load(Math.floor((loaded?.items.length ?? 0) / PAGE_SIZE) + 1, true);
+      const items = loaded?.items ?? [];
+      load(Math.floor(items.length / PAGE_SIZE) + 1, new Set(items.map((b) => b.id)));
     },
     clear: () => {
       setFilter("all");
@@ -107,7 +127,7 @@ export function useCampaignList<T extends { id: string }>(base: string, get: Cam
     remove: (id: string) => {
       const left = (loaded?.items.length ?? 0) - 1;
       setLoaded((prev) => prev && { ...prev, items: prev.items.filter((b) => b.id !== id), total: prev.total - 1 });
-      if (left <= 0) load(1, false);
+      if (left <= 0) load(1);
       loadSummary();
     },
     patch: (id: string, change: Partial<T>) => {

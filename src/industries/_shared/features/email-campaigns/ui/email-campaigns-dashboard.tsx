@@ -2,7 +2,7 @@
 
 // /email-campaigns: the numbers, the campaign list and "New campaign" (EDGEX-321). The write page is /email-campaigns/[id].
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -11,12 +11,10 @@ import { StatTile, StatTileRow } from "@/components/ui/stat-tile";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EnvelopeSimpleIcon, PlusIcon, WarningIcon } from "@/components/icons";
 import { useTemplateValues } from "@/industries/education-consultancy/features/email-templates/hooks/use-template-values";
-import { renderTemplateEmail, type TemplateBrand } from "@/industries/education-consultancy/features/email-templates/lib/render";
-import { renderInputOf } from "@/industries/education-consultancy/features/email-templates/lib/state";
 import { EMPTY_TREE } from "@/lib/filters/types";
 import { emailBlastGet, emailBlastSend } from "../lib/api-client";
 import { goesOutLabel, timeZoneLabel } from "../lib/company-time";
-import { brandOf, wordsFrom } from "../lib/design-words";
+import { brandOf } from "../lib/design-words";
 import type { EmailBlastAudienceCountResponse, EmailBlastRow } from "../lib/types";
 import { useCampaignList } from "../lib/use-campaign-list";
 import { CampaignList, NewCampaignDialog, WeekBars } from "./campaign-list";
@@ -27,12 +25,6 @@ interface EmailCampaignsDashboardProps {
   timeZone: string;
   /** Education companies only: the ready-made designs. */
   designs: boolean;
-}
-
-function pictureHtml(b: EmailBlastRow, brand: TemplateBrand | null): string {
-  if (!b.design) return b.body_template.trim();
-  if (!brand) return "";
-  return renderTemplateEmail(renderInputOf(wordsFrom(b.design), { brand, facts: {}, values: { first_name: "there", company: brand.name }, senderName: null })).html;
 }
 
 export function EmailCampaignsDashboard({ canSendEmail, timeZone, designs }: EmailCampaignsDashboardProps) {
@@ -69,7 +61,13 @@ export function EmailCampaignsDashboard({ canSendEmail, timeZone, designs }: Ema
     [router],
   );
 
+  // Pressed twice, the second reopen would answer "conflict" although the first worked.
+  const fixing = useRef(false);
+  const [fixBusy, setFixBusy] = useState(false);
   const fixProblem = async (id: string) => {
+    if (fixing.current) return;
+    fixing.current = true;
+    setFixBusy(true);
     try {
       await emailBlastSend(`/api/v1/email-blasts/${id}/reopen`, "POST");
     } catch (e) {
@@ -105,7 +103,7 @@ export function EmailCampaignsDashboard({ canSendEmail, timeZone, designs }: Ema
             <b className="font-semibold">&quot;{summary.problem.name}&quot; was not sent.</b> {summary.problem.failure_reason}
           </span>
           {canSendEmail && (
-            <button type="button" onClick={() => fixProblem(summary.problem!.id)} className="font-semibold underline underline-offset-4">
+            <button type="button" disabled={fixBusy} onClick={() => fixProblem(summary.problem!.id)} className="font-semibold underline underline-offset-4 disabled:opacity-50">
               Fix it
             </button>
           )}
@@ -140,7 +138,7 @@ export function EmailCampaignsDashboard({ canSendEmail, timeZone, designs }: Ema
         emptyLine="Write your message and choose who gets it."
         onNew={canSendEmail ? () => setCreating(true) : undefined}
         row={(b) => ({
-          picture: <CampaignPicture html={() => pictureHtml(b, brand)} />,
+          picture: <CampaignPicture design={b.design} ownHtml={b.body_template} brand={brand} />,
           words: b.subject_template,
           facts: {
             timeZone,

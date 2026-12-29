@@ -6,6 +6,11 @@ import "@testing-library/jest-dom/vitest";
 import { answerConfirm } from "@/components/ui/confirm-test-utils";
 
 const push = vi.hoisted(() => vi.fn());
+const draws = vi.hoisted(() => ({ n: 0 }));
+vi.mock("@/industries/education-consultancy/features/email-templates/lib/render", async (original) => {
+  const real = await original<typeof import("@/industries/education-consultancy/features/email-templates/lib/render")>();
+  return { ...real, renderTemplateEmail: (input: Parameters<typeof real.renderTemplateEmail>[0]) => (draws.n++, real.renderTemplateEmail(input)) };
+});
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push, refresh: vi.fn() }) }));
 // Radix menus need pointer events jsdom does not have: the items are drawn open.
@@ -32,6 +37,7 @@ const row = (id: string, status = "sent", over: Record<string, unknown> = {}): R
 const calls: { url: string; method: string; body?: string }[] = [];
 let rows: Row[] = [];
 let summaryFails = false;
+let problem: { id: string; name: string; failure_reason: string } | null = null;
 /** Set to hold back the answer for a matching list request. */
 let hold: ((url: string) => Promise<void> | undefined) | null = null;
 
@@ -41,6 +47,8 @@ beforeEach(() => {
   calls.length = 0;
   rows = [];
   summaryFails = false;
+  problem = null;
+  draws.n = 0;
   hold = null;
   push.mockClear();
   vi.useFakeTimers();
@@ -51,10 +59,11 @@ beforeEach(() => {
     if (path.endsWith("/summary")) {
       if (summaryFails) return json({ error: { code: "X", message: "no" } }, false);
       const n = rows.length;
-      return json({ data: { counts: { all: n, draft: 0, scheduled: 0, sent: n, attention: 0 }, last30: { sent: 5, failed: 1, campaigns: 1 }, weeks: [0, 0, 0, 0, 0, 5], next: null, problem: null } });
+      return json({ data: { counts: { all: n, draft: 0, scheduled: 0, sent: n, attention: 0 }, last30: { sent: 5, failed: 1, campaigns: 1 }, weeks: [0, 0, 0, 0, 0, 5], next: null, problem } });
     }
     if (path.endsWith("/credits")) return json({ data: { account: { balance: 100, reserved: 5 } } });
     if (path.endsWith("/settings")) return json({ data: { low_credit_threshold: 10, quiet_hours_enabled: false, resolved_timezone: "Asia/Kathmandu" } });
+    if (path.endsWith("/template-values")) return json({ data: { brand: { name: "Acme", logoUrl: null, color: null, accent: null, helpEmail: null }, mailing_address: null } });
     if (path.endsWith("/audience-count")) return json({ data: { sendable: 412 } });
     if (method === "POST" && path.endsWith("blasts")) return json({ data: { id: "new1" } });
     if (method !== "GET") return json({ data: {} });
@@ -114,6 +123,78 @@ describe("list", () => {
     expect(screen.getByText(/Showing 39 of 46/)).toBeInTheDocument();
   });
 
+  const showMore = async () => { fireEvent.click(screen.getByRole("button", { name: "Show more" })); await wait(); };
+
+  it("Show more always moves forward when campaigns are created between pages, and goes away at the end", async () => {
+    rows = many(60);
+    await email();
+    await showMore();
+    rows = [row("late"), ...rows];
+    await showMore();
+    expect(names()).toHaveLength(59);
+    await showMore(); // page 3 again is all repeats, so it goes on to page 4
+    expect(names()).toHaveLength(60);
+    expect(new Set(names()).size).toBe(60);
+    expect(screen.getByText(/Showing 60 of 61/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
+  });
+
+  it("Show more after a delete asks for the page that now holds the moved row", async () => {
+    rows = many(45);
+    await sms();
+    await showMore();
+    fireEvent.click(within(screen.getAllByTestId("campaign-row")[0]).getByRole("menuitem", { name: "Delete" }));
+    vi.useRealTimers();
+    await answerConfirm("confirm");
+    await vi.waitFor(() => expect(names()).toHaveLength(39));
+    rows = rows.slice(1);
+    calls.length = 0;
+    fireEvent.click(screen.getByRole("button", { name: "Show more" }));
+    await vi.waitFor(() => expect(names()).toHaveLength(40));
+    expect(calls.filter((c) => c.url.includes("page=")).map((c) => c.url)).toEqual(["/api/v1/sms/blasts?pageSize=20&page=2"]);
+  });
+
+  it.each([
+    ["queued", 0, "Counting people…"],
+    ["sending", 0, "Counting people…"],
+    ["cancelled", 0, "Nobody got it"],
+    ["draft", 0, "No people yet"],
+  ])("%s with %i people says %s", async (status, total, text) => {
+    rows = [row("x", status, { recipients_total: total })];
+    await email();
+    expect(screen.getByText(text)).toBeInTheDocument();
+  });
+
+  it("dates a failed campaign that had people as Tried", async () => {
+    rows = [row("x", "failed", { recipients_total: 5, completed_at: "2026-12-29T10:00:00Z" })];
+    await email();
+    const el = screen.getByTestId("campaign-row");
+    expect(within(el).getByText("Tried")).toBeInTheDocument();
+    expect(within(el).queryByText("Sent")).toBeNull();
+  });
+
+  it("Fix it reopens once however often it is pressed", async () => {
+    problem = { id: "x", name: "Visa", failure_reason: "No leads matched." };
+    rows = [row("x", "failed")];
+    await email();
+    const fix = screen.getByRole("button", { name: "Fix it" });
+    fireEvent.click(fix);
+    fireEvent.click(fix);
+    await wait();
+    expect(calls.filter((c) => c.url.endsWith("/reopen"))).toHaveLength(1);
+  });
+
+  it("does not draw the emails again while typing a search", async () => {
+    const design = { design: "clean", eyebrow: "", heading: "Hi", body_html: "<p>x</p>", cta_label: "", cta_url: "", signoff: "" };
+    rows = [row("apple", "sent", { design })];
+    render(<EmailCampaignsDashboard canSendEmail timeZone="Asia/Kathmandu" designs />);
+    await wait();
+    const drawn = draws.n;
+    expect(drawn).toBeGreaterThan(0);
+    await type("Search campaigns", "app");
+    expect(draws.n).toBe(drawn);
+  });
+
   it("ignores the answer to an older search", async () => {
     rows = [row("apple"), row("pear")];
     await email();
@@ -169,7 +250,7 @@ describe("list", () => {
     expect(within(el).getByRole(button === "Fix" ? "button" : "link", { name: button })).toBeInTheDocument();
     expect(within(el).queryAllByRole("menuitem").map((m) => m.textContent)).toEqual(menu);
     if (status === "scheduled") expect(within(el).getByText("About 412 people")).toBeInTheDocument();
-    if (status === "sent") expect(within(el).getByText("1 opted out")).toBeInTheDocument();
+    if (status === "sent") expect(within(el).getByTitle("On the do-not-contact list")).toHaveTextContent("1 left out");
   });
 
   it("Fix reopens, then opens the write page", async () => {

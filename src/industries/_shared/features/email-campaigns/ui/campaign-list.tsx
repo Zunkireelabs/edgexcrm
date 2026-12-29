@@ -73,9 +73,13 @@ function Cell({ main, note, children, className }: { main: ReactNode; note?: Rea
 function middleCell(b: ListedCampaign, facts: RowFacts, className: string) {
   if (b.status === "scheduled") return <Cell className={className} main={facts.people ?? "Counting people…"} note={facts.peopleNote} />;
   if (b.status === "failed" && b.recipients_total === 0) return <Cell className={className} main={facts.reason || "It was not sent"} />;
-  if (b.status === "draft" || b.recipients_total === 0) return <Cell className={className} main="No people yet" />;
+  if (b.status === "draft") return <Cell className={className} main="No people yet" />;
+  if (b.recipients_total === 0) {
+    const counting = b.status === "queued" || b.status === "sending" || b.status === "throttled";
+    return <Cell className={className} main={counting ? "Counting people…" : "Nobody got it"} />;
+  }
   return (
-    <Cell className={className} main={`${b.recipients_sent.toLocaleString("en-US")} of ${b.recipients_total.toLocaleString("en-US")} sent`} note={b.recipients_suppressed > 0 ? `${b.recipients_suppressed} opted out` : undefined}>
+    <Cell className={className} main={`${b.recipients_sent.toLocaleString("en-US")} of ${b.recipients_total.toLocaleString("en-US")} sent`} note={b.recipients_suppressed > 0 ? <span title="On the do-not-contact list">{b.recipients_suppressed} left out</span> : undefined}>
       <span aria-hidden className="mt-1.5 block h-1 max-w-[210px] overflow-hidden rounded-full bg-[#eeeff1]">
         <span className="block h-full bg-green-600" style={{ width: `${Math.min(100, (b.recipients_sent / b.recipients_total) * 100)}%` }} />
       </span>
@@ -89,6 +93,7 @@ function whenCell(b: ListedCampaign, facts: RowFacts, className: string) {
   if (b.status === "draft") return <Cell className={className} main={day(b.updated_at)} note="Last changed" />;
   if (b.status === "failed" && b.recipients_total === 0) return <Cell className={className} main={day(b.scheduled_for ?? b.updated_at)} note={b.scheduled_for ? "Was due" : "Tried"} />;
   if (b.status === "cancelled") return <Cell className={className} main={day(b.updated_at)} note="Cancelled" />;
+  if (b.status === "failed") return <Cell className={className} main={day(b.completed_at ?? b.updated_at)} note="Tried" />;
   if (b.completed_at) return <Cell className={className} main={day(b.completed_at)} note="Sent" />;
   return <Cell className={className} main={day(b.started_at ?? b.updated_at)} note="Started" />;
 }
@@ -342,7 +347,7 @@ export function CampaignList<T extends ListedCampaign>({ list, path, send, row, 
       {list.total > 20 && list.items.length > 0 && (
         <div className="flex items-center justify-center gap-3 pt-1 text-[13px] text-muted-foreground">
           Showing {list.items.length} of {list.total} campaigns
-          {list.items.length < list.total && (
+          {list.hasMore && (
             <Button variant="outline" size="sm" disabled={list.loadingMore || list.loading} onClick={list.showMore}>
               Show more
             </Button>
