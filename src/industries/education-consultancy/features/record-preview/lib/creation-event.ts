@@ -76,6 +76,10 @@ export function creationHow(changes: Record<string, { old: unknown; new: unknown
   if (via === "public_form") return "via a form";
   if (via === "public_api") return "via the API";
   if (via === "integration") return "via an integration";
+  // Leads made from a chat (createChatLead saves the channel on the creation row).
+  const source = changes?.source?.new;
+  if (source === "whatsapp_chat") return "from WhatsApp message";
+  if (source === "website_chat") return "from website chat";
   return null;
 }
 
@@ -97,6 +101,15 @@ export function creationDetailText(d: CreationDetail | undefined): string | null
   return (how ?? "") + (rest ? (how ? " · " : "· ") + rest : "");
 }
 
+/**
+ * The one creation row the entry is written from: the oldest with a person, else the oldest. A merged lead has two, and the
+ * person and the "how" must come from the same one.
+ */
+export function pickCreationRow<T>(rows: readonly T[], at: (row: T) => string, person: (row: T) => unknown): T | undefined {
+  const oldestFirst = [...rows].sort((a, b) => at(a).localeCompare(at(b)));
+  return oldestFirst.find((r) => person(r)) ?? oldestFirst[0];
+}
+
 export function ensureCreationEvent(
   feed: PreviewActivity[],
   opts: {
@@ -109,8 +122,8 @@ export function ensureCreationEvent(
 ): PreviewActivity[] {
   const real = feed.filter((e) => e.kind === "created");
   const others = feed.filter((e) => e.kind !== "created");
-  // Prefer the audit row that has a person on it, else the first one; drop the rest.
-  const keep = real.find((e) => e.actor_id) ?? real[0] ?? {
+  // One creation row is kept (see pickCreationRow); the rest are dropped.
+  const keep = pickCreationRow(real, (e) => e.at, (e) => e.actor_id) ?? {
     id: "created-synthetic",
     at: opts.createdAt,
     actor_id: null,

@@ -1,7 +1,7 @@
 import { describeAuditEvent } from "@/components/dashboard/lead/activities/describe-audit-event";
 import type { LeadActivity } from "@/lib/supabase/queries";
 import type { FeedAppDoc, FeedAppNote, FeedFile } from "./application-feed";
-import { creationHow, ensureCreationEvent, isCreationAudit, splitReferrer } from "../../record-preview/lib/creation-event";
+import { creationHow, ensureCreationEvent, isCreationAudit, pickCreationRow, splitReferrer } from "../../record-preview/lib/creation-event";
 import type { PreviewActivity } from "../../record-preview/use-preview-data";
 
 /**
@@ -167,9 +167,11 @@ export function mergeFeed(i: FeedInputs): FeedItem[] {
     });
   }
 
-  const creationAudit = i.audits
-    .filter((a) => isCreationAudit(describeAuditEvent(a, (id) => i.nameOf(id)).kind, a.changes))
-    .sort((a, b) => a.created_at.localeCompare(b.created_at))[0];
+  const creationAudit = pickCreationRow(
+    i.audits.filter((a) => isCreationAudit(describeAuditEvent(a, (id) => i.nameOf(id)).kind, a.changes)),
+    (a) => a.created_at,
+    (a) => a.user_id,
+  );
   const { referredBy, campaign } = splitReferrer({ medium: i.intakeMediumRaw, source: i.intakeSourceRaw }, i.intakeCampaign);
   const detail = { how: creationAudit ? creationHow(creationAudit.changes) : null, source: i.sourceLabel, referredBy, channel: i.intakeChannel, campaign, affiliate: i.affiliate, heardFrom: i.heardFrom };
   return ensureCreationEvent(items, { createdAt: i.leadCreatedAt, sourceLabel: i.sourceLabel, detail, historyComplete: i.auditsComplete })

@@ -42,6 +42,33 @@ describe("mergeFeed", () => {
     });
   });
 
+  describe("leads made from a chat (EDGEX-315)", () => {
+    const made = (id: string, source: string | null, day: number, userId: string | null = "u1") => audit({
+      id, action: "lead.created", user_id: userId as string, created_at: at(10, day),
+      changes: source ? { source: { old: null, new: source } } : { created_via: { old: null, new: "manual" } },
+    });
+    const lines = (audits: ReturnType<typeof made>[], sourceLabel: string | null = null) =>
+      mergeFeed({ ...base, sourceLabel, auditsComplete: true, audits, nameOf: (id) => (id === "u1" ? "Gita Karki" : id === "u2" ? "Ram Rai" : null) })
+        .filter((f) => f.kind === "created").map((f) => `${f.actor_name ?? f.source} ${f.verb} ${f.object ?? ""}`.trim());
+
+    it("reads as the client asked: staff WhatsApp, staff website chat, and the chat on its own", () => {
+      expect(lines([made("c", "whatsapp_chat", 19)])).toEqual(["Gita Karki created the lead from WhatsApp message"]);
+      expect(lines([made("c", "website_chat", 19)], "Website")).toEqual(["Gita Karki created the lead from website chat · Source: Website"]);
+      expect(lines([made("c", "website_chat", 19, null)], "Website")).toEqual(["Lead created from website chat · Source: Website"]);
+    });
+
+    it.each([
+      ["typed first, WhatsApp by another person later", [18, "u1"], [19, "u2"], "Gita Karki created the lead manually"],
+      ["WhatsApp by another person first, typed later", [19, "u1"], [18, "u2"], "Ram Rai created the lead from WhatsApp message"],
+      ["typed first, WhatsApp by nobody later", [18, "u1"], [19, null], "Gita Karki created the lead manually"],
+      ["WhatsApp by nobody first, typed later", [19, "u1"], [18, null], "Gita Karki created the lead manually"],
+    ] as const)("merged lead, %s: one line, person and 'how' from the same row", (_name, typed, chat, expected) => {
+      const rows = [made("m", null, typed[0], typed[1]), made("w", "whatsapp_chat", chat[0], chat[1])];
+      expect(lines(rows)).toEqual([expected]);
+      expect(lines([...rows].reverse())).toEqual([expected]);
+    });
+  });
+
   describe("who added the lead (EDGEX-282)", () => {
     const line = (feed: ReturnType<typeof mergeFeed>) => { const e = feed.find((f) => f.kind === "created")!; return `${e.actor_name ?? e.source} ${e.verb} ${e.object ?? ""}`.trim(); };
     const referral = { ...base, sourceLabel: "Referral" };

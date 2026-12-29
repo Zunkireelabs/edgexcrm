@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { affiliateLabel, heardFromLabel, creationDetailText, creationHow, ensureCreationEvent, isCreationAudit, splitReferrer } from "./creation-event";
+import { affiliateLabel, heardFromLabel, creationDetailText, creationHow, ensureCreationEvent, isCreationAudit, pickCreationRow, splitReferrer } from "./creation-event";
 import type { PreviewActivity } from "../use-preview-data";
 
 const ev = (o: Partial<PreviewActivity>): PreviewActivity => ({
@@ -53,6 +53,14 @@ describe("creationHow", () => {
     expect(creationHow(ch({ created_via: "public_form" }))).toBe("via a form");
     expect(creationHow(ch({ created_via: "public_api" }))).toBe("via the API");
     expect(creationHow(ch({ created_via: "integration" }))).toBe("via an integration");
+  });
+  it("names the chat a lead came from; any other source value says nothing", () => {
+    expect(creationHow(ch({ source: "whatsapp_chat" }))).toBe("from WhatsApp message");
+    expect(creationHow(ch({ source: "website_chat" }))).toBe("from website chat");
+    expect(creationHow(ch({ source: "inbox_chat" }))).toBeNull();
+    expect(creationHow(ch({ source: "WhatsApp" }))).toBeNull();
+    expect(creationHow(ch({ created_via: "manual", source: "whatsapp_chat" }))).toBe("manually");
+    expect(creationHow(ch({ created_via: "public_api", source: "website_chat" }))).toBe("via the API");
   });
   it("null when nothing is known", () => {
     expect(creationHow(null)).toBeNull();
@@ -215,5 +223,15 @@ describe("creationHow: a form already named '… Form'", () => {
     expect(via("Inquiry FORM")).toBe("via the Inquiry FORM");
     expect(via("Contact")).toBe("via the Contact form");
     expect(via("Platform")).toBe("via the Platform form");
+  });
+});
+
+describe("pickCreationRow (merged leads have two creation rows)", () => {
+  const pick = (...rows: [string, string | null][]) => pickCreationRow(rows, (r) => r[0], (r) => r[1])?.[0];
+  it("is the oldest row with a person, else the oldest, whatever order the rows arrive in", () => {
+    expect(pick(["2", "a"], ["1", "b"])).toBe("1");
+    expect(pick(["1", null], ["2", "a"])).toBe("2");
+    expect(pick(["2", null], ["1", null])).toBe("1");
+    expect(pick()).toBeUndefined();
   });
 });
