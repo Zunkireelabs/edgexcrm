@@ -37,7 +37,11 @@ interface FormBuilderPageProps {
   industryId?: string | null;
   /** True when the tenant has SMS switched on; the Confirmation SMS tab only shows then. */
   smsEnabled?: boolean;
+  /** `?tab=` from the address. A missing or unknown value opens the first tab. */
+  initialTab?: string;
 }
+
+const EDITOR_TABS = ["steps", "branding", "attribution", "routing", "autoresponder", "sms-autoresponder", "submissions"];
 
 function LivePreview({ steps, branding, currentStep }: { steps: FormStep[]; branding: FormBranding; currentStep: number }) {
   const step = steps[currentStep] || steps[0];
@@ -208,13 +212,15 @@ function PreviewField({
   );
 }
 
-export function FormBuilderPage({ formConfig, tenantSlug, industryId, smsEnabled = false }: FormBuilderPageProps) {
+export function FormBuilderPage({ formConfig, tenantSlug, industryId, smsEnabled = false, initialTab }: FormBuilderPageProps) {
   const router = useRouter();
   const { state, dispatch, save } = useFormBuilder(formConfig);
   const [slugEditing, setSlugEditing] = useState(false);
   const [showPreview, setShowPreview] = useState(true);
   const [previewStep, setPreviewStep] = useState(0);
-  const [activeTab, setActiveTab] = useState("steps");
+  const [activeTab, setActiveTab] = useState(() =>
+    initialTab && EDITOR_TABS.includes(initialTab) && (initialTab !== "sms-autoresponder" || smsEnabled) ? initialTab : "steps"
+  );
   const [submissionCount, setSubmissionCount] = useState<number | null>(null);
 
   const publicFormUrl = `${typeof window !== "undefined" ? window.location.origin : ""}/form/${tenantSlug}/${state.slug}`;
