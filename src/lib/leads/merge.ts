@@ -24,7 +24,7 @@ import {
   getTenantAdminRecipients,
   NotificationTypes,
 } from "@/lib/notifications";
-import { buildMergePatch, isFurtherAlong, sameValue, type FunnelList } from "./merge-rules";
+import { buildMergePatch, isFurtherAlong, sameValue, type FunnelList, combineEnrollments, type Enrollment } from "./merge-rules";
 import { logger } from "@/lib/logger";
 import type { Lead } from "@/types/database";
 
@@ -108,7 +108,8 @@ type LeadTable = (typeof LEAD_TABLES)[number];
 const RULE_COLUMNS: Record<string, string> = {
   email_messages: "source_id",
   sms_messages: "blast_id",
-  class_enrollments: "class_id, enrollment_type, deleted_at",
+  // Attendance hangs on the enrollment, so it comes embedded in the same read.
+  class_enrollments: "class_id, enrollment_type, deleted_at, fee_paid, fee_amount, notes, status, class_attendance(id, session_date)",
   investor_commitments: "offering_id, deleted_at",
   lead_auto_enroll_optouts: "channel",
   lead_branches: "branch_id, is_origin",
@@ -161,12 +162,16 @@ async function loadLead(supabase: SupabaseServiceClient, id: string): Promise<Le
   return run<Lead | null>(supabase.from("leads").select("*").eq("id", id).maybeSingle(), "reading the lead");
 }
 
+/** Per kept enrollment id: the hidden lead's enrollment of the same class, and what was changed on the kept one. */
+type EnrollmentPatches = Record<string, { from: string; changes: { old: Row; new: Row }[] }>;
+
 /** What a merge did, as kept in lead_merges: enough to put all of it back. */
 interface MergeRecord {
   id: string;
   tenant_id: string;
   canonical_id: string;
   absorbed_id: string;
+  /** Lead columns as {old, new}, plus the key `class_enrollments` (EnrollmentPatches), which is not a lead column. */
   field_patch: Record<string, { old: unknown; new: unknown }>;
   repointed_ids: Record<string, string[]>;
   synthesized_submission_id: string | null;
@@ -212,10 +217,15 @@ async function restore(supabase: SupabaseServiceClient, m: MergeRecord): Promise
     ]);
   }
 
+  const { class_enrollments: enrollments, ...leadPatch } = (m.field_patch ?? {}) as MergeRecord["field_patch"] & {
+    class_enrollments?: EnrollmentPatches;
+  };
+  if (enrollments) await tryAll([restoreEnrollments(supabase, tenantId, enrollments, rids.class_attendance ?? [])]);
+
   // Restore an old value only while the lead still holds what the merge set, so later edits survive.
   const current = (await loadLead(supabase, canonicalId)) as unknown as Row | null;
   const revert: Row = {};
-  for (const [key, change] of Object.entries(m.field_patch ?? {})) {
+  for (const [key, change] of Object.entries(leadPatch)) {
     if (current && sameValue(current[key], change.new)) revert[key] = change.old;
   }
   if (Object.keys(revert).length > 0) {
@@ -235,6 +245,37 @@ async function restore(supabase: SupabaseServiceClient, m: MergeRecord): Promise
     "bringing back the merged lead",
   );
   if (failed.length) throw failed[0];
+}
+
+/** Gives the attendance back and puts the kept enrollment's values back, unless someone changed them since. */
+async function restoreEnrollments(
+  supabase: SupabaseServiceClient,
+  tenantId: string,
+  patches: EnrollmentPatches,
+  attendanceIds: string[],
+): Promise<void> {
+  const current = await run<Row[]>(
+    supabase.from("class_enrollments").select("id, fee_paid, fee_amount, notes, status").eq("tenant_id", tenantId).in("id", Object.keys(patches)),
+    "reading the class enrollments",
+  );
+  await settle(
+    Object.entries(patches).map(async ([keptId, { from, changes }]) => {
+      if (attendanceIds.length) {
+        await run(
+          supabase.from("class_attendance").update({ enrollment_id: from }).eq("tenant_id", tenantId).eq("enrollment_id", keptId).in("id", attendanceIds),
+          "giving back attendance",
+        );
+      }
+      const row = current.find((r) => r.id === keptId);
+      const unchanged = changes.filter((c) => row && Object.entries(c.new).every(([k, v]) => sameValue(row[k], v)));
+      if (unchanged.length) {
+        await run(
+          supabase.from("class_enrollments").update(Object.assign({}, ...unchanged.map((c) => c.old))).eq("tenant_id", tenantId).eq("id", keptId),
+          "restoring the class enrollment",
+        );
+      }
+    }),
+  );
 }
 
 // ── mergeLeads ─────────────────────────────────────────────────────────────
@@ -436,6 +477,40 @@ export async function mergeLeads(
     const stop = losers("sequence_enrollments", (r) => r.status === "active" || r.status === "paused");
     const cancelQueued = losers("sequence_enrollment_queue", (r) => r.status === "waiting");
 
+    // Same class on both (the database allows one row per lead): the kept row takes over payment, notes and attendance.
+    const sameClass = activeKey(["class_id", "enrollment_type"]);
+    const enrollmentPatches: EnrollmentPatches = {};
+    const enrollmentWrites: (() => Promise<unknown>)[] = [];
+    const movedAttendance: string[] = [];
+    for (const hidden of other.class_enrollments) {
+      const mine = kept.class_enrollments.find((r) => sameClass(r) !== null && sameClass(r) === sameClass(hidden));
+      if (!mine) continue;
+      const changes = combineEnrollments(mine as unknown as Enrollment, hidden as unknown as Enrollment, otherIsFurther);
+      const taken = new Set(((mine.class_attendance ?? []) as Row[]).map((a) => a.session_date));
+      const ids = idsOf(((hidden.class_attendance ?? []) as Row[]).filter((a) => !taken.has(a.session_date)));
+      if (!changes.length && !ids.length) continue;
+      const keptId = mine.id as string;
+      enrollmentPatches[keptId] = { from: hidden.id as string, changes };
+      movedAttendance.push(...ids);
+      if (changes.length) {
+        enrollmentWrites.push(() =>
+          run(
+            supabase.from("class_enrollments").update(Object.assign({}, ...changes.map((c) => c.new))).eq("tenant_id", tenantId).eq("id", keptId),
+            "updating the class enrollment",
+          ),
+        );
+      }
+      if (ids.length) {
+        enrollmentWrites.push(() =>
+          run(supabase.from("class_attendance").update({ enrollment_id: keptId }).eq("tenant_id", tenantId).in("id", ids), "moving attendance"),
+        );
+      }
+    }
+    if (movedAttendance.length) note("class_attendance", movedAttendance);
+    if (Object.keys(enrollmentPatches).length) {
+      record.field_patch = { ...fieldPatch, class_enrollments: enrollmentPatches as unknown as { old: unknown; new: unknown } };
+    }
+
     // ── 4. Saved once, BEFORE the first move ──
     await save();
 
@@ -447,6 +522,7 @@ export async function mergeLeads(
       updateRows(supabase, tableOf("lead_branches"), tenantId, secondOrigin, { is_origin: false }).then(() => move("lead_branches")),
       updateRows(supabase, tableOf("lead_consents"), tenantId, cancelConsents, { deleted_at: new Date().toISOString() })
         .then(() => move("lead_consents")),
+      ...enrollmentWrites.map((write) => write()),
       newPeople.length ? run(supabase.from("lead_collaborators").insert(newPeople), "adding collaborators") : Promise.resolve(),
     ]);
 

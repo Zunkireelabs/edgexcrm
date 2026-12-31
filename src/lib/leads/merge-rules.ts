@@ -89,3 +89,31 @@ export function buildMergePatch(kept: Lead, other: Lead, otherIsFurther: boolean
     Object.entries(next).filter(([f, v]) => v !== undefined && !(isEmpty(v) && isEmpty(k[f])) && !sameValue(v, k[f])),
   );
 }
+
+export interface Enrollment {
+  fee_paid: boolean;
+  fee_amount: number | null;
+  notes: string | null;
+  status: string;
+}
+
+/**
+ * Both leads in the same class (EDGEX-327): the kept row takes over from the hidden one. Returns what changes on the kept
+ * row, one {old, new} per group of columns that only make sense together, so undo puts a group back or leaves all of it.
+ */
+export function combineEnrollments(kept: Enrollment, hidden: Enrollment, hiddenIsFurther: boolean) {
+  const [winner, loser] = hiddenIsFurther ? [hidden, kept] : [kept, hidden];
+  const paid = kept.fee_paid === hidden.fee_paid ? null : kept.fee_paid ? kept : hidden;
+  const fee = paid
+    ? { fee_paid: true, fee_amount: paid.fee_amount }
+    : { fee_paid: kept.fee_paid, fee_amount: winner.fee_amount ?? loser.fee_amount };
+  const [mine, theirs] = [kept.notes?.trim(), hidden.notes?.trim()];
+  const notes = !theirs || mine === theirs ? kept.notes : mine ? `${kept.notes}\n${hidden.notes}` : hidden.notes;
+  const status = hidden.status === "active" ? "active" : kept.status;
+
+  const groups: Partial<Enrollment>[] = [fee, { notes }, { status }];
+  return groups.flatMap((next) => {
+    const old = Object.fromEntries(Object.keys(next).map((k) => [k, kept[k as keyof Enrollment]]));
+    return sameValue(old, next) ? [] : [{ old, new: next as Record<string, unknown> }];
+  });
+}

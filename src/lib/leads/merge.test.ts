@@ -26,6 +26,7 @@ function from(table: string) {
   let patch: Row = {};
   let inserted: Row[] = [];
   let range: [number, number] | null = null;
+  let embed = false;
   const run = () => {
     if (failOn?.table === table && failOn.op === op) return { data: null, error: { message: "boom" } };
     const rows = (data[table] ??= []);
@@ -38,10 +39,11 @@ function from(table: string) {
     if (op === "update") hit.forEach((r) => Object.assign(r, patch));
     if (op === "delete") data[table] = rows.filter((r) => !hit.includes(r));
     if (range) hit = hit.slice(range[0], range[1] + 1);
-    return { data: hit.map((r) => ({ ...r })), error: null };
+    const withAttendance = (r: Row) => ({ ...r, class_attendance: (data.class_attendance ?? []).filter((a) => a.enrollment_id === r.id).map((a) => ({ ...a })) });
+    return { data: hit.map((r) => (embed ? withAttendance(r) : { ...r })), error: null };
   };
   const q = {
-    select: () => q,
+    select: (cols?: string) => ((embed = !!cols?.includes("class_attendance(")), q),
     insert: (r: Row | Row[]) => ((op = "insert"), (inserted = [r].flat()), q),
     update: (p: Row) => ((op = "update"), (patch = p), q),
     delete: () => ((op = "delete"), q),
@@ -262,6 +264,91 @@ describe("one per lead", () => {
     both("applications", { university: "u" }, { university: "u" });
     await merge();
     expect(rows("applications").map((r) => r.lead_id)).toEqual(["old", "old"]);
+  });
+});
+
+describe("both leads in the same class (EDGEX-327)", () => {
+  const row = (id: string, lead_id: string, extra: Row = {}) => ({
+    id, lead_id, tenant_id: "t", class_id: "c1", enrollment_type: "actual", deleted_at: null,
+    fee_paid: false, fee_amount: null, notes: null, status: "active", ...extra,
+  });
+  const day = (id: string, enrollment_id: string, session_date: string) => ({ id, enrollment_id, session_date, tenant_id: "t" });
+  const enroll = (k: Row = {}, h: Row = {}) => (data.class_enrollments = [row("K", "old", k), row("H", "new", h)]);
+  const K = () => byId("class_enrollments", "K");
+
+  it("paid on the hidden lead: the kept one is paid with that amount", async () => {
+    enroll({ fee_amount: 500 }, { fee_paid: true, fee_amount: 900 });
+    await merge();
+    expect(K()).toMatchObject({ lead_id: "old", fee_paid: true, fee_amount: 900 });
+    expect(byId("class_enrollments", "H")).toMatchObject({ lead_id: "new", fee_paid: true, fee_amount: 900 });
+  });
+
+  it("paid on the kept lead stays paid; both unpaid take the further lead's amount unless it is empty", async () => {
+    enroll({ fee_paid: true, fee_amount: 900 }, { fee_amount: 500 });
+    await merge();
+    expect(K()).toMatchObject({ fee_paid: true, fee_amount: 900 });
+    seed();
+    enroll({ fee_amount: 500 }, { fee_amount: 700 });
+    await merge();
+    expect(K().fee_amount).toBe(700); // "new" is further along
+    seed();
+    enroll({ fee_amount: 500 }, {});
+    await merge();
+    expect(K().fee_amount).toBe(500);
+  });
+
+  it.each([
+    ["first", "second", "first\nsecond"],
+    ["same", "same", "same"],
+    ["mine", null, "mine"],
+    [null, "theirs", "theirs"],
+  ])("notes %s + %s", async (mine, theirs, expected) => {
+    enroll({ notes: mine }, { notes: theirs });
+    await merge();
+    expect(K().notes).toBe(expected);
+  });
+
+  it("inactive and active make active", async () => {
+    enroll({ status: "inactive" }, {});
+    await merge();
+    expect(K().status).toBe("active");
+  });
+
+  it("a demo and an actual enrollment stay two rows, nothing combined", async () => {
+    enroll({ enrollment_type: "demo" }, { fee_paid: true, fee_amount: 900 });
+    await merge();
+    expect(rows("class_enrollments").map((r) => [r.id, r.lead_id, r.fee_paid])).toEqual([["K", "old", false], ["H", "old", true]]);
+  });
+
+  const paidWithAttendance = () => {
+    enroll({ notes: "mine" }, { fee_paid: true, fee_amount: 900, notes: "theirs" });
+    data.class_attendance = [day("k1", "K", "2026-01-01"), day("h1", "H", "2026-01-01"), day("h2", "H", "2026-01-02")];
+  };
+  const on = () => rows("class_attendance").map((a) => [a.id, a.enrollment_id]);
+
+  it("moves attendance, except a date both have, and undo gives everything back", async () => {
+    paidWithAttendance();
+    const before = structuredClone([data.class_enrollments, data.class_attendance]);
+    const { mergeId } = await merge();
+    expect(on()).toEqual([["k1", "K"], ["h1", "H"], ["h2", "K"]]);
+    await undoMerge(db, mergeId, "t");
+    expect([data.class_enrollments, data.class_attendance]).toEqual(before);
+  });
+
+  it("a fee changed by staff after the merge survives the undo", async () => {
+    paidWithAttendance();
+    const { mergeId } = await merge();
+    K().fee_amount = 1000;
+    await undoMerge(db, mergeId, "t");
+    expect(K()).toMatchObject({ fee_paid: true, fee_amount: 1000, notes: "mine" });
+  });
+
+  it("a failure in the middle puts the enrollment and attendance back", async () => {
+    paidWithAttendance();
+    const before = structuredClone([data.class_enrollments, data.class_attendance]);
+    failOn = { table: "applications", op: "update" };
+    await expect(merge()).rejects.toThrow("boom");
+    expect([data.class_enrollments, data.class_attendance]).toEqual(before);
   });
 });
 
