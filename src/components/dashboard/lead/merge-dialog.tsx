@@ -64,8 +64,8 @@ export function MergeDialog({ leadA, leadB, open, onOpenChange, onMerged }: Merg
       });
       const json = await res.json();
       if (!res.ok) {
-        const msg = json?.error?.details?.merge?.[0] ?? json?.error?.message ?? "Merge failed";
-        toast.error(msg);
+        // A refused merge says why; anything else failed part way and was put back.
+        toast.error(json?.error?.details?.merge?.[0] ?? "Merge failed. Nothing was lost. Please try again.");
         return;
       }
       toast.success("Leads merged successfully");
@@ -73,7 +73,7 @@ export function MergeDialog({ leadA, leadB, open, onOpenChange, onMerged }: Merg
       onMerged?.();
       router.refresh();
     } catch {
-      toast.error("Merge failed — please try again");
+      toast.error("Merge failed. Nothing was lost. Please try again.");
     } finally {
       setMerging(false);
     }

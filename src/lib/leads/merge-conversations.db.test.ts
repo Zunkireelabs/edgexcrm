@@ -108,3 +108,39 @@ describe("merging a lead that has chats", () => {
     expect(out.userIds).toEqual(["admin-1"]);
   });
 });
+
+describe("merging keeps the further lead's work (EDGEX-323)", () => {
+  it("moves stage, profile and consent to the kept lead, and undo puts them back", async (ctx) => {
+    if (!available) return ctx.skip();
+    const [kept, absorbed] = [await makeLead(), await makeLead()];
+    const slug = `merge-test-${crypto.randomUUID()}`;
+    const { data: list, error: listErr } = await db
+      .from("lead_lists")
+      .insert({ tenant_id: tenantId, name: slug, slug, sort_order: 90 })
+      .select("id")
+      .single();
+    if (listErr) throw new Error(listErr.message);
+    const { error: updateErr } = await db.from("leads").update({ list_id: list.id, city: "Pokhara" }).eq("id", absorbed);
+    if (updateErr) throw new Error(updateErr.message);
+    const { data: consent, error: consentErr } = await db
+      .from("lead_consents")
+      .insert({ tenant_id: tenantId, lead_id: absorbed, status: "signed" })
+      .select("id")
+      .single();
+    if (consentErr) throw new Error(consentErr.message);
+    const stateOf = async () => ({
+      lead: (await db.from("leads").select("list_id, city, deleted_at").eq("id", kept).single()).data!,
+      consentOn: (await db.from("lead_consents").select("lead_id").eq("id", consent.id).single()).data!.lead_id,
+    });
+
+    const { mergeId } = await mergeLeads(db, { tenantId, canonicalId: kept, absorbedId: absorbed, mergedBy: null, source: "manual" });
+    expect(await stateOf()).toEqual({ lead: { list_id: list.id, city: "Pokhara", deleted_at: null }, consentOn: kept });
+
+    await undoMerge(db, mergeId, tenantId);
+    expect(await stateOf()).toEqual({ lead: { list_id: null, city: null, deleted_at: null }, consentOn: absorbed });
+
+    await db.from("lead_consents").delete().eq("id", consent.id);
+    await db.from("leads").update({ list_id: null }).eq("id", absorbed);
+    await db.from("lead_lists").delete().eq("id", list.id);
+  });
+});
