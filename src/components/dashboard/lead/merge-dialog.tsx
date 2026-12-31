@@ -108,7 +108,8 @@ export function MergeDialog({ leadA, leadB, open, onOpenChange, onMerged }: Merg
       onMerged?.();
       router.refresh();
     } catch {
-      toast.error("Merge failed. Nothing was lost. Please try again.");
+      // The connection dropped: the server may still finish the merge.
+      toast.error("We couldn't confirm the merge. Refresh the page to check before trying again.");
     } finally {
       setMerging(false);
     }

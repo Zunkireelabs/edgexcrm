@@ -10,6 +10,7 @@ import "@testing-library/jest-dom/vitest";
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
+import { toast } from "sonner";
 import { MergeDialog } from "./merge-dialog";
 import { formatDate } from "@/lib/date";
 import type { Lead } from "@/types/database";
@@ -64,6 +65,14 @@ describe("MergeDialog", () => {
     fireEvent.click(radios.find((r) => r.value === "lead-old")!);
     fireEvent.click(mergeButton());
     expect(fetch).toHaveBeenLastCalledWith("/api/v1/leads/merge", expect.objectContaining({ body: JSON.stringify({ canonical_id: "lead-old", absorbed_id: "lead-new" }) }));
+  });
+
+  it("does not claim nothing was lost when the connection drops during the merge", async () => {
+    render(<MergeDialog leadA={NEWER} leadB={OLDER} open onOpenChange={vi.fn()} />);
+    await screen.findByTestId("merge-result");
+    vi.mocked(fetch).mockRejectedValueOnce(new Error("offline"));
+    fireEvent.click(mergeButton());
+    await vi.waitFor(() => expect(toast.error).toHaveBeenCalledWith("We couldn't confirm the merge. Refresh the page to check before trying again."));
   });
 
   it("says so and keeps Merge off when the leads can't be loaded", async () => {
