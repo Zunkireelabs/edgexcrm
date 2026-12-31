@@ -151,10 +151,12 @@ export async function GET(request: NextRequest, context: RouteContext) {
   // How the lead said they heard of us (the website's hear_about answer).
   const heardFrom = heardFromLabel(trimmedString(cfEarly.hear_about));
 
+  const merged = [...auditRows, ...firstAuditRows].some((r) => r.action === "lead.merged");
   const creationRow = pickCreationRow(
     [...auditRows, ...firstAuditRows].filter((r) => isCreationAudit(describeAuditEvent(r, (uid) => nameOf(uid)).kind, r.changes)),
     (r) => String(r.created_at),
     (r) => r.user_id,
+    merged ? (leadRow.created_at as string) : undefined,
   );
   const { referredBy, campaign } = splitReferrer(
     { medium: leadRow.intake_medium as string | null, source: leadRow.intake_source as string | null },
@@ -166,6 +168,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
     // The creation row is among the oldest audit rows (audits are written async, so it may not be the very first: we read the 5 oldest).
     // "Added by: not recorded" is only said when both audit reads worked.
     historyComplete: !audits.error && !firstAudit.error,
+    merged,
     detail: {
       how: creationRow ? creationHow(creationRow.changes) : null,
       source: sourceLabel,

@@ -40,8 +40,6 @@ import { followUpDefaults } from "./lib/move-model";
 import { getLeadFullName } from "@/components/dashboard/lead/lead-name";
 import { CARD_FRAME, EmptyState } from "./ui";
 
-/** getLeadActivity (src/lib/supabase/queries.ts, server-only) returns the newest 50 audit rows; keep in step with its .limit(). */
-const AUDIT_PAGE_SIZE = 50;
 
 export interface MiddleColumnHandle {
   goNote: () => void;
@@ -169,7 +167,7 @@ export const MiddleColumn = forwardRef<MiddleColumnHandle, MiddleColumnProps>(fu
     notes: p.notes, logged, audits: p.audits, leadCreatedAt: lead.created_at, sourceLabel, nameOf,
     intakeChannel: humanizeIntakeValue(lead.intake_medium), intakeCampaign: lead.intake_campaign, intakeMediumRaw: lead.intake_medium, intakeSourceRaw: lead.intake_source,
     affiliate: data?.affiliate ?? null, heardFrom: data?.heard_from ?? null,
-    auditsComplete: p.audits.length < AUDIT_PAGE_SIZE, // with 50 rows (the page size) the creation row may simply not be loaded
+    auditsComplete: true, // getLeadActivity loads the whole history
     emails: threads.flatMap((t) => t.emails), appNotes: appFeed.notes, appDocs: appFeed.docs,
   })), [logged, p.notes, p.audits, appFeed, lead.created_at, lead.intake_medium, lead.intake_source, lead.intake_campaign, data?.affiliate, data?.heard_from, sourceLabel, nameOf, threads]);
 
