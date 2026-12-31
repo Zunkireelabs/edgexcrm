@@ -92,7 +92,8 @@ export async function GET(
     .from("leads")
     .select("id, first_name, last_name, email, phone, created_at")
     .in("id", uniqueOtherIds)
-    .eq("tenant_id", auth.tenantId);
+    .eq("tenant_id", auth.tenantId)
+    .is("deleted_at", null);
 
   const otherLeadMap = new Map(
     ((otherLeads ?? []) as Pick<Lead, "id" | "first_name" | "last_name" | "email" | "phone" | "created_at">[]).map((l) => [l.id, l])
