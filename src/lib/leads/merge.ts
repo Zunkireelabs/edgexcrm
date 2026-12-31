@@ -104,6 +104,20 @@ const LEAD_TABLES: { table: string; column?: "entity_id"; key?: "token"; noTenan
 
 type LeadTable = (typeof LEAD_TABLES)[number];
 
+/** Tables where the merge compares the two leads' rows, and the columns it compares. */
+const RULE_COLUMNS: Record<string, string> = {
+  email_messages: "source_id",
+  sms_messages: "blast_id",
+  class_enrollments: "class_id, enrollment_type, deleted_at",
+  investor_commitments: "offering_id, deleted_at",
+  lead_auto_enroll_optouts: "channel",
+  lead_branches: "branch_id, is_origin",
+  lead_consents: "status, deleted_at",
+  lead_collaborators: "user_id",
+  sequence_enrollments: "channel, status",
+  sequence_enrollment_queue: "channel, status",
+};
+
 /** All of a lead's rows in one table, past the database's 1,000-row page. */
 async function leadRows(supabase: SupabaseServiceClient, t: LeadTable, tenantId: string, leadId: string, columns = ""): Promise<Row[]> {
   const key = t.key ?? "id";
@@ -137,6 +151,12 @@ async function updateRows(
 
 const tableOf = (name: string): LeadTable => LEAD_TABLES.find((t) => t.table === name) ?? { table: name };
 
+/** Runs independent writes at once. Waits for every one to finish before reporting, so no late write lands after a rollback. */
+async function settle(tasks: Promise<unknown>[]): Promise<void> {
+  const failed = (await Promise.allSettled(tasks)).find((r) => r.status === "rejected");
+  if (failed) throw failed.reason;
+}
+
 async function loadLead(supabase: SupabaseServiceClient, id: string): Promise<Lead | null> {
   return run<Lead | null>(supabase.from("leads").select("*").eq("id", id).maybeSingle(), "reading the lead");
 }
@@ -158,34 +178,38 @@ async function restore(supabase: SupabaseServiceClient, m: MergeRecord): Promise
   const rids = m.repointed_ids ?? {};
 
   // Only rows still on the surviving lead: one relinked since the merge is someone's choice, and stays.
-  // One table failing must not leave the others moved, so try them all and report at the end.
+  // One failure must not leave the rest moved, so try them all and report at the end.
   const failed: unknown[] = [];
-  for (const t of [...LEAD_TABLES].reverse()) {
-    const ids = rids[t.table];
-    if (!ids?.length) continue;
-    await updateRows(supabase, t, tenantId, ids, { [t.column ?? "lead_id"]: absorbedId }, canonicalId).catch((err) => failed.push(err));
-  }
+  const tryAll = async (tasks: PromiseLike<unknown>[]) => {
+    for (const r of await Promise.allSettled(tasks)) if (r.status === "rejected") failed.push(r.reason);
+  };
+  await tryAll(
+    LEAD_TABLES.filter((t) => rids[t.table]?.length).map((t) =>
+      updateRows(supabase, t, tenantId, rids[t.table], { [t.column ?? "lead_id"]: absorbedId }, canonicalId),
+    ),
+  );
   // lead_insights_deleted and lead_duplicate_suggestions are regenerable and not restored.
 
-  if (rids.lead_branches_origin_cleared?.length) {
-    await updateRows(supabase, tableOf("lead_branches"), tenantId, rids.lead_branches_origin_cleared, { is_origin: true });
-  }
-  if (rids.lead_consents_cancelled?.length) {
-    await updateRows(supabase, tableOf("lead_consents"), tenantId, rids.lead_consents_cancelled, { deleted_at: null });
-  }
+  // These need the rows back where they were first.
+  await tryAll([
+    updateRows(supabase, tableOf("lead_branches"), tenantId, rids.lead_branches_origin_cleared ?? [], { is_origin: true }),
+    updateRows(supabase, tableOf("lead_consents"), tenantId, rids.lead_consents_cancelled ?? [], { deleted_at: null }),
+  ]);
 
   if (m.synthesized_submission_id) {
-    await run(supabase.from("lead_submissions").delete().eq("id", m.synthesized_submission_id), "removing the merge's submission");
-    // Also its timeline entry, or merging again leaves a stale duplicate.
-    await run(
-      supabase
-        .from("audit_logs")
-        .delete()
-        .eq("entity_id", canonicalId)
-        .eq("action", "lead.submission")
-        .filter("changes->submission_id->>new", "eq", m.synthesized_submission_id),
-      "removing the merge's history entry",
-    );
+    await tryAll([
+      run(supabase.from("lead_submissions").delete().eq("id", m.synthesized_submission_id), "removing the merge's submission"),
+      // Also its timeline entry, or merging again leaves a stale duplicate.
+      run(
+        supabase
+          .from("audit_logs")
+          .delete()
+          .eq("entity_id", canonicalId)
+          .eq("action", "lead.submission")
+          .filter("changes->submission_id->>new", "eq", m.synthesized_submission_id),
+        "removing the merge's history entry",
+      ),
+    ]);
   }
 
   // Restore an old value only while the lead still holds what the merge set, so later edits survive.
@@ -200,7 +224,7 @@ async function restore(supabase: SupabaseServiceClient, m: MergeRecord): Promise
 
   if (rids.lead_collaborators_added?.length) {
     let q = supabase.from("lead_collaborators").delete().in("id", rids.lead_collaborators_added).eq("tenant_id", tenantId);
-    const assignee = (revert.assigned_to ?? current?.assigned_to) as string | null | undefined;
+    const assignee = ("assigned_to" in revert ? revert.assigned_to : current?.assigned_to) as string | null | undefined;
     if (assignee) q = q.neq("user_id", assignee); // the assignee is always a collaborator
     await run(q, "removing added collaborators");
   }
@@ -286,18 +310,17 @@ export async function mergeLeads(
 
   const mergeId = (mergeRowInit as { id: string }).id;
 
-  // ── 4. Move everything, saving the ids BEFORE each step so a half-finished merge can be put back ──
+  // ── 3. Everything the merge does is worked out first, then written, so it can be put back ──
   const record: MergeRecord = {
     id: mergeId,
     tenant_id: tenantId,
     canonical_id: canonicalId,
     absorbed_id: absorbedId,
-    field_patch: {},
+    field_patch: fieldPatch,
     repointed_ids: {},
     synthesized_submission_id: null,
   };
   const repointedCounts: Record<string, number> = {};
-  let synthesizedSubmissionId = "";
 
   const save = () =>
     run(
@@ -312,126 +335,120 @@ export async function mergeLeads(
         .eq("id", mergeId),
       "saving the merge record",
     );
-  const note = async (key: string, ids: string[]) => {
+  const note = (key: string, ids: string[]) => {
     record.repointed_ids[key] = ids;
     repointedCounts[key] = ids.length;
-    await save();
   };
-  const rowsOf = (name: string, leadId: string, columns = "") => leadRows(supabase, tableOf(name), tenantId, leadId, columns);
-  const moveRows = async (name: string, skip: (row: Row) => boolean = () => false, columns = "") => {
+  const move = (name: string) => {
     const t = tableOf(name);
-    const ids = (await rowsOf(name, absorbedId, columns)).filter((r) => !skip(r)).map((r) => r[t.key ?? "id"] as string);
-    if (!ids.length) return;
-    await note(name, ids);
-    await updateRows(supabase, t, tenantId, ids, { [t.column ?? "lead_id"]: canonicalId });
-  };
-  /** Skips rows the database allows only once per lead and the kept lead already has. */
-  const moveUnlessKeptHas = async (name: string, columns: string, keyOf: (row: Row) => string | null) => {
-    const kept = new Set((await rowsOf(name, canonicalId, columns)).map(keyOf).filter(Boolean));
-    await moveRows(name, (r) => kept.has(keyOf(r)), columns);
+    return updateRows(supabase, t, tenantId, record.repointed_ids[name] ?? [], { [t.column ?? "lead_id"]: canonicalId });
   };
 
   try {
-    // ── 3. A submission row keeps the absorbed lead's exact values ──
-    synthesizedSubmissionId = await recordSubmission(supabase, {
-      tenantId,
-      leadId: canonicalId,
-      formConfigId: absorbed.form_config_id ?? null,
-      sessionId: absorbed.session_id ?? null,
-      createdVia: source === "backfill" ? "backfill" : "manual",
-      firstName: absorbed.first_name,
-      lastName: absorbed.last_name,
-      email: absorbed.email,
-      phone: absorbed.phone,
-      city: absorbed.city,
-      country: absorbed.country,
-      normalizedEmail: absorbed.normalized_email ?? null,
-      customFields: absorbed.custom_fields as Record<string, unknown>,
-      fileUrls: absorbed.file_urls as Record<string, unknown>,
-      intakeSource: absorbed.intake_source,
-      intakeMedium: absorbed.intake_medium,
-      intakeCampaign: absorbed.intake_campaign,
-      entityId: absorbed.entity_id,
-      rawPayload: absorbed as unknown as Record<string, unknown>,
-      matchedExisting: true,
-      createdAt: absorbed.created_at,
-    });
-    record.synthesized_submission_id = synthesizedSubmissionId;
-    await save();
+    // Every table is read at once: the absorbed lead's rows, and the kept lead's where a rule compares them.
+    const readAll = async (names: string[], leadId: string) => {
+      const pages = await Promise.all(names.map((n) => leadRows(supabase, tableOf(n), tenantId, leadId, RULE_COLUMNS[n])));
+      return Object.fromEntries(names.map((n, i) => [n, pages[i]])) as Record<string, Row[]>;
+    };
+    const [, other, kept] = await Promise.all([
+      // A submission row keeps the absorbed lead's exact values. It sits on the kept lead, so it is never "moved".
+      recordSubmission(supabase, {
+        tenantId,
+        leadId: canonicalId,
+        formConfigId: absorbed.form_config_id ?? null,
+        sessionId: absorbed.session_id ?? null,
+        createdVia: source === "backfill" ? "backfill" : "manual",
+        firstName: absorbed.first_name,
+        lastName: absorbed.last_name,
+        email: absorbed.email,
+        phone: absorbed.phone,
+        city: absorbed.city,
+        country: absorbed.country,
+        normalizedEmail: absorbed.normalized_email ?? null,
+        customFields: absorbed.custom_fields as Record<string, unknown>,
+        fileUrls: absorbed.file_urls as Record<string, unknown>,
+        intakeSource: absorbed.intake_source,
+        intakeMedium: absorbed.intake_medium,
+        intakeCampaign: absorbed.intake_campaign,
+        entityId: absorbed.entity_id,
+        rawPayload: absorbed as unknown as Record<string, unknown>,
+        matchedExisting: true,
+        createdAt: absorbed.created_at,
+      }).then((id) => (record.synthesized_submission_id = id)),
+      readAll([...LEAD_TABLES.map((t) => t.table), "lead_collaborators"], absorbedId),
+      readAll(Object.keys(RULE_COLUMNS).concat("lead_insights"), canonicalId),
+    ]);
 
-    await moveRows("lead_submissions", (r) => r.id === synthesizedSubmissionId);
-    for (const name of [
-      "lead_notes", "lead_checklists", "lead_activities", "tasks", "email_threads", "conversations", "audit_logs", "events",
-      "applications", "applicant_documents", "applicant_document_chunks", "applicant_document_extractions",
-      "lead_test_scores", "lead_work_experience", "lead_references", "lead_assignment_history", "lead_move_log",
-      "email_suppressions", "email_unsubscribe_tokens", "automation_email_log", "sms_suppressions", "sms_optout_tokens",
-      "ai_drafts",
-    ]) {
-      await moveRows(name);
-    }
-
-    // One per lead and message batch / class / offering / channel: the kept lead's stays, the other stays behind.
+    const idsOf = (rows: Row[]) => rows.map((r) => r.id as string);
+    // Which of the absorbed lead's rows stay behind because the database allows only one per lead.
     const activeKey = (cols: string[]) => (r: Row) =>
       r.deleted_at || cols.some((c) => !r[c]) ? null : cols.map((c) => r[c]).join(":");
-    await moveUnlessKeptHas("email_messages", "source_id", (r) => (r.source_id as string) ?? null);
-    await moveUnlessKeptHas("sms_messages", "blast_id", (r) => (r.blast_id as string) ?? null);
-    await moveUnlessKeptHas("class_enrollments", "class_id, enrollment_type, deleted_at", activeKey(["class_id", "enrollment_type"]));
-    await moveUnlessKeptHas("investor_commitments", "offering_id, deleted_at", activeKey(["offering_id"]));
-    await moveUnlessKeptHas("lead_auto_enroll_optouts", "channel", (r) => r.channel as string);
-
-    // Branches: only missing ones, and never a second origin.
-    const keptBranches = await rowsOf("lead_branches", canonicalId, "branch_id, is_origin");
-    const hasBranch = new Set(keptBranches.map((r) => r.branch_id));
-    if (keptBranches.some((r) => r.is_origin)) {
-      const second = (await rowsOf("lead_branches", absorbedId, "branch_id, is_origin"))
-        .filter((r) => r.is_origin && !hasBranch.has(r.branch_id))
-        .map((r) => r.id as string);
-      if (second.length) {
-        await note("lead_branches_origin_cleared", second);
-        await updateRows(supabase, tableOf("lead_branches"), tenantId, second, { is_origin: false });
-      }
+    const onePerLead: Record<string, (r: Row) => unknown> = {
+      email_messages: (r) => r.source_id,
+      sms_messages: (r) => r.blast_id,
+      class_enrollments: activeKey(["class_id", "enrollment_type"]),
+      investor_commitments: activeKey(["offering_id"]),
+      lead_auto_enroll_optouts: (r) => r.channel,
+      lead_branches: (r) => r.branch_id, // only missing branches
+      lead_insights: () => "one", // regenerable, so the absorbed one is dropped after success
+    };
+    for (const t of LEAD_TABLES) {
+      const keyOf = onePerLead[t.table];
+      const taken = new Set(keyOf ? kept[t.table].map(keyOf).filter(Boolean) : []);
+      const ids = other[t.table].filter((r) => !keyOf || !taken.has(keyOf(r))).map((r) => r[t.key ?? "id"] as string);
+      if (ids.length) note(t.table, ids);
     }
-    await moveRows("lead_branches", (r) => hasBranch.has(r.branch_id), "branch_id");
+
+    // Branches: never a second origin.
+    const secondOrigin = kept.lead_branches.some((r) => r.is_origin)
+      ? idsOf(other.lead_branches.filter((r) => r.is_origin && record.repointed_ids.lead_branches?.includes(r.id as string)))
+      : [];
+    if (secondOrigin.length) note("lead_branches_origin_cleared", secondOrigin);
 
     // Consents: every one moves, but only one unsigned link may stay live. The further lead's wins.
     const unsigned = (r: Row) => !r.deleted_at && r.status !== "signed";
-    const keptUnsigned = (await rowsOf("lead_consents", canonicalId, "status, deleted_at")).filter(unsigned);
-    const otherUnsigned = (await rowsOf("lead_consents", absorbedId, "status, deleted_at")).filter(unsigned);
-    if (keptUnsigned.length && otherUnsigned.length) {
-      const cancel = (otherIsFurther ? keptUnsigned : otherUnsigned).map((r) => r.id as string);
-      await note("lead_consents_cancelled", cancel);
-      await updateRows(supabase, tableOf("lead_consents"), tenantId, cancel, { deleted_at: new Date().toISOString() });
-    }
-    await moveRows("lead_consents");
+    const [keptUnsigned, otherUnsigned] = [kept.lead_consents.filter(unsigned), other.lead_consents.filter(unsigned)];
+    const cancelConsents =
+      keptUnsigned.length && otherUnsigned.length ? idsOf(otherIsFurther ? keptUnsigned : otherUnsigned) : [];
+    if (cancelConsents.length) note("lead_consents_cancelled", cancelConsents);
 
-    // ── lead_insights: one per lead, regenerable, so the absorbed one is dropped after success ──
-    const keptHasInsight = (await rowsOf("lead_insights", canonicalId)).length > 0;
-    if (!keptHasInsight) await moveRows("lead_insights");
-
-    // Collaborators are copied (the count on the lead only follows inserts and deletes), and whoever
-    // does not stay as assignee becomes one.
-    const keptPeople = await rowsOf("lead_collaborators", canonicalId, "user_id");
-    const known = new Set(keptPeople.map((r) => r.user_id));
+    // Collaborators are copied (the count on the lead only follows inserts and deletes), and the assignee and
+    // whoever stops being one are on the list. Ids are chosen here so they are saved before the insert.
+    const known = new Set(kept.lead_collaborators.map((r) => r.user_id));
     const finalAssignee = "assigned_to" in patch ? patch.assigned_to : canonical.assigned_to;
-    const otherPeople = await rowsOf("lead_collaborators", absorbedId, "tenant_id, user_id");
-    const replaced = [canonical.assigned_to, absorbed.assigned_to].filter((id) => id && id !== finalAssignee);
-    const toAdd = new Set([...otherPeople.map((r) => r.user_id as string), ...(replaced as string[])]);
-    const newRows = [...toAdd].filter((id) => !known.has(id)).map((user_id) => ({ tenant_id: tenantId, lead_id: canonicalId, user_id }));
-    if (newRows.length) await run(supabase.from("lead_collaborators").insert(newRows), "adding collaborators");
-    const noteAddedPeople = async () => {
-      const added = (await rowsOf("lead_collaborators", canonicalId)).map((r) => r.id as string);
-      await note("lead_collaborators_added", added.filter((id) => !keptPeople.some((k) => k.id === id)));
-    };
-    await noteAddedPeople();
+    const toAdd = new Set(
+      [...other.lead_collaborators.map((r) => r.user_id), canonical.assigned_to, absorbed.assigned_to, finalAssignee].filter(Boolean) as string[],
+    );
+    const newPeople = [...toAdd]
+      .filter((id) => !known.has(id))
+      .map((user_id) => ({ id: crypto.randomUUID(), tenant_id: tenantId, lead_id: canonicalId, user_id }));
+    if (newPeople.length) note("lead_collaborators_added", newPeople.map((r) => r.id));
 
-    // ── Message plans: one active per channel. The further lead's carries on, the other is stopped ──
-    const activePlan = (r: Row) => r.status === "active" || r.status === "paused";
-    const keptPlans = (await rowsOf("sequence_enrollments", canonicalId, "channel, status")).filter(activePlan);
-    const otherPlans = (await rowsOf("sequence_enrollments", absorbedId, "channel, status")).filter(activePlan);
-    const [winning, losing] = otherIsFurther ? [otherPlans, keptPlans] : [keptPlans, otherPlans];
-    const stop = losing.filter((p) => winning.some((w) => w.channel === p.channel)).map((p) => p.id as string);
+    // Message plans: one active per channel. The further lead's carries on, the other is stopped.
+    const losers = (table: string, live: (r: Row) => boolean) => {
+      const [mine, theirs] = [kept[table].filter(live), other[table].filter(live)];
+      const [winning, losing] = otherIsFurther ? [theirs, mine] : [mine, theirs];
+      return idsOf(losing.filter((p) => winning.some((w) => w.channel === p.channel)));
+    };
+    const stop = losers("sequence_enrollments", (r) => r.status === "active" || r.status === "paused");
+    const cancelQueued = losers("sequence_enrollment_queue", (r) => r.status === "waiting");
+
+    // ── 4. Saved once, BEFORE the first move ──
+    await save();
+
+    const planTables = ["sequence_enrollments", "sequence_enrollment_queue", "sequence_step_drafts"];
+    await settle([
+      ...LEAD_TABLES.map((t) => t.table)
+        .filter((n) => !planTables.includes(n) && n !== "lead_branches" && n !== "lead_consents")
+        .map(move),
+      updateRows(supabase, tableOf("lead_branches"), tenantId, secondOrigin, { is_origin: false }).then(() => move("lead_branches")),
+      updateRows(supabase, tableOf("lead_consents"), tenantId, cancelConsents, { deleted_at: new Date().toISOString() })
+        .then(() => move("lead_consents")),
+      newPeople.length ? run(supabase.from("lead_collaborators").insert(newPeople), "adding collaborators") : Promise.resolve(),
+    ]);
+
+    // Plans last: stopping one is not undone, so it happens only once the rest has moved.
     if (stop.length) {
-      // Not put back by rollback or undo: a stopped plan must not start sending again on its own.
       await run(
         supabase.from("sequence_enrollments").update({ status: "unenrolled" }).eq("tenant_id", tenantId).in("id", stop),
         "stopping the second message plan",
@@ -441,31 +458,16 @@ export async function mergeLeads(
         "skipping its pending messages",
       );
     }
-
-    const waiting = (r: Row) => r.status === "waiting";
-    const keptQueue = (await rowsOf("sequence_enrollment_queue", canonicalId, "channel, status")).filter(waiting);
-    const otherQueue = (await rowsOf("sequence_enrollment_queue", absorbedId, "channel, status")).filter(waiting);
-    const [winningQ, losingQ] = otherIsFurther ? [otherQueue, keptQueue] : [keptQueue, otherQueue];
-    const cancelQ = losingQ.filter((p) => winningQ.some((w) => w.channel === p.channel)).map((p) => p.id as string);
-    if (cancelQ.length) {
-      await updateRows(supabase, tableOf("sequence_enrollment_queue"), tenantId, cancelQ, {
-        status: "cancelled",
-        reason: "The lead was merged with a duplicate.",
-      });
-    }
-
-    await moveRows("sequence_enrollments");
-    await moveRows("sequence_enrollment_queue");
-    await moveRows("sequence_step_drafts");
+    await updateRows(supabase, tableOf("sequence_enrollment_queue"), tenantId, cancelQueued, {
+      status: "cancelled",
+      reason: "The lead was merged with a duplicate.",
+    });
+    await settle(planTables.map(move));
 
     // ── 5. The lead itself. Email goes last: two live leads cannot share one. ──
     const { email, ...fields } = patch;
-    const { email: emailChange, ...fieldChanges } = fieldPatch;
-    record.field_patch = fieldChanges;
-    await save();
     if (Object.keys(fields).length > 0) {
       await run(supabase.from("leads").update(fields).eq("id", canonicalId).eq("tenant_id", tenantId), "updating the kept lead");
-      if ("assigned_to" in fields) await noteAddedPeople(); // the database adds the new assignee
     }
 
     // ── 6. Only now hide the absorbed lead ──
@@ -473,24 +475,22 @@ export async function mergeLeads(
       supabase.from("leads").update({ deleted_at: new Date().toISOString(), merged_into: canonicalId }).eq("id", absorbedId).eq("tenant_id", tenantId),
       "hiding the merged lead",
     );
-    if (emailChange) {
-      record.field_patch = fieldPatch;
-      await save();
+    if ("email" in patch) {
       await run(supabase.from("leads").update({ email }).eq("id", canonicalId).eq("tenant_id", tenantId), "updating the email");
     }
 
     // Regenerable leftovers, dropped only once nothing else can fail.
-    if (keptHasInsight) {
-      const dropped = (await rowsOf("lead_insights", absorbedId)).map((r) => r.id as string);
-      if (dropped.length) {
-        await note("lead_insights_deleted", dropped);
-        await run(supabase.from("lead_insights").delete().eq("tenant_id", tenantId).in("id", dropped), "removing the second AI insight");
-      }
-    }
-    const suggestions = await run<Row[]>(
-      supabase.from("lead_duplicate_suggestions").delete().or(`lead_id.eq.${absorbedId},suggested_lead_id.eq.${absorbedId}`).select("id"),
-      "removing duplicate suggestions",
-    );
+    const droppedInsights = kept.lead_insights.length ? idsOf(other.lead_insights) : [];
+    if (droppedInsights.length) note("lead_insights_deleted", droppedInsights);
+    const [, suggestions] = await Promise.all([
+      droppedInsights.length
+        ? run(supabase.from("lead_insights").delete().eq("tenant_id", tenantId).in("id", droppedInsights), "removing the second AI insight")
+        : null,
+      run<Row[]>(
+        supabase.from("lead_duplicate_suggestions").delete().or(`lead_id.eq.${absorbedId},suggested_lead_id.eq.${absorbedId}`).select("id"),
+        "removing duplicate suggestions",
+      ),
+    ]);
     repointedCounts.lead_duplicate_suggestions_deleted = suggestions?.length ?? 0;
 
     // ── 7. Finalize the merge record ──
@@ -505,23 +505,21 @@ export async function mergeLeads(
     throw err;
   }
 
-  // ── 8. Emit submission audit for absorbed lead's data (shows on canonical's timeline) ──
+  // ── 8. Submission audit (shows on the kept lead's timeline), merge audit and notification ──
   const formName = await resolveFormName(supabase, absorbed.form_config_id ?? null);
-  await emitSubmissionAudit(supabase, {
-    tenantId,
-    leadId: canonicalId,
-    submissionId: synthesizedSubmissionId,
-    isFirst: false,
-    matchedExisting: true,
-    formName,
-    requestId,
-    createdAt: absorbed.created_at,
-  });
-  // Forward-only: canonical's last_activity_at advances only if absorbed's date is newer.
-  await touchLastActivity(supabase, { leadId: canonicalId, tenantId, at: absorbed.created_at });
-
-  // ── 9. Audit + event + notification ────────────────────────────────────
   await Promise.all([
+    emitSubmissionAudit(supabase, {
+      tenantId,
+      leadId: canonicalId,
+      submissionId: record.synthesized_submission_id,
+      isFirst: false,
+      matchedExisting: true,
+      formName,
+      requestId,
+      createdAt: absorbed.created_at,
+    }),
+    // Forward-only: last_activity_at advances only if the absorbed lead's date is newer.
+    touchLastActivity(supabase, { leadId: canonicalId, tenantId, at: absorbed.created_at }),
     createAuditLog({
       tenantId,
       userId: mergedBy ?? undefined,

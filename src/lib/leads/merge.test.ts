@@ -17,6 +17,7 @@ import type { Lead } from "@/types/database";
 type Row = Record<string, unknown>;
 let data: Record<string, Row[]>;
 let failOn: { table: string; op: string } | null;
+let slow: { table: string; op: string } | null;
 let nextId = 0;
 
 function from(table: string) {
@@ -61,7 +62,9 @@ function from(table: string) {
       return { data: d?.[0] ?? null, error };
     },
     maybeSingle: async () => q.single(),
-    then: (ok: (v: unknown) => unknown, no?: (e: unknown) => unknown) => Promise.resolve(run()).then(ok, no),
+    // Every query takes a moment, so queries started together really overlap.
+    then: (ok: (v: unknown) => unknown, no?: (e: unknown) => unknown) =>
+      new Promise((done) => setTimeout(done, slow?.table === table && slow.op === op ? 20 : 0)).then(run).then(ok, no),
   };
   return q;
 }
@@ -108,6 +111,7 @@ const merge = (canonicalId = "old", absorbedId = "new") => mergeLeads(db, { tena
 
 beforeEach(() => {
   failOn = null;
+  slow = null;
   seed();
 });
 
@@ -143,6 +147,19 @@ describe("fields", () => {
     const unpaid = { pre_app_fee_status: "unpaid", pre_app_fee_amount: null };
     expect(patch(unpaid, paid)).toMatchObject(paid);
     expect(patch(paid, unpaid, true)).not.toHaveProperty("pre_app_fee_status");
+  });
+
+  it.each([[false], [true]])("an empty owner or branch is filled from the other lead (other further: %s)", (further) => {
+    const owned = { assigned_to: "u1", branch_id: "b1" };
+    expect(patch({}, owned, further)).toMatchObject(owned);
+    expect(patch(owned, {}, further)).not.toHaveProperty("assigned_to");
+    expect(patch(owned, {}, further)).not.toHaveProperty("branch_id");
+  });
+
+  it("two owners: the further lead's, and the kept lead's on a tie", () => {
+    const [a, b] = [{ assigned_to: "ann" }, { assigned_to: "bob" }];
+    expect(patch(a, b, true)).toMatchObject(b);
+    expect(patch(a, b, false)).not.toHaveProperty("assigned_to");
   });
 
   it("never joins tags, never copies an empty owner or a new source over the old one", () => {
@@ -277,6 +294,15 @@ describe("when something fails", () => {
     expect(byId("leads", "old")).toMatchObject({ list_id: "pre", assigned_to: "ann" });
     for (const t of ["applications", "applicant_documents", "lead_consents"]) expect(rows(t).every((r) => r.lead_id === "new")).toBe(true);
     expect(rows("lead_collaborators").map((r) => r.id).sort()).toEqual(["c-new", "c-old", "c-x"]);
+  });
+
+  it("waits for moves still running before putting back", async () => {
+    failOn = { table: "applications", op: "update" };
+    slow = { table: "applicant_documents", op: "update" };
+    await expect(merge()).rejects.toThrow("boom");
+    await new Promise((done) => setTimeout(done, 40)); // a move not waited for would land now
+    expect(rows("applicant_documents").map((r) => r.lead_id)).toEqual(["new"]);
+    expect(byId("leads", "new").deleted_at).toBeNull();
   });
 
   it("moves more than 1,000 rows", async () => {

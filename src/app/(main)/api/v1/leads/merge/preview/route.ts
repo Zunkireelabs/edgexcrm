@@ -6,7 +6,7 @@ import { scopedClient } from "@/lib/supabase/scoped";
 import { resolveUserNames } from "@/lib/supabase/queries";
 import { getFeatureAccess } from "@/industries/_loader";
 import { FEATURES } from "@/industries/_registry";
-import { isFurtherAlong, suggestKept, type FunnelList } from "@/lib/leads/merge-rules";
+import { isFurtherAlong, mergedOwners, suggestKept, type FunnelList } from "@/lib/leads/merge-rules";
 
 interface Row {
   id: string;
@@ -18,6 +18,7 @@ interface Row {
   country: string | null;
   list_id: string | null;
   assigned_to: string | null;
+  branch_id: string | null;
   created_at: string;
 }
 
@@ -40,7 +41,7 @@ export async function GET(request: NextRequest) {
   const db = await scopedClient(auth);
   const none = Promise.resolve({ data: [], error: null });
   const [leadsRes, listsRes, appsRes, consentRes] = await Promise.all([
-    db.from("leads").select("id, first_name, last_name, email, phone, city, country, list_id, assigned_to, created_at").in("id", ids).is("deleted_at", null),
+    db.from("leads").select("id, first_name, last_name, email, phone, city, country, list_id, assigned_to, branch_id, created_at").in("id", ids).is("deleted_at", null),
     db.from("lead_lists").select("id, name, slug, sort_order, is_archive, is_staging"),
     hasApplications ? db.from("applications").select("lead_id").in("lead_id", ids).is("deleted_at", null) : none,
     hasConsent ? db.from("lead_consents").select("lead_id").in("lead_id", ids).eq("status", "signed").is("deleted_at", null) : none,
@@ -63,7 +64,7 @@ export async function GET(request: NextRequest) {
       const other = lead === a ? b : a;
       const otherIsFurther = isFurtherAlong(other, lead, lists);
       const listId = otherIsFurther ? other.list_id : lead.list_id;
-      const assignee = (otherIsFurther ? other.assigned_to : null) ?? lead.assigned_to;
+      const { assigned_to: assignee } = mergedOwners(lead, other, otherIsFurther);
       return {
         ...lead,
         ...(hasStages && { stage: stageName(lead.list_id) }),

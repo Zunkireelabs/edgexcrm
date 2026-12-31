@@ -24,7 +24,12 @@ export function suggestKept<T extends Pick<Lead, "id" | "list_id" | "created_at"
 
 // Copied together from the further lead, so stage, status and owner always match each other.
 const FUNNEL_FIELDS = ["list_id", "pipeline_id", "stage_id", "status", "stage_changed_at", "lead_type", "on_hold"] as const;
-const OWNER_FIELDS = ["assigned_to", "branch_id"] as const;
+
+/** The further lead's assignee and branch win, an empty one is filled from the other lead. The merge window promises the same. */
+export function mergedOwners(kept: Pick<Lead, "assigned_to" | "branch_id">, other: Pick<Lead, "assigned_to" | "branch_id">, otherIsFurther: boolean) {
+  const [winner, loser] = otherIsFurther ? [other, kept] : [kept, other];
+  return { assigned_to: winner.assigned_to ?? loser.assigned_to, branch_id: winner.branch_id ?? loser.branch_id };
+}
 
 // The further lead's value wins; a value only one lead has is used.
 const PROFILE_FIELDS = [
@@ -67,12 +72,9 @@ export function buildMergePatch(kept: Lead, other: Lead, otherIsFurther: boolean
   const o = other as unknown as Record<string, unknown>;
   const winner = otherIsFurther ? o : k;
   const loser = otherIsFurther ? k : o;
-  const next: Record<string, unknown> = {};
+  const next: Record<string, unknown> = mergedOwners(kept, other, otherIsFurther);
 
-  if (otherIsFurther) {
-    for (const f of FUNNEL_FIELDS) next[f] = o[f];
-    for (const f of OWNER_FIELDS) next[f] = o[f] ?? k[f];
-  }
+  if (otherIsFurther) for (const f of FUNNEL_FIELDS) next[f] = o[f];
   for (const f of PROFILE_FIELDS) next[f] = isEmpty(winner[f]) ? loser[f] : winner[f];
   for (const f of SOURCE_FIELDS) next[f] = isEmpty(k[f]) ? o[f] : k[f];
   for (const f of ["custom_fields", "file_urls"]) next[f] = { ...(loser[f] as object), ...(winner[f] as object) };
