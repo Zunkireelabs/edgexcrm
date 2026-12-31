@@ -350,7 +350,7 @@ export async function mergeLeads(
       const pages = await Promise.all(names.map((n) => leadRows(supabase, tableOf(n), tenantId, leadId, RULE_COLUMNS[n])));
       return Object.fromEntries(names.map((n, i) => [n, pages[i]])) as Record<string, Row[]>;
     };
-    const [, other, kept] = await Promise.all([
+    const [submitting, readingOther, readingKept] = [
       // A submission row keeps the absorbed lead's exact values. It sits on the kept lead, so it is never "moved".
       recordSubmission(supabase, {
         tenantId,
@@ -377,7 +377,10 @@ export async function mergeLeads(
       }).then((id) => (record.synthesized_submission_id = id)),
       readAll([...LEAD_TABLES.map((t) => t.table), "lead_collaborators"], absorbedId),
       readAll(Object.keys(RULE_COLUMNS).concat("lead_insights"), canonicalId),
-    ]);
+    ] as const;
+    // A failed read must not roll back while the submission is still being written: it would be left behind.
+    await settle([submitting, readingOther, readingKept]);
+    const [other, kept] = [await readingOther, await readingKept];
 
     const idsOf = (rows: Row[]) => rows.map((r) => r.id as string);
     // Which of the absorbed lead's rows stay behind because the database allows only one per lead.

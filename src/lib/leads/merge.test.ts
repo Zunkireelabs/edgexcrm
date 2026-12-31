@@ -58,6 +58,7 @@ function from(table: string) {
     order: () => q,
     range: (a: number, b: number) => ((range = [a, b]), q),
     single: async () => {
+      if (slow?.table === table && slow.op === op) await new Promise((done) => setTimeout(done, 20));
       const { data: d, error } = run();
       return { data: d?.[0] ?? null, error };
     },
@@ -303,6 +304,14 @@ describe("when something fails", () => {
     await new Promise((done) => setTimeout(done, 40)); // a move not waited for would land now
     expect(rows("applicant_documents").map((r) => r.lead_id)).toEqual(["new"]);
     expect(byId("leads", "new").deleted_at).toBeNull();
+  });
+
+  it("a read fails while the submission is still being written: no submission row is left", async () => {
+    failOn = { table: "applications", op: "select" };
+    slow = { table: "lead_submissions", op: "insert" };
+    await expect(merge()).rejects.toThrow("boom");
+    await new Promise((done) => setTimeout(done, 40));
+    expect(rows("lead_submissions")).toEqual([]);
   });
 
   it("moves more than 1,000 rows", async () => {
