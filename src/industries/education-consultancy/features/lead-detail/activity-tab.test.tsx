@@ -129,3 +129,28 @@ describe("ActivityTab: files under application notes and documents (EDGEX-183)",
     expect(btn.getAttribute("title")).toBe(long);
   });
 });
+
+describe("a merged lead's history (EDGEX-324)", () => {
+  const audit = (id: string, action: string, created_at: string, user_id: string | null = null) =>
+    ({ id, action, entity_type: "lead", changes: {}, user_id, created_at });
+  const feed = (audits: ReturnType<typeof audit>[]) =>
+    mergeFeed({ notes: [], logged: [], emails: [], audits, leadCreatedAt: "2026-02-01T00:00:00Z", sourceLabel: "Walk-in", auditsComplete: true, nameOf: (id) => id ?? null });
+  const lines = (f: ReturnType<typeof feed>) => f.filter((e) => /created the lead|merged into this one/.test(e.verb)).map((e) => [e.verb, e.actor_id]);
+
+  it("keeps one creation line for the kept lead, even when the other lead is older", () => {
+    const f = feed([
+      audit("m", "lead.merged", "2026-03-01T00:00:00Z", "admin"),
+      audit("own", "lead.created", "2026-02-01T00:00:01Z", "ann"),
+      audit("other", "lead.created", "2026-01-01T00:00:00Z", "bob"),
+      audit("other2", "lead.created", "2026-01-01T00:00:02Z"),
+    ]);
+    expect(lines(f)).toEqual([["created the lead", "ann"], ["created a duplicate lead, merged into this one", "bob"]]);
+  });
+
+  it("without a merge there is one line, and a kept lead with no record of its own stays not recorded", () => {
+    expect(lines(feed([audit("a", "lead.created", "2026-01-01T00:00:00Z", "bob"), audit("b", "lead.created", "2026-02-01T00:00:00Z")]))).toHaveLength(1);
+    const f = feed([audit("m", "lead.merged", "2026-03-01T00:00:00Z"), audit("other", "lead.created", "2026-01-01T00:00:00Z", "bob")]);
+    expect(f.find((e) => e.id === "created-synthetic")?.actor_id).toBeNull();
+    expect(lines(f)).toContainEqual(["created a duplicate lead, merged into this one", "bob"]);
+  });
+});

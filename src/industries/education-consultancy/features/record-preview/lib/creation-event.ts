@@ -101,13 +101,31 @@ export function creationDetailText(d: CreationDetail | undefined): string | null
   return (how ?? "") + (rest ? (how ? " · " : "· ") + rest : "");
 }
 
+/** One lead writes its creation rows within seconds of each other; rows further apart belong to different leads. */
+const sameMoment = (a: string, b: string) => Math.abs(Date.parse(a) - Date.parse(b)) <= 60_000;
+
 /**
- * The one creation row the entry is written from: the oldest with a person, else the oldest. A merged lead has two, and the
- * person and the "how" must come from the same one.
+ * The one creation row the entry is written from: the oldest with a person, else the oldest. On a merged lead pass `ownAt`
+ * (its created_at) so the row is the kept lead's own; the person and the "how" must come from the same one.
  */
-export function pickCreationRow<T>(rows: readonly T[], at: (row: T) => string, person: (row: T) => unknown): T | undefined {
-  const oldestFirst = [...rows].sort((a, b) => at(a).localeCompare(at(b)));
+export function pickCreationRow<T>(rows: readonly T[], at: (row: T) => string, person: (row: T) => unknown, ownAt?: string): T | undefined {
+  const oldestFirst = rows.filter((r) => !ownAt || sameMoment(at(r), ownAt)).sort((a, b) => at(a).localeCompare(at(b)));
   return oldestFirst.find((r) => person(r)) ?? oldestFirst[0];
+}
+
+/** How each merged-in lead came in: one line per moment, preferring the row that names a person. */
+function duplicateEntries(rows: readonly PreviewActivity[], keptAt: string): PreviewActivity[] {
+  const picked: PreviewActivity[] = [];
+  for (const row of rows.filter((r) => !sameMoment(r.at, keptAt)).sort((a, b) => a.at.localeCompare(b.at))) {
+    const i = picked.findIndex((p) => sameMoment(p.at, row.at));
+    if (i < 0) picked.push(row);
+    else if (!picked[i].actor_id && row.actor_id) picked[i] = row;
+  }
+  return picked.map((r) =>
+    r.actor_id
+      ? { ...r, kind: "submission", verb: "created a duplicate lead, merged into this one" }
+      : { ...r, kind: "submission", source: "Duplicate lead", verb: "came in, merged into this one", object: [r.object, "Added by: not recorded"].filter(Boolean).join(" · ") },
+  );
 }
 
 export function ensureCreationEvent(
@@ -118,12 +136,16 @@ export function ensureCreationEvent(
     detail?: CreationDetail;
     /** True only when the caller loaded the lead's WHOLE history (or its oldest rows), so "no creation row" really means nobody was recorded. */
     historyComplete?: boolean;
+    /** The history holds a merge: show how the other lead came in too. */
+    merged?: boolean;
   },
 ): PreviewActivity[] {
   const real = feed.filter((e) => e.kind === "created");
-  const others = feed.filter((e) => e.kind !== "created");
+  const ownAt = opts.merged ? opts.createdAt : undefined;
+  const own = pickCreationRow(real, (e) => e.at, (e) => e.actor_id, ownAt);
+  const others = [...feed.filter((e) => e.kind !== "created"), ...(opts.merged ? duplicateEntries(real, own?.at ?? opts.createdAt) : [])];
   // One creation row is kept (see pickCreationRow); the rest are dropped.
-  const keep = pickCreationRow(real, (e) => e.at, (e) => e.actor_id) ?? {
+  const keep = own ?? {
     id: "created-synthetic",
     at: opts.createdAt,
     actor_id: null,
@@ -140,6 +162,6 @@ export function ensureCreationEvent(
   // detail already says how it came in (form, API, integration) there is nothing to add.
   const d: CreationDetail = { ...opts.detail };
   if (!d.source?.trim()) d.source = "not recorded";
-  if (!d.how?.trim() && (real.length > 0 || opts.historyComplete)) d.addedBy = "not recorded";
+  if (!d.how?.trim() && (own || opts.historyComplete)) d.addedBy = "not recorded";
   return [...others, { ...keep, source: "Lead", verb: "created", object: creationDetailText(d) }];
 }

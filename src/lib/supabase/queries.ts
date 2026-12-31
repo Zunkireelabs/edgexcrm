@@ -838,17 +838,23 @@ export interface LeadActivity {
 
 export async function getLeadActivity(leadId: string, tenantId: string): Promise<LeadActivity[]> {
   const supabase = await createServiceClient();
-  const { data, error } = await supabase
-    .from("audit_logs")
-    .select("id, action, entity_type, changes, user_id, created_at")
-    .eq("tenant_id", tenantId)
-    .eq("entity_id", leadId)
-    .eq("entity_type", "lead")
-    .order("created_at", { ascending: false })
-    .limit(50);
+  // The whole history (EDGEX-324): the oldest rows say who added the lead. The database returns 1,000 rows at most.
+  const rows: LeadActivity[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await supabase
+      .from("audit_logs")
+      .select("id, action, entity_type, changes, user_id, created_at")
+      .eq("tenant_id", tenantId)
+      .eq("entity_id", leadId)
+      .eq("entity_type", "lead")
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .range(from, from + 999);
 
-  if (error) throw error;
-  return (data as LeadActivity[]) || [];
+    if (error) throw error;
+    rows.push(...((data as LeadActivity[]) ?? []));
+    if ((data?.length ?? 0) < 1000) return rows;
+  }
 }
 
 // Every raw form submission this lead has ever made, oldest first — the source

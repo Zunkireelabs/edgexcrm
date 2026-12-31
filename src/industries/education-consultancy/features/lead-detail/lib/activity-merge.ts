@@ -167,14 +167,16 @@ export function mergeFeed(i: FeedInputs): FeedItem[] {
     });
   }
 
+  const merged = i.audits.some((a) => a.action === "lead.merged");
   const creationAudit = pickCreationRow(
     i.audits.filter((a) => isCreationAudit(describeAuditEvent(a, (id) => i.nameOf(id)).kind, a.changes)),
     (a) => a.created_at,
     (a) => a.user_id,
+    merged ? i.leadCreatedAt : undefined,
   );
   const { referredBy, campaign } = splitReferrer({ medium: i.intakeMediumRaw, source: i.intakeSourceRaw }, i.intakeCampaign);
   const detail = { how: creationAudit ? creationHow(creationAudit.changes) : null, source: i.sourceLabel, referredBy, channel: i.intakeChannel, campaign, affiliate: i.affiliate, heardFrom: i.heardFrom };
-  return ensureCreationEvent(items, { createdAt: i.leadCreatedAt, sourceLabel: i.sourceLabel, detail, historyComplete: i.auditsComplete })
+  return ensureCreationEvent(items, { createdAt: i.leadCreatedAt, sourceLabel: i.sourceLabel, detail, historyComplete: i.auditsComplete, merged })
     .sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime() || (a.id < b.id ? 1 : -1));
 }
 
