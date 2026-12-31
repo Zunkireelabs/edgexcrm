@@ -40,7 +40,10 @@ beforeEach(() => {
 });
 vi.mock("@/components/ui/select", async () => await import("./test-select-mock"));
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 const ids = (n: number): BulkDraftSelection => ({ mode: "ids", ids: Array.from({ length: n }, (_, i) => `id-${i}`) });
 
@@ -118,14 +121,17 @@ describe("Schedule", () => {
     expect(toastSuccess).toHaveBeenCalledWith(expect.stringMatching(/3 emails scheduled for/));
   });
 
-  it("can't be scheduled on a day already gone", () => {
+  // A fixed date (only Date is faked, so events and waits still run): the calendar opens on tomorrow's month.
+  it.each([
+    ["mid-month", new Date(2026, 0, 15, 12), "January 14, 2026", false],
+    ["on the last day of a month", new Date(2026, 0, 31, 12), "January 30, 2026", true],
+  ])("can't be scheduled on a day already gone (%s)", (_when, today, yesterday, previousMonth) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(today);
     open("schedule", 3);
     fireEvent.click(screen.getByRole("button", { name: /^Send on — date/ }));
-    const yesterday = new Date(Date.now() - 86_400_000);
-    const name = yesterday.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
-    const day = screen.queryByRole("button", { name }); // not drawn at all when yesterday was last month
-    if (day) expect(day).toBeDisabled();
-    else expect(screen.getByRole("button", { name: "Previous month" })).toBeDisabled();
+    if (previousMonth) fireEvent.click(screen.getByRole("button", { name: "Previous month" }));
+    expect(screen.getByRole("button", { name: yesterday })).toBeDisabled();
   });
 });
 
