@@ -1,5 +1,6 @@
 "use client";
 
+import { shownCustomFields } from "@/lib/leads/hidden-custom-fields";
 import { useState } from "react";
 import { PencilSimpleIcon, XIcon, CheckIcon, CircleNotchIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
@@ -39,7 +40,7 @@ export function ProfessionalDetailsCard({
 
   // Get other custom fields that aren't in our standard professional fields
   const professionalFieldKeys: string[] = PROFESSIONAL_FIELDS.map((f) => f.key);
-  const otherFields = Object.entries(customFields).filter(
+  const otherFields = Object.entries(shownCustomFields(customFields)).filter(
     ([key, value]) =>
       !professionalFieldKeys.includes(key) &&
       value != null &&

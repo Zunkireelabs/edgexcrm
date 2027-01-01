@@ -21,7 +21,7 @@ export async function POST(_request: NextRequest, { params }: { params: Promise<
 
   const { data: started, error } = await db
     .from("lead_imports")
-    .update({ status: "undoing", choices: { ...found.choices, undo_by: auth.userId } })
+    .update({ status: "undoing", error: null, choices: { ...found.choices, undo_by: auth.userId } })
     .eq("id", id)
     .in("status", ["completed", "failed"])
     .select("id");

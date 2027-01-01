@@ -1,4 +1,5 @@
 import type { DoNextItem } from "./types";
+import { shownCustomFields } from "@/lib/leads/hidden-custom-fields";
 import { stripDecoration } from "@/lib/leads/destination-normalize";
 import type { CurrentRecord } from "./note-extract";
 
@@ -156,7 +157,7 @@ export function knownRows(i: KnownInput): KnownRow[] {
   const seen = new Set<string>();
   for (const r of rows) for (const part of r.v.split(/\s*(?:·|,)\s*/)) seen.add(norm(part));
   const extra: KnownRow[] = [];
-  for (const [key, raw] of Object.entries(i.customFields ?? {})) {
+  for (const [key, raw] of Object.entries(shownCustomFields(i.customFields))) {
     if (HIDDEN_KEY.test(key)) continue;
     const text = typeof raw === "string" ? raw.trim() : typeof raw === "number" ? String(raw) : Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string").join(", ") : "";
     if (!text || text.length > MAX_ANSWER_CHARS) continue;

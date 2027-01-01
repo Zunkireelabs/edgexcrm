@@ -1,5 +1,6 @@
 "use client";
 
+import { HIDDEN_CUSTOM_KEYS, shownCustomFields } from "@/lib/leads/hidden-custom-fields";
 import { PageTitle } from "@/components/ui/page-title";
 import { stageDotColor } from "@/components/dashboard/leads/table/stage-color";
 import { matchesCollaboratorFilter } from "@/lib/leads/collaborator-filter";
@@ -2398,7 +2399,7 @@ export function LeadsTable({
     localLeads.forEach((lead) => {
       if (lead.custom_fields) {
         Object.keys(lead.custom_fields)
-          .filter((k) => !LEGACY_DESTINATION_KEYS.has(k))
+          .filter((k) => !LEGACY_DESTINATION_KEYS.has(k) && !HIDDEN_CUSTOM_KEYS.has(k))
           .forEach((k) => keySet.add(k));
       }
     });
@@ -2433,7 +2434,7 @@ export function LeadsTable({
   useEffect(() => {
     if (!tenantId || !currentUserId) return;
     const cfKeys = Array.from(
-      new Set(leads.flatMap((l) => (l.custom_fields ? Object.keys(l.custom_fields) : []))),
+      new Set(leads.flatMap((l) => Object.keys(shownCustomFields(l.custom_fields)))),
     ).sort().map((k) => `cf:${k}`);
     const staticKeys = getLeadColumns(industryId, [])
       .filter((c) => !c.required)
@@ -2469,7 +2470,7 @@ export function LeadsTable({
   useEffect(() => {
     if (!useToolbarV2 || !tenantId || !currentUserId) return;
     const cfKeys = Array.from(
-      new Set(leads.flatMap((l) => (l.custom_fields ? Object.keys(l.custom_fields) : []))),
+      new Set(leads.flatMap((l) => Object.keys(shownCustomFields(l.custom_fields)))),
     ).sort().map((k) => `cf:${k}`);
     const staticKeys = getLeadColumns(industryId, []).filter((c) => !c.required).map((c) => c.key);
     setGridPrefs(

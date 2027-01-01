@@ -24,8 +24,11 @@ function dialCodeOf(country: string): string | null {
 
 /** "+977-98…" when the digits after "+" make a real number, else null. */
 function asPhone(withCode: string): string | null {
-  const phone = normalizePhoneForStorage(withCode)?.replace(/^(\+(?!39)\d+-)0+/, "$1"); // Italy keeps its 0
-  return phone && isValidPhoneForCountry(phone) ? phone : null;
+  const full = normalizePhoneForStorage(withCode)?.replace(/^\+1-1(?=\d{10}$)/, "+1-"); // "12025550123": the validator accepts the code twice
+  if (!full) return null;
+  // The 0 people write before a number is dropped, except where it is part of the number (Italy, Benin, Ivory Coast…).
+  const noZero = full.replace(/^(\+(?!39)\d+-)0+/, "$1");
+  return [noZero, full].find((phone) => isValidPhoneForCountry(phone)) ?? null;
 }
 
 /** The stored form, or the reason it is not a phone number. A number without "+" uses the row's country, else Nepal. */
@@ -42,9 +45,11 @@ function readPhone(raw: string, country: string | undefined): { phone: string } 
   }
   const code = country ? dialCodeOf(country) : DEFAULT_DIAL_CODE;
   if (!code) return { problem: "EdgeX does not know this country, so the phone code is unclear" };
-  // First as a local number (without its leading 0), then as a number that already carries the code ("977980…").
-  const local = digits.replace(/^0+/, "");
-  const phone = asPhone(`${code}-${local}`) ?? (local.startsWith(code.slice(1)) ? asPhone(`${code}-${local.slice(code.length - 1)}`) : null);
+  // A number that starts with the code ("977980…") carries it already, even where the longer reading also passes.
+  // One that starts with 0 is local.
+  const cc = code.slice(1);
+  const carried = digits.startsWith(cc) ? asPhone(`${code}-${digits.slice(cc.length)}`) : null;
+  const phone = carried ?? asPhone(`${code}-${digits}`);
   return phone ? { phone } : bad;
 }
 

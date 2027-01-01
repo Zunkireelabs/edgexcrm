@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { shownCustomFields } from "@/lib/leads/hidden-custom-fields";
 import type { AgentTool } from "../types";
 import { canViewLead } from "./lib/lead-visibility";
 import { leadDisplayName, leadHref } from "./lib/format";
@@ -22,7 +23,7 @@ function sanitizeCustomFields(raw: unknown): Record<string, string | number | bo
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return result;
 
   let totalChars = 0;
-  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+  for (const [key, value] of Object.entries(shownCustomFields(raw as Record<string, unknown>))) {
     if (Object.keys(result).length >= MAX_CUSTOM_FIELD_KEYS) break;
     if (value !== null && typeof value === "object") continue; // drop nested objects/arrays
     if (typeof value !== "string" && typeof value !== "number" && typeof value !== "boolean" && value !== null) continue;

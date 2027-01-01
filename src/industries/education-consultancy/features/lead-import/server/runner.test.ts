@@ -9,6 +9,8 @@ const h = vi.hoisted(() => ({
   insertError: null as null | ((rows: Record<string, unknown>[]) => { code?: string; message: string } | null),
   matches: [] as { row_id: string; lead_id: string }[],
   displayIds: [] as string[][],
+  noNumbers: false,
+  updateError: null as null | ((table: string, values: Record<string, unknown>) => { code?: string; message: string } | null),
 }));
 
 const STAMP = "2027-01-01T00:00:00Z";
@@ -21,6 +23,8 @@ function query(table: string) {
   let limit = Infinity;
   let head = false;
   const run = () => {
+    const refused = op === "update" ? h.updateError?.(table, values) : null;
+    if (refused) return { data: null, error: refused };
     const hit = rows().filter((r) => filters.every((f) => f(r)));
     if (op === "update") {
       h.written.add(table);
@@ -44,6 +48,7 @@ function query(table: string) {
     insert: async (input: Row | Row[]) => {
       const list = Array.isArray(input) ? input : [input];
       const error = table === "leads" ? (h.insertError?.(list) ?? null) : null;
+      if (error?.message === "answer lost") rows().push(...list.map((r) => ({ updated_at: STAMP, deleted_at: null, ...r })));
       if (!error) {
         h.written.add(table);
         rows().push(...list.map((r) => ({ updated_at: STAMP, deleted_at: null, ...r })));
@@ -68,12 +73,17 @@ const raw = {
 };
 vi.mock("@/lib/supabase/server", () => ({ createServiceClient: async () => raw }));
 vi.mock("@/lib/supabase/scoped", () => ({ scopedClientForTenant: async () => ({ from: query, raw: () => raw }) }));
-vi.mock("@/lib/leads/assign-display-ids", () => ({ assignDisplayIds: async (o: { leadIds: string[] }) => void h.displayIds.push(o.leadIds) }));
+vi.mock("@/lib/leads/assign-display-ids", () => ({
+  assignDisplayIds: async (o: { leadIds: string[] }) => {
+    h.displayIds.push(o.leadIds);
+    if (!h.noNumbers) (h.tables.leads ?? []).forEach((l) => o.leadIds.includes(l.id as string) && (l.display_id = "ADM-1"));
+  },
+}));
 vi.mock("@/lib/leads/destination-catalog", () => ({ canonicalizeDestinationsForTenant: async (_s: unknown, _t: string, v: string[]) => v }));
 
 import { cleanUpLeadImports, processLeadImport } from "./runner";
 
-const choices = { list_id: "list-1", pipeline_id: "p", stage_id: "s", status: "new", branch_id: "b", assigned_to: null, source: "Event" };
+const choices = { list_id: "list-1", pipeline_id: "p", stage_id: "s", status: "new", branch_id: "b", assigned_to: null, source: "trade_show", numbered: true };
 const person = (id: string, extra: Row = {}): Row => ({
   id, import_id: "imp", row_number: 2, outcome: "pending", check_result: "new", include: false, mapped: { first_name: id }, ...extra,
 });
@@ -87,13 +97,15 @@ beforeEach(() => {
   h.insertError = null;
   h.matches = [];
   h.displayIds = [];
+  h.noNumbers = false;
+  h.updateError = null;
 });
 
 describe("importing", () => {
   it("adds people as complete as Add lead does, and writes nothing else", async () => {
     h.tables.lead_import_rows = [person("a", { mapped: { first_name: "Asha", notes: "met at a fair" } }), person("b")];
     await run();
-    expect(h.tables.leads[0]).toMatchObject({ id: "a", is_final: true, list_id: "list-1", stage_id: "s", branch_id: "b", tags: ["student"], intake_source: "Event", custom_fields: { import_batch: "imp" } });
+    expect(h.tables.leads[0]).toMatchObject({ id: "a", is_final: true, list_id: "list-1", stage_id: "s", branch_id: "b", tags: ["student"], intake_source: "trade_show", custom_fields: { import_batch: "imp" } });
     expect(rowsBy("outcome")).toEqual({ a: "added", b: "added" });
     expect(rowsBy("lead_stamp")).toEqual({ a: STAMP, b: STAMP });
     expect(imp()).toMatchObject({ status: "completed", added_count: 2 });
@@ -143,6 +155,42 @@ describe("importing", () => {
     expect(imp().status).toBe("running");
   });
 
+  it("counts a duplicate id as added, not as already in EdgeX", async () => {
+    h.tables.lead_import_rows = [person("a")];
+    // The first insert worked but its answer was lost; the single retry then hits the same id.
+    let calls = 0;
+    h.insertError = () => (++calls === 1 ? { code: "23505", message: "answer lost" } : { code: "23505", message: "leads_pkey" });
+    await run();
+    expect(rowsBy("outcome")).toEqual({ a: "added" });
+  });
+
+  it("says when a lead did not get its number", async () => {
+    h.tables.lead_import_rows = [person("a")];
+    h.noNumbers = true;
+    await run();
+    expect(rowsBy("reason").a).toBe("Added, but not saved: lead number");
+  });
+
+  it("ends as failed on an error that will not go away, and keeps who was added", async () => {
+    h.tables.lead_import_rows = [person("a"), person("b")];
+    let broken = true;
+    h.updateError = (table, values) => {
+      if (table !== "lead_import_rows" || values.outcome !== "added" || !broken) return null;
+      broken = false;
+      return { code: "42703", message: "column does not exist" };
+    };
+    await run();
+    expect(imp()).toMatchObject({ status: "failed", added_count: 2 });
+    expect(rowsBy("outcome")).toEqual({ a: "added", b: "added" });
+  });
+
+  it("keeps trying on a timeout", async () => {
+    h.tables.lead_import_rows = [person("a")];
+    h.updateError = (table) => (table === "lead_import_rows" ? { code: "57014", message: "statement timeout" } : null);
+    await run();
+    expect(imp().status).toBe("running");
+  });
+
   it("at start, closes every row that will not be imported; a ticked 'maybe' is imported", async () => {
     imp().status = "queued";
     h.tables.lead_import_rows = ["have", "twice", "bad", "maybe"].map((c) => person(c, { check_result: c }));
@@ -166,6 +214,18 @@ describe("undo", () => {
     expect(h.tables.leads.filter((l) => l.deleted_at).map((l) => l.id)).toEqual(["untouched"]);
     expect(rowsBy("outcome")).toEqual({ untouched: "removed", edited: "kept", noted: "kept", tasked: "kept", resubmitted: "kept", nostamp: "kept" });
     expect(imp()).toMatchObject({ status: "undone", undone_count: 1, kept_count: 5, added_count: 6 });
+  });
+});
+
+describe("undo that cannot go on", () => {
+  it("ends, so it can be started again", async () => {
+    imp().status = "undoing";
+    h.tables.lead_import_rows = [person("a", { outcome: "added", lead_stamp: STAMP })];
+    h.tables.leads = [{ id: "a", updated_at: STAMP, deleted_at: null }];
+    h.updateError = (table) => (table === "leads" ? { code: "42501", message: "permission denied" } : null);
+    await run();
+    expect(imp()).toMatchObject({ status: "completed", error: expect.stringContaining("Undo stopped") });
+    expect(rowsBy("outcome")).toEqual({ a: "added" });
   });
 });
 

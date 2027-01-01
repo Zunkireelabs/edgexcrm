@@ -1,4 +1,5 @@
 import { generateObject } from "ai";
+import { shownCustomFields } from "@/lib/leads/hidden-custom-fields";
 import { z } from "zod";
 import { model, aiRequestProviderOptions } from "./provider";
 import { MODELS, ACTIVE_PROVIDER } from "./models";
@@ -67,8 +68,9 @@ function leadContextLines(lead: LeadTemplateContext): string {
   if (lead.email) lines.push(`Email: ${lead.email}`);
   const location = [lead.city, lead.country].filter(Boolean).join(", ");
   if (location) lines.push(`Location: ${location}`);
-  if (lead.custom_fields && Object.keys(lead.custom_fields).length > 0) {
-    lines.push(`Additional details: ${JSON.stringify(lead.custom_fields)}`);
+  const custom = shownCustomFields(lead.custom_fields);
+  if (Object.keys(custom).length > 0) {
+    lines.push(`Additional details: ${JSON.stringify(custom)}`);
   }
   return lines.length > 0 ? lines.join("\n") : "(no additional details on file)";
 }

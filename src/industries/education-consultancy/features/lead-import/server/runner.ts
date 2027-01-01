@@ -40,14 +40,19 @@ interface Row {
 
 type DbError = { code?: string; message: string } | null;
 
-/** No database code = it never got an answer (network, timeout): try again later instead of blaming the row. */
+/** Worth another try: no answer at all, or a database code that passes by itself (connection, overload, timeout, lock). */
 class Unreachable extends Error {}
+const TEMPORARY = /^(08|53|57)|^(40001|40P01|55P03)$|^PGRST00[0-3]$/;
+const temporary = (error: DbError) => !!error && (!error.code || TEMPORARY.test(error.code));
+/** For writes whose refusal the caller handles itself. */
 function check<T extends { error: DbError }>(result: T): T {
-  if (result.error && !result.error.code) throw new Unreachable(result.error.message);
+  if (temporary(result.error)) throw new Unreachable(result.error!.message);
   return result;
 }
+/** For everything else: a refusal that will not go away ends the import instead of being retried for ever. */
 function must<T extends { error: DbError }>(result: T): T {
-  if (result.error) throw new Unreachable(result.error.message);
+  check(result);
+  if (result.error) throw new Error(`${result.error.code}: ${result.error.message}`);
   return result;
 }
 
@@ -82,10 +87,38 @@ export async function processLeadImport(tenantId: string, importId: string, budg
       }
     }
   } catch (err) {
-    if (!(err instanceof Unreachable)) throw err;
-    logger.warn({ err, importId }, "lead-import: database not answering, will try again");
+    if (err instanceof Unreachable) logger.warn({ err, importId }, "lead-import: database not answering, will try again");
+    else {
+      logger.error({ err, importId }, "lead-import: stopped");
+      await stop(tenantId, importId);
+    }
   } finally {
     active.delete(importId);
+  }
+}
+
+/** Ends an import or an Undo that cannot go on, so the page is not stuck and Undo can be used (again). */
+async function stop(tenantId: string, importId: string): Promise<void> {
+  const db = await scopedClientForTenant(tenantId);
+  const { data } = await db.from("lead_imports").select("status").eq("id", importId).maybeSingle();
+  const status = (data as unknown as { status: string } | null)?.status;
+  const now = new Date().toISOString();
+  const end = (values: Record<string, unknown>) => db.from("lead_imports").update(values).eq("id", importId).eq("status", status!);
+  if (status === "undoing") {
+    await end({ status: "completed", error: "Undo stopped because of an error. The rest are still here; you can try again." });
+  } else if (status === "queued" || status === "running") {
+    try {
+      // The group being worked on may be in already: record it, so Undo can take those people out again.
+      const rows = await nextRows(db, importId, "pending");
+      const { data: there } = await db.from("leads").select("id, updated_at").in("id", rows.map((r) => r.id));
+      for (const l of (there ?? []) as unknown as { id: string; updated_at: string }[]) {
+        await db.from("lead_import_rows").update({ outcome: "added", lead_stamp: l.updated_at }).eq("id", l.id).eq("outcome", "pending");
+      }
+      await refreshCounts(db, importId);
+    } catch (err) {
+      logger.error({ err, importId }, "lead-import: could not count what was added before stopping");
+    }
+    await end({ status: "failed", error: "The import stopped because of an error. The people already added are kept.", finished_at: now });
   }
 }
 
@@ -152,8 +185,12 @@ async function addGroup(db: ScopedClient, tenantId: string, run: Import): Promis
       for (const lead of leads) {
         const { error } = check(await db.from("leads").insert(lead));
         if (!error) inserted.add(lead.id);
-        else if (error.code === "23505") await mark([lead.id], { outcome: "skipped", reason: "Already in EdgeX" });
-        else {
+        else if (error.code === "23505") {
+          // The id can be the duplicate too (another process, or an insert whose answer was lost): then it IS added.
+          const { data } = must(await db.from("leads").select("id").eq("id", lead.id).maybeSingle());
+          if (data) inserted.add(lead.id);
+          else await mark([lead.id], { outcome: "skipped", reason: "Already in EdgeX" });
+        } else {
           logger.error({ err: error, importId: run.id, rowId: lead.id }, "lead-import: a row was refused");
           await mark([lead.id], { outcome: "failed", reason: "Could not be saved" });
         }
@@ -269,7 +306,8 @@ async function finishLeads(
     );
   }
 
-  const { data } = must(await db.from("leads").select("id, updated_at").in("id", ids));
+  const { data } = must(await db.from("leads").select("id, updated_at, display_id").in("id", ids));
+  if (choices.numbered && (data as unknown as { display_id: string | null }[]).some((l) => !l.display_id)) missing.push("lead number");
   const byStamp = new Map<string, string[]>();
   for (const l of (data ?? []) as unknown as { id: string; updated_at: string }[]) {
     byStamp.set(l.updated_at, [...(byStamp.get(l.updated_at) ?? []), l.id]);

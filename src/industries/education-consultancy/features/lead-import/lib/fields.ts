@@ -8,7 +8,8 @@ export const FIELD_LABELS: Record<ImportField, string> = {
   city: "City", country: "Country", destination: "Destination", notes: "Notes",
 };
 
-export const IMPORT_SOURCES = ["Import", "Event", "Social media"] as const;
+/** The default Source of an imported lead; the rest of the list is the tenant's own (lead_source_options). */
+export const IMPORT_SOURCE = "import";
 
 export const MAX_IMPORT_ROWS = 15_000;
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;

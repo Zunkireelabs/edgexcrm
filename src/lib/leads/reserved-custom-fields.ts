@@ -1,4 +1,5 @@
 import { getFeatureAccess } from "@/industries/_loader";
+import { HIDDEN_CUSTOM_KEYS } from "@/lib/leads/hidden-custom-fields";
 import { FEATURES } from "@/industries/_registry";
 
 // Custom-field keys that have their own dedicated UI or have been promoted to
@@ -55,7 +56,7 @@ const OFFERINGS_ONLY_PROMOTED_KEYS = new Set([
 ]);
 
 export function isReservedCustomField(key: string, industryId?: string | null): boolean {
-  if (key === "itinerary" || key.startsWith("trip_") || PROMOTED_KEYS.has(key)) return true;
+  if (HIDDEN_CUSTOM_KEYS.has(key) || key === "itinerary" || key.startsWith("trip_") || PROMOTED_KEYS.has(key)) return true;
   if (industryId === "education_consultancy" && EDUCATION_ONLY_PROMOTED_KEYS.has(key)) return true;
   return getFeatureAccess(industryId, FEATURES.OFFERINGS) && OFFERINGS_ONLY_PROMOTED_KEYS.has(key);
 }

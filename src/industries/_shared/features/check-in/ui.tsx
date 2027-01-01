@@ -1,5 +1,6 @@
 "use client";
 
+import { shownCustomFields } from "@/lib/leads/hidden-custom-fields";
 import { useState, useRef, useEffect, useCallback } from "react";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { useRouter } from "next/navigation";
@@ -188,11 +189,11 @@ function LeadExtraDetails({ details }: { details: Record<string, unknown> }) {
           <span>{country}</span>
         </div>
       )}
-      {customFields && Object.keys(customFields).length > 0 && (
+      {customFields && Object.keys(shownCustomFields(customFields)).length > 0 && (
         <div className="mt-4">
           <p className="mb-2 text-[14px] font-medium leading-5 text-black/[.63]">Additional info</p>
           <div className="space-y-1.5">
-            {Object.entries(customFields).map(([key, value]) => (
+            {Object.entries(shownCustomFields(customFields)).map(([key, value]) => (
               <div key={key} className="flex justify-between text-sm">
                 <span className="text-muted-foreground capitalize">{key.replace(/_/g, " ")}</span>
                 <span className="font-medium text-right max-w-45 truncate">{String(value)}</span>

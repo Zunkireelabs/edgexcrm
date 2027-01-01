@@ -24,6 +24,8 @@ export const DEFAULT_SOURCE_OPTIONS: Record<SourceKind, readonly SourceOption[]>
     { value: "phone_call", label: "Phone call" },
     { value: "email", label: "Email inquiry" },
     { value: "manual_entry", label: "Manual entry" },
+    // EDGEX-332: leads brought in from a file.
+    { value: "import", label: "Import" },
     { value: "other", label: "Other" },
     // EDGEX-204: the two values the system itself writes for leads that arrive without a person choosing one.
     { value: "website", label: "Website" },

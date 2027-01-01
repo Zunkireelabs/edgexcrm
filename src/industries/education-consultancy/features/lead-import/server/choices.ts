@@ -5,7 +5,9 @@ import { resolveLeadPipelineAndStage } from "@/lib/leads/pipeline-resolution";
 import { getPipelineLandingStage } from "@/lib/leads/pipeline-stage";
 import { creationBranchForAssignee, resolveLeadBranch } from "@/lib/leads/branch-resolution";
 import { isAssigneePermittedForStage } from "@/industries/education-consultancy/lead-assignment-by-stage";
-import { IMPORT_SOURCES } from "../lib/fields";
+import { IMPORT_SOURCE } from "../lib/fields";
+import { loadSources } from "./sources";
+import { canImportInto, type StageList } from "../lib/stages";
 
 export interface ImportChoices {
   list_id: string | null;
@@ -15,23 +17,8 @@ export interface ImportChoices {
   branch_id: string | null;
   assigned_to: string | null;
   source: string;
-}
-
-export interface StageList {
-  id: string;
-  slug: string;
-  pipeline_id: string | null;
-  is_archive: boolean | null;
-  is_staging: boolean | null;
-  is_intake: boolean | null;
-}
-
-/**
- * Stages an imported lead may go to. Not the archive or the staging lists — except the intake list ("New Leads"), where
- * every new lead goes. Not Prospects: that needs the student's qualification, which a file does not carry.
- */
-export function canImportInto(list: StageList): boolean {
-  return !list.is_archive && (!list.is_staging || !!list.is_intake) && list.slug !== "prospects";
+  /** Leads in this stage get an ADM-style number (staging lists do not). */
+  numbered: boolean;
 }
 
 interface Member {
@@ -45,8 +32,8 @@ export async function resolveChoices(auth: AuthContext, kind: "lead" | "contact"
   const supabase = await createServiceClient();
   const text = (key: string) => (typeof input[key] === "string" && input[key] ? (input[key] as string) : null);
 
-  const source = text("source") ?? "Import";
-  if (!(IMPORT_SOURCES as readonly string[]).includes(source)) return fail("source", "Unknown source");
+  const source = text("source") ?? IMPORT_SOURCE;
+  if (!(await loadSources(supabase, auth.tenantId)).some((o) => o.value === source)) return fail("source", "Unknown source");
 
   const resolved = await resolveLeadPipelineAndStage(supabase, { tenantId: auth.tenantId, statusSlug: "new", strictStatus: false });
   if (!resolved.ok) return fail("list_id", "This account has no default pipeline");
@@ -121,6 +108,7 @@ export async function resolveChoices(auth: AuthContext, kind: "lead" | "contact"
       branch_id: branchId,
       assigned_to: assignee,
       source,
+      numbered: !list?.is_staging,
     },
   };
 }

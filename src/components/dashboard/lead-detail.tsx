@@ -1,5 +1,6 @@
 "use client";
 
+import { shownCustomFields } from "@/lib/leads/hidden-custom-fields";
 import { composeOrMailto } from "@/industries/_shared/features/email/lib/compose-bus";
 import { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
@@ -329,10 +330,10 @@ export function LeadDetail({
                 </span>
               </div>
             )}
-            {Object.entries(customFields).length > 0 && (
+            {Object.entries(shownCustomFields(customFields)).length > 0 && (
               <>
                 <hr className="my-2" />
-                {Object.entries(customFields).map(([key, value]) => (
+                {Object.entries(shownCustomFields(customFields)).map(([key, value]) => (
                   <div key={key} className="flex justify-between text-sm">
                     <span className="text-muted-foreground capitalize">
                       {key.replace(/_/g, " ")}
