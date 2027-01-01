@@ -58,6 +58,31 @@ export async function loadRecipientLimit(tenantId: string): Promise<number> {
   return (data as { max_recipients_per_blast?: number } | null)?.max_recipients_per_blast ?? DEFAULT_MAX_RECIPIENTS_PER_BLAST;
 }
 
+export const SAME_SUBJECT_BUILDING = "Another campaign with this subject is still making its list. Try again in a few minutes.";
+
+/**
+ * Whether another campaign with this subject is still making its list: its people are not saved yet, so they cannot be
+ * left out. With `since` (this campaign's started_at) only an earlier one counts, ties by id, so two never wait for
+ * each other. Throws when unreadable.
+ */
+export async function isSameSubjectBuilding(tenantId: string, blast: { id: string; subject_template: string }, since?: string): Promise<boolean> {
+  const db = await scopedClientForTenant(tenantId);
+  const { data, error } = await db
+    .from("email_blasts")
+    .select("id, subject_template, recipients_total, started_at")
+    .eq("status", "queued")
+    .is("deleted_at", null);
+  if (error) throw new Error(`could not read the other campaigns: ${error.message}`);
+  const mine = Date.parse(since ?? "");
+  return ((data ?? []) as unknown as { id: string; subject_template: string; recipients_total: number | null; started_at: string | null }[]).some(
+    (c) =>
+      c.id !== blast.id &&
+      !((c.recipients_total ?? 0) > 0) &&
+      c.subject_template.trim() === blast.subject_template.trim() &&
+      (!since || Date.parse(c.started_at ?? "") < mine || (Date.parse(c.started_at ?? "") === mine && c.id < blast.id))
+  );
+}
+
 /** Addresses that got this subject in another campaign lately, and those campaigns' names. Throws when unreadable. */
 async function loadSameSubject(tenantId: string, blastId: string, subject: string) {
   const db = await scopedClientForTenant(tenantId);

@@ -38,7 +38,7 @@ function fakeDb(initialBlastStatus: string, messageRows: FakeMessageRow[]) {
             }),
             update: (patch: Record<string, unknown>) => {
               blastUpdateCalls.push(patch);
-              return { eq: () => Promise.resolve({ data: null, error: null }) };
+              return { eq: () => ({ neq: () => ({ select: () => Promise.resolve({ data: [{ id: "blast" }], error: null }) }) }) };
             },
           };
         }
@@ -201,7 +201,7 @@ function fakeMaterializeDb(
           select: () => ({ eq: () => ({ maybeSingle: () => Promise.resolve({ data: { ...blastContentRow }, error: null }) }) }),
           update: (patch: Record<string, unknown>) => {
             blastUpdates.push(patch);
-            return { eq: () => ({ neq: () => Promise.resolve({ data: null, error: null }) }) };
+            return { eq: () => ({ neq: () => Object.assign(Promise.resolve({ data: null, error: null }), { select: () => Promise.resolve({ data: [{ id: "blast" }], error: null }) }) }) };
           },
         };
       }
@@ -339,6 +339,11 @@ function makeBlastTable(blast: Record<string, unknown>) {
       eq: (col: string, val: unknown) => updateNode(patch, [...filters, () => col === "id" || blast[col] === val]),
       neq: (col: string, val: unknown) => updateNode(patch, [...filters, () => col === "id" || blast[col] !== val]),
       in: (col: string, vals: unknown[]) => updateNode(patch, [...filters, () => col === "id" || vals.includes(blast[col])]),
+      select: () => {
+        const hit = filters.every((f) => f());
+        if (hit) Object.assign(blast, patch);
+        return Promise.resolve({ data: hit ? [{ id: "blast" }] : [], error: null });
+      },
       then: (resolve: (v: { data: null; error: null }) => unknown, reject: (e: unknown) => unknown) => {
         if (filters.every((f) => f())) Object.assign(blast, patch);
         return Promise.resolve({ data: null, error: null }).then(resolve, reject);

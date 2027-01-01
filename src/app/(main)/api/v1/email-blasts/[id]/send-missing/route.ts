@@ -3,7 +3,7 @@ import { requireEmailCampaignsAccess } from "@/lib/email/outbound/api-guard";
 import { apiSuccess, apiNotFound, apiConflict, apiServiceUnavailable, apiValidationError } from "@/lib/api/response";
 import { blastNotReady } from "@/lib/email/outbound/blast-ready";
 import { processOneBlast } from "@/lib/email/outbound/blast-runner";
-import { findMissing, loadRecipientLimit, loadSavedRows } from "@/lib/email/outbound/missing";
+import { findMissing, isSameSubjectBuilding, SAME_SUBJECT_BUILDING, loadRecipientLimit, loadSavedRows } from "@/lib/email/outbound/missing";
 import { resolveAudience } from "@/lib/email/outbound/audience";
 import { getDailyCapStatus } from "@/lib/email/outbound/cap";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
@@ -51,6 +51,8 @@ async function load(id: string) {
   if (!finished) return { response: apiConflict("Only a finished campaign can be sent to missing people") };
   const notReady = blastNotReady(auth, blast);
   if (notReady) return { response: notReady };
+
+  if (await isSameSubjectBuilding(auth.tenantId, blast)) return { response: apiConflict(SAME_SUBJECT_BUILDING) };
 
   const service = await createServiceClient();
   const result = await resolveAudience(auth, blast.audience_filter ?? EMPTY_TREE, { user: await createClient(), service, db });

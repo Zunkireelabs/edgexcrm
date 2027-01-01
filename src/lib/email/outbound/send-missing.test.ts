@@ -12,12 +12,21 @@ const { authMock, audienceMock, sendMock, afterTasks } = vi.hoisted(() => ({
 type Row = Record<string, unknown>;
 let tables: Record<string, Row[]>;
 let down = false;
+let failStatusRead = false;
+let beforeStatusWrite: (() => void) | null = null;
 let failWrite: (rows: Row[]) => { code?: string; message: string } | null;
 
 function from(table: string) {
   const filters: ((r: Row) => boolean)[] = [];
   let patch: Row | null = null;
+  let columns = "";
   const run = () => {
+    if (failStatusRead && table === "email_blasts" && columns === "status" && !patch) return { data: null, error: { message: "TypeError: fetch failed" } };
+    if (patch?.completed_at && patch.status && patch.status !== "cancelled") {
+      const hook = beforeStatusWrite;
+      beforeStatusWrite = null;
+      hook?.();
+    }
     if (down) return { data: null, error: { message: "TypeError: fetch failed" } };
     const hit = (tables[table] ??= []).filter((r) => filters.every((f) => f(r)));
     if (patch) hit.forEach((r) => Object.assign(r, patch));
@@ -29,7 +38,7 @@ function from(table: string) {
   };
   const add = (f: (r: Row) => boolean) => (filters.push(f), q);
   const q = {
-    select: () => q,
+    select: (c?: string) => ((columns = c ?? ""), q),
     order: () => q,
     eq: (c: string, v: unknown) => add((r) => c === "tenant_id" || r[c] === v),
     neq: (c: string, v: unknown) => add((r) => r[c] !== v),
@@ -77,7 +86,7 @@ vi.mock("@/lib/email/outbound/cap", () => ({ getDailyCapStatus: async () => ({ d
 
 import { GET, POST } from "@/app/(main)/api/v1/email-blasts/[id]/send-missing/route";
 import { POST as CANCEL } from "@/app/(main)/api/v1/email-blasts/[id]/cancel/route";
-import { processOneBlast, runEmailBlastQueue } from "./blast-runner";
+import { finalizeEmailBlast, processOneBlast, runEmailBlastQueue } from "./blast-runner";
 
 const OWNER = { userId: "owner-1", tenantId: "t", role: "owner", industryId: "education_consultancy", positionSlug: null, branchId: null, permissions: { leadScope: "all", pipelineAccess: "all" } };
 const email = (i: number) => `p${i}@example.com`;
@@ -118,6 +127,8 @@ beforeEach(() => {
   vi.useFakeTimers();
   (globalThis as { __edgexEmailBuildWaits?: Map<string, number> }).__edgexEmailBuildWaits?.clear();
   down = false;
+  failStatusRead = false;
+  beforeStatusWrite = null;
   failWrite = () => null;
   afterTasks.length = 0;
   mailed = [];
@@ -346,5 +357,71 @@ describe("rows the old send left behind", () => {
     expect(mailed).toEqual([]);
     expect(rows().map((m) => m.status)).toEqual(["sent", "failed", "cancelled", "cancelled", "cancelled"]);
     expect(blast().recipients_total).toBe(5);
+  });
+});
+
+describe("two campaigns with the same subject", () => {
+  const second = { params: Promise.resolve({ id: "b2" }) };
+  const post2 = (expected: number) => POST(new NextRequest("http://x/", { method: "POST", body: JSON.stringify({ expected }) }), second);
+  const everyAddress = () => {
+    expect(new Set(mailed).size).toBe(mailed.length);
+    const emails = tables.email_messages.map((m) => m.to_email);
+    expect(new Set(emails).size).toBe(emails.length);
+  };
+  // Both POSTed already; b1 clicked first, its list is not built yet.
+  beforeEach(() => {
+    const building = (id: string, started_at: string) => campaign(id, { status: "queued", recipients_total: 0, started_at, scheduled_by: "owner-1" });
+    tables.email_blasts = [building("b1", ago(MIN)), building("b2", ago(0))];
+    // Each has the one person its first send reached.
+    tables.email_messages = [row(100), row(101, "sent", { id: "b2-l101", source_id: "b2" })];
+  });
+
+  it("the route refuses while the other one is making its list", async () => {
+    Object.assign(tables.email_blasts[1], { status: "sent", recipients_total: 1 });
+    const res = await post2(5);
+    expect(res.status).toBe(409);
+    expect((await res.json()).error.message).toBe("Another campaign with this subject is still making its list. Try again in a few minutes.");
+    expect((await GET(new NextRequest("http://x/"), second)).status).toBe(409);
+  });
+
+  it("the later one adds nobody until the earlier one is done, then only who is left", async () => {
+    await pass(processOneBlast("t", "b2", "owner-1"));
+    expect(tables.email_messages).toHaveLength(2);
+    expect(tables.email_blasts[1].status).toBe("queued");
+
+    audienceMock.mockResolvedValueOnce(audience(range(0, 3)));
+    await pass(processOneBlast("t", "b1", "owner-1"));
+    await vi.advanceTimersByTimeAsync(2 * MIN);
+    await timer();
+    expect(rows("b2").map((m) => m.to_email)).toEqual([email(101), email(3), email(4)]);
+    expect(mailed).toHaveLength(5);
+    everyAddress();
+  });
+
+  it("started at the same moment: one goes first, nobody waits forever", async () => {
+    tables.email_blasts[1].started_at = tables.email_blasts[0].started_at;
+    await pass(processOneBlast("t", "b2", "owner-1"));
+    await pass(processOneBlast("t", "b1", "owner-1"));
+    await vi.advanceTimersByTimeAsync(2 * MIN);
+    await timer();
+    expect(tables.email_blasts.map((b) => b.status)).toEqual(["sent", "sent"]);
+    expect(mailed).toHaveLength(5);
+    everyAddress();
+  });
+});
+
+describe("a cancel is never undone", () => {
+  it("the status cannot be read: finalize throws and writes nothing", async () => {
+    blast().status = "cancelled";
+    failStatusRead = true;
+    await expect(finalizeEmailBlast("t", "b1")).rejects.toThrow("could not read the campaign status");
+    expect(blast().status).toBe("cancelled");
+  });
+
+  it("a cancel between the read and the write stays", async () => {
+    blast().status = "sending";
+    beforeStatusWrite = () => (blast().status = "cancelled");
+    expect((await finalizeEmailBlast("t", "b1")).finalStatus).toBe("cancelled");
+    expect(blast()).toMatchObject({ status: "cancelled", recipients_total: 2 });
   });
 });

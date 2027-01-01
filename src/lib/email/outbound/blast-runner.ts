@@ -16,7 +16,7 @@ import { isBulkEmailEnabledForTenant } from "@/lib/email/outbound/flag";
 import { createNotifications, getTenantAdminRecipients, NotificationTypes } from "@/lib/notifications";
 import { EMPTY_TREE, type FilterTree } from "@/lib/filters/types";
 import { logger } from "@/lib/logger";
-import { findMissing, leftoverQueued, LEFTOVER, loadRecipientLimit, loadSavedRows, notSaved, type SavedRow } from "@/lib/email/outbound/missing";
+import { findMissing, isSameSubjectBuilding, SAME_SUBJECT_BUILDING, leftoverQueued, LEFTOVER, loadRecipientLimit, loadSavedRows, notSaved, type SavedRow } from "@/lib/email/outbound/missing";
 
 // Non-Inngest replacement for the old email-blast-send.ts Inngest function —
 // migrated 2026-09-28 after the Zunkiree Labs Inngest account exceeded its
@@ -182,7 +182,9 @@ export async function finalizeEmailBlast(
 ): Promise<{ finalStatus: string; sent: number; failed: number; cancelled: number; suppressed: number }> {
   const db = await scopedClientForTenant(tenantId);
 
-  const { data: currentBlast } = await db.from("email_blasts").select("status").eq("id", blastId).maybeSingle();
+  const { data: currentBlast, error: statusError } = await db.from("email_blasts").select("status").eq("id", blastId).maybeSingle();
+  // Not knowing is not "not cancelled": writing a status now could undo a cancel.
+  if (statusError) throw new Error(`could not read the campaign status: ${statusError.message}`);
   const wasCancelled = (currentBlast as unknown as BlastStatusRow | null)?.status === "cancelled";
 
   const { sent, failed, cancelled, suppressed, total } = await computeBlastCounts(tenantId, blastId);
@@ -205,7 +207,7 @@ export async function finalizeEmailBlast(
     finalStatus = "partially_failed";
   }
 
-  await db
+  const update = db
     .from("email_blasts")
     .update({
       status: finalStatus,
@@ -217,6 +219,12 @@ export async function finalizeEmailBlast(
       completed_at: new Date().toISOString(),
     })
     .eq("id", blastId);
+  if (wasCancelled) await update;
+  else {
+    const { data: written, error } = await update.neq("status", "cancelled").select("id");
+    // Nothing written and no error: a cancel landed after the read. Total it as cancelled instead.
+    if (!error && !(written as unknown[] | null)?.length) return finalizeEmailBlast(tenantId, blastId);
+  }
 
   return { finalStatus, sent, failed, cancelled, suppressed };
 }
@@ -401,6 +409,11 @@ export async function materializeBlastAudience(
   const maxRecipientsPerBlast = await loadRecipientLimit(tenantId);
   // The limit holds for the whole campaign: on a second pass the filter may match new people.
   // Only a second send leaves out who got the same subject in another campaign; a first send never does.
+  // Before anything is cancelled or saved on a second send: two campaigns must not add the same person at once.
+  if (blast.completed_at && (await isSameSubjectBuilding(tenantId, { id: blastId, subject_template: blast.subject_template }, blast.started_at ?? undefined))) {
+    return { ok: false, interrupted: true, error: SAME_SUBJECT_BUILDING, reason: REASONS.other };
+  }
+
   const second = blast.completed_at
     ? await findMissing(tenantId, { id: blastId, subject_template: blast.subject_template }, audience, saved, Date.parse(blast.started_at ?? "") || 0)
     : null;
@@ -658,7 +671,8 @@ async function processOneBlastLocked(tenantId: string, blastId: string, senderId
     // Race guard: a /cancel call can land while materialize was in flight.
     // /cancel only flips rows already 'queued' at the moment it runs, so rows
     // just written above wouldn't have been touched by it — reclaim them here.
-    const { data: postMaterializeBlast } = await db.from("email_blasts").select("status").eq("id", blastId).maybeSingle();
+    const { data: postMaterializeBlast, error: postMaterializeError } = await db.from("email_blasts").select("status").eq("id", blastId).maybeSingle();
+    if (postMaterializeError) return { blastId, skipped: true, reason: "could not check for a cancel" };
     if ((postMaterializeBlast as { status?: string } | null)?.status === "cancelled") {
       await db.from("email_messages").update({ status: "cancelled" }).eq("source", "blast").eq("source_id", blastId).eq("status", "queued");
       const finalized = await finalizeEmailBlast(tenantId, blastId);
