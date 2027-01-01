@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readSheet } from "read-excel-file/universal";
 import { zipSync, strToU8 } from "fflate";
-import { parseCsv } from "./csv";
+import { csvCell, parseCsv } from "./csv";
 import { csvTable, toTable, wholeNumber } from "./sheet";
 import { guessColumns, hasNeededColumns } from "./columns";
 import { MAX_IMPORT_ROWS } from "./fields";
@@ -73,5 +73,13 @@ describe("guessColumns", () => {
     expect(hasNeededColumns(["first_name", null, "phone"])).toBe(true);
     expect(hasNeededColumns(["first_name", "notes"])).toBe(false);
     expect(hasNeededColumns(["email", "phone"])).toBe(false);
+  });
+});
+
+describe("csvCell", () => {
+  it("stops a cell being read as a formula, and quotes when needed", () => {
+    expect(["=1+1", "+977-98", "-x", "@a", "a,b", 'say "hi"', "plain"].map(csvCell)).toEqual([
+      "'=1+1", "'+977-98", "'-x", "'@a", '"a,b"', '"say ""hi"""', "plain",
+    ]);
   });
 });

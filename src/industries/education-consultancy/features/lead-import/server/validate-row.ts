@@ -51,7 +51,8 @@ function readPhone(raw: string, country: string | undefined): { phone: string } 
 export function checkRow(input: Record<string, unknown>): CheckedRow {
   const mapped: ImportValues = {};
   for (const field of IMPORT_FIELDS) {
-    const value = typeof input[field] === "string" ? (input[field] as string).replace(/\u0000/g, "").trim() : "";
+    // The apostrophe our own "rows not added" download puts before = + - @ comes off again.
+    const value = typeof input[field] === "string" ? (input[field] as string).replace(/\u0000/g, "").trim().replace(/^'(?=[=+\-@])/, "") : "";
     if (value) mapped[field] = value.slice(0, field === "notes" ? MAX_NOTES : MAX_CELL);
   }
   const name_key = [mapped.first_name, mapped.last_name].filter(Boolean).join(" ").toLowerCase().replace(/\s+/g, " ").trim();

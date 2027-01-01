@@ -27,3 +27,9 @@ export function parseCsv(input: string): string[][] {
   if (cell !== "" || row.length) rows.push([...row, cell]);
   return rows;
 }
+
+/** A cell for a file people open in Excel: one that starts like a formula gets a leading apostrophe. */
+export function csvCell(value: string): string {
+  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+}

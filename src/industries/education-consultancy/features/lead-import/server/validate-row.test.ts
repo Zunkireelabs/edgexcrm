@@ -33,6 +33,10 @@ describe("checkRow", () => {
     }
   });
 
+  it("takes a downloaded row back: the apostrophe before + comes off", () => {
+    expect(checkRow({ first_name: "A", phone: "'+977-9800000001" }).mapped.phone).toBe("+977-9800000001");
+  });
+
   it.each([
     [{ email: "a@example.com" }, "No name"],
     [{ first_name: "A" }, "No phone and no email"],

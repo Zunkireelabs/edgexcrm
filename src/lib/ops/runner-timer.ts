@@ -15,6 +15,7 @@ export const RUNNERS = {
   "sms-scheduled": { intervalMs: 30_000 },
   "sequence-schedule": { intervalMs: 60_000 },
   "bulk-enroll": { intervalMs: 30_000 },
+  "lead-import": { intervalMs: 30_000 },
   "sequence-autosend": { intervalMs: 60_000 },
 } as const;
 

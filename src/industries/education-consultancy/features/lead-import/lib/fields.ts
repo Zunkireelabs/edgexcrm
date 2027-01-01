@@ -8,5 +8,7 @@ export const FIELD_LABELS: Record<ImportField, string> = {
   city: "City", country: "Country", destination: "Destination", notes: "Notes",
 };
 
+export const IMPORT_SOURCES = ["Import", "Event", "Social media"] as const;
+
 export const MAX_IMPORT_ROWS = 15_000;
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;

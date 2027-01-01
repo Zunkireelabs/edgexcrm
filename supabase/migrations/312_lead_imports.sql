@@ -6,7 +6,7 @@
 -- The rows hold personal data, so only a tenant admin may read them; every write goes through the service-role API.
 -- check_lead_import() compares a whole import with the tenant's people at once (callable by the service role only).
 --   Expected before/after row counts: 0 rows touched (new empty tables).
---   Rollback: DROP FUNCTION IF EXISTS public.check_lead_import(uuid, uuid);
+--   Rollback: DROP FUNCTION IF EXISTS public.check_lead_import(uuid, uuid); DROP FUNCTION IF EXISTS public.lead_import_matches(uuid, uuid, uuid[]);
 --             DROP TABLE IF EXISTS public.lead_import_rows; DROP TABLE IF EXISTS public.lead_imports;
 --   Applied: stage <PENDING> / prod HELD.
 
@@ -34,6 +34,8 @@ CREATE TABLE IF NOT EXISTS public.lead_imports (
   undone_count INT NOT NULL DEFAULT 0,
   kept_count INT NOT NULL DEFAULT 0,
   error TEXT,
+  -- set when the rows are deleted 30 days after the import; Undo and the download end there
+  rows_deleted_at TIMESTAMPTZ,
   checked_at TIMESTAMPTZ,
   started_at TIMESTAMPTZ,
   finished_at TIMESTAMPTZ,
@@ -59,7 +61,9 @@ CREATE TABLE IF NOT EXISTS public.lead_import_rows (
   twice_of_row INT,
   -- ticked "add anyway" on a "maybe the same person" row
   include BOOLEAN NOT NULL DEFAULT false,
-  outcome TEXT NOT NULL DEFAULT 'pending' CHECK (outcome IN ('pending', 'added', 'skipped', 'failed')),
+  outcome TEXT NOT NULL DEFAULT 'pending' CHECK (outcome IN ('pending', 'added', 'skipped', 'failed', 'removed', 'kept')),
+  -- the lead's updated_at once the import had finished with it; Undo keeps a lead that has changed since
+  lead_stamp TIMESTAMPTZ,
   reason TEXT,
   processed_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -178,6 +182,32 @@ BEGIN
   RETURN result;
 END;
 $$;
+
+-- The re-check right before a group is inserted: which of these rows are a live person by now (the 'have' rules).
+CREATE OR REPLACE FUNCTION public.lead_import_matches(p_tenant UUID, p_import UUID, p_rows UUID[])
+RETURNS TABLE (row_id UUID, lead_id UUID)
+LANGUAGE sql STABLE SET search_path = public, pg_temp
+AS $$
+  WITH grp AS (
+    SELECT id, email_key, phone_key, name_key FROM lead_import_rows
+     WHERE tenant_id = p_tenant AND import_id = p_import AND id = ANY (p_rows)
+  ), people AS (
+    SELECT l.id, l.created_at, l.normalized_email AS email_key,
+           right(regexp_replace(coalesce(l.phone, ''), '\D', '', 'g'), 10) AS phone_key,
+           btrim(regexp_replace(lower(concat_ws(' ', l.first_name, l.last_name)), '\s+', ' ', 'g')) AS name_key
+      FROM leads l
+     WHERE l.tenant_id = p_tenant AND l.deleted_at IS NULL AND l.is_final
+       AND (l.normalized_email IN (SELECT email_key FROM grp)
+            OR right(regexp_replace(coalesce(l.phone, ''), '\D', '', 'g'), 10) IN (SELECT phone_key FROM grp))
+       AND NOT EXISTS (SELECT 1 FROM lead_import_rows mine WHERE mine.id = l.id AND mine.import_id = p_import)
+  )
+  SELECT DISTINCT ON (g.id) g.id, p.id
+    FROM grp g JOIN people p ON p.email_key = g.email_key OR (p.phone_key = g.phone_key AND p.name_key = g.name_key)
+   ORDER BY g.id, (p.email_key = g.email_key) DESC NULLS LAST, p.created_at;
+$$;
+
+REVOKE ALL ON FUNCTION public.lead_import_matches(UUID, UUID, UUID[]) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.lead_import_matches(UUID, UUID, UUID[]) TO service_role;
 
 REVOKE ALL ON FUNCTION public.check_lead_import(UUID, UUID) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.check_lead_import(UUID, UUID) TO service_role;
