@@ -11,7 +11,7 @@ import { resolveAudience, type AudienceRow } from "@/lib/email/outbound/audience
 import { composeRecipientEmail } from "@/lib/email/outbound/compose";
 import { loadDesignedCampaign } from "@/lib/email/outbound/blast-design";
 import type { TemplateWords } from "@/lib/email/template-words";
-import { materializeInChunks, type ChunkWriteResult } from "@/lib/outbound/materialize-chunks";
+import type { ChunkWriteResult } from "@/lib/outbound/materialize-chunks";
 import { isBulkEmailEnabledForTenant } from "@/lib/email/outbound/flag";
 import { createNotifications, getTenantAdminRecipients, NotificationTypes } from "@/lib/notifications";
 import { EMPTY_TREE, type FilterTree } from "@/lib/filters/types";
@@ -55,6 +55,9 @@ const BETWEEN_BATCH_PACE_MS = 2000;
 const LIST_DEADLINE_MS = 10 * 60 * 1000;
 /** This many groups in a row saving nothing means the database is not taking writes. */
 const DEAD_GROUPS_IN_ROW = 3;
+// Saving is gentle on a struggling database: a pause between groups, and long waits before a retry.
+const BETWEEN_GROUP_PAUSE_MS = 300;
+const SAVE_RETRY_WAITS_MS = [1_000, 4_000, 10_000];
 const NOT_ADDED = "We could not add this person to the campaign.";
 // Same rule as Outreach: a campaign more than a day late is not sent.
 
@@ -221,13 +224,17 @@ interface BlastContentRow {
 /** `error` is for the log; `reason` is the plain sentence shown on the campaign. */
 export type MaterializeAudienceOutcome =
   | { ok: true; sendable: number; suppressed: number }
-  /** `interrupted`: the list is not finished and a later pass continues it. */
-  | { ok: false; error: string; reason: string; interrupted?: boolean };
+  /**
+   * `interrupted`: the list is not finished and a later pass continues it. `missing` is set when the database is fine
+   * but will not take these rows, so waiting longer than the deadline is no use. `tooMany`: over the recipient limit.
+   */
+  | { ok: false; error: string; reason: string; interrupted?: boolean; missing?: number; tooMany?: boolean };
 
 interface SavedRow {
   lead_id: string | null;
   to_email: string;
   status: string;
+  created_at: string;
 }
 
 /** The people already on the campaign's list. Throws when it cannot be read. */
@@ -236,7 +243,7 @@ async function loadSavedRows(tenantId: string, blastId: string): Promise<SavedRo
   return fetchAllRows<SavedRow>((offset, limit) =>
     db
       .from("email_messages")
-      .select("lead_id, to_email, status")
+      .select("lead_id, to_email, status, created_at")
       .eq("source", "blast")
       .eq("source_id", blastId)
       .order("id", { ascending: true })
@@ -267,43 +274,57 @@ async function markListFinished(tenantId: string, blastId: string, rows: SavedRo
   return !error;
 }
 
+type WriteError = NonNullable<ChunkWriteResult["error"]>;
+
+/** The row or group itself is refused (bad data, too large). Anything else is the database in trouble. */
+function isBadData({ code = "" }: WriteError): boolean {
+  return /^(21|22|23)/.test(code) || code === "PGRST102" || code === "413";
+}
+const STATEMENT_TIMEOUT = "57014";
+
+/** One group, retried with long waits. Bad data is not retried: it will not get better. */
+async function writeGroup<T>(chunk: T[], write: (chunk: T[]) => PromiseLike<ChunkWriteResult>): Promise<WriteError | null> {
+  for (let attempt = 0; ; attempt++) {
+    const { error } = await write(chunk);
+    if (!error || isBadData(error) || attempt === SAVE_RETRY_WAITS_MS.length) return error;
+    await sleep(SAVE_RETRY_WAITS_MS[attempt]);
+  }
+}
+
 /**
- * Saves every row it can. A group that fails is split in half, down to one person, so one bad record leaves out only
- * itself. `stopped`: the database is not answering or not taking writes, so a later pass carries on.
+ * Saves every row it can. A group that is refused or times out is split in half, down to one person, and only a person
+ * whose own data is refused is left out. `stopped`: a later pass carries on, because the database is in trouble
+ * (`trouble`) or because group after group is refused whole.
  */
 async function saveRows<T>(
   rows: T[],
-  write: (chunk: T[]) => PromiseLike<ChunkWriteResult>,
-  databaseAnswers: () => Promise<boolean>
-): Promise<{ stopped: boolean; leftOut: T[] }> {
-  const saves = async (chunk: T[]) => (await materializeInChunks(chunk, async (c) => write(c), { chunkSize: chunk.length })).ok;
-  const halves = (chunk: T[]) => [chunk.slice(0, Math.ceil(chunk.length / 2)), chunk.slice(Math.ceil(chunk.length / 2))];
-  const split = async (chunk: T[]): Promise<T[]> => {
-    if (chunk.length === 0 || (await saves(chunk))) return [];
-    if (chunk.length === 1) return chunk;
-    const [first, second] = halves(chunk);
-    return [...(await split(first)), ...(await split(second))];
+  write: (chunk: T[]) => PromiseLike<ChunkWriteResult>
+): Promise<{ stopped: boolean; trouble: boolean; leftOut: T[] }> {
+  const leftOut: T[] = [];
+  /** False when the database is in trouble and the pass has to stop. */
+  const save = async (chunk: T[]): Promise<boolean> => {
+    const error = await writeGroup(chunk, write);
+    if (!error) return true;
+    if (!isBadData(error) && error.code !== STATEMENT_TIMEOUT) return false;
+    if (chunk.length === 1) {
+      if (!isBadData(error)) return false;
+      leftOut.push(chunk[0]);
+      return true;
+    }
+    const mid = Math.ceil(chunk.length / 2);
+    return (await save(chunk.slice(0, mid))) && (await save(chunk.slice(mid)));
   };
 
-  const leftOut: T[] = [];
   let deadGroups = 0;
   for (let i = 0; i < rows.length; i += MATERIALIZE_CHUNK_SIZE) {
+    if (i > 0) await sleep(BETWEEN_GROUP_PAUSE_MS);
     const group = rows.slice(i, i + MATERIALIZE_CHUNK_SIZE);
-    if (await saves(group)) {
-      deadGroups = 0;
-      continue;
-    }
-    if (!(await databaseAnswers())) return { stopped: true, leftOut };
-    let failed = group;
-    if (group.length > 1) {
-      const [first, second] = halves(group);
-      failed = [...(await split(first)), ...(await split(second))];
-    }
-    leftOut.push(...failed);
-    deadGroups = failed.length === group.length ? deadGroups + 1 : 0;
-    if (deadGroups >= DEAD_GROUPS_IN_ROW) return { stopped: true, leftOut };
+    const before = leftOut.length;
+    if (!(await save(group))) return { stopped: true, trouble: true, leftOut };
+    deadGroups = leftOut.length - before === group.length ? deadGroups + 1 : 0;
+    if (deadGroups >= DEAD_GROUPS_IN_ROW) return { stopped: true, trouble: false, leftOut };
   }
-  return { stopped: false, leftOut };
+  return { stopped: false, trouble: false, leftOut };
 }
 
 // Re-resolves the audience, enforces the recipient cap, and materializes every
@@ -352,7 +373,7 @@ export async function materializeBlastAudience(
   }
 
   const { data: settingsRow, error: settingsError } = await db.from("tenant_email_settings").select("max_recipients_per_blast").maybeSingle();
-  if (settingsError && strict) throw new Error(`could not read the recipient limit: ${settingsError.message}`);
+  if (settingsError) throw new Error(`could not read the recipient limit: ${settingsError.message}`);
   const maxRecipientsPerBlast =
     (settingsRow as { max_recipients_per_blast?: number } | null)?.max_recipients_per_blast ?? DEFAULT_MAX_RECIPIENTS_PER_BLAST;
   // The limit holds for the whole campaign: on a second pass the filter may match new people.
@@ -361,6 +382,7 @@ export async function materializeBlastAudience(
   if (people > maxRecipientsPerBlast) {
     return {
       ok: false,
+      tooMany: true,
       error: `audience (${people}) exceeds the ${maxRecipientsPerBlast}-recipient cap for this tenant`,
       reason: `This matched ${people} people, more than the limit of ${maxRecipientsPerBlast} per campaign.`,
     };
@@ -396,16 +418,17 @@ export async function materializeBlastAudience(
 
   const newRows = [...toSave.sendable.map((r) => toRow(r, "queued")), ...toSave.suppressed.map((r) => toRow(r, "suppressed"))];
   const write = (chunk: Record<string, unknown>[]) => db.from("email_messages").upsert(chunk, { onConflict: "source_id,lead_id", ignoreDuplicates: true });
-  const databaseAnswers = async () =>
-    !(await db.from("email_messages").select("status").eq("source", "blast").eq("source_id", blastId).order("id", { ascending: true }).range(0, 0)).error;
 
-  const interrupted = (error: string) => ({ ok: false as const, interrupted: true, error, reason: REASONS.other });
-  const { stopped, leftOut } = await saveRows(newRows, write, databaseAnswers);
-  if (stopped) return interrupted("the database stopped taking the list");
+  const interrupted = (error: string, missing?: number) => ({ ok: false as const, interrupted: true, error, reason: REASONS.other, missing });
+  const { stopped, trouble, leftOut } = await saveRows(newRows, write);
+  if (stopped && trouble) return interrupted("the database is not taking the list right now");
+  if (stopped) {
+    const now = await loadSavedRows(tenantId, blastId);
+    return interrupted("group after group was refused", newRows.length - (now.length - saved.length));
+  }
 
-  // One more try each (a short problem may have passed), then a 'failed' row so the person shows on the campaign.
+  // A 'failed' row so a left-out person shows on the campaign.
   for (const row of leftOut) {
-    if (!(await write([row])).error) continue;
     const { error } = await write([{ ...row, body_html: "", status: "failed", error_message: NOT_ADDED }]);
     logger.error({ tenantId, blastId, leadId: row.lead_id, err: error }, "[materializeBlastAudience] left a person out of the campaign");
   }
@@ -418,26 +441,10 @@ export async function materializeBlastAudience(
   return { ok: true, sendable: committed.length - suppressed, suppressed };
 }
 
-/** The list did not finish in time: it goes out to the people already saved, and the campaign says how many are missing. */
-async function closeUnfinishedList(tenantId: string, blastId: string, senderId: string | null | undefined, saved: SavedRow[]): Promise<boolean> {
-  let missing: number | null = null;
-  try {
-    const db = await scopedClientForTenant(tenantId);
-    const { data } = await db.from("email_blasts").select("audience_filter").eq("id", blastId).maybeSingle();
-    const auth = senderId ? await buildUserAuthContext(senderId, tenantId) : null;
-    if (auth && data) {
-      const service = await createServiceClient();
-      const filter = (data as unknown as { audience_filter: FilterTree | null }).audience_filter ?? EMPTY_TREE;
-      const result = await resolveAudience(auth, filter, { user: service, service, db });
-      if (result.ok) missing = notSaved([...result.audience.sendable, ...result.audience.suppressed], saved).length;
-    }
-  } catch (err) {
-    logger.error({ tenantId, blastId, err }, "[blast-runner] could not count the people missing from the list");
-  }
-  const reason =
-    missing === 0
-      ? undefined
-      : `${missing === null ? "Some" : missing.toLocaleString("en-US")} ${missing === 1 ? "person was" : "people were"} not added to this campaign, because saving the list did not finish.`;
+/** The list cannot finish: it goes out to the people already saved, and the campaign says how many are missing. */
+function closeUnfinishedList(tenantId: string, blastId: string, saved: SavedRow[], missing: number | null): Promise<boolean> {
+  const count = missing === null ? "Some" : missing.toLocaleString("en-US");
+  const reason = `${count} ${missing === 1 ? "person was" : "people were"} not added to this campaign, because saving the list did not finish.`;
   return markListFinished(tenantId, blastId, saved, reason);
 }
 
@@ -570,54 +577,56 @@ async function processOneBlastLocked(tenantId: string, blastId: string, senderId
     const sender = blast.scheduled_for ? blast.scheduled_by : (senderId ?? blast.scheduled_by);
     const saved = await loadSavedRows(tenantId, blastId);
     const age = (since: string | null) => Date.now() - (since ? new Date(since).getTime() : 0);
-    const pastDeadline = age(blast.scheduled_for ?? blast.started_at) >= LIST_DEADLINE_MS;
 
-    if (saved.length > 0 && pastDeadline && !(blast.scheduled_for && age(blast.scheduled_for) > SCHEDULE_MAX_LATE_MS)) {
-      if (!(await closeUnfinishedList(tenantId, blastId, sender, saved))) {
-        return { blastId, skipped: true, reason: "could not mark the list as finished" };
+    if (blast.scheduled_for) {
+      const blocker = await scheduledBlocker(tenantId, { ...blast, scheduled_for: blast.scheduled_for });
+      if (blocker) {
+        await failBeforeSending(tenantId, blast, blocker);
+        logger.error({ tenantId, blastId, reason: blocker }, "[blast-runner] scheduled blast not sent");
+        return { blastId, failed: true, reason: blocker };
       }
-    } else {
-      if (blast.scheduled_for) {
-        const blocker = await scheduledBlocker(tenantId, { ...blast, scheduled_for: blast.scheduled_for });
-        if (blocker) {
-          await failBeforeSending(tenantId, blast, blocker);
-          logger.error({ tenantId, blastId, reason: blocker }, "[blast-runner] scheduled blast not sent");
-          return { blastId, failed: true, reason: blocker };
-        }
-      }
-      // Send now with nothing saved by the deadline is not started over by the timer. Without a stored sender only
-      // the immediate post-Send call can build, so it gets a shorter grace period.
-      const gaveUp =
-        !blast.scheduled_for && !senderId && saved.length === 0 && (pastDeadline || (!sender && age(blast.started_at) >= MATERIALIZE_STUCK_GRACE_MS));
-      if (gaveUp) {
-        await failBeforeSending(tenantId, blast, REASONS.stopped);
-        logger.error({ tenantId, blastId }, "[blast-runner] blast never materialized within the grace period — marked failed");
-        return { blastId, failed: true, reason: "materialize never completed" };
-      }
-      if (!sender) return { blastId, skipped: true, reason: "awaiting materialize from the immediate post-send call" };
+    }
+    // Send now with nothing saved by the deadline is not started over by the timer. Without a stored sender only
+    // the immediate post-Send call can build, so it gets a shorter grace period.
+    const gaveUp =
+      !blast.scheduled_for && !senderId && saved.length === 0 && (age(blast.started_at) >= LIST_DEADLINE_MS || (!sender && age(blast.started_at) >= MATERIALIZE_STUCK_GRACE_MS));
+    if (gaveUp) {
+      await failBeforeSending(tenantId, blast, REASONS.stopped);
+      logger.error({ tenantId, blastId }, "[blast-runner] blast never materialized within the grace period — marked failed");
+      return { blastId, failed: true, reason: "materialize never completed" };
+    }
+    if (!sender && saved.length === 0) return { blastId, skipped: true, reason: "awaiting materialize from the immediate post-send call" };
 
-      // With rows already saved, a failed read must be retried, never turn the campaign into 'not sent'.
-      const strict = !!blast.scheduled_for || saved.length > 0;
-      const materializeOutcome = await materializeBlastAudience(tenantId, blastId, sender, { strict });
+    // With rows already saved, a failed read must be retried, never turn the campaign into 'not sent'.
+    const strict = !!blast.scheduled_for || saved.length > 0;
+    const outcome = sender ? await materializeBlastAudience(tenantId, blastId, sender, { strict }) : null;
 
-      // Race guard: a /cancel call can land while materialize was in flight.
-      // /cancel only flips rows already 'queued' at the moment it runs, so rows
-      // just written above wouldn't have been touched by it — reclaim them here.
-      const { data: postMaterializeBlast } = await db.from("email_blasts").select("status").eq("id", blastId).maybeSingle();
-      if ((postMaterializeBlast as { status?: string } | null)?.status === "cancelled") {
-        await db.from("email_messages").update({ status: "cancelled" }).eq("source", "blast").eq("source_id", blastId).eq("status", "queued");
-        const outcome = await finalizeEmailBlast(tenantId, blastId);
-        return { blastId, ...outcome };
+    // Race guard: a /cancel call can land while materialize was in flight.
+    // /cancel only flips rows already 'queued' at the moment it runs, so rows
+    // just written above wouldn't have been touched by it — reclaim them here.
+    const { data: postMaterializeBlast } = await db.from("email_blasts").select("status").eq("id", blastId).maybeSingle();
+    if ((postMaterializeBlast as { status?: string } | null)?.status === "cancelled") {
+      await db.from("email_messages").update({ status: "cancelled" }).eq("source", "blast").eq("source_id", blastId).eq("status", "queued");
+      const finalized = await finalizeEmailBlast(tenantId, blastId);
+      return { blastId, ...finalized };
+    }
+
+    if (!outcome?.ok) {
+      const rows = await loadSavedRows(tenantId, blastId);
+      // Nothing saved, or over the limit (a campaign is rejected, never cut): it ends as not sent.
+      if (outcome && !outcome.interrupted && (rows.length === 0 || outcome.tooMany)) {
+        await failBeforeSending(tenantId, blast, outcome.reason);
+        logger.error({ tenantId, blastId, error: outcome.error }, "[blast-runner] failed to materialize audience — blast marked failed");
+        return { blastId, failed: true, reason: outcome.error };
       }
-
-      if (!materializeOutcome.ok) {
-        if (materializeOutcome.interrupted) {
-          logger.error({ tenantId, blastId, error: materializeOutcome.error }, "[blast-runner] list not finished — the next pass continues it");
-          return { blastId, skipped: true, reason: materializeOutcome.error };
-        }
-        await failBeforeSending(tenantId, blast, materializeOutcome.reason);
-        logger.error({ tenantId, blastId, error: materializeOutcome.error }, "[blast-runner] failed to materialize audience — blast marked failed");
-        return { blastId, failed: true, reason: materializeOutcome.error };
+      // A part list goes out only 10 minutes after the last saved group, and never while the database is the problem
+      // (that keeps trying on later passes).
+      const lastSaved = rows.reduce((latest, r) => Math.max(latest, Date.parse(r.created_at)), 0);
+      const databaseTrouble = !!outcome?.interrupted && outcome.missing === undefined;
+      const close = rows.length > 0 && !databaseTrouble && Date.now() - lastSaved >= LIST_DEADLINE_MS;
+      if (!close || !(await closeUnfinishedList(tenantId, blastId, rows, outcome?.missing ?? null))) {
+        logger.error({ tenantId, blastId, error: outcome?.error }, "[blast-runner] list not finished — the next pass continues it");
+        return { blastId, skipped: true, reason: outcome?.error ?? "no sender to finish the list" };
       }
     }
   }
@@ -642,6 +651,9 @@ async function processOneBlastLocked(tenantId: string, blastId: string, senderId
     totalSent += result.sent;
     totalFailed += result.failed;
     totalSuppressed += result.suppressed;
+
+    // A row left queued (its unsubscribe link could not be made): retrying at once would hit the same trouble.
+    if (result.deferred) return { blastId, skipped: true, reason: "some rows are left for the next pass", sent: totalSent };
 
     // §6: hitting the daily cap is a first-class state, not a stop reason.
     // Remaining rows stay 'queued'; mark 'throttled' and stop this tick — the

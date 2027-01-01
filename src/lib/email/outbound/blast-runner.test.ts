@@ -284,10 +284,10 @@ describe("materializeBlastAudience", () => {
 
     const result = await materializeBlastAudience("tenant-1", "blast-1", "user-1");
 
-    expect(result).toEqual({ ok: false, error: expect.stringContaining("exceeds the 1-recipient cap"), reason: expect.any(String) });
+    expect(result).toEqual({ ok: false, tooMany: true, error: expect.stringContaining("exceeds the 1-recipient cap"), reason: expect.any(String) });
   });
 
-  it("writes that stop working after the first group leave the list unfinished, to be continued", async () => {
+  it("a database that stops answering after the first group leaves the list unfinished, to be continued", async () => {
     vi.useFakeTimers();
     const fake = fakeMaterializeDb({ failPermanentlyAfterRows: 100 });
     scopedClientForTenantMock.mockResolvedValue(fake.db);

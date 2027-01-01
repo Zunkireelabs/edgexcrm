@@ -1,7 +1,8 @@
 // EDGEX-329: a campaign email goes out once, even when recording that it went out fails.
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const { providerMock, updates, fail } = vi.hoisted(() => ({
+const { providerMock, updates, fail, guardMock } = vi.hoisted(() => ({
+  guardMock: vi.fn((to: string, subject: string) => ({ to: [to], subject })),
   providerMock: vi.fn(),
   updates: [] as Record<string, unknown>[],
   fail: { sent: 0 },
@@ -23,7 +24,7 @@ const db = {
 vi.mock("@/lib/supabase/scoped", () => ({ scopedClientForTenant: async () => db }));
 vi.mock("../sender", () => ({ resolveTenantSender: async () => ({ from: "Co <no-reply@example.com>", orgName: "Co", companyName: "Co" }) }));
 vi.mock("../index", async (original) => ({ ...(await original<object>()), getResendClient: () => ({ emails: { send: providerMock } }) }));
-vi.mock("./env-guard", () => ({ applyEmailEnvGuard: (to: string, subject: string) => ({ to: [to], subject }) }));
+vi.mock("./env-guard", () => ({ applyEmailEnvGuard: guardMock }));
 vi.mock("./suppression", () => ({ loadSuppressedEmails: async () => new Set(), normalizeEmail: (e: string) => e }));
 vi.mock("./unsubscribe", () => ({ getOrCreateUnsubscribeToken: async () => "tok", unsubscribeUrl: () => "https://example.com/u", injectUnsubscribe: (html: string) => html }));
 vi.mock("./cap", () => ({ getDailyCapStatus: async () => ({ dailyCap: 100, sentToday: 0, remaining: 100 }) }));
@@ -60,6 +61,15 @@ describe("campaign sends", () => {
     providerMock.mockResolvedValue({ data: null, error: { name: "invalid_idempotent_request", message: "used" } });
     await sendQueuedEmailBatch("t", ["m1"], { capCaller: "blast" });
     expect(statuses()).toEqual(["sending", "sent"]);
+  });
+
+  it("a sandbox with no test address still aborts the batch", async () => {
+    guardMock.mockImplementationOnce(() => {
+      throw new Error("no test recipients");
+    });
+    await expect(sendQueuedEmailBatch("t", ["m1"], { capCaller: "blast" })).rejects.toThrow("no test recipients");
+    expect(providerMock).not.toHaveBeenCalled();
+    expect(updates).toEqual([]);
   });
 
   it("Outreach sends carry no key", async () => {

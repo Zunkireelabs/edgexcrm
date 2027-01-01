@@ -48,6 +48,8 @@ interface QueuedEmailRow {
 }
 
 export interface SendQueuedEmailBatchResult {
+  /** Campaign rows left queued for the next pass. */
+  deferred?: number;
   sent: number;
   failed: number;
   suppressed: number;
@@ -233,6 +235,9 @@ export async function sendQueuedEmailBatch(
   }
 
   let sent = 0;
+  let deferred = 0;
+  // A row that throws stops new rows from starting, and is re-thrown only once every worker has stopped.
+  let abort: { error: unknown } | null = null;
 
   // The provider already has the email, so this write is retried and its failure never turns the row into 'failed'.
   // A row left 'sending' is reclaimed later, and the idempotency key stops a second delivery.
@@ -277,13 +282,22 @@ export async function sendQueuedEmailBatch(
   // recipient in `to`. Never cc/bcc, never Resend's batch endpoint. This
   // makes the NEW-1 attribution-by-array-index bug structurally unreachable —
   // each call's response id belongs unambiguously to the row that made it.
-  await mapWithConcurrency(withinCap, SEND_CONCURRENCY, async (msg) => {
+  const sendOne = async (msg: QueuedEmailRow) => {
     // Env guard runs BEFORE any row mutation and is never caught here — a
     // misconfigured sandbox (EMAIL_TEST_RECIPIENTS empty) must abort the
     // whole batch, not be silently swallowed into a per-row 'failed'.
     const guarded = applyEmailEnvGuard(normalizeEmail(msg.to_email), msg.subject);
 
-    const token = await getOrCreateUnsubscribeToken(db, tenantId, msg.to_email, msg.lead_id);
+    let token: string;
+    try {
+      token = await getOrCreateUnsubscribeToken(db, tenantId, msg.to_email, msg.lead_id);
+    } catch (err) {
+      // Campaigns: the row stays 'queued' for the next pass and the other rows carry on.
+      if (!isCampaign) throw err;
+      deferred += 1;
+      logger.error({ tenantId, messageId: msg.id, err }, "sendQueuedEmailBatch: no unsubscribe link, left queued");
+      return;
+    }
     const unsubUrl = unsubscribeUrl(token);
     const bodyWithFooter = injectUnsubscribe(msg.body_html, unsubUrl, {
       orgName,
@@ -370,6 +384,15 @@ export async function sendQueuedEmailBatch(
         .update({ status: "failed", error_code: "exception", error_message: message })
         .eq("id", msg.id);
     }
+  };
+
+  await mapWithConcurrency(withinCap, SEND_CONCURRENCY, async (msg) => {
+    if (abort) return;
+    try {
+      await sendOne(msg);
+    } catch (error) {
+      abort ??= { error };
+    }
   }).finally(() =>
     // Messages that went out: record them on their thread. Messages that did not (including when
     // the env guard aborts the whole batch above): remove the provisional thread + token so nothing
@@ -377,7 +400,10 @@ export async function sendQueuedEmailBatch(
     finalizeBulkReplyCapture(db, replyCapture, sentReplyRecords)
   );
 
-  const failed = failedSoFar + (withinCap.length - sent);
+  const aborted = abort as { error: unknown } | null;
+  if (aborted) throw aborted.error;
 
-  return { sent, failed, suppressed: suppressedRows.length, throttled: throttledRows.length };
+  const failed = failedSoFar + (withinCap.length - sent - deferred);
+
+  return { sent, failed, suppressed: suppressedRows.length, throttled: throttledRows.length, ...(deferred ? { deferred } : {}) };
 }

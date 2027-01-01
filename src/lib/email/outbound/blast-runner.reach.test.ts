@@ -1,13 +1,19 @@
 // EDGEX-329: one problem never stops the others, and nobody gets the same campaign twice.
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
-const { resolveAudienceMock, sendMock, authMock } = vi.hoisted(() => ({ resolveAudienceMock: vi.fn(), sendMock: vi.fn(), authMock: vi.fn() }));
+const { resolveAudienceMock, sendMock, authMock, providerMock, tokenMock } = vi.hoisted(() => ({
+  resolveAudienceMock: vi.fn(),
+  sendMock: vi.fn(),
+  authMock: vi.fn(),
+  providerMock: vi.fn(),
+  tokenMock: vi.fn(),
+}));
 
 type Row = Record<string, unknown>;
 let tables: Record<string, Row[]>;
 let down = false;
-/** Returns an error message for a recipient write that should fail. */
-let failWrite: (rows: Row[]) => boolean;
+/** The error a recipient write should answer with, if any. */
+let failWrite: (rows: Row[]) => { code?: string; message: string } | null;
 
 /** A small in-memory PostgREST; when `down`, every read and write answers with an error. */
 function from(table: string) {
@@ -35,9 +41,10 @@ function from(table: string) {
     range: (a: number, b: number) => page(a, b + 1),
     update: (p: Row) => ((patch = p), q),
     upsert: (rows: Row[]) => {
-      if (down || failWrite(rows)) return Promise.resolve({ data: null, error: { message: "write failed" } });
+      const error = down ? { message: "TypeError: fetch failed" } : failWrite(rows);
+      if (error) return Promise.resolve({ data: null, error });
       for (const row of rows) {
-        if (!tables[table].some((r) => r.lead_id === row.lead_id)) tables[table].push({ id: `m-${row.lead_id}`, ...row });
+        if (!tables[table].some((r) => r.lead_id === row.lead_id)) tables[table].push({ id: `m-${row.lead_id}`, created_at: new Date().toISOString(), ...row });
       }
       return Promise.resolve({ data: null, error: null });
     },
@@ -56,6 +63,16 @@ vi.mock("@/lib/supabase/server", () => ({ createServiceClient: async () => db })
 vi.mock("@/lib/api/auth", () => ({ buildUserAuthContext: authMock, buildUserAuthContextStrict: authMock }));
 vi.mock("@/lib/email/outbound/audience", () => ({ resolveAudience: resolveAudienceMock }));
 vi.mock("@/lib/email/outbound/send", () => ({ sendQueuedEmailBatch: sendMock }));
+// The real send, for the tests that hand sendMock over to it, with its outside calls replaced.
+vi.mock("@/lib/email/sender", () => ({ resolveTenantSender: async () => ({ from: "Co <no-reply@example.com>", orgName: "Co", companyName: "Co" }) }));
+vi.mock("@/lib/email/index", async (original) => ({ ...(await original<object>()), getResendClient: () => ({ emails: { send: providerMock } }) }));
+vi.mock("@/lib/email/outbound/env-guard", () => ({ applyEmailEnvGuard: (to: string, subject: string) => ({ to: [to], subject }) }));
+vi.mock("@/lib/email/outbound/suppression", () => ({ loadSuppressedEmails: async () => new Set(), normalizeEmail: (e: string) => e }));
+vi.mock("@/lib/email/outbound/unsubscribe", () => ({ getOrCreateUnsubscribeToken: tokenMock, unsubscribeUrl: () => "https://example.com/u", injectUnsubscribe: (html: string) => html }));
+vi.mock("@/lib/email/outbound/cap", () => ({ getDailyCapStatus: async () => ({ dailyCap: 100, sentToday: 0, remaining: 100 }) }));
+vi.mock("@/lib/email/outbound/rate-limit", () => ({ acquireResendRateLimitSlot: async () => {} }));
+vi.mock("@/lib/email/outbound/transport", () => ({ getEmailTransportMode: () => "resend", sendStubEmail: vi.fn() }));
+vi.mock("@/lib/email/outbound/reply-capture", () => ({ provisionBulkReplyCapture: async () => new Map(), finalizeBulkReplyCapture: async () => {}, parseFromHeader: () => ({}) }));
 
 import { processOneBlast, runEmailBlastQueue } from "./blast-runner";
 
@@ -78,7 +95,9 @@ const inThirdGroup = (rows: Row[]) => rows.some((r) => Number(String(r.lead_id).
 beforeEach(() => {
   vi.useFakeTimers();
   down = false;
-  failWrite = () => false;
+  failWrite = () => null;
+  providerMock.mockReset().mockImplementation(() => new Promise((done) => setTimeout(() => done({ data: { id: "p" }, error: null }), 50)));
+  tokenMock.mockReset().mockResolvedValue("tok");
   tables = {
     email_blasts: [
       { id: "b1", tenant_id: "t", name: "C", status: "queued", scheduled_for: null, scheduled_by: "owner-1", started_at: new Date().toISOString(), deleted_at: null, subject_template: "Hi", body_template: "<p>Hi</p>", from_name_override: null, audience_filter: null, recipients_total: 0, failure_reason: null },
@@ -98,45 +117,65 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("saving the list", () => {
+  const TROUBLE = [
+    ["a statement timeout", { code: "57014", message: "canceling statement due to statement timeout" }],
+    ["a dropped connection", { message: "TypeError: fetch failed, NGHTTP2_ENHANCE_YOUR_CALM" }],
+    ["a 521 page", { message: "<!DOCTYPE html><title>521: Web server is down</title>" }],
+    ["a stale schema cache", { code: "PGRST002", message: "Could not query the database for the schema cache" }],
+  ] as const;
+  const BAD_DATA = { code: "22021", message: "invalid byte sequence" };
+  const REFUSED = { code: "23514", message: "violates check constraint" };
+
   it("3,050 people, group 3 fails once: all are saved and sent", async () => {
     let failed = false;
-    failWrite = (rows) => !failed && inThirdGroup(rows) && (failed = true);
+    failWrite = (rows) => (!failed && inThirdGroup(rows) && (failed = true) ? { message: "fetch failed" } : null);
     await sendNow();
     expect(messages()).toHaveLength(3050);
     expect(blast()).toMatchObject({ status: "sent", recipients_total: 3050, recipients_sent: 3050 });
   });
 
   it("one bad person: everyone else is saved, that one is left out with a reason", async () => {
-    failWrite = (rows) => rows.some((r) => r.lead_id === "l250" && r.status === "queued");
+    failWrite = (rows) => (rows.some((r) => r.lead_id === "l250" && r.status === "queued") ? BAD_DATA : null);
     await sendNow();
     expect(messages().filter((m) => m.status === "sent")).toHaveLength(3049);
     expect(messages().find((m) => m.lead_id === "l250")).toMatchObject({ status: "failed", body_html: "", error_message: "We could not add this person to the campaign." });
     expect(blast()).toMatchObject({ status: "partially_failed", recipients_failed: 1 });
   });
 
-  it("database down in the middle: nothing is sent, then the timer finishes the list without doubles", async () => {
-    failWrite = (rows) => inThirdGroup(rows) && (down = true);
+  it.each(TROUBLE)("%s that lasts: nobody is left out and nothing is sent until the timer finishes the list", async (_name, error) => {
+    failWrite = (rows) => (inThirdGroup(rows) ? error : null);
     await sendNow();
     expect(sendMock).not.toHaveBeenCalled();
     expect(messages()).toHaveLength(200);
 
-    down = false;
-    failWrite = () => false;
-    await timer();
-    expect(messages()).toHaveLength(3050);
-    expect(new Set(messages().map((m) => m.to_email)).size).toBe(3050);
-    expect(blast()).toMatchObject({ status: "sent", recipients_total: 3050, scheduled_for: null });
-  });
-
-  it("an unfinished list is not sent before 10 minutes, and is after, saying how many are missing", async () => {
-    failWrite = (rows) => inThirdGroup(rows) && (down = true);
-    await sendNow();
-    down = false;
-    failWrite = () => true; // still cannot save the rest
-    await vi.advanceTimersByTimeAsync(2 * MIN);
+    // Long past 10 minutes, still failing: a part list is not sent.
+    await vi.advanceTimersByTimeAsync(30 * MIN);
     await timer();
     expect(sendMock).not.toHaveBeenCalled();
     expect(blast().status).toBe("queued");
+
+    failWrite = () => null;
+    await timer();
+    expect(new Set(messages().map((m) => m.to_email)).size).toBe(3050);
+    expect(messages()).toHaveLength(3050);
+    expect(blast()).toMatchObject({ status: "sent", recipients_total: 3050, failure_reason: null, scheduled_for: null });
+  });
+
+  it("a group too slow to save in one go is saved in smaller pieces", async () => {
+    failWrite = (rows) => (rows.length > 30 ? { code: "57014", message: "statement timeout" } : null);
+    resolveAudienceMock.mockResolvedValue(people(250));
+    await sendNow();
+    expect(messages().filter((m) => m.status === "sent")).toHaveLength(250);
+  });
+
+  it("refused rows wait 10 minutes from the last saved group, then the rest is sent with the count missing", async () => {
+    failWrite = (rows) => (rows.some((r) => Number(String(r.lead_id).slice(1)) >= 200) ? REFUSED : null);
+    await sendNow();
+    expect(messages()).toHaveLength(200);
+
+    await vi.advanceTimersByTimeAsync(8 * MIN);
+    await timer();
+    expect(sendMock).not.toHaveBeenCalled();
 
     await vi.advanceTimersByTimeAsync(10 * MIN);
     await timer();
@@ -185,5 +224,27 @@ describe("one guard", () => {
     expect(copy.processOneBlast).not.toBe(processOneBlast);
     expect([a.skipped, b.skipped].filter(Boolean)).toHaveLength(1);
     expect(sendMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("an unsubscribe link that cannot be made", () => {
+  it("leaves that row queued, lets the others finish before returning, and sends it once on the next pass", async () => {
+    const { sendQueuedEmailBatch } = await vi.importActual<typeof import("./send")>("./send");
+    sendMock.mockImplementation(sendQueuedEmailBatch);
+    resolveAudienceMock.mockResolvedValue(people(12));
+    tokenMock.mockRejectedValueOnce(new Error("fetch failed"));
+
+    await sendNow();
+    const whenReturned = providerMock.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(MIN);
+    expect(providerMock).toHaveBeenCalledTimes(whenReturned); // nothing still running
+    expect(whenReturned).toBe(11);
+    expect(messages().filter((m) => m.status === "queued")).toHaveLength(1);
+    expect(blast().status).toBe("sending");
+
+    await timer();
+    expect(providerMock).toHaveBeenCalledTimes(12);
+    expect(new Set(providerMock.mock.calls.map((c) => c[0].to[0])).size).toBe(12);
+    expect(blast()).toMatchObject({ status: "sent", recipients_sent: 12, recipients_failed: 0 });
   });
 });
