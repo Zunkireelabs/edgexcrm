@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { requireEmailCampaignsAccess } from "@/lib/email/outbound/api-guard";
 import { apiSuccess, apiNotFound, apiConflict, apiServiceUnavailable } from "@/lib/api/response";
 import { createRequestLogger } from "@/lib/logger";
+import { finalizeEmailBlast } from "@/lib/email/outbound/blast-runner";
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -27,7 +28,7 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
 
   const guard = await requireEmailCampaignsAccess();
   if (!guard.ok) return guard.response;
-  const { db } = guard;
+  const { auth, db } = guard;
   const { id } = await params;
 
   const { data: blast, error: fetchError } = await db.from("email_blasts").select("id, status").eq("id", id).maybeSingle();
@@ -59,6 +60,9 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
     log.error({ err: updateError, blastId: id }, "Failed to mark blast cancelled");
     return apiServiceUnavailable("Failed to cancel campaign");
   }
+
+  // The totals, for a campaign cancelled before its list was finished. The cancel stands even if this fails.
+  await finalizeEmailBlast(auth.tenantId, id).catch((err) => log.error({ err, blastId: id }, "Failed to total the cancelled campaign"));
 
   return apiSuccess(updated);
 }

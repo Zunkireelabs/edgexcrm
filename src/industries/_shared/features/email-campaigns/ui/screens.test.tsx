@@ -142,3 +142,51 @@ describe("after scheduling", () => {
     expect(screen.queryByText("Recipients")).toBeNull();
   });
 });
+
+describe("send to missing people (EDGEX-330)", () => {
+  const detail = (over: Partial<EmailBlastRow>, canSendEmail = true) =>
+    render(<BlastDetail blast={blast(over)} canSendEmail={canSendEmail} onRefresh={vi.fn()} designs timeZone="Asia/Kathmandu" />);
+  const button = () => screen.queryByRole("button", { name: "Send to missing people" });
+
+  it.each([
+    ["sent", 5, true], ["partially_failed", 5, true], ["failed", 5, true], ["failed", 0, false],
+    ["draft", 0, false], ["scheduled", 0, false], ["sending", 5, false], ["cancelled", 5, false],
+  ] as const)("%s with %i on the list: button %s", (status, recipients_total, shown) => {
+    detail({ status, recipients_total });
+    expect(!!button()).toBe(shown);
+  });
+
+  it("is hidden from someone who cannot send", () => {
+    detail({ status: "sent", recipients_total: 5 }, false);
+    expect(button()).toBeNull();
+  });
+
+  const open = async (willGet: number) => {
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => ({
+      ok: true,
+      json: async () => ({
+        data: url.includes("send-missing")
+          ? { willGet, leftOut: { onList: 200, sameSubject: 0, sameSubjectCampaigns: [], noEmail: 0, malformed: 2, suppressed: 0, duplicateEmail: 0, maybeSent: 0 }, cap: { dailyCap: 10000, sentToday: 0, remaining: 10000 } }
+          : [],
+      }),
+    })));
+    detail({ status: "sent", recipients_total: 200 });
+    fireEvent.click(button()!);
+    await screen.findByText("Already on this campaign's list");
+  };
+
+  it("keeps Send off until the number is typed, and shows only the lines above 0", async () => {
+    await open(3709);
+    const send = screen.getByRole("button", { name: "Send" });
+    expect(send).toBeDisabled();
+    expect(screen.queryByText("Unsubscribed")).toBeNull();
+    fireEvent.change(screen.getByLabelText(/Type/), { target: { value: "3709" } });
+    expect(send).toBeEnabled();
+  });
+
+  it("nobody missing: says so and offers no Send", async () => {
+    await open(0);
+    expect(screen.getByText("Everyone who matches is already on the list.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Send" })).toBeNull();
+  });
+});

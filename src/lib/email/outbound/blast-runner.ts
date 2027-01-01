@@ -16,6 +16,7 @@ import { isBulkEmailEnabledForTenant } from "@/lib/email/outbound/flag";
 import { createNotifications, getTenantAdminRecipients, NotificationTypes } from "@/lib/notifications";
 import { EMPTY_TREE, type FilterTree } from "@/lib/filters/types";
 import { logger } from "@/lib/logger";
+import { findMissing, isSameSubjectBuilding, SAME_SUBJECT_BUILDING, leftoverQueued, LEFTOVER, loadRecipientLimit, loadSavedRows, notSaved, type SavedRow } from "@/lib/email/outbound/missing";
 
 // Non-Inngest replacement for the old email-blast-send.ts Inngest function —
 // migrated 2026-09-28 after the Zunkiree Labs Inngest account exceeded its
@@ -73,6 +74,7 @@ const REASONS = {
   stopped: "The server stopped before the list was built.",
   notSaved: "The list could not be saved, so nothing was sent. Please try again.",
   other: "Something went wrong while building the list.",
+  nobodyNew: "Nobody was added: everyone who matches is already on the list or got this subject recently.",
 };
 
 function sleep(ms: number): Promise<void> {
@@ -88,6 +90,7 @@ interface BlastRow {
   status: string;
   recipients_total: number | null;
   started_at: string | null;
+  completed_at: string | null;
   from_name_override: string | null;
 }
 
@@ -179,7 +182,11 @@ export async function finalizeEmailBlast(
 ): Promise<{ finalStatus: string; sent: number; failed: number; cancelled: number; suppressed: number }> {
   const db = await scopedClientForTenant(tenantId);
 
-  const { data: currentBlast } = await db.from("email_blasts").select("status").eq("id", blastId).maybeSingle();
+  const { data: currentBlast, error: statusError } = await db.from("email_blasts").select("status").eq("id", blastId).maybeSingle();
+  // Not knowing is not "not cancelled": writing a status now could undo a cancel.
+  if (statusError) throw new Error(`could not read the campaign status: ${statusError.message}`);
+  // No row: the write below would match nothing and this function would call itself forever.
+  if (!currentBlast) throw new Error("campaign not found");
   const wasCancelled = (currentBlast as unknown as BlastStatusRow | null)?.status === "cancelled";
 
   const { sent, failed, cancelled, suppressed, total } = await computeBlastCounts(tenantId, blastId);
@@ -202,22 +209,29 @@ export async function finalizeEmailBlast(
     finalStatus = "partially_failed";
   }
 
-  await db
+  const update = db
     .from("email_blasts")
     .update({
       status: finalStatus,
+      // Also the total: a second send cancelled while its list was building would otherwise stay at 0.
+      recipients_total: total,
       recipients_sent: sent,
       recipients_failed: failed,
       recipients_suppressed: suppressed,
       completed_at: new Date().toISOString(),
     })
     .eq("id", blastId);
+  if (wasCancelled) await update;
+  else {
+    const { data: written, error } = await update.neq("status", "cancelled").select("id");
+    // Nothing written and no error: a cancel landed after the read. Total it as cancelled instead.
+    if (!error && !(written as unknown[] | null)?.length) return finalizeEmailBlast(tenantId, blastId);
+  }
 
   return { finalStatus, sent, failed, cancelled, suppressed };
 }
 
 const MATERIALIZE_CHUNK_SIZE = 100;
-const DEFAULT_MAX_RECIPIENTS_PER_BLAST = 2000;
 
 interface BlastContentRow {
   subject_template: string;
@@ -225,6 +239,9 @@ interface BlastContentRow {
   from_name_override: string | null;
   audience_filter: FilterTree | null;
   design: TemplateWords | null;
+  /** Set once the campaign has finished before: queued with this set is a second send ("Send to missing people"). */
+  completed_at?: string | null;
+  started_at?: string | null;
 }
 
 /** `error` is for the log; `reason` is the plain sentence shown on the campaign. */
@@ -236,32 +253,46 @@ export type MaterializeAudienceOutcome =
    */
   | { ok: false; error: string; reason: string; interrupted?: boolean; missing?: number; tooMany?: boolean };
 
-interface SavedRow {
-  lead_id: string | null;
-  to_email: string;
-  status: string;
-  created_at: string;
-}
-
-/** The people already on the campaign's list. Throws when it cannot be read. */
-async function loadSavedRows(tenantId: string, blastId: string): Promise<SavedRow[]> {
+/**
+ * A second send never emails a row that was already mid-send before it started: the provider may have it. Rows of this
+ * send are never touched, so running it again is safe. False when it did not land: nothing may be sent or reclaimed.
+ */
+async function retireOldSending(tenantId: string, blastId: string, startedAt: string): Promise<boolean> {
   const db = await scopedClientForTenant(tenantId);
-  return fetchAllRows<SavedRow>((offset, limit) =>
+  const retire = () =>
     db
       .from("email_messages")
-      .select("lead_id, to_email, status, created_at")
+      .update({ status: "failed", error_code: "maybe_sent", error_message: LEFTOVER.maybeSent })
       .eq("source", "blast")
       .eq("source_id", blastId)
-      .order("id", { ascending: true })
-      .range(offset, offset + limit - 1) as unknown as Promise<PageResult<SavedRow>>
-  );
+      .eq("status", "sending");
+  for (const { error } of [await retire().lt("sending_started_at", startedAt), await retire().is("sending_started_at", null)]) {
+    if (error) {
+      logger.error({ tenantId, blastId, err: error }, "[blast-runner] could not set aside old 'sending' rows");
+      return false;
+    }
+  }
+  return true;
 }
 
-/** Who in the audience is not saved yet, by person and by address: nobody gets the same campaign twice. */
-function notSaved(rows: AudienceRow[], saved: SavedRow[]): AudienceRow[] {
-  const leads = new Set(saved.map((r) => r.lead_id));
-  const emails = new Set(saved.map((r) => r.to_email));
-  return rows.filter((r) => !leads.has(r.leadId) && !emails.has(r.email));
+/** Leftover queued rows that must not go out. False when a write did not land. */
+async function cancelLeftovers(tenantId: string, blastId: string, rows: { row: SavedRow; reason: string }[]): Promise<boolean> {
+  const db = await scopedClientForTenant(tenantId);
+  for (const reason of new Set(rows.map((r) => r.reason))) {
+    const ids = rows.filter((r) => r.reason === reason).map((r) => r.row.id);
+    for (let i = 0; i < ids.length; i += MATERIALIZE_CHUNK_SIZE) {
+      const { error } = await db
+        .from("email_messages")
+        .update({ status: "cancelled", error_message: reason })
+        .in("id", ids.slice(i, i + MATERIALIZE_CHUNK_SIZE))
+        .eq("status", "queued");
+      if (error) {
+        logger.error({ tenantId, blastId, err: error }, "[blast-runner] could not cancel leftover rows");
+        return false;
+      }
+    }
+  }
+  return true;
 }
 
 /** Writes the "list is finished" mark (recipients_total > 0). False when it did not land. */
@@ -346,7 +377,7 @@ export async function materializeBlastAudience(
 
   const { data: blastData, error: blastError } = await db
     .from("email_blasts")
-    .select("subject_template, body_template, from_name_override, audience_filter, design")
+    .select("subject_template, body_template, from_name_override, audience_filter, design, started_at, completed_at")
     .eq("id", blastId)
     .maybeSingle();
   if (blastError) throw new Error(`could not read the campaign: ${blastError.message}`);
@@ -377,12 +408,18 @@ export async function materializeBlastAudience(
     return { ok: false, error: "no sendable recipients matched this blast's audience filter", reason: REASONS.noMatch };
   }
 
-  const { data: settingsRow, error: settingsError } = await db.from("tenant_email_settings").select("max_recipients_per_blast").maybeSingle();
-  if (settingsError) throw new Error(`could not read the recipient limit: ${settingsError.message}`);
-  const maxRecipientsPerBlast =
-    (settingsRow as { max_recipients_per_blast?: number } | null)?.max_recipients_per_blast ?? DEFAULT_MAX_RECIPIENTS_PER_BLAST;
+  const maxRecipientsPerBlast = await loadRecipientLimit(tenantId);
   // The limit holds for the whole campaign: on a second pass the filter may match new people.
-  const toSave = { sendable: notSaved(audience.sendable, saved), suppressed: notSaved(audience.suppressed, saved) };
+  // Only a second send leaves out who got the same subject in another campaign; a first send never does.
+  // Before anything is cancelled or saved on a second send: two campaigns must not add the same person at once.
+  if (blast.completed_at && (await isSameSubjectBuilding(tenantId, { id: blastId, subject_template: blast.subject_template }, blast.started_at ?? undefined))) {
+    return { ok: false, interrupted: true, error: SAME_SUBJECT_BUILDING, reason: REASONS.other };
+  }
+
+  const second = blast.completed_at
+    ? await findMissing(tenantId, { id: blastId, subject_template: blast.subject_template }, audience, saved, Date.parse(blast.started_at ?? "") || 0)
+    : null;
+  const toSave = second ?? { sendable: notSaved(audience.sendable, saved), suppressed: notSaved(audience.suppressed, saved) };
   const people = saved.filter((r) => r.status !== "suppressed").length + toSave.sendable.length;
   if (people > maxRecipientsPerBlast) {
     return {
@@ -417,6 +454,7 @@ export async function materializeBlastAudience(
   const write = (chunk: Record<string, unknown>[]) => db.from("email_messages").upsert(chunk, { onConflict: "source_id,lead_id", ignoreDuplicates: true });
 
   const interrupted = (error: string, missing?: number) => ({ ok: false as const, interrupted: true, error, reason: REASONS.other, missing });
+  if (second && !(await cancelLeftovers(tenantId, blastId, second.dropped))) return interrupted("could not cancel leftover rows");
   const { stopped, trouble, leftOut } = await saveRows(newRows, write);
   if (stopped && trouble) return interrupted("the database is not taking the list right now");
   if (stopped) {
@@ -424,15 +462,22 @@ export async function materializeBlastAudience(
     return interrupted("group after group was refused", newRows.length - (now.length - saved.length));
   }
 
-  // A 'failed' row so a left-out person shows on the campaign.
+  // A 'failed' row so a left-out person shows on the campaign; one that cannot even be recorded is counted.
+  let unrecorded = 0;
   for (const row of leftOut) {
     const { error } = await write([{ ...row, body_html: "", status: "failed", error_message: NOT_ADDED }]);
+    if (error) unrecorded++;
     logger.error({ tenantId, blastId, leadId: row.lead_id, err: error }, "[materializeBlastAudience] left a person out of the campaign");
   }
 
   const committed = await loadSavedRows(tenantId, blastId);
   if (committed.length === 0) return { ok: false, error: "no recipient row could be saved", reason: REASONS.other };
-  if (!(await markListFinished(tenantId, blastId, committed))) return interrupted("could not mark the list as finished");
+  const note = unrecorded
+    ? notAddedReason(unrecorded)
+    : second && newRows.length === 0 && second.leftovers.length === 0
+      ? REASONS.nobodyNew
+      : undefined;
+  if (!(await markListFinished(tenantId, blastId, committed, note))) return interrupted("could not mark the list as finished");
 
   const suppressed = committed.filter((r) => r.status === "suppressed").length;
   return { ok: true, sendable: committed.length - suppressed, suppressed };
@@ -440,9 +485,12 @@ export async function materializeBlastAudience(
 
 /** The list cannot finish: it goes out to the people already saved, and the campaign says how many are missing. */
 function closeUnfinishedList(tenantId: string, blastId: string, saved: SavedRow[], missing: number | null): Promise<boolean> {
+  return markListFinished(tenantId, blastId, saved, notAddedReason(missing));
+}
+
+function notAddedReason(missing: number | null): string {
   const count = missing === null ? "Some" : missing.toLocaleString("en-US");
-  const reason = `${count} ${missing === 1 ? "person was" : "people were"} not added to this campaign, because saving the list did not finish.`;
-  return markListFinished(tenantId, blastId, saved, reason);
+  return `${count} ${missing === 1 ? "person was" : "people were"} not added to this campaign, because saving the list did not finish.`;
 }
 
 export interface ProcessOneBlastOutcome {
@@ -549,7 +597,7 @@ async function processOneBlastLocked(tenantId: string, blastId: string, senderId
 
   const { data } = await db
     .from("email_blasts")
-    .select("id, name, scheduled_for, scheduled_by, status, recipients_total, started_at, from_name_override")
+    .select("id, name, scheduled_for, scheduled_by, status, recipients_total, started_at, completed_at, from_name_override")
     .eq("id", blastId)
     .maybeSingle();
   const blast = data as unknown as (Omit<BlastRow, "tenant_id"> & { tenant_id?: string }) | null;
@@ -557,7 +605,12 @@ async function processOneBlastLocked(tenantId: string, blastId: string, senderId
   const sendOptions = { capCaller: "blast" as const, fromName: blast.from_name_override };
 
   if (blast.status === "cancelled") {
-    const strandedIds = await loadStrandedSendingIds(tenantId, blastId);
+    let strandedIds = await loadStrandedSendingIds(tenantId, blastId);
+    // A second send cancelled before it set the old rows aside must not reclaim them here.
+    if (strandedIds.length > 0 && blast.completed_at && blast.started_at) {
+      if (!(await retireOldSending(tenantId, blastId, blast.started_at))) return { blastId, skipped: true, reason: "could not set aside old rows" };
+      strandedIds = await loadStrandedSendingIds(tenantId, blastId);
+    }
     if (strandedIds.length > 0) {
       await sendQueuedEmailBatch(tenantId, strandedIds, sendOptions);
       logger.info({ tenantId, blastId, strandedCount: strandedIds.length }, "[blast-runner] reclaimed row(s) stranded in 'sending' on an already-cancelled blast");
@@ -574,6 +627,10 @@ async function processOneBlastLocked(tenantId: string, blastId: string, senderId
   if (blast.status === "queued" && !((blast.recipients_total ?? 0) > 0)) {
     // The sender is stored on the campaign, so any run (also after a restart) can build its list.
     const sender = blast.scheduled_for ? blast.scheduled_by : (senderId ?? blast.scheduled_by);
+    // First of all, while this run holds the guard and before anything is sent or reclaimed.
+    if (blast.completed_at && blast.started_at && !(await retireOldSending(tenantId, blastId, blast.started_at))) {
+      return { blastId, skipped: true, reason: "could not set aside old rows" };
+    }
     const saved = await loadSavedRows(tenantId, blastId);
     const age = (since: string | null) => Date.now() - (since ? new Date(since).getTime() : 0);
 
@@ -616,7 +673,8 @@ async function processOneBlastLocked(tenantId: string, blastId: string, senderId
     // Race guard: a /cancel call can land while materialize was in flight.
     // /cancel only flips rows already 'queued' at the moment it runs, so rows
     // just written above wouldn't have been touched by it — reclaim them here.
-    const { data: postMaterializeBlast } = await db.from("email_blasts").select("status").eq("id", blastId).maybeSingle();
+    const { data: postMaterializeBlast, error: postMaterializeError } = await db.from("email_blasts").select("status").eq("id", blastId).maybeSingle();
+    if (postMaterializeError) return { blastId, skipped: true, reason: "could not check for a cancel" };
     if ((postMaterializeBlast as { status?: string } | null)?.status === "cancelled") {
       await db.from("email_messages").update({ status: "cancelled" }).eq("source", "blast").eq("source_id", blastId).eq("status", "queued");
       const finalized = await finalizeEmailBlast(tenantId, blastId);
@@ -625,18 +683,33 @@ async function processOneBlastLocked(tenantId: string, blastId: string, senderId
 
     if (!outcome?.ok) {
       const rows = await loadSavedRows(tenantId, blastId);
+      // A second send never ends as 'not sent', people already have this email: when it cannot go on, the list stays
+      // as it is, the campaign says why, and it closes normally below.
+      const secondSendStops = !!blast.completed_at && rows.length > 0 && !!outcome && !outcome.interrupted;
       // Nothing saved, or over the limit (a campaign is rejected, never cut): it ends as not sent.
-      if (outcome && !outcome.interrupted && (rows.length === 0 || outcome.tooMany)) {
+      if (!secondSendStops && outcome && !outcome.interrupted && (rows.length === 0 || outcome.tooMany)) {
         await failBeforeSending(tenantId, blast, outcome.reason);
         logger.error({ tenantId, blastId, error: outcome.error }, "[blast-runner] failed to materialize audience — blast marked failed");
         return { blastId, failed: true, reason: outcome.error };
       }
       // A part list goes out only 10 minutes after the last saved group, and never while the database is the problem
       // (that keeps trying on later passes).
-      const lastSaved = rows.reduce((latest, r) => Math.max(latest, Date.parse(r.created_at)), 0);
+      // On a second send the saved rows are old, so its own start counts too.
+      const lastSaved = rows.reduce((latest, r) => Math.max(latest, Date.parse(r.created_at)), Date.parse(blast.started_at ?? "") || 0);
       const databaseTrouble = !!outcome?.interrupted && outcome.missing === undefined;
       const close = rows.length > 0 && !databaseTrouble && Date.now() - lastSaved >= LIST_DEADLINE_MS;
-      if (!close || !(await closeUnfinishedList(tenantId, blastId, rows, outcome?.missing ?? null))) {
+      // Leftover rows that could not be checked against the audience (no check ran) do not go out.
+      const unchecked =
+        blast.completed_at && (secondSendStops || (close && !outcome))
+          ? leftoverQueued(rows, Date.parse(blast.started_at ?? "") || 0).map((row) => ({ row, reason: LEFTOVER.notChecked }))
+          : [];
+      const closed =
+        (secondSendStops || close) &&
+        (await cancelLeftovers(tenantId, blastId, unchecked)) &&
+        (secondSendStops
+          ? await markListFinished(tenantId, blastId, rows, outcome!.reason)
+          : await closeUnfinishedList(tenantId, blastId, rows, outcome?.missing ?? null));
+      if (!closed) {
         logger.error({ tenantId, blastId, error: outcome?.error }, "[blast-runner] list not finished — the next pass continues it");
         return { blastId, skipped: true, reason: outcome?.error ?? "no sender to finish the list" };
       }
