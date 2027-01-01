@@ -142,7 +142,7 @@ async function addGroup(db: ScopedClient, tenantId: string, run: Import): Promis
   const leads = [];
   for (const row of todo) {
     const destinations = row.mapped.destination ? await canonicalizeDestinationsForTenant(db.raw(), tenantId, [row.mapped.destination]) : [];
-    leads.push(buildLead(run.kind, run.choices, row.id, row.mapped, destinations));
+    leads.push(buildLead(run, row.id, row.mapped, destinations));
   }
   if (leads.length) {
     const group = check(await db.from("leads").insert(leads));

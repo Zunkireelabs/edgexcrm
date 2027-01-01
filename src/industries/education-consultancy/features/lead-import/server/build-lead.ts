@@ -3,7 +3,8 @@ import { normalizeLegacySource } from "@/lib/leads/source-mapping";
 import type { ImportValues } from "../lib/fields";
 import type { ImportChoices } from "./choices";
 
-export function buildLead(kind: "lead" | "contact", choices: ImportChoices, rowId: string, values: ImportValues, destinations: string[]) {
+export function buildLead(run: { id: string; kind: "lead" | "contact"; choices: ImportChoices }, rowId: string, values: ImportValues, destinations: string[]) {
+  const { kind, choices } = run;
   const source = normalizeLegacySource({ intakeSource: choices.source, intakeMedium: "import" });
   return {
     id: rowId,
@@ -23,7 +24,8 @@ export function buildLead(kind: "lead" | "contact", choices: ImportChoices, rowI
     city: values.city ?? null,
     country: values.country ?? null,
     destinations,
-    custom_fields: {},
+    // The mark other imports use: Pulse counts these as imported, not as new enquiries.
+    custom_fields: { import_batch: run.id },
     file_urls: {},
     tags: kind === "contact" ? ["other"] : ["student"],
     intake_source: source.intake_source,

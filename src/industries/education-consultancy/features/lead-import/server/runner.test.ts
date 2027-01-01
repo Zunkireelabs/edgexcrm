@@ -93,7 +93,7 @@ describe("importing", () => {
   it("adds people as complete as Add lead does, and writes nothing else", async () => {
     h.tables.lead_import_rows = [person("a", { mapped: { first_name: "Asha", notes: "met at a fair" } }), person("b")];
     await run();
-    expect(h.tables.leads[0]).toMatchObject({ id: "a", is_final: true, list_id: "list-1", stage_id: "s", branch_id: "b", tags: ["student"], intake_source: "Event" });
+    expect(h.tables.leads[0]).toMatchObject({ id: "a", is_final: true, list_id: "list-1", stage_id: "s", branch_id: "b", tags: ["student"], intake_source: "Event", custom_fields: { import_batch: "imp" } });
     expect(rowsBy("outcome")).toEqual({ a: "added", b: "added" });
     expect(rowsBy("lead_stamp")).toEqual({ a: STAMP, b: STAMP });
     expect(imp()).toMatchObject({ status: "completed", added_count: 2 });
