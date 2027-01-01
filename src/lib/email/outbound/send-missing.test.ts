@@ -418,6 +418,11 @@ describe("a cancel is never undone", () => {
     expect(blast().status).toBe("cancelled");
   });
 
+  it("no campaign row: finalize throws instead of calling itself forever", async () => {
+    tables.email_blasts = [];
+    await expect(finalizeEmailBlast("t", "b1")).rejects.toThrow("campaign not found");
+  });
+
   it("a cancel between the read and the write stays", async () => {
     blast().status = "sending";
     beforeStatusWrite = () => (blast().status = "cancelled");

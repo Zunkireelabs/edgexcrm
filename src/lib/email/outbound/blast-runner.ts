@@ -185,6 +185,8 @@ export async function finalizeEmailBlast(
   const { data: currentBlast, error: statusError } = await db.from("email_blasts").select("status").eq("id", blastId).maybeSingle();
   // Not knowing is not "not cancelled": writing a status now could undo a cancel.
   if (statusError) throw new Error(`could not read the campaign status: ${statusError.message}`);
+  // No row: the write below would match nothing and this function would call itself forever.
+  if (!currentBlast) throw new Error("campaign not found");
   const wasCancelled = (currentBlast as unknown as BlastStatusRow | null)?.status === "cancelled";
 
   const { sent, failed, cancelled, suppressed, total } = await computeBlastCounts(tenantId, blastId);
