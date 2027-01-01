@@ -46,6 +46,7 @@ const EXEMPT_SITES: Record<string, "rpc-only" | "auth-only"> = {
   "src/app/(main)/api/v1/outreach/bulk-enroll/preview/route.ts": "rpc-only", // same planBulkEnroll() call site, preview only
   "src/app/(main)/api/v1/email-blasts/[id]/audience-count/route.ts": "rpc-only", // resolveAudience() -> visibleLeadsBase() call site
   "src/app/(main)/api/v1/email-blasts/[id]/audience-preview/route.ts": "rpc-only", // resolveAudience() -> visibleLeadsBase() call site
+  "src/app/(main)/api/v1/email-blasts/[id]/send-missing/route.ts": "rpc-only", // resolveAudience() -> visibleLeadsBase() call site
   // email-blasts/[id]/send/route.ts REMOVED from this list: it no longer calls
   // resolveAudience() (or createClient() at all) — that moved into the
   // background worker's materializeBlastAudience (blast-runner.ts), which
