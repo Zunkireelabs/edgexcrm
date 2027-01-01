@@ -77,7 +77,9 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
   // the time after() fires, the row is guaranteed to already be 'queued'.
   const { data: updated, error: updateError } = await db
     .from("email_blasts")
-    .update({ status: "queued", started_at: new Date().toISOString(), scheduled_for: null })
+    // scheduled_by is the sender, so the timer can finish the list after a break. scheduled_for stays null: that
+    // alone marks a campaign as scheduled.
+    .update({ status: "queued", started_at: new Date().toISOString(), scheduled_for: null, scheduled_by: auth.userId, failure_reason: null })
     .eq("id", id)
     .eq("status", "draft")
     .select("*")

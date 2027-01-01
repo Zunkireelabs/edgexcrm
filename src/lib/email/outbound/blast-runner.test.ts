@@ -287,17 +287,21 @@ describe("materializeBlastAudience", () => {
     expect(result).toEqual({ ok: false, error: expect.stringContaining("exceeds the 1-recipient cap"), reason: expect.any(String) });
   });
 
-  it("a chunk failing AFTER earlier chunks already committed does NOT discard those rows or report total failure", async () => {
+  it("writes that stop working after the first group leave the list unfinished, to be continued", async () => {
+    vi.useFakeTimers();
     const fake = fakeMaterializeDb({ failPermanentlyAfterRows: 100 });
     scopedClientForTenantMock.mockResolvedValue(fake.db);
-    const sendable = Array.from({ length: 250 }, (_, i) => audienceRow(`lead-${i}`, `lead${i}@example.com`));
-    resolveAudienceMock.mockResolvedValue({ ok: true, audience: { matched: 250, sendable, suppressed: [], excluded: { noEmail: 0, malformed: 0, suppressed: 0, duplicateEmail: 0 } } });
+    const sendable = Array.from({ length: 450 }, (_, i) => audienceRow(`lead-${i}`, `lead${i}@example.com`));
+    resolveAudienceMock.mockResolvedValue({ ok: true, audience: { matched: 450, sendable, suppressed: [], excluded: { noEmail: 0, malformed: 0, suppressed: 0, duplicateEmail: 0 } } });
     const { materializeBlastAudience } = await import("./blast-runner");
 
-    const result = await materializeBlastAudience("tenant-1", "blast-1", "user-1");
+    const run = materializeBlastAudience("tenant-1", "blast-1", "user-1");
+    await vi.runAllTimersAsync();
 
+    expect(await run).toMatchObject({ ok: false, interrupted: true });
     expect(fake.messages.size).toBe(100);
-    expect(result).toEqual({ ok: true, sendable: 100, suppressed: 0 });
+    expect(fake.blastUpdates).toEqual([]); // not marked finished
+    vi.useRealTimers();
   });
 
   it("refuses a sender with a restricted (own/branch) lead-visibility scope", async () => {

@@ -25,6 +25,7 @@ import { logger } from "@/lib/logger";
 const RECLAIM_THRESHOLD_MS = 15 * 60 * 1000; // §5.2
 const MAX_RECLAIM_ATTEMPTS = 3;
 const SEND_CONCURRENCY = 5;
+const SENT_WRITE_ATTEMPTS = 3;
 // A rate_limit_exceeded response is transient by definition (Resend saying
 // "not now", not "this address is bad") — retry it a few times with backoff
 // before giving up, instead of marking a perfectly good recipient permanently
@@ -233,6 +234,26 @@ export async function sendQueuedEmailBatch(
 
   let sent = 0;
 
+  // The provider already has the email, so this write is retried and its failure never turns the row into 'failed'.
+  // A row left 'sending' is reclaimed later, and the idempotency key stops a second delivery.
+  const markSent = async (id: string, providerMessageId: string | null) => {
+    let lastError: unknown;
+    for (let attempt = 0; attempt < SENT_WRITE_ATTEMPTS; attempt++) {
+      if (attempt) await new Promise((resolve) => setTimeout(resolve, RATE_LIMIT_RETRY_BASE_MS * attempt));
+      try {
+        const { error: writeError } = await db
+          .from("email_messages")
+          .update({ status: "sent", provider_message_id: providerMessageId, sent_at: new Date().toISOString() })
+          .eq("id", id);
+        if (!writeError) return;
+        lastError = writeError;
+      } catch (err) {
+        lastError = err;
+      }
+    }
+    logger.error({ tenantId, messageId: id, providerMessageId, err: lastError }, "sendQueuedEmailBatch: sent, but could not record it");
+  };
+
   // TEMPORARY REVERT (2026-09-24) — the bulk-mint path (ensureUnsubscribeTokens,
   // called once per batch up front) was shipped in PR #567 to fix real
   // connection-pool contention, but every blast on staging afterward got
@@ -288,10 +309,7 @@ export async function sendQueuedEmailBatch(
         const { data } = sendStubEmail({ to: guarded.to, from: sender.from, subject: guarded.subject, html: bodyWithFooter });
         sent += 1;
         noteSent(msg, data.id);
-        await db
-          .from("email_messages")
-          .update({ status: "sent", provider_message_id: data.id, sent_at: new Date().toISOString() })
-          .eq("id", msg.id);
+        await markSent(msg.id, data.id);
         return;
       }
 
@@ -300,14 +318,27 @@ export async function sendQueuedEmailBatch(
       let rateLimitRetries = 0;
       for (;;) {
         await acquireResendRateLimitSlot();
-        const { data, error: sendError } = await resend!.emails.send({
-          from: sender.from,
-          ...(replyTo ? { replyTo } : {}),
-          to: guarded.to,
-          subject: guarded.subject,
-          html: bodyWithFooter,
-          headers,
-        });
+        const { data, error: sendError } = await resend!.emails.send(
+          {
+            from: sender.from,
+            ...(replyTo ? { replyTo } : {}),
+            to: guarded.to,
+            subject: guarded.subject,
+            html: bodyWithFooter,
+            headers,
+          },
+          // Campaigns only: a retried row is delivered once.
+          ...(isCampaign ? [{ idempotencyKey: msg.id }] : [])
+        );
+
+        // The key was already accepted with other content (a new reply address on a retry): the email went out.
+        if (isCampaign && sendError?.name === "invalid_idempotent_request") {
+          sent += 1;
+          await markSent(msg.id, null);
+          return;
+        }
+        // The first request with this key is still running: leave the row 'sending' for a later pass.
+        if (isCampaign && sendError?.name === "concurrent_idempotent_requests") return;
 
         if (sendError) {
           // A 429 is Resend saying "not now", not "this address is bad" — a
@@ -329,10 +360,7 @@ export async function sendQueuedEmailBatch(
 
         sent += 1;
         noteSent(msg, data?.id ?? null);
-        await db
-          .from("email_messages")
-          .update({ status: "sent", provider_message_id: data?.id ?? null, sent_at: new Date().toISOString() })
-          .eq("id", msg.id);
+        await markSent(msg.id, data?.id ?? null);
         return;
       }
     } catch (err) {
