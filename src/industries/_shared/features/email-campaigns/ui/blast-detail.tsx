@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { SendMissingDialog } from "./send-missing-dialog";
 import { BlastContentPreviewDialog } from "./blast-content-preview-dialog";
 import { emailBlastGet, emailBlastSend, EmailBlastApiError } from "../lib/api-client";
 import type { EmailBlastAudienceCountResponse, EmailBlastRecipientRow, EmailBlastRow, EmailBlastStatus } from "../lib/types";
@@ -66,6 +67,7 @@ const RECIPIENT_STATUS_TONE: Record<string, StatusDotTone> = {
 export function BlastDetail({ blast, canSendEmail, onRefresh, designs, timeZone }: BlastDetailProps) {
   const [cancelling, setCancelling] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [missingOpen, setMissingOpen] = useState(false);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const [recipients, setRecipients] = useState<EmailBlastRecipientRow[]>([]);
@@ -194,12 +196,19 @@ export function BlastDetail({ blast, canSendEmail, onRefresh, designs, timeZone 
             <p className="mt-1 text-xs text-muted-foreground">Design: {DESIGNS.find((d) => d.id === blast.design?.design)?.name ?? "Own HTML"}</p>
           )}
         </div>
+        {canSendEmail && (blast.status === "sent" || blast.status === "partially_failed" || (blast.status === "failed" && !notSent)) && (
+          <Button variant="outline" onClick={() => setMissingOpen(true)}>
+            Send to missing people
+          </Button>
+        )}
         {canSendEmail && CANCELLABLE_STATUSES.has(blast.status) && (
           <Button variant="destructive" onClick={handleCancel} disabled={cancelling}>
             {cancelling ? "Cancelling…" : "Cancel campaign"}
           </Button>
         )}
       </div>
+
+      {missingOpen && <SendMissingDialog blastId={blast.id} onClose={() => setMissingOpen(false)} onSent={onRefresh} />}
 
       <BlastContentPreviewDialog open={previewOpen} onOpenChange={setPreviewOpen} blastId={blast.id} pending={scheduled || notSent} />
 
