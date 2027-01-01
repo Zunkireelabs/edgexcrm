@@ -93,7 +93,9 @@ AS $$
 DECLARE
   result public.lead_imports;
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM lead_imports WHERE id = p_import AND tenant_id = p_tenant) THEN
+  -- The lock makes this wait for rows still being saved (their foreign key holds the parent row).
+  PERFORM 1 FROM lead_imports WHERE id = p_import AND tenant_id = p_tenant FOR UPDATE;
+  IF NOT FOUND THEN
     RAISE EXCEPTION 'import not found';
   END IF;
 
@@ -107,7 +109,9 @@ BEGIN
            NULLIF(right(regexp_replace(coalesce(l.phone, ''), '\D', '', 'g'), 10), '') AS phone_key,
            btrim(regexp_replace(lower(concat_ws(' ', l.first_name, l.last_name)), '\s+', ' ', 'g')) AS name_key
       FROM leads l
-     WHERE l.tenant_id = p_tenant AND l.deleted_at IS NULL AND l.is_final;
+     WHERE l.tenant_id = p_tenant AND l.deleted_at IS NULL AND l.is_final
+       -- not the people this import has already added (a lead's id is its row's id)
+       AND NOT EXISTS (SELECT 1 FROM lead_import_rows mine WHERE mine.id = l.id AND mine.import_id = p_import);
   ANALYZE _import_people;
 
   -- Already in EdgeX. Two joins instead of one OR, so each can be hashed.

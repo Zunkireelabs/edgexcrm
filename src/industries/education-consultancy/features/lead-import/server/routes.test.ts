@@ -10,7 +10,7 @@ const h = vi.hoisted(() => ({
 
 function chain(result: unknown) {
   const q: Record<string, unknown> = { then: (ok: (v: unknown) => unknown) => Promise.resolve(result).then(ok) };
-  for (const m of ["eq", "not", "in", "order", "range"]) q[m] = () => q;
+  for (const m of ["eq", "not", "in", "order", "range", "select"]) q[m] = () => q;
   q.maybeSingle = async () => ({ data: { id: "x", status: h.status } });
   q.single = async () => ({ data: { id: "new-import" }, error: null });
   return q;
@@ -23,7 +23,7 @@ vi.mock("@/lib/api/auth", () => ({
 vi.mock("@/lib/supabase/queries", () => ({ getTeamMembers: async () => [] }));
 vi.mock("@/lib/supabase/scoped", () => ({
   scopedClient: async () => ({
-    from: () => ({ select: () => chain({ data: [], count: h.saved, error: null }), insert: () => ({ select: () => chain(null) }), upsert: h.upsert }),
+    from: () => ({ select: () => chain({ data: [], count: h.saved, error: null }), insert: () => ({ select: () => chain(null) }), upsert: h.upsert, update: () => chain({ data: [{ id: "x" }], error: null }) }),
     raw: () => ({ rpc: h.rpc }),
   }),
 }));

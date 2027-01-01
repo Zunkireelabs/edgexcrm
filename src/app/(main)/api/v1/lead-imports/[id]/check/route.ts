@@ -12,16 +12,36 @@ export async function POST(_request: NextRequest, { params }: { params: Promise<
   const { id } = await params;
   if (isUUID()(id)) return apiNotFound("Import");
 
-  const { data } = await db.from("lead_imports").select("status").eq("id", id).maybeSingle();
+  const log = createRequestLogger({ requestId: crypto.randomUUID(), method: "POST", path: "/api/v1/lead-imports/[id]/check" });
+  const failed = apiServiceUnavailable("Couldn't check the people. Try again.");
+
+  const { data, error: readError } = await db.from("lead_imports").select("status").eq("id", id).maybeSingle();
+  if (readError) {
+    log.error({ err: readError, importId: id }, "Failed to read the import");
+    return failed;
+  }
   const status = (data as unknown as { status: string } | null)?.status;
   if (!status) return apiNotFound("Import");
-  if (status !== "draft" && status !== "ready") return apiConflict("This import has already started.");
+
+  // Only one check at a time, and no rows arrive while it runs (the rows route takes drafts only).
+  const { data: locked, error: lockError } = await db
+    .from("lead_imports")
+    .update({ status: "checking" })
+    .eq("id", id)
+    .in("status", ["draft", "ready"])
+    .select("id");
+  if (lockError) {
+    log.error({ err: lockError, importId: id }, "Failed to lock the import");
+    return failed;
+  }
+  if (!locked?.length) return apiConflict(status === "checking" ? "The check is already running." : "This import has already started.");
 
   // scopedClient.rpc sets p_tenant_id only; this function's parameter is p_tenant.
   const { data: checked, error } = await db.raw().rpc("check_lead_import", { p_tenant: guard.auth.tenantId, p_import: id });
   if (error) {
-    createRequestLogger({ requestId: crypto.randomUUID(), method: "POST", path: "/api/v1/lead-imports/[id]/check" }).error({ err: error, importId: id }, "Import check failed");
-    return apiServiceUnavailable("Couldn't check the people. Try again.");
+    log.error({ err: error, importId: id }, "Import check failed");
+    await db.from("lead_imports").update({ status: "draft" }).eq("id", id).eq("status", "checking");
+    return failed;
   }
   return apiSuccess(checked);
 }

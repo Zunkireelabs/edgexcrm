@@ -21,7 +21,8 @@ async function load(id: string) {
   const guard = await requireImportAccess();
   if (!guard.ok) return { response: guard.response };
   if (isUUID()(id)) return { response: apiNotFound("Import") };
-  const { data } = await guard.db.from("lead_imports").select("id, status").eq("id", id).maybeSingle();
+  const { data, error } = await guard.db.from("lead_imports").select("id, status").eq("id", id).maybeSingle();
+  if (error) return { response: apiServiceUnavailable("Couldn't load the import. Try again.") };
   const row = data as unknown as { id: string; status: string } | null;
   if (!row) return { response: apiNotFound("Import") };
   return { ...guard, status: row.status };
@@ -44,11 +45,15 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
   if (!rows.length || rows.length > MAX_CHUNK || !rows.every(valid)) return apiValidationError({ rows: [`send 1 to ${MAX_CHUNK} rows`] });
 
   // Rows of this chunk that are already saved do not count twice.
-  const { count } = await found.db
+  const { count, error: countError } = await found.db
     .from("lead_import_rows")
     .select("id", { count: "exact", head: true })
     .eq("import_id", id)
     .not("row_number", "in", `(${rows.map((r) => r.row_number as number).join(",")})`);
+  if (countError) {
+    log("POST").error({ err: countError, importId: id }, "Failed to count import rows");
+    return apiServiceUnavailable("Couldn't save the rows. Try again.");
+  }
   if ((count ?? 0) + rows.length > MAX_IMPORT_ROWS) {
     return apiValidationError({ rows: [`an import can hold ${MAX_IMPORT_ROWS} rows at most`] });
   }
@@ -103,11 +108,15 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
   const ids = rows.map((r) => r.matched_lead_id).filter(Boolean) as string[];
   const people = new Map<string, Record<string, unknown>>();
   if (ids.length) {
-    const [{ data: leads }, { data: lists }, members] = await Promise.all([
+    const [{ data: leads, error: leadsError }, { data: lists, error: listsError }, members] = await Promise.all([
       found.db.from("leads").select("id, first_name, last_name, assigned_to, list_id, tags").in("id", ids),
       found.db.from("lead_lists").select("id, name"),
       getTeamMembers(found.auth.tenantId),
     ]);
+    if (leadsError || listsError) {
+      log("GET").error({ err: leadsError ?? listsError, importId: id }, "Failed to read the matched people");
+      return apiServiceUnavailable("Couldn't load the rows. Try again.");
+    }
     const stage = new Map(((lists ?? []) as unknown as { id: string; name: string }[]).map((l) => [l.id, l.name]));
     const name = new Map(members.map((m) => [m.user_id, m.name]));
     for (const l of (leads ?? []) as unknown as { id: string; first_name: string | null; last_name: string | null; assigned_to: string | null; list_id: string | null; tags: string[] | null }[]) {

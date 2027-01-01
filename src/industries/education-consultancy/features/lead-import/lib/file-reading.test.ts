@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readSheet } from "read-excel-file/universal";
 import { zipSync, strToU8 } from "fflate";
 import { parseCsv } from "./csv";
-import { toTable } from "./sheet";
+import { csvTable, toTable, wholeNumber } from "./sheet";
 import { guessColumns, hasNeededColumns } from "./columns";
 import { MAX_IMPORT_ROWS } from "./fields";
 
@@ -21,12 +21,16 @@ describe("parseCsv", () => {
 
 describe("toTable", () => {
   it("drops empty rows, keeps the spreadsheet's row numbers and leading zeros", () => {
-    const t = toTable([["Name", "Phone", ""], [], ["Asha", "0984", ""], ["", "", ""], ["Bina", "9.800000001E9", ""]]);
+    const t = toTable([["Name", "Phone", ""], [], ["Asha", "0984", ""], ["", "", ""], ["Bina", "9.81E+09", ""]]);
     expect(t.headers).toEqual(["Name", "Phone"]);
     expect(t.rows).toEqual([
       { rowNumber: 3, cells: ["Asha", "0984"] },
-      { rowNumber: 5, cells: ["Bina", "9800000001"] },
+      { rowNumber: 5, cells: ["Bina", "9.81E+09"] },
     ]);
+  });
+  it("refuses a CSV whose letters did not survive", () => {
+    expect(() => csvTable("Name\nJos\uFFFD")).toThrow("CSV UTF-8");
+    expect(csvTable("Name\nJosé").rows[0].cells).toEqual(["José"]);
   });
   it("refuses an empty file and too many rows", () => {
     expect(() => toTable([])).toThrow("empty");
@@ -50,7 +54,8 @@ describe("reading .xlsx", () => {
   });
 
   it("keeps numbers as written", async () => {
-    const rows = await readSheet(new Blob([book as BlobPart]), { parseNumber: (s: string) => s });
+    expect(["9.800000001E9", "9.779800000002123456E18", "0980"].map(wholeNumber)).toEqual(["9800000001", "9.779800000002123456E18", "0980"]);
+    const rows = await readSheet(new Blob([book as BlobPart]), { parseNumber: wholeNumber });
     expect(toTable(rows).rows.map((r) => r.cells)).toEqual([["Asha", "0980000001"], ["Bina", "9779800000002123456"]]);
   });
 });

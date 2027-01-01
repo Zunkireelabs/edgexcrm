@@ -1,3 +1,4 @@
+import { parseCsv } from "./csv";
 import { MAX_IMPORT_ROWS } from "./fields";
 
 export interface FileTable {
@@ -10,12 +11,24 @@ export interface FileTable {
 
 export class ImportFileError extends Error {}
 
+export function csvTable(content: string): FileTable {
+  // The replacement character means the file was not UTF-8 and letters are already lost.
+  if (content.includes("\uFFFD")) {
+    throw new ImportFileError('Some letters in this file cannot be read. Save it as "CSV UTF-8" or .xlsx and try again.');
+  }
+  return toTable(parseCsv(content));
+}
+
 function text(cell: unknown): string {
   if (cell === null || cell === undefined) return "";
   if (cell instanceof Date) return cell.toISOString().slice(0, 10);
-  const s = String(cell).trim();
-  // Excel stores a long number such as a phone as 9.8E+9.
-  return /^\d+(\.\d+)?e\+?\d+$/i.test(s) ? Number(s).toFixed(0) : s;
+  // A shortened number typed or saved as text ("9.81E+09") is left as it is: the server says so.
+  return String(cell).trim();
+}
+
+/** For numeric cells of an .xlsx only: the file holds the full number, written as 9.8E9. Never rounds digits away. */
+export function wholeNumber(s: string): string {
+  return /e/i.test(s) && Number.isSafeInteger(Number(s)) ? Number(s).toFixed(0) : s;
 }
 
 /** First row = column names; empty rows are dropped. */

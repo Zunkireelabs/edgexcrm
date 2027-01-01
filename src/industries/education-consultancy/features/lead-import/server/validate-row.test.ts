@@ -17,6 +17,22 @@ describe("checkRow", () => {
     expect(checkRow({ first_name: "A", phone: "00977 9800000001" }).mapped.phone).toBe("+977-9800000001");
   });
 
+  it("reads a code written without a plus, and drops the leading 0", () => {
+    const phone = (values: Record<string, string>) => checkRow({ first_name: "A", ...values }).mapped.phone;
+    expect(phone({ phone: "9779800000001" })).toBe("+977-9800000001");
+    expect(phone({ phone: "977-9800000001" })).toBe("+977-9800000001");
+    expect(phone({ phone: "09800000001" })).toBe("+977-9800000001");
+    expect(phone({ phone: "07400123456", country: "United Kingdom" })).toBe("+44-7400123456");
+    expect(phone({ phone: "447400123456", country: "United Kingdom" })).toBe("+44-7400123456");
+    expect(phone({ phone: "+44 (0)7400 123456" })).toBe("+44-7400123456");
+  });
+
+  it("does not guess a number Excel shortened", () => {
+    for (const shortened of ["9.7798E+12", "9.81E+09"]) {
+      expect(checkRow({ first_name: "A", phone: shortened }).problem).toMatch("Excel shortened");
+    }
+  });
+
   it.each([
     [{ email: "a@example.com" }, "No name"],
     [{ first_name: "A" }, "No phone and no email"],

@@ -1,7 +1,6 @@
 // Browser only. Reads the chosen file into a table; nothing is uploaded here.
-import { parseCsv } from "./csv";
 import { MAX_FILE_BYTES } from "./fields";
-import { ImportFileError, toTable, type FileTable } from "./sheet";
+import { csvTable, ImportFileError, toTable, type FileTable } from "./sheet";
 
 const READ_TIMEOUT_MS = 30_000;
 const UNREADABLE = "This file could not be read. Save it again as .xlsx or .csv and try once more.";
@@ -34,7 +33,7 @@ function readXlsx(file: Blob): Promise<FileTable> {
 export async function readImportFile(file: File): Promise<FileTable> {
   if (file.size > MAX_FILE_BYTES) throw new ImportFileError("This file is larger than 10 MB. Split it into smaller files.");
   const name = file.name.toLowerCase();
-  if (name.endsWith(".csv")) return toTable(parseCsv(await file.text()));
+  if (name.endsWith(".csv")) return csvTable(await file.text());
   if (name.endsWith(".xlsx")) return readXlsx(file);
   throw new ImportFileError("Choose a .xlsx or .csv file.");
 }

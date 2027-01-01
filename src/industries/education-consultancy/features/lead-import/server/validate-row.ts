@@ -22,18 +22,30 @@ function dialCodeOf(country: string): string | null {
   return COUNTRY_CODES.find((c) => plain(c.label) === plain(country) || plain(c.value) === plain(country))?.dialCode ?? null;
 }
 
-/** The stored form "+977-98…", or the reason it is not a phone number. A number without a code uses the row's country. */
+/** "+977-98…" when the digits after "+" make a real number, else null. */
+function asPhone(withCode: string): string | null {
+  const phone = normalizePhoneForStorage(withCode)?.replace(/^(\+(?!39)\d+-)0+/, "$1"); // Italy keeps its 0
+  return phone && isValidPhoneForCountry(phone) ? phone : null;
+}
+
+/** The stored form, or the reason it is not a phone number. A number without "+" uses the row's country, else Nepal. */
 function readPhone(raw: string, country: string | undefined): { phone: string } | { problem: string } {
   const bad = { problem: "Phone number is not valid" };
-  if (!/^[+\d\s().-]+$/.test(raw)) return bad;
-  let digits = raw.replace(/[\s().-]/g, "").replace(/^00/, "+");
-  if (!digits.startsWith("+")) {
-    const code = country ? dialCodeOf(country) : DEFAULT_DIAL_CODE;
-    if (!code) return { problem: "EdgeX does not know this country, so the phone code is unclear" };
-    digits = `${code}-${digits}`;
+  if (/^\d+(\.\d+)?e\+?\d+$/i.test(raw)) {
+    return { problem: "Excel shortened this number. Format the column as text and save again" };
   }
-  const phone = normalizePhoneForStorage(digits);
-  return phone && isValidPhoneForCountry(phone) ? { phone } : bad;
+  if (!/^[+\d\s().-]+$/.test(raw)) return bad;
+  const digits = raw.replace(/[\s().-]/g, "").replace(/^00/, "+");
+  if (digits.startsWith("+")) {
+    const phone = asPhone(digits);
+    return phone ? { phone } : bad;
+  }
+  const code = country ? dialCodeOf(country) : DEFAULT_DIAL_CODE;
+  if (!code) return { problem: "EdgeX does not know this country, so the phone code is unclear" };
+  // First as a local number (without its leading 0), then as a number that already carries the code ("977980…").
+  const local = digits.replace(/^0+/, "");
+  const phone = asPhone(`${code}-${local}`) ?? (local.startsWith(code.slice(1)) ? asPhone(`${code}-${local.slice(code.length - 1)}`) : null);
+  return phone ? { phone } : bad;
 }
 
 export function checkRow(input: Record<string, unknown>): CheckedRow {
