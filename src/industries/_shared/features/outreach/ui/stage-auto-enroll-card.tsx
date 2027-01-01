@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { OutreachChannel } from "../lib/channel";
 
-// "Auto-enroll by stage" — the sequence's stage rule (migration 277). Ticked: leads who ENTER one of the chosen stages start
+// "Add automatically by stage" — the sequence's stage rule (migration 277). Ticked: leads who ENTER one of the chosen stages start
 // this sequence on their own. The card is controlled by the editor dialog, which saves it (PUT /sequences/[id]/stage-triggers)
 // right after the sequence itself. It hides itself on accounts without stages, so industries that don't use them never see it.
 
@@ -141,10 +141,10 @@ export function StageAutoEnrollCard({ value, onChange, channel, sequenceId, auto
         />
         <div className="space-y-0.5">
           <Label htmlFor="seq-stage-auto-enroll" className="text-sm font-normal cursor-pointer">
-            Auto-enroll by stage
+            Add automatically by stage
           </Label>
           <p className="text-xs text-muted-foreground">
-            Leads who enter a stage you choose start this {unit} sequence automatically. If a lead is already in a sequence someone
+            Leads who enter a stage you choose start this {unit} plan automatically. If a lead is already in a plan someone
             added by hand, this one starts after it ends.
           </p>
         </div>
@@ -190,8 +190,8 @@ export function StageAutoEnrollCard({ value, onChange, channel, sequenceId, auto
             <div role="alert" className="rounded-md border border-amber-300 bg-amber-50 p-2.5 text-xs text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-200">
               {taken.map((t) => (
                 <p key={`${t.listId}-${t.sequenceId}`}>
-                  <strong>{t.listName}</strong> already auto-enrolls leads into the {unit} sequence <strong>“{t.sequenceName}”</strong>. Saving
-                  switches it to this sequence. Leads already running “{t.sequenceName}” keep going.
+                  <strong>{t.listName}</strong> already adds leads automatically to the {unit} plan <strong>“{t.sequenceName}”</strong>. Saving
+                  switches it to this plan. Leads already running “{t.sequenceName}” keep going.
                 </p>
               ))}
             </div>
@@ -203,18 +203,18 @@ export function StageAutoEnrollCard({ value, onChange, channel, sequenceId, auto
                 <Checkbox id="seq-stage-enroll-existing" checked={value.enrollExisting} onCheckedChange={(c) => set({ enrollExisting: c === true })} />
                 <div className="space-y-0.5">
                   <Label htmlFor="seq-stage-enroll-existing" className="text-sm font-normal cursor-pointer">
-                    Also enroll the {existingCount.toLocaleString()} {existingCount === 1 ? "lead" : "leads"} already in {value.listIds.length === 1 ? "this stage" : "these stages"}
+                    Also add the {existingCount.toLocaleString()} {existingCount === 1 ? "lead" : "leads"} already in {value.listIds.length === 1 ? "this stage" : "these stages"}
                   </Label>
                   <p className="text-xs text-muted-foreground">
-                    Runs in the background. Leads already in a sequence or opted out are skipped.
+                    Runs in the background. Leads already in a plan or opted out are skipped.
                     {channel === "sms" ? " Leads without a valid phone number are skipped too." : ""}
                   </p>
                 </div>
               </div>
               {value.enrollExisting && !autoSend && (
                 <p className="rounded-md border border-indigo-100 bg-indigo-50 p-2 text-xs text-indigo-900 dark:border-indigo-900 dark:bg-indigo-950 dark:text-indigo-200">
-                  Auto-send is off, so this creates up to {existingCount.toLocaleString()} {channel === "sms" ? "text " : ""}drafts for someone to review and send.
-                  {channel === "email" ? " Turn on Auto-send above to skip the review." : ""}
+                  Sending automatically is off, so this creates up to {existingCount.toLocaleString()} {channel === "sms" ? "text " : ""}messages for someone to review and send.
+                  {channel === "email" ? " Turn on Send automatically above to skip the review." : ""}
                 </p>
               )}
             </div>
@@ -222,7 +222,7 @@ export function StageAutoEnrollCard({ value, onChange, channel, sequenceId, auto
 
           {value.listIds.length > 0 && (
             <p className="text-xs text-muted-foreground">
-              New leads in <strong>{chosenNames.join(" or ")}</strong> start this {unit} sequence automatically — including leads from forms and
+              New leads in <strong>{chosenNames.join(" or ")}</strong> start this {unit} plan automatically — including leads from forms and
               imports. It stops if they move to a stage that isn&apos;t listed, and a lead never gets it twice.
             </p>
           )}

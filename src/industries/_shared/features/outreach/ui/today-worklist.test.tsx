@@ -4,7 +4,7 @@
 // "select all N matching" (acted on server-side), and the bulk bar offers Send now / Schedule only where EdgeX can send.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, cleanup, within } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 
 class ResizeObserverStub {
@@ -21,6 +21,13 @@ vi.mock("./draft-review-panel", () => ({
 vi.mock("./sms-draft-review-panel", () => ({
   SmsDraftReviewPanel: ({ draft }: { draft: { body_html: string } | null }) => (draft ? <div data-testid="sms-panel">{draft.body_html}</div> : null),
 }));
+// menus draw their items at once: opening them is Radix's job, not ours
+vi.mock("@/components/ui/dropdown-menu", () => ({
+  DropdownMenu: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  DropdownMenuTrigger: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  DropdownMenuContent: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  DropdownMenuItem: ({ children, onClick }: { children: React.ReactNode; onClick: () => void }) => <button onClick={onClick}>{children}</button>,
+}));
 const dialogProps = vi.fn();
 vi.mock("./bulk-draft-dialog", () => ({
   BulkDraftDialog: (props: Record<string, unknown>) => {
@@ -30,6 +37,7 @@ vi.mock("./bulk-draft-dialog", () => ({
 }));
 
 import { TodayWorklist } from "./today-worklist";
+import type { OutreachSummary } from "../hooks/use-outreach-summary";
 
 const PAST = new Date(Date.now() - 3600_000).toISOString();
 const draft = (n: number) => ({
@@ -64,13 +72,14 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+const bar = () => within(screen.getByRole("region", { name: "Bulk actions" }));
 const draftUrls = () => urls.filter((u) => u.includes("/outreach/drafts"));
 
 describe("paging", () => {
   it("asks for ONE page and shows the true total — not the length of what was loaded", async () => {
     render(<TodayWorklist isAdmin />);
-    await screen.findByText("1,234 due today");
-    expect(draftUrls()[0]).toBe("/api/v1/outreach/drafts?due=today&page=1&pageSize=50");
+    await screen.findByText("Page 1 of 25");
+    expect(draftUrls()[0]).toBe("/api/v1/outreach/drafts?due=today&page=1&pageSize=50&channel=email&needs=you");
     expect(screen.getByText("Page 1 of 25")).toBeInTheDocument();
     expect(screen.getByText("Lead1 Rai")).toBeInTheDocument();
   });
@@ -89,24 +98,24 @@ describe("paging", () => {
   it("no pager when everything fits on one page", async () => {
     total = 3;
     render(<TodayWorklist isAdmin />);
-    await screen.findByText("3 due today");
+    await screen.findByText("Lead1 Rai");
     expect(screen.queryByRole("button", { name: "Next" })).toBeNull();
   });
 
-  it("'Show all scheduled' switches the filter and goes back to page 1", async () => {
+  it("'Show later ones too' switches the filter and goes back to page 1", async () => {
     render(<TodayWorklist isAdmin />);
     await screen.findByText("Page 1 of 25");
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     await screen.findByText("Page 2 of 25");
 
-    fireEvent.click(screen.getByRole("button", { name: "Show all scheduled" }));
-    await screen.findByText("1,234 scheduled");
-    expect(draftUrls().at(-1)).toBe("/api/v1/outreach/drafts?due=all&page=1&pageSize=50");
+    fireEvent.click(screen.getByRole("button", { name: "Show later ones too" }));
+    await screen.findByRole("button", { name: "Show only what is due" });
+    await waitFor(() => expect(draftUrls().at(-1)).toBe("/api/v1/outreach/drafts?due=all&page=1&pageSize=50&channel=email&needs=you"));
   });
 
-  it("clicking a row still opens the draft", async () => {
+  it("Edit opens the draft", async () => {
     render(<TodayWorklist isAdmin />);
-    fireEvent.click(await screen.findByText("Subject 2"));
+    fireEvent.click(await screen.findByRole("button", { name: "Edit the message for Lead2 Rai" }));
     expect(screen.getByTestId("panel")).toHaveTextContent("Subject 2");
   });
 });
@@ -128,13 +137,13 @@ describe("selection and bulk actions", () => {
     fireEvent.click(screen.getByLabelText("Select all on this page"));
 
     expect(screen.getByText(/All 3 on this page are selected/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Select all 1,234 due today" }));
+    fireEvent.click(screen.getByRole("button", { name: "Select all 1,234 to send" }));
     expect(screen.getByRole("region", { name: "Bulk actions" })).toHaveTextContent("1,234 selected");
-    expect(screen.getByText(/All 1,234 due today are selected, across every page/)).toBeInTheDocument();
+    expect(screen.getByText(/All 1,234 to send are selected, across every page/)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: /Send now/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Send 1,234" }));
     expect(dialogProps).toHaveBeenLastCalledWith(
-      expect.objectContaining({ action: "send", count: 1234, selection: { mode: "all", due: "today" }, sandbox: false })
+      expect.objectContaining({ action: "send", count: 1234, selection: { mode: "all", due: "today", channel: "email", needs: "you" }, sandbox: false })
     );
   });
 
@@ -143,14 +152,14 @@ describe("selection and bulk actions", () => {
     await screen.findByText("Lead1 Rai");
     fireEvent.click(screen.getByLabelText("Select Lead1 Rai"));
     fireEvent.click(screen.getByLabelText("Select Lead3 Rai"));
-    fireEvent.click(screen.getByRole("button", { name: "Skip" }));
+    fireEvent.click(bar().getByRole("button", { name: "Skip" }));
     expect(dialogProps).toHaveBeenLastCalledWith(expect.objectContaining({ action: "skip", count: 2, selection: { mode: "ids", ids: ["d1", "d3"] } }));
   });
 
   it("Schedule… opens the schedule dialog", async () => {
     render(<TodayWorklist isAdmin />);
     fireEvent.click(await screen.findByLabelText("Select Lead1 Rai"));
-    fireEvent.click(screen.getByRole("button", { name: /Schedule/ }));
+    fireEvent.click(bar().getByRole("button", { name: "Schedule" }));
     expect(screen.getByTestId("bulk-dialog")).toHaveTextContent("schedule");
   });
 
@@ -170,22 +179,22 @@ describe("selection and bulk actions", () => {
     expect(screen.queryByRole("region", { name: "Bulk actions" })).toBeNull();
   });
 
-  it("Send now and Schedule are hidden when EdgeX can't send; Skip is always there", async () => {
+  it("Send and Schedule are hidden when EdgeX can't send; Skip is always there", async () => {
     capability = { enabled: false, sandbox: true };
     render(<TodayWorklist isAdmin />);
     fireEvent.click(await screen.findByLabelText("Select Lead1 Rai"));
     await waitFor(() => expect(urls.some((u) => u.includes("send-capability"))).toBe(true));
-    expect(screen.queryByRole("button", { name: /Send now/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: /Schedule/ })).toBeNull();
-    expect(screen.getByRole("button", { name: "Skip" })).toBeInTheDocument();
+    expect(bar().queryByRole("button", { name: /^Send \d/ })).toBeNull();
+    expect(bar().queryByRole("button", { name: "Schedule" })).toBeNull();
+    expect(bar().getByRole("button", { name: "Skip" })).toBeInTheDocument();
   });
 
   it("passes the sandbox flag on so the dialog can warn", async () => {
     capability = { enabled: true, sandbox: true };
     render(<TodayWorklist isAdmin />);
     fireEvent.click(await screen.findByLabelText("Select Lead1 Rai"));
-    await waitFor(() => expect(screen.getByRole("button", { name: /Send now/ })).toBeInTheDocument());
-    fireEvent.click(screen.getByRole("button", { name: /Send now/ }));
+    await waitFor(() => expect(bar().getByRole("button", { name: /^Send \d/ })).toBeInTheDocument());
+    fireEvent.click(bar().getByRole("button", { name: /^Send \d/ }));
     expect(dialogProps).toHaveBeenLastCalledWith(expect.objectContaining({ sandbox: true }));
   });
 });
@@ -196,18 +205,17 @@ describe("text (SMS) channel", () => {
     capability = { enabled: false, sandbox: true, sms: { enabled: true, sandbox: true } }; // email sending off, SMS on
   });
 
-  it("asks only for SMS drafts and shows the phone number and the message (there is no subject)", async () => {
+  it("asks only for SMS drafts and shows the message (there is no subject)", async () => {
     render(<TodayWorklist isAdmin channel="sms" />);
-    await screen.findByText("1,234 due today");
-    expect(draftUrls()[0]).toBe("/api/v1/outreach/drafts?due=today&page=1&pageSize=50&channel=sms");
+    await screen.findByText("Page 1 of 25");
+    expect(draftUrls()[0]).toBe("/api/v1/outreach/drafts?due=today&page=1&pageSize=50&channel=sms&needs=you");
     expect(screen.getByText("Text message 1")).toBeInTheDocument();
-    expect(screen.getByText("98012345" + "1")).toBeInTheDocument();
-    expect(screen.queryByText("l1@x.com")).toBeNull();
+    expect(screen.queryByText("No subject yet")).toBeNull();
   });
 
   it("a text row opens the SMS review dialog, not the email one", async () => {
     render(<TodayWorklist isAdmin channel="sms" />);
-    fireEvent.click(await screen.findByText("Text message 1"));
+    fireEvent.click(await screen.findByRole("button", { name: "Edit the message for Lead1 Rai" }));
     expect((await screen.findByTestId("sms-panel")).textContent).toBe("Text message 1");
     expect(screen.queryByTestId("panel")).toBeNull();
   });
@@ -216,7 +224,7 @@ describe("text (SMS) channel", () => {
     render(<TodayWorklist isAdmin channel="sms" />);
     await screen.findByText("Page 1 of 25");
     fireEvent.click(screen.getByLabelText("Select Lead1 Rai"));
-    fireEvent.click(screen.getByRole("button", { name: /Send now/ }));
+    fireEvent.click(bar().getByRole("button", { name: /^Send \d/ }));
     await screen.findByTestId("bulk-dialog");
     expect(dialogProps).toHaveBeenLastCalledWith(expect.objectContaining({ channel: "sms", sandbox: true, action: "send" }));
   });
@@ -226,9 +234,9 @@ describe("text (SMS) channel", () => {
     render(<TodayWorklist isAdmin channel="sms" />);
     await screen.findByText("Page 1 of 25");
     fireEvent.click(screen.getByLabelText("Select Lead1 Rai"));
-    expect(screen.queryByRole("button", { name: /Send now/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: /Schedule/ })).toBeNull();
-    expect(screen.getByRole("button", { name: /Skip/ })).toBeInTheDocument();
+    expect(bar().queryByRole("button", { name: /^Send \d/ })).toBeNull();
+    expect(bar().queryByRole("button", { name: "Schedule" })).toBeNull();
+    expect(bar().getByRole("button", { name: "Skip" })).toBeInTheDocument();
   });
 
   it("'select all matching' carries the channel, so it can never reach the other channel's drafts", async () => {
@@ -236,10 +244,10 @@ describe("text (SMS) channel", () => {
     await screen.findByText("Page 1 of 25");
     fireEvent.click(screen.getByLabelText("Select all on this page"));
     fireEvent.click(await screen.findByRole("button", { name: /Select all 1,234/ }));
-    fireEvent.click(screen.getByRole("button", { name: /Skip/ }));
+    fireEvent.click(bar().getByRole("button", { name: "Skip" }));
     await screen.findByTestId("bulk-dialog");
     expect(dialogProps).toHaveBeenLastCalledWith(
-      expect.objectContaining({ selection: { mode: "all", due: "today", channel: "sms" } })
+      expect.objectContaining({ selection: { mode: "all", due: "today", channel: "sms", needs: "you" } })
     );
   });
 
@@ -249,7 +257,132 @@ describe("text (SMS) channel", () => {
     render(<TodayWorklist isAdmin channel="email" />);
     await screen.findByText("Page 1 of 25");
     fireEvent.click(screen.getByLabelText("Select Lead1 Rai"));
-    expect(screen.getByRole("button", { name: /Send now/ })).toBeInTheDocument();
+    expect(bar().getByRole("button", { name: /^Send \d/ })).toBeInTheDocument();
   });
 });
 
+
+describe("one message", () => {
+  const withDraft = (over: Record<string, unknown>) => {
+    globalThis.fetch = vi.fn(async (url: RequestInfo | URL) => {
+      const u = String(url);
+      urls.push(u);
+      if (u.includes("send-capability")) return { ok: true, json: async () => ({ data: capability }) } as Response;
+      return { ok: true, json: async () => ({ data: [{ ...draft(1), ...over }], meta: { total: 1, totalPages: 1 } }) } as Response;
+    }) as typeof fetch;
+  };
+
+  it("Send asks first and sends only that message", async () => {
+    withDraft({ body_html: "<p>Hello</p>" });
+    render(<TodayWorklist isAdmin />);
+    fireEvent.click(await screen.findByRole("button", { name: "Send to Lead1 Rai" }));
+    expect(screen.getByTestId("bulk-dialog")).toHaveTextContent("send");
+    expect(dialogProps).toHaveBeenLastCalledWith(expect.objectContaining({ count: 1, selection: { mode: "ids", ids: ["d1"] } }));
+    expect(urls.some((u) => u.includes("/bulk") || u.includes("/send?"))).toBe(false);
+  });
+
+  it.each([
+    ["without a subject", { subject: "  ", body_html: "<p>Hello</p>" }, "No subject yet"],
+    ["without text", { body_html: "<p> </p>" }, "Not written yet"],
+  ])("has no Send %s", async (_when, over, said) => {
+    withDraft(over);
+    render(<TodayWorklist isAdmin />);
+    await screen.findByText(said);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Edit the message for Lead1 Rai" })).toBeInTheDocument());
+    expect(screen.queryByRole("button", { name: /Send to/ })).toBeNull();
+  });
+
+  it("says Open, and offers no Send, when EdgeX may not send", async () => {
+    capability = { enabled: false, sandbox: true };
+    withDraft({ body_html: "<p>Hello</p>" });
+    render(<TodayWorklist isAdmin />);
+    await screen.findByRole("button", { name: "Open the message for Lead1 Rai" });
+    expect(screen.queryByRole("button", { name: /Send to|Schedule/ })).toBeNull();
+  });
+
+  it("shows HTML as text, never as HTML, and why a planned send failed", async () => {
+    withDraft({ body_html: '<p>Hi <img src="x" alt=""><b>Asha</b></p><script>bad()</script>', scheduled_error: "No address" });
+    const { container } = render(<TodayWorklist isAdmin />);
+    await screen.findByText("Hi Asha");
+    expect(container.querySelector("img, script, b")).toBeNull();
+    expect(screen.getByText("Not sent: No address")).toBeInTheDocument();
+  });
+
+  it("counts late days in the company's time zone, and never says message 4 of 3", async () => {
+    const plan = { sequence_id: "s1", status: "active", email_sequences: { name: "Welcome", email_sequence_steps: [{ count: 3 }] } };
+    withDraft({ step_order: 4, due_at: new Date(Date.now() - 3 * 86_400_000).toISOString(), sequence_enrollments: plan });
+    render(<TodayWorklist isAdmin />);
+    await screen.findByText("3 days late");
+    expect(screen.getByText("Welcome, message 4")).toBeInTheDocument();
+  });
+
+  it("offers Try again when the list can't be read", async () => {
+    globalThis.fetch = vi.fn(async () => ({ ok: false, json: async () => ({}) }) as Response) as typeof fetch;
+    render(<TodayWorklist isAdmin />);
+    expect(await screen.findByRole("button", { name: "Try again" })).toBeInTheDocument();
+  });
+
+  it("the lines under the list swap it for the automatic messages and back", async () => {
+    const summary = { edgexDue: 4, edgexLate: 1, failed: 2 } as OutreachSummary;
+    render(<TodayWorklist isAdmin summary={summary} />);
+    expect(await screen.findByText(/EdgeX sends 4 more by itself today, 1 is late/)).toBeInTheDocument();
+    expect(screen.getByText(/2 messages could not be sent/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show the automatic messages" }));
+    await waitFor(() => expect(draftUrls().at(-1)).toContain("needs=edgex"));
+    expect((await screen.findAllByText("Sends automatically")).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole("button", { name: "Back to messages for you" }));
+    await waitFor(() => expect(draftUrls().at(-1)).toContain("needs=you"));
+  });
+});
+
+describe("nothing to send", () => {
+  const show = (all: number) => {
+    total = 0;
+    globalThis.fetch = vi.fn(async () => ({ ok: true, json: async () => ({ data: [], meta: { total: 0, totalPages: 1 } }) }) as Response) as typeof fetch;
+    render(<TodayWorklist isAdmin summary={{ edgexDue: 0, edgexLate: 0, failed: 0, people: { all } } as OutreachSummary} />);
+  };
+
+  it("shows the three first steps only when nobody is in a plan yet", async () => {
+    show(0);
+    expect(await screen.findByText("Choose the days between them")).toBeInTheDocument();
+  });
+
+  it("says you're caught up when people are in plans", async () => {
+    show(7);
+    expect(await screen.findByText("You're all caught up.")).toBeInTheDocument();
+    expect(screen.queryByText("Choose the days between them")).toBeNull();
+  });
+});
+
+describe("the pill on a failed message", () => {
+  const show = async (auto: boolean, over: Record<string, unknown>) => {
+    const row = {
+      ...draft(1),
+      ...over,
+      sequence_enrollments: { sequence_id: "s1", status: "active", email_sequences: { name: "Welcome", auto_send: auto } },
+    };
+    globalThis.fetch = vi.fn(async (url: RequestInfo | URL) => {
+      const data = String(url).includes("send-capability") ? capability : [row];
+      return { ok: true, json: async () => ({ data, meta: { total: 1, totalPages: 1 } }) } as Response;
+    }) as typeof fetch;
+    render(<TodayWorklist isAdmin />);
+    await screen.findByText("Lead1 Rai");
+    await screen.findByRole("button", { name: "Edit the message for Lead1 Rai" });
+  };
+  const inFourDays = new Date(Date.now() + 4 * 86_400_000).toISOString();
+
+  it("says when an automatic plan tries again", async () => {
+    await show(true, { scheduled_error: "no address", due_at: inFourDays });
+    expect(screen.getByText("Tries again in 4 days")).toBeInTheDocument();
+  });
+
+  it("shows no date for a failed planned message", async () => {
+    await show(false, { scheduled_error: "no address", due_at: inFourDays });
+    expect(screen.queryByText(/Tries again|In 4 days/)).toBeNull();
+  });
+
+  it("keeps the due day on a normal row", async () => {
+    await show(true, { due_at: inFourDays });
+    expect(screen.getByText("In 4 days")).toBeInTheDocument();
+  });
+});

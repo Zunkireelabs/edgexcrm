@@ -3,7 +3,7 @@
 export const NOTIFICATION_CATEGORIES = [
   { key: "leads", label: "Leads", prefixes: ["lead."] },
   { key: "tasks", label: "Tasks", prefixes: ["task."] },
-  { key: "messages", label: "Messages", prefixes: ["inbox.", "email.", "note.", "outreach."] },
+  { key: "messages", label: "Messages", prefixes: ["inbox.", "email.", "note.", "outreach.", "email_campaign.", "sms_campaign."] },
   { key: "leave", label: "Leave", prefixes: ["leave."] },
   { key: "team", label: "Team", prefixes: ["invite.", "team."] },
 ] as const;

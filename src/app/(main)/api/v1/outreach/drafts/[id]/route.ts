@@ -23,13 +23,13 @@ export async function PATCH(request: NextRequest, { params }: Props) {
 
   const db = await scopedClient(auth);
   const { data: draft } = await db.from("sequence_step_drafts").select("*").eq("id", id).maybeSingle();
-  if (!draft) return apiNotFound("Draft");
+  if (!draft) return apiNotFound("Message");
   const draftRow = draft as unknown as { assigned_to: string | null; status: string };
 
   const isAdminTier = auth.role === "owner" || auth.role === "admin";
   if (!isAdminTier && draftRow.assigned_to !== auth.userId) return apiForbidden();
   if (draftRow.status !== "pending") {
-    return apiValidationError({ status: ["Only pending drafts can be edited"] });
+    return apiValidationError({ status: ["Only waiting messages can be edited"] });
   }
 
   const updates: Record<string, unknown> = { edited: true };
@@ -43,6 +43,6 @@ export async function PATCH(request: NextRequest, { params }: Props) {
     .select("*")
     .single();
 
-  if (error) return apiError("DB_ERROR", "Failed to update draft", 500);
+  if (error) return apiError("DB_ERROR", "Failed to update the message", 500);
   return apiSuccess(updated);
 }

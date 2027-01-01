@@ -55,13 +55,13 @@ export async function POST(request: NextRequest) {
 
   const db = await scopedClient(auth);
   const { data: sequence } = await db.from("email_sequences").select("id, status, channel").eq("id", parsed.sequenceId).maybeSingle();
-  if (!sequence || (sequence as unknown as { status: string }).status !== "active") return apiNotFound("Sequence");
+  if (!sequence || (sequence as unknown as { status: string }).status !== "active") return apiNotFound("Message plan");
   const channel = channelOf(sequence as { channel?: string | null });
   // Texting many people spends shared SMS credits, so it needs the same standing as sending an SMS blast: SMS turned on
   // for the account AND the permission to send SMS. (Enrolling ONE lead stays open to everyone who can enrol.)
   if (channel === "sms") {
     if (!(await isSmsEnabledForTenant(auth.tenantId))) return apiForbidden("SMS isn't turned on for your account.");
-    if (!auth.permissions.canSendSms) return apiForbidden("You need SMS permission to enroll many leads in an SMS sequence.");
+    if (!auth.permissions.canSendSms) return apiForbidden("You need SMS permission to add many leads to an SMS plan.");
   }
 
   const planned = await planBulkEnroll(
@@ -74,13 +74,13 @@ export async function POST(request: NextRequest) {
   const { plan } = planned;
 
   if (plan.preview.willEnroll === 0) {
-    return apiValidationError({ source: ["Nobody in this selection can be enrolled — see the preview for why."] });
+    return apiValidationError({ source: ["Nobody in this selection can be added — see the preview for why."] });
   }
   if (plan.preview.overLimit) {
-    return apiValidationError({ source: [`A run can enroll at most ${BULK_ENROLL_MAX_LEADS} leads — narrow the selection.`] });
+    return apiValidationError({ source: [`You can add at most ${BULK_ENROLL_MAX_LEADS} leads at once — narrow the selection.`] });
   }
   if (plan.preview.willEnroll >= BULK_ENROLL_CONFIRM_FROM && body.confirm !== true) {
-    return apiValidationError({ confirm: [`Enrolling ${BULK_ENROLL_CONFIRM_FROM} or more leads needs an explicit confirmation.`] });
+    return apiValidationError({ confirm: [`Adding ${BULK_ENROLL_CONFIRM_FROM} or more leads needs an explicit confirmation.`] });
   }
 
   let runId: string;
@@ -93,7 +93,7 @@ export async function POST(request: NextRequest) {
     });
   } catch (err) {
     log.error({ err }, "Failed to start bulk enrollment");
-    return apiError("DB_ERROR", "Failed to start the bulk enrollment", 500);
+    return apiError("DB_ERROR", "Failed to start adding the leads", 500);
   }
 
   after(async () => {

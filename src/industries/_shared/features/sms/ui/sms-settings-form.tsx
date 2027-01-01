@@ -128,7 +128,7 @@ export function SmsSettingsForm({ isAdmin }: SmsSettingsFormProps) {
 
       <div className="grid grid-cols-2 gap-4">
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="max-recipients">Max recipients per blast</Label>
+          <Label htmlFor="max-recipients">Max recipients per campaign</Label>
           <Input
             id="max-recipients"
             type="number"
@@ -140,7 +140,7 @@ export function SmsSettingsForm({ isAdmin }: SmsSettingsFormProps) {
           />
         </div>
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="low-credit">Low-credit threshold</Label>
+          <Label htmlFor="low-credit">Warn me at this many credits</Label>
           <Input
             id="low-credit"
             type="number"

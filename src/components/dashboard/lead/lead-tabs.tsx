@@ -3,7 +3,7 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
-import { GitMergeIcon, XIcon } from "@/components/icons";
+import { ArrowSquareOutIcon, GitMergeIcon, XIcon } from "@/components/icons";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -14,7 +14,7 @@ import type { LeadActivity } from "@/lib/supabase/queries";
 import { AIInsightsTab } from "./ai-insights-tab";
 import { ProfessionalDetailsCard } from "./professional-details-card";
 import { ActivitiesPanel, type ActivitiesPanelRef } from "./activities/activities-panel";
-import { MergeDialog } from "./merge-dialog";
+import { MergeDialog, type MergeLead } from "./merge-dialog";
 import { useEmailThreads } from "@/industries/_shared/features/email/hooks/use-email-threads";
 import { getFeatureAccess } from "@/industries/_loader";
 import { FEATURES } from "@/industries/_registry";
@@ -280,7 +280,7 @@ export function PossibleDuplicatesCard({ lead, onMerged }: { lead: Lead; onMerge
   const [suggestions, setSuggestions] = useState<DuplicateSuggestion[]>([]);
   const [loading, setLoading] = useState(true);
   const [dismissing, setDismissing] = useState<string | null>(null);
-  const [mergeTarget, setMergeTarget] = useState<Lead | null>(null);
+  const [mergeTarget, setMergeTarget] = useState<MergeLead | null>(null);
   const [mergeDialogOpen, setMergeDialogOpen] = useState(false);
 
   const fetchSuggestions = useCallback(async () => {
@@ -311,140 +311,7 @@ export function PossibleDuplicatesCard({ lead, onMerged }: { lead: Lead; onMerge
   }
 
   function handleMergeClick(otherLead: DuplicateSuggestion["other_lead"]) {
-    // Build a minimal Lead-shaped object for the merge dialog
-    const partial: Lead = {
-      id: otherLead.id,
-      first_name: otherLead.first_name,
-      last_name: otherLead.last_name,
-      email: otherLead.email,
-      phone: otherLead.phone,
-      created_at: otherLead.created_at,
-      // required fields with safe defaults
-      tenant_id: lead.tenant_id,
-      pipeline_id: lead.pipeline_id,
-      session_id: null,
-      step: 1,
-      is_final: true,
-      status: lead.status,
-      city: null,
-      country: null,
-      custom_fields: {},
-      file_urls: {},
-      stage_id: lead.stage_id,
-      assigned_to: null,
-      entity_id: null,
-      intake_source: null,
-      intake_medium: null,
-      intake_campaign: null,
-      preferred_contact_method: null,
-      tags: [],
-      lead_type: "lead",
-      display_id: null,
-      account_id: null,
-      form_config_id: null,
-      deleted_at: null,
-      converted_at: null,
-      converted_contact_id: null,
-      idempotency_key: null,
-      ai_score: null,
-      ai_priority: null,
-      ai_score_updated_at: null,
-      normalized_email: null,
-      merged_into: null,
-      company_name: null,
-      designation: null,
-      prospect_industry: null,
-      owner_id: null,
-      salutation: null,
-      company_email: null,
-      branch_id: null,
-      last_activity_at: otherLead.created_at,
-      stage_changed_at: otherLead.created_at,
-      updated_at: otherLead.created_at,
-      last_touched_at: null,
-      callback_due_at: null,
-      on_hold: false,
-      list_id: null,
-      destinations: [],
-      field_of_study: null,
-      degree_level: null,
-      pre_app_fee_status: null,
-      pre_app_fee_amount: null,
-      pre_app_fee_notes: null,
-      archive_reason: null,
-      archived_by: null,
-      archived_at: null,
-      archived_from_list_id: null,
-      archived_from_status: null,
-      nationality: null,
-      intake_account: null,
-      ref_code: null,
-      form_source: null,
-      see_gpa: null,
-      see_institution: null,
-      see_passed_year: null,
-      plus_two_gpa: null,
-      plus_two_institution: null,
-      plus_two_passed_year: null,
-      bachelor_gpa: null,
-      bachelor_institution: null,
-      bachelor_passed_year: null,
-      masters_gpa: null,
-      masters_institution: null,
-      masters_passed_year: null,
-      see_address: null,
-      see_awarding_body: null,
-      see_start_date: null,
-      see_end_date: null,
-      plus_two_address: null,
-      plus_two_awarding_body: null,
-      plus_two_start_date: null,
-      plus_two_end_date: null,
-      plus_two_stream_faculty: null,
-      bachelor_address: null,
-      bachelor_awarding_body: null,
-      bachelor_start_date: null,
-      bachelor_end_date: null,
-      bachelor_stream_faculty: null,
-      masters_address: null,
-      masters_awarding_body: null,
-      masters_start_date: null,
-      masters_end_date: null,
-      masters_stream_faculty: null,
-      sponsor_name: null,
-      sponsor_relationship: null,
-      source_of_funds: null,
-      scholarship_loan: null,
-      ielts_score: null,
-      pte_score: null,
-      toefl_score: null,
-      sat_score: null,
-      gre_gmat_score: null,
-      date_of_birth: null,
-      marital_status: null,
-      father_name: null,
-      mother_name: null,
-      full_address: null,
-      address_province: null,
-      address_district: null,
-      address_municipality: null,
-      address_ward: null,
-      address_tole: null,
-      emergency_contact_name: null,
-      emergency_contact_phone: null,
-      passport_number: null,
-      passport_issued_by: null,
-      passport_issued_date: null,
-      passport_expiry_date: null,
-      citizenship_number: null,
-      citizenship_issued_by: null,
-      citizenship_issued_date: null,
-      guardian_phone: null,
-      guardian_email: null,
-      guardian_relationship: null,
-      guardian_name: null,
-    };
-    setMergeTarget(partial);
+    setMergeTarget(otherLead);
     setMergeDialogOpen(true);
   }
 
@@ -464,8 +331,8 @@ export function PossibleDuplicatesCard({ lead, onMerged }: { lead: Lead; onMerge
         </CardHeader>
         <CardContent className="space-y-3 pb-4">
           {suggestions.map((s) => (
-            <div key={s.id} className="flex items-center justify-between gap-3 rounded-md border border-amber-100 bg-white px-3 py-2.5">
-              <div className="min-w-0 flex-1">
+            <div key={s.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-md border border-amber-100 bg-white px-3 py-2.5">
+              <div className="min-w-0 flex-1 basis-40">
                 <p className="text-sm font-medium truncate">
                   {`${s.other_lead.first_name ?? ""} ${s.other_lead.last_name ?? ""}`.trim() || "—"}
                 </p>
@@ -475,7 +342,13 @@ export function PossibleDuplicatesCard({ lead, onMerged }: { lead: Lead; onMerge
                   <span className="capitalize">{s.reason} match</span>
                 </p>
               </div>
-              <div className="flex items-center gap-1 shrink-0">
+              <div className="flex flex-wrap items-center gap-1 shrink-0">
+                <Button size="sm" variant="outline" className="h-7 px-2 text-xs" asChild>
+                  <a href={`/leads/${s.other_lead.id}`} target="_blank" rel="noopener noreferrer">
+                    <ArrowSquareOutIcon className="h-3 w-3 mr-1" />
+                    View lead
+                  </a>
+                </Button>
                 <Button
                   size="sm"
                   variant="outline"

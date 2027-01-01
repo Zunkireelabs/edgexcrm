@@ -97,6 +97,8 @@ export const NotificationTypes = {
   LEAVE_APPROVED: "leave.approved",
   LEAVE_REJECTED: "leave.rejected",
   LEAD_NUDGE: "lead.nudge",
+  EMAIL_CAMPAIGN_FAILED: "email_campaign.failed",
+  SMS_CAMPAIGN_FAILED: "sms_campaign.failed",
 } as const;
 
 /**

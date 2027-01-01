@@ -61,7 +61,7 @@ export const manifest: IndustryManifest = {
     { featureId: FEATURES.CHECK_IN, href: "/check-in", label: "Check-In", icon: "UserCheck", allowedPositions: ["lead-executive", "branch-manager"] },
     // Marketing section
     { featureId: FEATURES.FORM_BUILDER, href: "/forms", label: "Forms", icon: "FileText" },
-    { featureId: FEATURES.CAMPAIGNS, href: "/campaigns", label: "Campaigns", icon: "Megaphone", minRoles: ["owner", "admin"] },
+    { featureId: FEATURES.CAMPAIGNS, href: "/campaigns", label: "Contests", icon: "Megaphone", minRoles: ["owner", "admin"] },
     { featureId: FEATURES.SMS, href: "/sms", label: "SMS", icon: "MessageSquare", minRoles: ["owner", "admin"], entitlement: "sms_enabled" },
     { featureId: FEATURES.EMAIL_CAMPAIGNS, href: "/email-campaigns", label: "Email Campaigns", icon: "Mail", minRoles: ["owner", "admin"] },
     { featureId: FEATURES.OUTREACH, href: "/outreach", label: "Outreach", icon: "Send" },

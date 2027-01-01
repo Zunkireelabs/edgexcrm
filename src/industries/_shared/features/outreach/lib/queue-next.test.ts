@@ -125,7 +125,7 @@ describe("startQueuedEnrollment", () => {
     expect(tables.sequence_enrollment_queue[0].started_at).toEqual(expect.any(String));
   });
 
-  it("a sequence a stage RULE parked keeps its origin when it finally starts (so the lead page still says 'Auto-enrolled')", async () => {
+  it("a sequence a stage RULE parked keeps its origin when it finally starts (so the lead page still says 'Added automatically')", async () => {
     seed();
     tables.sequence_enrollment_queue[0].run_id = "run-rule";
     tables.sequence_bulk_enrollments = [{ id: "run-rule", trigger_kind: "stage_rule", trigger_list_id: "list-qualified" }];
@@ -143,7 +143,7 @@ describe("startQueuedEnrollment", () => {
     expect(enrollCalls).toEqual([{ sequenceId: "seq-B", leadId: "lead-1", assignedTo: "rep-1", enrolledBy: "user-1" }]);
   });
 
-  it("starts only the row queued on the SAME channel: an ended email enrollment never starts a queued SMS sequence", async () => {
+  it("starts only the row queued on the SAME channel: an ended email enrollment never starts a queued SMS plan", async () => {
     seed();
     tables.sequence_enrollment_queue.push({ id: "q2", lead_id: "lead-1", sequence_id: "seq-S", queued_by: "user-1", status: "waiting", created_at: 2, channel: "sms" });
     tables.email_sequences.push({ id: "seq-S", status: "active" });
@@ -175,7 +175,7 @@ describe("startQueuedEnrollment", () => {
   it("an archived sequence / deleted lead / departed starter fails the row with a reason and enrolls nobody", async () => {
     seed({ seqStatus: "archived" });
     expect(await startQueuedEnrollment(T, "lead-1")).toBe("failed");
-    expect(tables.sequence_enrollment_queue[0]).toMatchObject({ status: "failed", reason: "The queued sequence is no longer active." });
+    expect(tables.sequence_enrollment_queue[0]).toMatchObject({ status: "failed", reason: "The queued message plan is no longer active." });
 
     seed({ leadDeleted: true });
     expect(await startQueuedEnrollment(T, "lead-1")).toBe("failed");

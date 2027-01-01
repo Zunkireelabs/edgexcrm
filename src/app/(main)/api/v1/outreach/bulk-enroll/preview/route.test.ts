@@ -59,7 +59,7 @@ describe("POST /api/v1/outreach/bulk-enroll/preview", () => {
     expect((await res.json()).data.sequence).toMatchObject({ id: SEQ, channel: "email" });
   });
 
-  it("an SMS sequence is planned for the SMS channel", async () => {
+  it("an SMS plan is planned for the SMS channel", async () => {
     sequenceRow = { ...sequenceRow, channel: "sms" };
     const res = await post();
     expect(res.status).toBe(200);
@@ -67,7 +67,7 @@ describe("POST /api/v1/outreach/bulk-enroll/preview", () => {
     expect((await res.json()).data.sequence.channel).toBe("sms");
   });
 
-  it("an SMS sequence needs SMS turned on and SMS permission, like Start (nothing is planned otherwise)", async () => {
+  it("an SMS plan needs SMS turned on and SMS permission, like Start (nothing is planned otherwise)", async () => {
     sequenceRow = { ...sequenceRow, channel: "sms" };
     smsEnabledMock.mockResolvedValue(false);
     expect((await post()).status).toBe(403);

@@ -32,8 +32,8 @@ export async function PATCH(
     .eq("id", id)
     .maybeSingle();
 
-  if (fetchError) return apiError("DB_ERROR", "Failed to fetch campaign", 500);
-  if (!existing) return apiNotFound("Campaign not found");
+  if (fetchError) return apiError("DB_ERROR", "Failed to fetch the contest", 500);
+  if (!existing) return apiNotFound("Contest");
 
   const current = existing as unknown as { id: string; public_enabled: boolean; public_token: string | null };
 
@@ -63,7 +63,7 @@ export async function PATCH(
     .select("public_enabled, public_token")
     .single();
 
-  if (updateError) return apiError("DB_ERROR", "Failed to update campaign", 500);
+  if (updateError) return apiError("DB_ERROR", "Failed to update the contest", 500);
 
   const row = updated as { public_enabled: boolean; public_token: string | null };
   return apiSuccess({ public_enabled: row.public_enabled, public_token: row.public_token });

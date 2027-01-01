@@ -23,7 +23,7 @@ export async function GET(_request: NextRequest, { params }: Props) {
 
   const db = await scopedClient(auth);
   const { data: sequence } = await db.from("email_sequences").select("id, name, auto_send, on_reply, channel").eq("id", id).maybeSingle();
-  if (!sequence) return apiNotFound("Sequence");
+  if (!sequence) return apiNotFound("Message plan");
 
   const { data: steps } = await db.from("email_sequence_steps").select("step_order").eq("sequence_id", id).order("step_order", { ascending: true });
   const stepOrders = ((steps ?? []) as unknown as { step_order: number }[]).map((s) => s.step_order);

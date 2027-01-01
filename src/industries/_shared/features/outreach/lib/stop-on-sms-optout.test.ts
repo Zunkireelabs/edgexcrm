@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-// stopSmsEnrollmentsForLead: a number that opted out of SMS ends the lead's running SMS sequence(s), skips their pending
+// stopSmsEnrollmentsForLead: a number that opted out of SMS ends the lead's running SMS plan(s), skips their pending
 // texts, cancels a waiting SMS "queue next", records why, and is a no-op the second time. It never touches the lead's
 // EMAIL sequence: an SMS opt-out says nothing about email.
 

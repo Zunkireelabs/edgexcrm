@@ -12,6 +12,7 @@ import { ensureOptOutTokens, optOutUrl } from "@/lib/sms/optout";
 import { filterTreeSchema } from "@/lib/filters/schema";
 import { EMPTY_TREE, type FilterTree } from "@/lib/filters/types";
 import { createRequestLogger } from "@/lib/logger";
+import { readHold } from "@/lib/sms/draft-lease";
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -47,7 +48,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
   const { id } = await params;
 
   const { data: blast, error: fetchError } = await db.from("sms_blasts").select("id, body, audience_filter").eq("id", id).maybeSingle();
-  if (fetchError || !blast) return apiNotFound("SMS blast");
+  if (fetchError || !blast) return apiNotFound("SMS campaign");
   const blastRow = blast as unknown as BlastRow;
 
   const overrides = (await request.json().catch(() => ({}))) as Record<string, unknown>;
@@ -115,9 +116,13 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
   const { data: account } = await db.from("sms_credit_accounts").select("balance").maybeSingle();
   const balance = (account as { balance?: number } | null)?.balance ?? 0;
-  const balanceAfter = balance - totalCredits;
-  const sufficient = balance >= totalCredits;
-  const shortfall = sufficient ? 0 : totalCredits - balance;
+  // After a failed send the credits are still held, so only the cost above that hold needs balance.
+  const hold = await readHold(db, id);
+  const held = hold.settled ? 0 : (hold.held ?? 0);
+  const fromBalance = Math.max(0, totalCredits - held);
+  const balanceAfter = balance - fromBalance;
+  const sufficient = balance >= fromBalance;
+  const shortfall = sufficient ? 0 : fromBalance - balance;
 
   const timezone = await resolveTenantTimezone(db, auth.tenantId, settings.timezone);
   const now = new Date();
@@ -141,7 +146,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       overheadChars,
       personalized,
     },
-    cost: { totalCredits, balance, balanceAfter, sufficient, shortfall },
+    cost: { totalCredits, balance, balanceAfter, sufficient, shortfall, held },
     timing: { willSendAt: willSendAt.toISOString(), deferredByQuietHours, localTimeLabel: localTimeLabel(willSendAt, timezone) },
     samples,
   });

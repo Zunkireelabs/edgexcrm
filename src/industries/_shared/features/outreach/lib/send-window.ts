@@ -159,7 +159,7 @@ function tzOffsetMs(utcMs: number, tz: string): number {
  * Candidates are the instants implied by the offset a day before and a day after (a zone changes offset at most once in
  * that span); a candidate is genuine only if the zone really shows that offset at that instant.
  */
-function zonedTimeToUtcMs(y: number, m: number, d: number, h: number, mi: number, tz: string): number {
+export function zonedTimeToUtcMs(y: number, m: number, d: number, h: number, mi: number, tz: string): number {
   const guess = Date.UTC(y, m - 1, d, h, mi, 0);
   const DAY = 24 * 60 * 60 * 1000;
   const before = tzOffsetMs(guess - DAY, tz);

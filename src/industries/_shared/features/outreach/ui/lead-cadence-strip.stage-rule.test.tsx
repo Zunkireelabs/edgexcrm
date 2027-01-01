@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 //
 // LeadCadenceStrip × stage auto-enroll (migration 277) on the lead's Subscribed tab. Pins: a rule-started enrollment says so
-// ("Auto-enrolled · entered Qualified") and a manual one doesn't; Unenroll on a MANUAL enrollment is immediate (unchanged), on a
+// ("Added automatically · entered Qualified") and a manual one doesn't; Unenroll on a MANUAL enrollment is immediate (unchanged), on a
 // rule-started one it asks a single question — "also don't auto-enroll this lead into other stages' sequences" — unticked by
 // default, so a plain confirm never switches anything off; ticking it sends the opt-out for THAT channel only after the
 // unenroll; a channel that is switched off says so and can be turned back on.
@@ -76,33 +76,33 @@ afterEach(cleanup);
 
 const mutations = () => calls.filter((c) => c.method !== "GET").map((c) => `${c.method} ${c.url}`);
 const renderTab = () => render(<LeadCadenceStrip leadId={LEAD} isAdmin currentUserId="u1" leadFirstName="Puja" readFromLead labelled />);
-const emailBox = () => screen.findByLabelText("Email sequence");
-const smsBox = () => screen.findByLabelText("SMS sequence");
+const emailBox = () => screen.findByLabelText("Email messages");
+const smsBox = () => screen.findByLabelText("SMS messages");
 
-describe("the Auto-enrolled badge", () => {
+describe("the Added automatically badge", () => {
   it("says which stage started it", async () => {
     sequences = [row({ source: "stage_rule", triggerStageName: "Qualified" })];
     renderTab();
-    expect(await screen.findByText("Auto-enrolled · entered Qualified")).toBeInTheDocument();
+    expect(await screen.findByText("Added automatically · entered Qualified")).toBeInTheDocument();
   });
 
   it("is absent on a sequence a person enrolled", async () => {
     renderTab();
-    await screen.findByText("In sequence:");
-    expect(screen.queryByText(/Auto-enrolled/)).toBeNull();
+    await screen.findByText("In message plan:");
+    expect(screen.queryByText(/Added automatically/)).toBeNull();
   });
 
   it("still reads sensibly when the stage was deleted", async () => {
     sequences = [row({ source: "stage_rule", triggerStageName: null })];
     renderTab();
-    expect(await screen.findByText("Auto-enrolled")).toBeInTheDocument();
+    expect(await screen.findByText("Added automatically")).toBeInTheDocument();
   });
 });
 
 describe("Unenroll", () => {
   it("on a manual enrollment is immediate — no question, no opt-out (unchanged behaviour)", async () => {
     renderTab();
-    fireEvent.click(await screen.findByRole("button", { name: /Unenroll/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Remove/ }));
     await waitFor(() => expect(mutations()).toEqual([`PATCH /api/v1/outreach/enrollments/e1`]));
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ action: "unenroll" });
@@ -111,7 +111,7 @@ describe("Unenroll", () => {
   it("on an auto-enrolled one asks first; the opt-out box starts UNTICKED", async () => {
     sequences = [row({ source: "stage_rule", triggerStageName: "Qualified" })];
     renderTab();
-    fireEvent.click(await screen.findByRole("button", { name: /Unenroll/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Remove/ }));
     const dialog = await screen.findByRole("alertdialog");
     expect(within(dialog).getByText(/It started automatically, so it won.t restart on its own/)).toBeInTheDocument();
     expect(within(dialog).getByRole("checkbox")).not.toBeChecked();
@@ -121,27 +121,27 @@ describe("Unenroll", () => {
   it("a plain confirm unenrolls and does NOT switch auto-enroll off", async () => {
     sequences = [row({ source: "stage_rule", triggerStageName: "Qualified" })];
     renderTab();
-    fireEvent.click(await screen.findByRole("button", { name: /Unenroll/ }));
-    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Unenroll" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Remove/ }));
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(mutations()).toEqual([`PATCH /api/v1/outreach/enrollments/e1`]));
   });
 
   it("ticking the box unenrolls THEN switches auto-enroll off for this channel only", async () => {
     sequences = [row({ source: "stage_rule", triggerStageName: "Qualified" })];
     renderTab();
-    fireEvent.click(await screen.findByRole("button", { name: /Unenroll/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Remove/ }));
     const dialog = await screen.findByRole("alertdialog");
     fireEvent.click(within(dialog).getByRole("checkbox"));
-    fireEvent.click(within(dialog).getByRole("button", { name: "Unenroll" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(mutations()).toEqual([`PATCH /api/v1/outreach/enrollments/e1`, `PUT /api/v1/leads/${LEAD}/auto-enroll-optout`]));
     expect(calls.find((c) => c.method === "PUT")?.body).toEqual({ channels: ["email"] });
-    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith("Auto-enroll is off for this lead"));
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith("This lead won't be added automatically"));
   });
 
   it("Cancel does nothing", async () => {
     sequences = [row({ source: "stage_rule", triggerStageName: "Qualified" })];
     renderTab();
-    fireEvent.click(await screen.findByRole("button", { name: /Unenroll/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Remove/ }));
     fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
     expect(mutations()).toEqual([]);
@@ -150,11 +150,11 @@ describe("Unenroll", () => {
   it("an SMS enrollment opts out of SMS, not email", async () => {
     sequences = [row({ id: "e2", channel: "sms", source: "stage_rule", triggerStageName: "Qualified", sequenceName: "Qualified reminder" })];
     renderTab();
-    fireEvent.click(await within(await screen.findByLabelText("SMS sequence")).findByRole("button", { name: /Unenroll/ }));
+    fireEvent.click(await within(await screen.findByLabelText("SMS messages")).findByRole("button", { name: /^Remove/ }));
     const dialog = await screen.findByRole("alertdialog");
     expect(within(dialog).getByText(/won.t get any more texts/)).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole("checkbox"));
-    fireEvent.click(within(dialog).getByRole("button", { name: "Unenroll" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(calls.find((c) => c.method === "PUT")?.body).toEqual({ channels: ["sms"] }));
   });
 });
@@ -165,11 +165,11 @@ describe("a channel switched off for the lead", () => {
     optOuts = { email: true, sms: false };
     renderTab();
     const box = await emailBox();
-    expect(await within(box).findByText(/Auto-enroll by stage is off for this lead \(email\)/)).toBeInTheDocument();
+    expect(await within(box).findByText(/Adding automatically by stage is off for this lead \(email\)/)).toBeInTheDocument();
     fireEvent.click(within(box).getByRole("button", { name: "Turn back on" }));
     await waitFor(() => expect(mutations()).toEqual([`DELETE /api/v1/leads/${LEAD}/auto-enroll-optout`]));
     expect(calls.find((c) => c.method === "DELETE")?.body).toEqual({ channels: ["email"] });
-    await waitFor(() => expect(within(box).queryByText(/Auto-enroll by stage is off/)).toBeNull());
+    await waitFor(() => expect(within(box).queryByText(/Adding automatically by stage is off/)).toBeNull());
   });
 
   it("only the switched-off channel says it (SMS box stays quiet)", async () => {
@@ -177,13 +177,13 @@ describe("a channel switched off for the lead", () => {
     optOuts = { email: true, sms: false };
     renderTab();
     await within(await emailBox()).findByText(/off for this lead \(email\)/);
-    expect(within(await smsBox()).queryByText(/Auto-enroll by stage is off/)).toBeNull();
+    expect(within(await smsBox()).queryByText(/Adding automatically by stage is off/)).toBeNull();
   });
 
   it("a lead that is not switched off shows no such line", async () => {
     sequences = [];
     renderTab();
     await within(await emailBox()).findByText("Not running");
-    expect(screen.queryByText(/Auto-enroll by stage is off/)).toBeNull();
+    expect(screen.queryByText(/Adding automatically by stage is off/)).toBeNull();
   });
 });

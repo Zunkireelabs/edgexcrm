@@ -26,7 +26,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
   const { id } = await params;
 
   const { data: blast, error } = await db.from("email_blasts").select("id, audience_filter").eq("id", id).maybeSingle();
-  if (error || !blast) return apiNotFound("Email blast");
+  if (error || !blast) return apiNotFound("Email campaign");
   const blastRow = blast as unknown as BlastRow;
 
   const overrides = (await request.json().catch(() => ({}))) as Record<string, unknown>;

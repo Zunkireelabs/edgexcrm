@@ -67,7 +67,7 @@ export function SequencePauseDialog({ sequence, action, onClose }: SequencePause
       });
       const json = await res.json().catch(() => null);
       if (!res.ok) {
-        toast.error(json?.error?.message ?? `Couldn't ${action} the sequence. Try again.`);
+        toast.error(json?.error?.message ?? `Couldn't ${action} the message plan. Try again.`);
         return;
       }
       const n = (json.data?.affected ?? 0) as number;
@@ -92,7 +92,7 @@ export function SequencePauseDialog({ sequence, action, onClose }: SequencePause
                 <>
                   <p>
                     <strong>{summary.active.toLocaleString()}</strong> active lead{summary.active === 1 ? "" : "s"} will stop
-                    receiving emails from this sequence until you resume them.
+                    receiving messages from this plan until you resume them.
                   </p>
                   {summary.paused_by_stop_all > 0 && <p>{summary.paused_by_stop_all.toLocaleString()} are already paused this way.</p>}
                 </>
@@ -101,7 +101,7 @@ export function SequencePauseDialog({ sequence, action, onClose }: SequencePause
                 <>
                   <p>
                     <strong>{summary.paused_by_stop_all.toLocaleString()}</strong> lead{summary.paused_by_stop_all === 1 ? "" : "s"} paused
-                    by &ldquo;Pause all&rdquo; will start receiving emails again.
+                    by &ldquo;Pause everyone&rdquo; will start receiving messages again.
                   </p>
                   {summary.paused_other > 0 && (
                     <p>
@@ -117,7 +117,7 @@ export function SequencePauseDialog({ sequence, action, onClose }: SequencePause
           <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
           <Button onClick={confirm} disabled={busy || loading || affected === 0} variant={action === "pause" ? "destructive" : "default"}>
             {busy && <CircleNotchIcon className="mr-1.5 h-4 w-4 animate-spin" />}
-            {action === "pause" ? "Pause all" : "Resume all"}
+            {action === "pause" ? "Pause everyone" : "Resume everyone"}
           </Button>
         </AlertDialogFooter>
       </AlertDialogContent>

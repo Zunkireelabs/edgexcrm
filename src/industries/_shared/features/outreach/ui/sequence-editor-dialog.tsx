@@ -262,7 +262,7 @@ export function SequenceEditorDialog({ open, onOpenChange, sequence, onSaved, in
         body: JSON.stringify({
           subject_template: step.subject_template,
           body_template: step.body_template,
-          step_label: `Step ${index + 1} of ${name.trim() || "this sequence"}`,
+          step_label: `Message ${index + 1} of ${name.trim() || "this plan"}`,
         }),
       });
       const json = await res.json().catch(() => null);
@@ -289,7 +289,7 @@ export function SequenceEditorDialog({ open, onOpenChange, sequence, onSaved, in
         size="sm"
         className="h-8 px-3 text-xs"
         disabled={testingIndex !== null || !steps[index].subject_template.trim() || !steps[index].body_template.trim()}
-        title={!steps[index].subject_template.trim() ? "Add a subject first" : "Email this step to yourself, with sample data"}
+        title={!steps[index].subject_template.trim() ? "Add a subject first" : "Email this message to yourself, with sample data"}
         onClick={() => sendTest(index)}
       >
         {testingIndex === index ? <CircleNotchIcon className="h-3.5 w-3.5 mr-1.5 animate-spin" /> : <PaperPlaneTiltIcon className="h-3.5 w-3.5 mr-1.5" />} Send me a test
@@ -357,15 +357,15 @@ export function SequenceEditorDialog({ open, onOpenChange, sequence, onSaved, in
       });
       const json = await res.json().catch(() => null);
       if (!res.ok) {
-        toast.error(`The sequence was saved, but auto-enroll wasn't: ${json?.error?.message ?? "something went wrong"}`);
+        toast.error(`The message plan was saved, but adding people automatically wasn't: ${json?.error?.message ?? "something went wrong"}`);
         return;
       }
       const queued = Number(json?.data?.enrolled_existing?.leads_queued) || 0;
-      if (!stageRule.enabled) toast.success("Auto-enroll is off for this sequence");
-      else if (queued > 0) toast.success(`Auto-enroll is on. Enrolling ${queued.toLocaleString()} ${queued === 1 ? "lead" : "leads"} in the background.`);
-      else toast.success("Auto-enroll is on");
+      if (!stageRule.enabled) toast.success("People are no longer added automatically");
+      else if (queued > 0) toast.success(`People are now added automatically. Adding ${queued.toLocaleString()} ${queued === 1 ? "lead" : "leads"} in the background.`);
+      else toast.success("People are now added automatically");
     } catch {
-      toast.error("The sequence was saved, but auto-enroll wasn't: network error");
+      toast.error("The message plan was saved, but adding people automatically wasn't: network error");
     }
   };
 
@@ -375,16 +375,16 @@ export function SequenceEditorDialog({ open, onOpenChange, sequence, onSaved, in
       return;
     }
     if (steps.length === 0) {
-      toast.error("Add at least one step");
+      toast.error("Add at least one message");
       return;
     }
     if (stageRuleAvailable && stageRule.enabled && stageRule.listIds.length === 0) {
-      toast.error("Choose at least one stage for auto-enroll, or untick it");
+      toast.error("Choose at least one stage for adding automatically, or untick it");
       return;
     }
     const missingInstructions = isSms ? undefined : steps.find((s) => s.draft_source === "ai" && !s.ai_instructions.trim());
     if (missingInstructions) {
-      toast.error("Add AI instructions for every step with auto-draft enabled");
+      toast.error("Add AI instructions for every message that AI writes");
       return;
     }
 
@@ -421,14 +421,14 @@ export function SequenceEditorDialog({ open, onOpenChange, sequence, onSaved, in
 
       if (!res.ok) {
         if (res.status === 409) {
-          toast.error(json?.error?.message ?? "Some of these steps are in use by leads and can't be changed that way");
+          toast.error(json?.error?.message ?? "Some of these messages are in use by leads and can't be changed that way");
         } else {
-          toast.error(json?.error?.message ?? "Couldn't save sequence. Try again.");
+          toast.error(json?.error?.message ?? "Couldn't save the message plan. Try again.");
         }
         return;
       }
 
-      toast.success(isEdit ? "Sequence updated" : "Sequence created");
+      toast.success(isEdit ? "Message plan saved" : "Message plan created");
       const savedRow = json?.data as { id?: string; name?: string } | undefined;
       // The stage rule is its own call: the sequence is already saved, so a failure here is reported but never undoes it.
       if (savedRow?.id && stageRuleAvailable && stageRule.dirty) {
@@ -445,7 +445,7 @@ export function SequenceEditorDialog({ open, onOpenChange, sequence, onSaved, in
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-4xl max-h-[90vh] flex flex-col">
         <DialogHeader>
-          <DialogTitle>{isEdit ? (isSms ? "Edit SMS sequence" : "Edit sequence") : isSms ? "New SMS sequence" : "New sequence"}</DialogTitle>
+          <DialogTitle>{isEdit ? (isSms ? "Edit SMS plan" : "Edit message plan") : isSms ? "New SMS plan" : "New message plan"}</DialogTitle>
         </DialogHeader>
 
         <div className="flex-1 overflow-y-auto space-y-4 py-2">
@@ -469,10 +469,10 @@ export function SequenceEditorDialog({ open, onOpenChange, sequence, onSaved, in
               <Checkbox id="seq-auto-send" checked={autoSend} onCheckedChange={(checked) => setAutoSend(checked === true)} />
               <div className="space-y-0.5">
                 <Label htmlFor="seq-auto-send" className="text-sm font-normal cursor-pointer">
-                  Auto-send — every step sends automatically via EdgeX
+                  Send automatically — every message goes out through EdgeX
                 </Label>
                 <p className="text-xs text-muted-foreground">
-                  No per-step review. Once a lead is enrolled, each step sends itself when due — the
+                  Nobody reviews them first. Once a lead is added, each message sends itself when due — the
                   timeline below stays as an audit trail, not an inbox to work through.
                 </p>
               </div>
@@ -496,14 +496,14 @@ export function SequenceEditorDialog({ open, onOpenChange, sequence, onSaved, in
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="pause">Pause the sequence (recommended)</SelectItem>
-                <SelectItem value="end">End the sequence</SelectItem>
+                <SelectItem value="pause">Pause the plan (recommended)</SelectItem>
+                <SelectItem value="end">End the plan</SelectItem>
                 <SelectItem value="continue">Keep sending</SelectItem>
               </SelectContent>
             </Select>
             <p className="text-xs text-muted-foreground">
               Out-of-office and other automatic replies are ignored. A paused lead sends nothing until you resume
-              it from the lead&apos;s page or the Enrollments tab.
+              it from the lead&apos;s page or the People tab.
             </p>
           </div>
           )}
@@ -546,11 +546,11 @@ export function SequenceEditorDialog({ open, onOpenChange, sequence, onSaved, in
           </div>
 
           <div className="space-y-3">
-            <Label>Steps</Label>
+            <Label>Messages</Label>
             {lockedUpTo > 0 && (
               <p className="text-xs text-muted-foreground">
-                {liveEnrollments.toLocaleString()} lead{liveEnrollments === 1 ? " is" : "s are"} running this sequence. Steps 1–{lockedUpTo} are
-                in use: you can edit their wording, but not their order, wait or drafting. Later steps can be changed freely.
+                {liveEnrollments.toLocaleString()} lead{liveEnrollments === 1 ? " is" : "s are"} getting this plan. Messages 1–{lockedUpTo} are
+                in use: you can edit their wording, but not their order, wait or who writes them. Later messages can be changed freely.
               </p>
             )}
             {steps.map((step, index) => {
@@ -560,14 +560,14 @@ export function SequenceEditorDialog({ open, onOpenChange, sequence, onSaved, in
                 <CardContent className="p-4 space-y-3">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
-                      <span className="text-sm font-medium">Step {index + 1}</span>
+                      <span className="text-sm font-medium">Message {index + 1}</span>
                       {locked && (
-                        <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground" title="Leads have reached this step, so its order, wait and drafting are fixed. Its wording can still change.">
+                        <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground" title="Leads have reached this message, so its order, wait and writer are fixed. Its wording can still change.">
                           In use
                         </span>
                       )}
                       {index === 0 ? (
-                        <span className="text-xs text-muted-foreground">Starts when enrolled</span>
+                        <span className="text-xs text-muted-foreground">Starts when added</span>
                       ) : (
                         <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                           Wait
@@ -584,11 +584,11 @@ export function SequenceEditorDialog({ open, onOpenChange, sequence, onSaved, in
                       )}
                       <div
                         className="flex items-center gap-1.5 text-xs text-muted-foreground"
-                        title="Optional. The time of day this email goes out. Leave empty to use the sequence's send window time."
+                        title="Optional. The time of day this email goes out. Leave empty to use the plan's send window time."
                       >
                         Send at
                         <TimeOfDayPicker
-                          ariaLabel={`Step ${index + 1} send time`}
+                          ariaLabel={`Message ${index + 1} send time`}
                           allowEmpty
                           emptyLabel="Window time"
                           value={step.send_time}
@@ -748,7 +748,7 @@ export function SequenceEditorDialog({ open, onOpenChange, sequence, onSaved, in
                         onCheckedChange={(checked) => updateStep(index, { draft_source: checked === true ? "ai" : "template" })}
                       />
                       <Label htmlFor={`auto-ai-${step.key}`} className="text-xs font-normal text-muted-foreground cursor-pointer">
-                        Auto-draft with AI at fire time (default: use the template above)
+                        Have AI write it when it’s due (default: use the template above)
                       </Label>
                     </div>
                     <div className="space-y-1.5">
@@ -756,12 +756,12 @@ export function SequenceEditorDialog({ open, onOpenChange, sequence, onSaved, in
                       <Textarea
                         value={step.ai_instructions}
                         onChange={(e) => updateStep(index, { ai_instructions: e.target.value })}
-                        placeholder="Guidance for AI drafts of this step — tone, what to mention, what to avoid..."
+                        placeholder="Guidance for AI when it writes this message — tone, what to mention, what to avoid..."
                         className="min-h-16 text-sm"
                       />
                       <p className="text-xs text-muted-foreground">
-                        Used both by the rep&apos;s on-demand &ldquo;Draft with AI&rdquo; button and by auto-draft above. AI
-                        drafts are always reviewed by a human before sending — a template stays the fallback.
+                        Used both by the rep&apos;s on-demand &ldquo;Write with AI&rdquo; button and when AI writes it on its own (above). AI
+                        messages are always reviewed by a human before sending — a template stays the fallback.
                       </p>
                     </div>
                   </div>
@@ -773,7 +773,7 @@ export function SequenceEditorDialog({ open, onOpenChange, sequence, onSaved, in
             })}
 
             <Button type="button" variant="outline" size="sm" onClick={addStep}>
-              <PlusIcon className="h-3.5 w-3.5 mr-1.5" /> Add step
+              <PlusIcon className="h-3.5 w-3.5 mr-1.5" /> Add message
             </Button>
           </div>
         </div>
@@ -784,7 +784,7 @@ export function SequenceEditorDialog({ open, onOpenChange, sequence, onSaved, in
           </Button>
           <Button type="button" onClick={handleSave} disabled={saving}>
             {saving && <CircleNotchIcon className="h-4 w-4 mr-1.5 animate-spin" />}
-            {isEdit ? "Save changes" : "Create sequence"}
+            {isEdit ? "Save changes" : "Create plan"}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -793,7 +793,7 @@ export function SequenceEditorDialog({ open, onOpenChange, sequence, onSaved, in
         <DialogContent className="flex h-[92vh] w-[96vw] max-w-none flex-col gap-3 sm:max-w-6xl">
           <DialogHeader>
             <div className="flex items-center justify-between gap-3 pr-8">
-              <DialogTitle>Full preview — Step {(previewIndex ?? 0) + 1}</DialogTitle>
+              <DialogTitle>Full preview — Message {(previewIndex ?? 0) + 1}</DialogTitle>
               <div className="inline-flex rounded-md border p-0.5" role="group" aria-label="Preview width">
                 {(
                   [
@@ -847,7 +847,7 @@ export function SequenceEditorDialog({ open, onOpenChange, sequence, onSaved, in
           <AlertDialogHeader>
             <AlertDialogTitle>Switch to Rich text?</AlertDialogTitle>
             <AlertDialogDescription>
-              This step contains designed HTML (tables, styles or images). The Rich text editor can&apos;t keep those, so
+              This message contains designed HTML (tables, styles or images). The Rich text editor can&apos;t keep those, so
               editing it there may strip the design. You can stay in HTML mode to keep it exactly as written.
             </AlertDialogDescription>
           </AlertDialogHeader>

@@ -15,7 +15,7 @@ const sendQueuedEmailBatchMock = vi.fn();
 
 vi.mock("@/lib/supabase/scoped", () => ({ scopedClientForTenant: scopedClientForTenantMock }));
 vi.mock("@/lib/supabase/server", () => ({ createServiceClient: vi.fn().mockResolvedValue({}) }));
-vi.mock("@/lib/api/auth", () => ({ buildUserAuthContext: buildUserAuthContextMock }));
+vi.mock("@/lib/api/auth", () => ({ buildUserAuthContextStrict: buildUserAuthContextMock }));
 vi.mock("@/lib/email/outbound/audience", () => ({ resolveAudience: resolveAudienceMock }));
 vi.mock("@/lib/email/outbound/send", () => ({ sendQueuedEmailBatch: sendQueuedEmailBatchMock }));
 
@@ -38,7 +38,7 @@ function fakeDb(initialBlastStatus: string, messageRows: FakeMessageRow[]) {
             }),
             update: (patch: Record<string, unknown>) => {
               blastUpdateCalls.push(patch);
-              return { eq: () => Promise.resolve({ data: null, error: null }) };
+              return { eq: () => ({ neq: () => ({ select: () => Promise.resolve({ data: [{ id: "blast" }], error: null }) }) }) };
             },
           };
         }
@@ -201,7 +201,7 @@ function fakeMaterializeDb(
           select: () => ({ eq: () => ({ maybeSingle: () => Promise.resolve({ data: { ...blastContentRow }, error: null }) }) }),
           update: (patch: Record<string, unknown>) => {
             blastUpdates.push(patch);
-            return { eq: () => ({ neq: () => Promise.resolve({ data: null, error: null }) }) };
+            return { eq: () => ({ neq: () => Object.assign(Promise.resolve({ data: null, error: null }), { select: () => Promise.resolve({ data: [{ id: "blast" }], error: null }) }) }) };
           },
         };
       }
@@ -284,20 +284,24 @@ describe("materializeBlastAudience", () => {
 
     const result = await materializeBlastAudience("tenant-1", "blast-1", "user-1");
 
-    expect(result).toEqual({ ok: false, error: expect.stringContaining("exceeds the 1-recipient cap") });
+    expect(result).toEqual({ ok: false, tooMany: true, error: expect.stringContaining("exceeds the 1-recipient cap"), reason: expect.any(String) });
   });
 
-  it("a chunk failing AFTER earlier chunks already committed does NOT discard those rows or report total failure", async () => {
+  it("a database that stops answering after the first group leaves the list unfinished, to be continued", async () => {
+    vi.useFakeTimers();
     const fake = fakeMaterializeDb({ failPermanentlyAfterRows: 100 });
     scopedClientForTenantMock.mockResolvedValue(fake.db);
-    const sendable = Array.from({ length: 250 }, (_, i) => audienceRow(`lead-${i}`, `lead${i}@example.com`));
-    resolveAudienceMock.mockResolvedValue({ ok: true, audience: { matched: 250, sendable, suppressed: [], excluded: { noEmail: 0, malformed: 0, suppressed: 0, duplicateEmail: 0 } } });
+    const sendable = Array.from({ length: 450 }, (_, i) => audienceRow(`lead-${i}`, `lead${i}@example.com`));
+    resolveAudienceMock.mockResolvedValue({ ok: true, audience: { matched: 450, sendable, suppressed: [], excluded: { noEmail: 0, malformed: 0, suppressed: 0, duplicateEmail: 0 } } });
     const { materializeBlastAudience } = await import("./blast-runner");
 
-    const result = await materializeBlastAudience("tenant-1", "blast-1", "user-1");
+    const run = materializeBlastAudience("tenant-1", "blast-1", "user-1");
+    await vi.runAllTimersAsync();
 
+    expect(await run).toMatchObject({ ok: false, interrupted: true });
     expect(fake.messages.size).toBe(100);
-    expect(result).toEqual({ ok: true, sendable: 100, suppressed: 0 });
+    expect(fake.blastUpdates).toEqual([]); // not marked finished
+    vi.useRealTimers();
   });
 
   it("refuses a sender with a restricted (own/branch) lead-visibility scope", async () => {
@@ -308,7 +312,7 @@ describe("materializeBlastAudience", () => {
     const { materializeBlastAudience } = await import("./blast-runner");
     const result = await materializeBlastAudience("tenant-1", "blast-1", "user-1");
 
-    expect(result).toEqual({ ok: false, error: expect.stringContaining("restricted lead-visibility scope") });
+    expect(result).toEqual({ ok: false, error: expect.stringContaining("restricted lead-visibility scope"), reason: expect.any(String) });
     expect(resolveAudienceMock).not.toHaveBeenCalled();
   });
 
@@ -320,7 +324,7 @@ describe("materializeBlastAudience", () => {
     const { materializeBlastAudience } = await import("./blast-runner");
     const result = await materializeBlastAudience("tenant-1", "blast-1", "user-1");
 
-    expect(result).toEqual({ ok: false, error: expect.stringContaining("no sendable recipients") });
+    expect(result).toEqual({ ok: false, error: expect.stringContaining("no sendable recipients"), reason: expect.any(String) });
   });
 });
 
@@ -335,6 +339,11 @@ function makeBlastTable(blast: Record<string, unknown>) {
       eq: (col: string, val: unknown) => updateNode(patch, [...filters, () => col === "id" || blast[col] === val]),
       neq: (col: string, val: unknown) => updateNode(patch, [...filters, () => col === "id" || blast[col] !== val]),
       in: (col: string, vals: unknown[]) => updateNode(patch, [...filters, () => col === "id" || vals.includes(blast[col])]),
+      select: () => {
+        const hit = filters.every((f) => f());
+        if (hit) Object.assign(blast, patch);
+        return Promise.resolve({ data: hit ? [{ id: "blast" }] : [], error: null });
+      },
       then: (resolve: (v: { data: null; error: null }) => unknown, reject: (e: unknown) => unknown) => {
         if (filters.every((f) => f())) Object.assign(blast, patch);
         return Promise.resolve({ data: null, error: null }).then(resolve, reject);

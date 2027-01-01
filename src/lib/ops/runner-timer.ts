@@ -12,6 +12,7 @@ import { logger } from "@/lib/logger";
 /** Every registered runner and how often it ticks. The health route reads this same list. */
 export const RUNNERS = {
   "email-blast": { intervalMs: 30_000 },
+  "sms-scheduled": { intervalMs: 30_000 },
   "sequence-schedule": { intervalMs: 60_000 },
   "bulk-enroll": { intervalMs: 30_000 },
   "sequence-autosend": { intervalMs: 60_000 },

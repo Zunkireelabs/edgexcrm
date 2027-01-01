@@ -82,8 +82,8 @@ const waitInputs = (n: number) => waitFor(() => expect(screen.getAllByRole("spin
 describe("SequenceEditorDialog — steps in use", () => {
   it("marks the steps leads have reached 'In use', explains why, and leaves later steps free", async () => {
     open();
-    await screen.findByText(/1,500 leads are running this sequence/);
-    expect(screen.getByText(/Steps 1–2 are\s+in use/)).toBeInTheDocument();
+    await screen.findByText(/1,500 leads are getting this plan/);
+    expect(screen.getByText(/Messages 1–2 are\s+in use/)).toBeInTheDocument();
     expect(screen.getAllByText("In use")).toHaveLength(2);
   });
 
@@ -96,7 +96,7 @@ describe("SequenceEditorDialog — steps in use", () => {
     expect(waits[1]).toBeEnabled(); // step 3: free
     expect(waits[2]).toBeEnabled(); // step 4: free
 
-    const aiBoxes = screen.getAllByRole("checkbox", { name: /Auto-draft with AI/ });
+    const aiBoxes = screen.getAllByRole("checkbox", { name: /Have AI write it/ });
     expect(aiBoxes[0]).toBeDisabled();
     expect(aiBoxes[1]).toBeDisabled();
     expect(aiBoxes[2]).toBeEnabled();
@@ -114,7 +114,7 @@ describe("SequenceEditorDialog — steps in use", () => {
     open();
     await waitFor(() => expect(fetchCalls.some((c) => c.endsWith("/sequences/seq-1"))).toBe(true));
     expect(screen.queryByText("In use")).toBeNull();
-    expect(screen.queryByText(/are running this sequence/)).toBeNull();
+    expect(screen.queryByText(/are getting this plan/)).toBeNull();
     expect((screen.getAllByRole("spinbutton") as HTMLInputElement[]).every((i) => !i.disabled)).toBe(true);
   });
 
@@ -172,7 +172,7 @@ describe("SequenceEditorDialog — Send me a test", () => {
     fireEvent.click(buttons[1]); // step 2
 
     await waitFor(() => expect(testBodies).toHaveLength(1));
-    expect(testBodies[0]).toEqual({ subject_template: "Subject 2", body_template: "<p>Body 2</p>", step_label: "Step 2 of Welcome" });
+    expect(testBodies[0]).toEqual({ subject_template: "Subject 2", body_template: "<p>Body 2</p>", step_label: "Message 2 of Welcome" });
     await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith("Test sent to rep@admizz.org"));
   });
 

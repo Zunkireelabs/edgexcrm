@@ -36,7 +36,7 @@ describe("EmailBlastSettingsCard — daily send limit", () => {
   it("an admin sees both limits, the allowed range and the reputation warning", async () => {
     render(<EmailBlastSettingsCard isAdmin />);
     expect(await screen.findByLabelText("Daily send limit")).toHaveValue(2000);
-    expect(screen.getByLabelText("Recipient cap per blast")).toHaveValue(2000);
+    expect(screen.getByLabelText("Recipient cap per campaign")).toHaveValue(2000);
     expect(screen.getByText(/Allowed: 50–5,000/)).toBeInTheDocument();
     expect(screen.getByText(/Raise it gradually/)).toBeInTheDocument();
   });

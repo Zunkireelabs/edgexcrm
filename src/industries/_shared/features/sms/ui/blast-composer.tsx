@@ -333,17 +333,17 @@ export function BlastComposer({ blast, onSent, canSendSms, sandboxed, isAdmin }:
     };
   }, [tree, blast.id, draftCondition, isDraftValid]);
 
-  async function handleConfirmSend() {
+  async function handleConfirmSend(sendAtLocal?: string) {
     setSending(true);
     setSendError(null);
     try {
-      await smsSend(`/api/v1/sms/blasts/${blast.id}/send`, "POST");
-      toast.success("Blast queued for send.");
+      await smsSend(`/api/v1/sms/blasts/${blast.id}/send`, "POST", sendAtLocal ? { send_at_local: sendAtLocal } : undefined);
+      toast.success(sendAtLocal ? "Campaign scheduled." : "Campaign queued for send.");
       setConfirmOpen(false);
       onSent();
       router.refresh();
     } catch (e) {
-      setSendError(e instanceof SmsApiError ? e.message : "Failed to send blast.");
+      setSendError(e instanceof SmsApiError ? e.message : "Failed to send campaign.");
     } finally {
       setSending(false);
     }
@@ -361,7 +361,7 @@ export function BlastComposer({ blast, onSent, canSendSms, sandboxed, isAdmin }:
   return (
     <div className="flex flex-col gap-6 max-w-3xl">
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="blast-name">Blast name</Label>
+        <Label htmlFor="blast-name">Campaign name</Label>
         <Input id="blast-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. August intake reminder" disabled={!canSendSms} />
       </div>
 
@@ -455,6 +455,8 @@ export function BlastComposer({ blast, onSent, canSendSms, sandboxed, isAdmin }:
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
         recipientCount={confirmedPreview?.audience.sendable ?? 0}
+        credits={confirmedPreview?.cost.held || (confirmedPreview?.cost.totalCredits ?? 0)}
+        settings={smsSettings}
         sandboxed={sandboxed}
         sending={sending}
         error={sendError}

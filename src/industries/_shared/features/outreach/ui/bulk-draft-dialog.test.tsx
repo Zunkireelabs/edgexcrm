@@ -7,6 +7,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
+import { pickDay } from "./test-pick-day";
 
 class ResizeObserverStub {
   observe() {}
@@ -39,7 +40,10 @@ beforeEach(() => {
 });
 vi.mock("@/components/ui/select", async () => await import("./test-select-mock"));
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 const ids = (n: number): BulkDraftSelection => ({ mode: "ids", ids: Array.from({ length: n }, (_, i) => `id-${i}`) });
 
@@ -105,11 +109,10 @@ describe("Send now", () => {
 describe("Schedule", () => {
   it("sends the chosen time as an ISO instant and says when", async () => {
     const { onDone } = open("schedule", 3);
-    const date = screen.getByLabelText("Send on — date") as HTMLInputElement;
-    expect(date.value).toMatch(/^\d{4}-\d{2}-\d{2}$/); // tomorrow, 9:00 AM by default
+    expect(screen.getByRole("button", { name: /^Send on — date: \w{3}, \w{3} \d/ })).toBeInTheDocument(); // tomorrow, 9:00 AM by default
     expect(screen.getByLabelText("Send on — time")).toHaveValue("09:00");
 
-    fireEvent.change(date, { target: { value: "2030-01-02" } });
+    pickDay("Send on", "January 2, 2030");
     fireEvent.change(screen.getByLabelText("Send on — time"), { target: { value: "10:30" } });
     fireEvent.click(screen.getByRole("button", { name: "Schedule" }));
 
@@ -118,10 +121,17 @@ describe("Schedule", () => {
     expect(toastSuccess).toHaveBeenCalledWith(expect.stringMatching(/3 emails scheduled for/));
   });
 
-  it("can't be submitted without a time", () => {
+  // A fixed date (only Date is faked, so events and waits still run): the calendar opens on tomorrow's month.
+  it.each([
+    ["mid-month", new Date(2026, 0, 15, 12), "January 14, 2026", false],
+    ["on the last day of a month", new Date(2026, 0, 31, 12), "January 30, 2026", true],
+  ])("can't be scheduled on a day already gone (%s)", (_when, today, yesterday, previousMonth) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(today);
     open("schedule", 3);
-    fireEvent.change(screen.getByLabelText("Send on — date"), { target: { value: "" } });
-    expect(screen.getByRole("button", { name: "Schedule" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: /^Send on — date/ }));
+    if (previousMonth) fireEvent.click(screen.getByRole("button", { name: "Previous month" }));
+    expect(screen.getByRole("button", { name: yesterday })).toBeDisabled();
   });
 });
 

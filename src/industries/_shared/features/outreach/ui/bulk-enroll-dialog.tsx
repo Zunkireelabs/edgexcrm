@@ -22,7 +22,7 @@ import { AudienceFilterPicker } from "./audience-picker";
 import type { FilterTree } from "@/lib/filters/types";
 import type { OutreachChannel } from "../lib/channel";
 
-// "Enroll in sequence" for MANY leads (OUTREACH-BULK-ENROLL-BRIEF.md §4; look: EDGEX-145 Dialogs v1). Steps:
+// "Add to a message plan" for MANY leads (OUTREACH-BULK-ENROLL-BRIEF.md §4; look: EDGEX-145 Dialogs v1). Steps:
 //   pick a sequence (searchable list, the shared CommandDialog) -> preview (nothing is written) -> Start (type-to-confirm from `confirmFrom` leads)
 //   -> live progress with Cancel -> result + download of the skipped leads.
 // Closing the dialog never stops a running enrollment; reopening is not needed — the result is also in the
@@ -259,12 +259,12 @@ export function BulkEnrollDialog({
       });
       const json = await res.json().catch(() => null);
       if (!res.ok) {
-        setError(extractError(json) ?? "Couldn't start the enrollment");
+        setError(extractError(json) ?? "Couldn't add them");
         return;
       }
       setRunId(json.data.run_id as string);
     } catch {
-      setError("Couldn't start the enrollment");
+      setError("Couldn't add them");
     } finally {
       setStarting(false);
     }
@@ -275,7 +275,7 @@ export function BulkEnrollDialog({
     const res = await fetch(`/api/v1/outreach/bulk-enroll/${runId}/cancel`, {
       method: "POST",
     });
-    if (res.ok) toast.success("Cancelling — leads already enrolled stay enrolled");
+    if (res.ok) toast.success("Cancelling — leads already added stay in the plan");
     else toast.error("Couldn't cancel");
   };
 
@@ -287,7 +287,7 @@ export function BulkEnrollDialog({
     id: s.id,
     label: s.name,
     group: s.channel === "sms" ? "SMS" : "Email",
-    sub: `${s.email_sequence_steps?.length ?? 0} ${(s.email_sequence_steps?.length ?? 0) === 1 ? "step" : "steps"} · ${
+    sub: `${s.email_sequence_steps?.length ?? 0} ${(s.email_sequence_steps?.length ?? 0) === 1 ? "message" : "messages"} · ${
       s.auto_send ? "sends automatically" : s.channel === "sms" ? "you approve each text" : "you approve each email"
     }`,
     lead: (
@@ -298,15 +298,15 @@ export function BulkEnrollDialog({
   }));
 
   const chosenSequence = sequences.find((s) => s.id === sequenceId);
-  const seqName = preview?.sequence.name ?? chosenSequence?.name ?? "Enroll in sequence";
+  const seqName = preview?.sequence.name ?? chosenSequence?.name ?? "Add to a message plan";
   const isSmsSeq = (preview?.channel ?? chosenSequence?.channel) === "sms";
   const final = !!run && isFinal(run.status);
   const leadWord = (n: number) => (n === 1 ? "lead" : "leads");
-  const primaryLabel = preview ? `Enroll ${preview.willEnroll.toLocaleString()} ${leadWord(preview.willEnroll)}` : "Enroll";
+  const primaryLabel = preview ? `Add ${preview.willEnroll.toLocaleString()} ${leadWord(preview.willEnroll)}` : "Add";
   const subLabel = !runId
     ? sourceLabel
     : !run || !final
-      ? "enrolling"
+      ? "adding"
       : run.status === "completed"
         ? "done"
         : run.status === "cancelled"
@@ -319,8 +319,8 @@ export function BulkEnrollDialog({
       <CommandDialog
         open={open}
         onClose={() => onOpenChange(false)}
-        title={`Enroll ${sourceLabel} in a sequence`}
-        placeholder="Search sequences…"
+        title={audiencePicker ? "Add people to a message plan" : `Add ${sourceLabel} to a message plan`}
+        placeholder="Search message plans…"
         items={items}
         mode="single"
         primaryLabel={(chosen) => (chosen[0] ? `Preview “${chosen[0].label}”` : "Preview")}
@@ -329,7 +329,7 @@ export function BulkEnrollDialog({
           setStep("preview");
           return false; // we advance in place; the list unmounts because the step changed
         }}
-        emptyLabel={(q) => (sequencesLoading ? "Loading…" : `No sequences match “${q}”`)}
+        emptyLabel={(q) => (sequencesLoading ? "Loading…" : `No message plans match “${q}”`)}
       />
     );
   }
@@ -358,14 +358,14 @@ export function BulkEnrollDialog({
                   onChange={setPickerTree}
                 />
                 {!activeSource && (
-                  <p className="text-xs text-ds-faint">Add at least one filter to choose who gets this sequence.</p>
+                  <p className="text-xs text-ds-faint">Add at least one filter to choose who gets this plan.</p>
                 )}
               </div>
             )}
 
             {previewLoading && (
               <p className="flex items-center gap-2 text-sm text-ds-muted">
-                <CircleNotchIcon className="h-4 w-4 animate-spin" /> Checking who can be enrolled…
+                <CircleNotchIcon className="h-4 w-4 animate-spin" /> Checking who can be added…
               </p>
             )}
 
@@ -375,7 +375,7 @@ export function BulkEnrollDialog({
                   <div className="flex items-baseline gap-2">
                     <span className="text-2xl font-semibold tracking-tight tabular-nums">{preview.willEnroll.toLocaleString()}</span>
                     <span className="font-normal text-ds-muted">
-                      of {preview.matched.toLocaleString()} {leadWord(preview.matched)} will be enrolled
+                      of {preview.matched.toLocaleString()} {leadWord(preview.matched)} will be added
                     </span>
                   </div>
                   {preview.sampleNames.length > 0 && (
@@ -383,12 +383,12 @@ export function BulkEnrollDialog({
                   )}
                   {preview.willSwitch > 0 && (
                     <p className="mt-1 text-xs font-normal text-ds-faint">
-                      {preview.willSwitch.toLocaleString()} of them leave their current sequence and start this one.
+                      {preview.willSwitch.toLocaleString()} of them leave their current plan and start this one.
                     </p>
                   )}
                   {preview.willQueue > 0 && (
                     <p className="mt-1 text-xs font-normal text-ds-faint">
-                      {preview.willQueue.toLocaleString()} of them are queued — this sequence starts when their current one ends.
+                      {preview.willQueue.toLocaleString()} of them are queued — this plan starts when their current one ends.
                     </p>
                   )}
                 </div>
@@ -412,7 +412,7 @@ export function BulkEnrollDialog({
                 {preview.willEnroll > 0 && preview.channel === "sms" && preview.sms && <SmsCredits sms={preview.sms} />}
                 {preview.sequence.send_window_text && (
                   <Note>
-                    This sequence sends {preview.sequence.send_window_text} (see its settings) — the first{" "}
+                    This plan sends {preview.sequence.send_window_text} (see its settings) — the first{" "}
                     {preview.channel === "sms" ? "texts" : "emails"} wait for that window too.
                   </Note>
                 )}
@@ -421,7 +421,7 @@ export function BulkEnrollDialog({
                 )}
                 {preview.sequence.auto_send && (
                   <Warning>
-                    This sequence sends automatically — nobody reviews the {preview.channel === "sms" ? "texts" : "emails"} before they go out.
+                    This plan sends automatically — nobody reviews the {preview.channel === "sms" ? "texts" : "emails"} before they go out.
                   </Warning>
                 )}
                 {!preview.sandbox && preview.sequence.auto_send && (
@@ -438,7 +438,7 @@ export function BulkEnrollDialog({
                 )}
                 {preview.overLimit && (
                   <Warning>
-                    That is more than the {preview.limit.toLocaleString()} leads one run can enroll — narrow the selection.
+                    That is more than the {preview.limit.toLocaleString()} leads you can add at once — narrow the selection.
                   </Warning>
                 )}
               </>
@@ -449,7 +449,7 @@ export function BulkEnrollDialog({
                 <Label htmlFor="bulk-confirm" className="text-[13px] font-medium text-ds-muted">
                   Type{" "}
                   <span className="rounded bg-ds-hover px-1.5 py-px font-mono text-xs text-ds-ink">{CONFIRM_WORD}</span> to start{" "}
-                  {preview?.willEnroll.toLocaleString()} enrollments
+                  adding {preview?.willEnroll.toLocaleString()} people
                 </Label>
                 <Input
                   id="bulk-confirm"
@@ -486,7 +486,7 @@ export function BulkEnrollDialog({
                 </span>
                 <div>
                   <h3 className="m-0 mb-1 text-[15px] font-semibold">
-                    {run.status === "completed" && `${run.enrolled_count.toLocaleString()} ${leadWord(run.enrolled_count)} enrolled`}
+                    {run.status === "completed" && `${run.enrolled_count.toLocaleString()} ${leadWord(run.enrolled_count)} added`}
                     {run.status === "cancelled" && "Cancelled."}
                     {run.status === "failed" && "Stopped."}
                   </h3>
@@ -495,7 +495,7 @@ export function BulkEnrollDialog({
                       (run.skipped_count > 0
                         ? `${run.skipped_count.toLocaleString()} were skipped.`
                         : "Nobody was skipped.")}
-                    {run.status === "cancelled" && "Leads already enrolled stay enrolled."}
+                    {run.status === "cancelled" && "Leads already added stay in the plan."}
                     {run.status === "failed" && (run.error ?? "Something went wrong.")}
                   </p>
                 </div>
@@ -515,7 +515,7 @@ export function BulkEnrollDialog({
             )}
             {run && (
               <div className="grid grid-cols-3 gap-2">
-                <Stat label="Enrolled" value={run.enrolled_count} good />
+                <Stat label="Added" value={run.enrolled_count} good />
                 <Stat label="Skipped" value={run.skipped_count} />
                 <Stat label="Failed" value={run.failed_count} />
               </div>
@@ -527,7 +527,7 @@ export function BulkEnrollDialog({
             )}
             {(!run || !final) && (
               <p className="text-xs font-normal text-ds-faint">
-                You can close this. Enrolling carries on in the background, and the result is in Outreach → Enrollments.
+                You can close this. Adding carries on in the background, and the result is in Outreach → People.
               </p>
             )}
           </>
@@ -577,7 +577,7 @@ export function BulkEnrollDialog({
                 disabled={run?.cancel_requested}
                 className="inline-flex h-8 items-center rounded-[9px] px-2.5 text-sm font-medium text-ds-bad hover:bg-ds-bad-soft disabled:opacity-50"
               >
-                {run?.cancel_requested ? "Stopping…" : "Stop enrolling"}
+                {run?.cancel_requested ? "Stopping…" : "Stop adding"}
               </button>
               <span className="hidden flex-1 sm:block" />
               <button type="button" onClick={() => onOpenChange(false)} className={OUTLINE_BTN}>
@@ -607,17 +607,17 @@ const POLICY_OPTIONS: { value: Policy; label: string; hint: string }[] = [
   {
     value: "skip",
     label: "Skip them",
-    hint: "Leave them in their current sequence.",
+    hint: "Leave them in their current plan.",
   },
   {
     value: "switch",
     label: "Switch them",
-    hint: "End their current sequence now and start this one.",
+    hint: "End their current plan now and start this one.",
   },
   {
     value: "queue",
     label: "Queue next",
-    hint: "Start this one automatically when their current sequence ends.",
+    hint: "Start this one automatically when their current plan ends.",
   },
 ];
 
@@ -671,7 +671,7 @@ function SkippedList({ preview }: { preview: Preview }) {
   const isSms = preview.channel === "sms";
   const rows: [string, number][] = isSms
     ? [
-        ["Already in an SMS sequence", preview.skipped.alreadyInSequence],
+        ["Already in an SMS plan", preview.skipped.alreadyInSequence],
         ["No phone number", preview.skipped.noPhone],
         ["Not a Nepal mobile number", preview.skipped.foreignNumber],
         ["Invalid phone number", preview.skipped.malformedPhone],
@@ -680,7 +680,7 @@ function SkippedList({ preview }: { preview: Preview }) {
         ["Not visible to you / not found", preview.notVisible],
       ]
     : [
-        ["Already in a sequence", preview.skipped.alreadyInSequence],
+        ["Already in a message plan", preview.skipped.alreadyInSequence],
         ["No email address", preview.skipped.noEmail],
         ["Invalid email address", preview.skipped.malformedEmail],
         ["Unsubscribed or bounced", preview.skipped.suppressed],
@@ -708,7 +708,7 @@ function SmsCredits({ sms }: { sms: SmsPreview }) {
     <>
       <Note>
         The first texts need about <b>{sms.creditsFirstStep.toLocaleString()}</b> credits
-        {sms.stepCount > 1 && <> ({sms.creditsAllSteps.toLocaleString()} for all {sms.stepCount} steps)</>}. You have{" "}
+        {sms.stepCount > 1 && <> ({sms.creditsAllSteps.toLocaleString()} for all {sms.stepCount} messages)</>}. You have{" "}
         {sms.balance.toLocaleString()}.
       </Note>
       {!sms.sufficientFirstStep && (
@@ -719,7 +719,7 @@ function SmsCredits({ sms }: { sms: SmsPreview }) {
       )}
       {sms.sufficientFirstStep && !sms.sufficientAllSteps && (
         <Warning>
-          Your credits cover the first texts but not the whole sequence. Later steps will wait if the balance runs out.
+          Your credits cover the first texts but not the whole plan. Later messages will wait if the balance runs out.
         </Warning>
       )}
     </>

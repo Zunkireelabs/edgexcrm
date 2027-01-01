@@ -44,7 +44,7 @@ function localParts(date: Date, timezone: string): LocalParts {
 // representation for the same instant, then applying it. Avoids hardcoding
 // any fixed offset (which would break under DST for timezones that observe
 // it — Nepal doesn't, but this function isn't Nepal-specific).
-function zonedTimeToUtc(year: number, month: number, day: number, hour: number, minute: number, timezone: string): Date {
+export function zonedTimeToUtc(year: number, month: number, day: number, hour: number, minute: number, timezone: string): Date {
   // Start from a UTC guess, then correct using the actual offset at that instant.
   const utcGuess = Date.UTC(year, month - 1, day, hour, minute, 0);
   const asIfUtc = localParts(new Date(utcGuess), timezone);

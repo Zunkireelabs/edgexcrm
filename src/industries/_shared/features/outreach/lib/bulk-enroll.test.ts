@@ -331,7 +331,7 @@ function smsRow(id: string, first = "A", extra: Record<string, unknown> = {}) {
   return { leadId: id, phone: "9801234567", phoneE164: "+9779801234567", lead: { id, first_name: first, last_name: "Lead", ...extra } };
 }
 
-describe("planBulkEnroll — SMS sequences", () => {
+describe("planBulkEnroll — SMS plans", () => {
   const smsAudience = () => ({
     requested: 7,
     audience: {

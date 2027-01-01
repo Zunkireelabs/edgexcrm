@@ -85,32 +85,32 @@ export async function POST(request: NextRequest, { params }: Props) {
 
   const { data: seq } = await db.from("email_sequences").select("id, status, channel").eq("id", sequenceId).maybeSingle();
   const sequence = seq as unknown as { id: string; status: string; channel?: string | null } | null;
-  if (!sequence || sequence.status !== "active") return apiNotFound("Sequence");
+  if (!sequence || sequence.status !== "active") return apiNotFound("Message plan");
   const channel = channelOf(sequence);
 
   // Same check as enrolling: a text sequence for a lead we cannot text could never send a single step.
   if (channel === "sms" && !toProviderRecipient(lead.phone).ok) {
-    return apiError("NO_PHONE", "This lead has no valid phone number, so they can't be added to an SMS sequence.", 422);
+    return apiError("NO_PHONE", "This lead has no valid phone number, so they can't be added to an SMS plan.", 422);
   }
 
   const { live, error: liveError } = await liveEnrollment(db, lead.id, channel);
-  if (liveError) return apiServiceUnavailable("Failed to queue the sequence");
+  if (liveError) return apiServiceUnavailable("Failed to queue the message plan");
   // Queue is only for a busy channel; a free one is a plain Enroll (POST /api/v1/outreach/enrollments) — say so instead of parking it.
   if (!live) {
-    return apiConflict(`This lead isn't in ${channel === "sms" ? "an SMS" : "an email"} sequence right now — enroll them instead.`);
+    return apiConflict(`This lead isn't in ${channel === "sms" ? "an SMS" : "an email"} message plan right now — add them instead.`);
   }
-  if (live.sequence_id === sequenceId) return apiConflict("This lead is already running this sequence.");
+  if (live.sequence_id === sequenceId) return apiConflict("This lead is already in this message plan.");
 
   let result: "queued" | "already_queued";
   try {
     result = await queueNextSequence(db, { leadId: lead.id, sequenceId, queuedBy: auth.userId, runId: null });
   } catch (err) {
     log.error({ err, leadId: lead.id }, "Failed to queue the next sequence");
-    return apiServiceUnavailable("Failed to queue the sequence");
+    return apiServiceUnavailable("Failed to queue the message plan");
   }
   if (result === "already_queued") {
     return apiConflict(
-      `This lead already has ${channel === "sms" ? "an SMS" : "an email"} sequence waiting. Remove it from the queue first to queue a different one.`,
+      `This lead already has ${channel === "sms" ? "an SMS" : "an email"} message plan waiting. Remove it from the queue first to queue a different one.`,
     );
   }
 
@@ -147,9 +147,9 @@ export async function DELETE(request: NextRequest, { params }: Props) {
     .eq("status", "waiting")
     .select("id");
   if (error) {
-    log.error({ leadId: lead.id, queueId }, "Failed to remove the queued sequence");
-    return apiServiceUnavailable("Failed to remove the queued sequence");
+    log.error({ leadId: lead.id, queueId }, "Failed to remove the queued message plan");
+    return apiServiceUnavailable("Failed to remove the queued message plan");
   }
-  if (!data || (data as unknown[]).length === 0) return apiNotFound("Queued sequence");
+  if (!data || (data as unknown[]).length === 0) return apiNotFound("Queued message plan");
   return apiSuccess({ removed: true });
 }

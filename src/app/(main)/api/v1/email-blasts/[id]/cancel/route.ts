@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { requireEmailCampaignsAccess } from "@/lib/email/outbound/api-guard";
 import { apiSuccess, apiNotFound, apiConflict, apiServiceUnavailable } from "@/lib/api/response";
 import { createRequestLogger } from "@/lib/logger";
+import { finalizeEmailBlast } from "@/lib/email/outbound/blast-runner";
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -12,7 +13,8 @@ interface BlastRow {
   status: string;
 }
 
-const CANCELLABLE_STATUSES = new Set(["scheduled", "queued", "sending", "throttled"]);
+// A scheduled campaign is not cancelled here: DELETE .../schedule puts it back to draft.
+const CANCELLABLE_STATUSES = new Set(["queued", "sending", "throttled"]);
 
 // POST /api/v1/email-blasts/[id]/cancel — mirrors sms/blasts/[id]/cancel's
 // cancel-then-let-the-worker-notice shape, minus the credit settle step (no
@@ -26,15 +28,15 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
 
   const guard = await requireEmailCampaignsAccess();
   if (!guard.ok) return guard.response;
-  const { db } = guard;
+  const { auth, db } = guard;
   const { id } = await params;
 
   const { data: blast, error: fetchError } = await db.from("email_blasts").select("id, status").eq("id", id).maybeSingle();
-  if (fetchError || !blast) return apiNotFound("Email blast");
+  if (fetchError || !blast) return apiNotFound("Email campaign");
   const blastRow = blast as unknown as BlastRow;
 
   if (!CANCELLABLE_STATUSES.has(blastRow.status)) {
-    return apiConflict(`Blast is "${blastRow.status}" — only scheduled/queued/sending/throttled blasts can be cancelled`);
+    return apiConflict(`Campaign is "${blastRow.status}" — only queued/sending/throttled campaigns can be cancelled`);
   }
 
   const { error: messagesError } = await db
@@ -56,8 +58,11 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
     .single();
   if (updateError) {
     log.error({ err: updateError, blastId: id }, "Failed to mark blast cancelled");
-    return apiServiceUnavailable("Failed to cancel blast");
+    return apiServiceUnavailable("Failed to cancel campaign");
   }
+
+  // The totals, for a campaign cancelled before its list was finished. The cancel stands even if this fails.
+  await finalizeEmailBlast(auth.tenantId, id).catch((err) => log.error({ err, blastId: id }, "Failed to total the cancelled campaign"));
 
   return apiSuccess(updated);
 }

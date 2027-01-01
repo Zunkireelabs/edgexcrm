@@ -50,6 +50,26 @@ async function count(q: PromiseLike<{ count: number | null; error: { message: st
   return n ?? 0;
 }
 
+/**
+ * How many people of one plan are in a state. The report counts the whole company; the plan list passes `assignedTo`
+ * for someone who sees only their own leads, and leaves deleted leads out.
+ */
+export function countEnrollments(
+  db: Db,
+  sequenceId: string,
+  by: { status?: string; stopReason?: string; assignedTo?: string | null; liveLeadsOnly?: boolean } = {}
+): Promise<number> {
+  let q = db
+    .from("sequence_enrollments")
+    .select(by.liveLeadsOnly ? "id, leads!inner(id)" : "id", { count: "exact", head: true })
+    .eq("sequence_id", sequenceId);
+  if (by.status) q = q.eq("status", by.status);
+  if (by.stopReason) q = q.eq("stop_reason", by.stopReason);
+  if (by.assignedTo) q = q.eq("assigned_to", by.assignedTo);
+  if (by.liveLeadsOnly) q = q.is("leads.deleted_at", null);
+  return count(q);
+}
+
 export async function buildSequenceReport(
   db: Db,
   sequenceId: string,
@@ -57,12 +77,7 @@ export async function buildSequenceReport(
   channel: OutreachChannel = "email"
 ): Promise<SequenceReport> {
   const isSms = channel === "sms";
-  const enrollments = (status?: string, stopReason?: string) => {
-    let q = db.from("sequence_enrollments").select("id", { count: "exact", head: true }).eq("sequence_id", sequenceId);
-    if (status) q = q.eq("status", status);
-    if (stopReason) q = q.eq("stop_reason", stopReason);
-    return count(q);
-  };
+  const enrollments = (status?: string, stopReason?: string) => countEnrollments(db, sequenceId, { status, stopReason });
 
   // sent drafts of this sequence, optionally narrowed by the provider's status on the email they produced or by step
   const messageTable = isSms ? "sms_messages" : "email_messages";

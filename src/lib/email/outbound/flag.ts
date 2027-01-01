@@ -31,14 +31,16 @@ interface TenantEmailSettingsRow {
 // tenant_email_settings.bulk_email_enabled directly — a real column, not an
 // entitlement_overrides key, because tenant_email_settings already exists and
 // is where every other sending decision for a tenant lives (§4.1 brief).
-export async function isBulkEmailEnabledForTenant(tenantId: string): Promise<boolean> {
+// `throwOnReadError` is for unattended sends, where "could not read" must not be taken as "turned off".
+export async function isBulkEmailEnabledForTenant(tenantId: string, { throwOnReadError = false } = {}): Promise<boolean> {
   if (!isEmailOutboundEnabled()) return false;
 
   const db = await scopedClientForTenant(tenantId);
-  const { data } = await db
+  const { data, error } = await db
     .from("tenant_email_settings")
     .select("bulk_email_enabled")
     .maybeSingle();
+  if (error && throwOnReadError) throw new Error(`could not read the email settings: ${error.message}`);
 
   return (data as TenantEmailSettingsRow | null)?.bulk_email_enabled === true;
 }

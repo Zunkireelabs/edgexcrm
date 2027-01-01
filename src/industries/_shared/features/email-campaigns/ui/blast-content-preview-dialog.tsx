@@ -19,9 +19,11 @@ interface BlastContentPreviewDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   blastId: string;
+  /** It has not gone out (scheduled, or not sent). */
+  pending?: boolean;
 }
 
-export function BlastContentPreviewDialog({ open, onOpenChange, blastId }: BlastContentPreviewDialogProps) {
+export function BlastContentPreviewDialog({ open, onOpenChange, blastId, pending }: BlastContentPreviewDialogProps) {
   const [preview, setPreview] = useState<EmailBlastPreviewResponse | null>(null);
   const [sampleIdx, setSampleIdx] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -54,8 +56,8 @@ export function BlastContentPreviewDialog({ open, onOpenChange, blastId }: Blast
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex h-[85vh] w-[95vw] max-w-3xl flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
         <DialogHeader className="shrink-0 space-y-1 border-b px-6 py-4 text-left">
-          <DialogTitle>Email content</DialogTitle>
-          <DialogDescription>What this blast sent, rendered for a real recipient.</DialogDescription>
+          <DialogTitle>{pending ? "The email in this campaign" : "Email content"}</DialogTitle>
+          <DialogDescription>{pending ? "What this campaign will send" : "What this campaign sent"}, rendered for a real recipient.</DialogDescription>
         </DialogHeader>
 
         {loading ? (

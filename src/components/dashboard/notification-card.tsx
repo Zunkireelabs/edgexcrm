@@ -18,6 +18,7 @@ import {
   ListChecksIcon,
   ChatTextIcon,
   PaperPlaneTiltIcon,
+  WarningCircleIcon,
 } from "@/components/icons";
 import type { Icon } from "@/components/icons";
 import { formatDate } from "@/lib/date";
@@ -86,6 +87,8 @@ export const NOTIFICATION_META: Record<string, { Icon: Icon; tint: string; actio
   "inbox.assigned": { Icon: ChatTextIcon, tint: "bg-blue-50 text-blue-600", action: "View message" },
   "note.mention": { Icon: AtIcon, tint: "bg-purple-50 text-purple-600", action: "View note" },
   "outreach.draft_due": { Icon: PaperPlaneTiltIcon, tint: "bg-sky-50 text-sky-600", action: "Open outreach" },
+  "email_campaign.failed": { Icon: WarningCircleIcon, tint: "bg-red-50 text-red-600", action: "View campaign" },
+  "sms_campaign.failed": { Icon: WarningCircleIcon, tint: "bg-red-50 text-red-600", action: "View campaign" },
 };
 export const DEFAULT_META = { Icon: BellIcon, tint: "bg-gray-100 text-gray-500", action: "View" };
 

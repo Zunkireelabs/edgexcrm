@@ -82,10 +82,19 @@ export function invalidateAuthCache(userId?: string): void {
   for (const key of authCache.keys()) if (key.startsWith(`${userId}|`)) authCache.delete(key);
 }
 
+/**
+ * For unattended work: always reads fresh (no cache) and throws when the membership cannot be READ, so a database
+ * error is never taken for "this person no longer has access".
+ */
+export function buildUserAuthContextStrict(userId: string, tenantId: string): Promise<AuthContext | null> {
+  return loadUserAuthContext(userId, tenantId, undefined, true);
+}
+
 async function loadUserAuthContext(
   userId: string,
   tenantId?: string,
   email?: string,
+  throwOnReadError = false,
 ): Promise<AuthContext | null> {
   // Use service client to bypass RLS for tenant lookup
   const serviceClient = await createServiceClient();
@@ -97,7 +106,7 @@ async function loadUserAuthContext(
     .eq("user_id", userId);
   if (tenantId) membershipQuery = membershipQuery.eq("tenant_id", tenantId);
 
-  const { data: membership } = await membershipQuery.single<{
+  const { data: membership, error: membershipError } = await membershipQuery.single<{
     tenant_id: string;
     role: string;
     position_id: string | null;
@@ -113,6 +122,10 @@ async function loadUserAuthContext(
       | null;
   }>();
 
+  // PGRST116 = no such row, which is an answer, not a failed read.
+  if (membershipError && throwOnReadError && membershipError.code !== "PGRST116") {
+    throw new Error(`could not read the membership: ${membershipError.message}`);
+  }
   if (!membership) return null;
   // A suspended member (migration 220) is treated identically to "no
   // membership" — every existing caller already handles a null AuthContext

@@ -17,6 +17,16 @@ export type EmailBlastStatus =
   | "failed"
   | "cancelled";
 
+export interface BlastDesign {
+  design: string;
+  eyebrow: string;
+  heading: string;
+  body_html: string;
+  cta_label: string;
+  cta_url: string;
+  signoff: string;
+}
+
 export interface EmailBlastRow {
   id: string;
   tenant_id: string;
@@ -28,6 +38,12 @@ export interface EmailBlastRow {
   audience_snapshot_count: number | null;
   status: EmailBlastStatus;
   scheduled_for: string | null;
+  scheduled_by: string | null;
+  /** Words for a ready-made design; null = own HTML. */
+  design: BlastDesign | null;
+  failure_reason: string | null;
+  /** Added by GET /email-blasts/[id] for a scheduled campaign. */
+  scheduled_by_name?: string | null;
   recipients_total: number;
   recipients_sent: number;
   recipients_failed: number;

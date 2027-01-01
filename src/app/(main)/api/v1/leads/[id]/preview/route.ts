@@ -8,7 +8,7 @@ import { checkApplicationsReadiness, applicationsGateApplies } from "@/lib/leads
 import { apiSuccess, apiUnauthorized, apiForbidden, apiNotFound, apiError } from "@/lib/api/response";
 import { humanizeIntakeValue } from "@/components/dashboard/lead/activities/lead-activity-labels";
 import { flattenReadiness } from "@/industries/education-consultancy/features/record-preview/lib/readiness";
-import { affiliateLabel, creationHow, heardFromLabel, ensureCreationEvent, isCreationAudit, splitReferrer } from "@/industries/education-consultancy/features/record-preview/lib/creation-event";
+import { affiliateLabel, creationHow, heardFromLabel, ensureCreationEvent, isCreationAudit, pickCreationRow, splitReferrer } from "@/industries/education-consultancy/features/record-preview/lib/creation-event";
 import { pickIntake } from "@/industries/education-consultancy/features/record-preview/lib/study-plan";
 import type { PreviewActivity } from "@/industries/education-consultancy/features/record-preview/use-preview-data";
 import { describeAuditEvent } from "@/components/dashboard/lead/activities/describe-audit-event";
@@ -151,9 +151,13 @@ export async function GET(request: NextRequest, context: RouteContext) {
   // How the lead said they heard of us (the website's hear_about answer).
   const heardFrom = heardFromLabel(trimmedString(cfEarly.hear_about));
 
-  const creationRow = [...auditRows, ...firstAuditRows]
-    .filter((r) => isCreationAudit(describeAuditEvent(r, (uid) => nameOf(uid)).kind, r.changes))
-    .sort((x, y) => String(x.created_at).localeCompare(String(y.created_at)))[0];
+  const merged = [...auditRows, ...firstAuditRows].some((r) => r.action === "lead.merged");
+  const creationRow = pickCreationRow(
+    [...auditRows, ...firstAuditRows].filter((r) => isCreationAudit(describeAuditEvent(r, (uid) => nameOf(uid)).kind, r.changes)),
+    (r) => String(r.created_at),
+    (r) => r.user_id,
+    merged ? (leadRow.created_at as string) : undefined,
+  );
   const { referredBy, campaign } = splitReferrer(
     { medium: leadRow.intake_medium as string | null, source: leadRow.intake_source as string | null },
     leadRow.intake_campaign as string | null,
@@ -161,9 +165,10 @@ export async function GET(request: NextRequest, context: RouteContext) {
   const feed = ensureCreationEvent(feedCandidates, {
     createdAt: leadRow.created_at as string,
     sourceLabel,
-    // The creation row is the oldest audit row (audits are written async, so it may not be the very first: we read the 5 oldest).
+    // The creation row is among the oldest audit rows (audits are written async, so it may not be the very first: we read the 5 oldest).
     // "Added by: not recorded" is only said when both audit reads worked.
     historyComplete: !audits.error && !firstAudit.error,
+    merged,
     detail: {
       how: creationRow ? creationHow(creationRow.changes) : null,
       source: sourceLabel,

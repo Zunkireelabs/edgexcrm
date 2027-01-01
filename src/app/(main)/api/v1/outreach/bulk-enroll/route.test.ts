@@ -142,7 +142,7 @@ describe("POST /api/v1/outreach/bulk-enroll", () => {
     expect(processRunMock).not.toHaveBeenCalled();
   });
 
-  describe("SMS sequences", () => {
+  describe("SMS plans", () => {
     const smsAuth = { ...auth, permissions: { canSendSms: true } };
     beforeEach(() => {
       sequenceRow = { id: SEQ, status: "active", channel: "sms" };

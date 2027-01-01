@@ -129,7 +129,7 @@ describe("SmsDraftReviewPanel", () => {
 
   it("Skip posts the skip route and hands control back", async () => {
     open();
-    fireEvent.click(screen.getByRole("button", { name: /Skip step/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Skip message/ }));
     await waitFor(() => expect(handlers.onSkipped).toHaveBeenCalledWith("d1"));
     expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual(["POST /api/v1/outreach/drafts/d1/skip"]);
   });

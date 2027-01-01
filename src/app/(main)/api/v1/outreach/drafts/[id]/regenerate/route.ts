@@ -29,7 +29,7 @@ export async function POST(_request: NextRequest, { params }: Props) {
     .select("*, sequence_enrollments!inner(sequence_id)")
     .eq("id", id)
     .maybeSingle();
-  if (!draft) return apiNotFound("Draft");
+  if (!draft) return apiNotFound("Message");
   const draftRow = draft as unknown as {
     id: string;
     lead_id: string;
@@ -43,10 +43,10 @@ export async function POST(_request: NextRequest, { params }: Props) {
   const isAdminTier = auth.role === "owner" || auth.role === "admin";
   if (!isAdminTier && draftRow.assigned_to !== auth.userId) return apiForbidden();
   if (draftRow.status !== "pending") {
-    return apiValidationError({ status: ["Only pending drafts can be regenerated"] });
+    return apiValidationError({ status: ["Only waiting messages can be rewritten"] });
   }
   if (!draftRow.step_id || !draftRow.sequence_enrollments) {
-    return apiError("STEP_MISSING", "This draft's step no longer exists", 409);
+    return apiError("STEP_MISSING", "This message is no longer in the plan", 409);
   }
   const sequenceId = draftRow.sequence_enrollments.sequence_id;
   const stepId = draftRow.step_id;
@@ -63,7 +63,7 @@ export async function POST(_request: NextRequest, { params }: Props) {
     db.fromGlobal("tenants").select("name").eq("id", auth.tenantId).maybeSingle(),
   ]);
 
-  if (!lead || !sequence) return apiNotFound("Draft");
+  if (!lead || !sequence) return apiNotFound("Message");
 
   try {
     const result = await draftSequenceEmail({
@@ -84,11 +84,11 @@ export async function POST(_request: NextRequest, { params }: Props) {
       .eq("id", id)
       .select("*")
       .single();
-    if (error) return apiError("DB_ERROR", "Failed to save the regenerated draft", 500);
+    if (error) return apiError("DB_ERROR", "Failed to save the new message", 500);
 
     return apiSuccess(updated);
   } catch (err) {
     logger.error({ err, draftId: id }, "outreach draft regeneration failed");
-    return apiError("DRAFT_FAILED", "AI drafting failed. Try again or write the draft manually.", 502);
+    return apiError("DRAFT_FAILED", "AI couldn't write it. Try again or write the message yourself.", 502);
   }
 }

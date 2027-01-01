@@ -40,6 +40,7 @@ export interface Sequence {
 export function useSequences(channel?: OutreachChannel) {
   const [sequences, setSequences] = useState<Sequence[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -49,6 +50,9 @@ export function useSequences(channel?: OutreachChannel) {
         const json = await res.json();
         setSequences(json.data ?? []);
       }
+      setError(!res.ok);
+    } catch {
+      setError(true);
     } finally {
       setLoading(false);
     }
@@ -58,5 +62,5 @@ export function useSequences(channel?: OutreachChannel) {
     refresh();
   }, [refresh]);
 
-  return { sequences, loading, refresh };
+  return { sequences, loading, error, refresh };
 }
