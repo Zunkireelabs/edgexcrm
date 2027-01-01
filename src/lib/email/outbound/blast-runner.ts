@@ -3,7 +3,7 @@ import { createServiceClient } from "@/lib/supabase/server";
 import { SCHEDULE_MAX_LATE_MS } from "@/lib/outbound/schedule-time";
 import { fetchAllRows, type PageResult } from "@/lib/supabase/paginate";
 import { sendQueuedEmailBatch } from "@/lib/email/outbound/send";
-import { buildUserAuthContext, buildUserAuthContextStrict } from "@/lib/api/auth";
+import { buildUserAuthContextStrict } from "@/lib/api/auth";
 import { isOwnerOrAdmin } from "@/lib/roles";
 import { leadQueryScope } from "@/lib/api/permissions";
 import { POSITION_ROUTE_MAP } from "@/industries/education-consultancy/features/new-leads-triage/position-routing";
@@ -53,6 +53,7 @@ const MATERIALIZE_STUCK_GRACE_MS = 5 * 60 * 1000;
 const BETWEEN_BATCH_PACE_MS = 2000;
 /** A list still unfinished after this long goes out to the people already saved. */
 const LIST_DEADLINE_MS = 10 * 60 * 1000;
+const BUILD_RETRY_MS = 2 * 60 * 1000;
 /** This many groups in a row saving nothing means the database is not taking writes. */
 const DEAD_GROUPS_IN_ROW = 3;
 // Saving is gentle on a struggling database: a pause between groups, and long waits before a retry.
@@ -70,6 +71,7 @@ const REASONS = {
   noMatch: "No leads matched the filter.",
   badFilter: "The filter is no longer valid. Check it and try again.",
   stopped: "The server stopped before the list was built.",
+  notSaved: "The list could not be saved, so nothing was sent. Please try again.",
   other: "Something went wrong while building the list.",
 };
 
@@ -139,6 +141,8 @@ interface BlastCounts {
   cancelled: number;
   suppressed: number;
   total: number;
+  /** Still 'queued' or 'sending'. */
+  unfinished: number;
 }
 
 // Live counts straight off email_messages — the source of truth. Shared by
@@ -156,11 +160,13 @@ export async function computeBlastCounts(tenantId: string, blastId: string): Pro
       .range(offset, offset + limit - 1) as unknown as Promise<PageResult<MessageStatusRow>>
   );
   return {
-    sent: rows.filter((r) => r.status === "sent" || r.status === "delivered").length,
+    // 'complained' was delivered: the reader then marked it as spam.
+    sent: rows.filter((r) => r.status === "sent" || r.status === "delivered" || r.status === "complained").length,
     failed: rows.filter((r) => r.status === "failed" || r.status === "bounced").length,
     cancelled: rows.filter((r) => r.status === "cancelled").length,
     suppressed: rows.filter((r) => r.status === "suppressed").length,
     total: rows.length,
+    unfinished: rows.filter((r) => r.status === "queued" || r.status === "sending").length,
   };
 }
 
@@ -330,12 +336,11 @@ async function saveRows<T>(
 // Re-resolves the audience, enforces the recipient cap, and materializes every
 // email_messages row. People already saved are skipped (and the writes are ON
 // CONFLICT DO NOTHING), so calling this again on an unfinished list continues it.
-// `strict` (scheduled campaigns): a failed read throws, so the next pass retries instead of failing the campaign.
+// A failed read throws, so a later pass retries instead of failing the campaign.
 export async function materializeBlastAudience(
   tenantId: string,
   blastId: string,
-  senderId: string,
-  { strict = false } = {}
+  senderId: string
 ): Promise<MaterializeAudienceOutcome> {
   const db = await scopedClientForTenant(tenantId);
 
@@ -344,11 +349,11 @@ export async function materializeBlastAudience(
     .select("subject_template, body_template, from_name_override, audience_filter, design")
     .eq("id", blastId)
     .maybeSingle();
-  if (blastError && strict) throw new Error(`could not read the campaign: ${blastError.message}`);
+  if (blastError) throw new Error(`could not read the campaign: ${blastError.message}`);
   const blast = blastData as unknown as BlastContentRow | null;
   if (!blast) return { ok: false, error: "blast not found at materialize time", reason: REASONS.other };
 
-  const auth = await (strict ? buildUserAuthContextStrict : buildUserAuthContext)(senderId, tenantId);
+  const auth = await buildUserAuthContextStrict(senderId, tenantId);
   if (!auth) return { ok: false, error: "could not resolve the sender's permissions for this tenant", reason: REASONS.senderNoAccess };
 
   const poolSlug =
@@ -389,18 +394,10 @@ export async function materializeBlastAudience(
   }
 
   // The company's name and brand go into every email and cannot be taken back, so a failed read stops the build.
-  // Scheduled: throw, and the next pass retries. Send now has no sender to retry with, so it ends as not sent.
-  let tenantName: string | undefined;
-  let designed: Awaited<ReturnType<typeof loadDesignedCampaign>> | null = null;
-  try {
-    const { data: tenantRow, error: tenantError } = await db.raw().from("tenants").select("name").eq("id", tenantId).maybeSingle();
-    if (tenantError) throw new Error(`could not read the company: ${tenantError.message}`);
-    tenantName = (tenantRow as { name?: string } | null)?.name;
-    if (blast.design) designed = await loadDesignedCampaign(tenantId, blast.design, { throwOnReadError: true });
-  } catch (err) {
-    if (strict) throw err;
-    return { ok: false, error: err instanceof Error ? err.message : String(err), reason: REASONS.other };
-  }
+  const { data: tenantRow, error: tenantError } = await db.raw().from("tenants").select("name").eq("id", tenantId).maybeSingle();
+  if (tenantError) throw new Error(`could not read the company: ${tenantError.message}`);
+  const tenantName = (tenantRow as { name?: string } | null)?.name;
+  const designed = blast.design ? await loadDesignedCampaign(tenantId, blast.design, { throwOnReadError: true }) : null;
 
   function toRow(row: AudienceRow, status: "queued" | "suppressed") {
     const composed = composeRecipientEmail(blast!.subject_template, blast!.body_template, row.lead, tenantName, designed);
@@ -523,8 +520,10 @@ async function scheduledBlocker(
 // (same assumption already relied on by rate-limit.ts's in-process Resend
 // limiter).
 // On globalThis: the production build loads this module once for the Send route and again for the timer.
-const g = globalThis as unknown as { __edgexEmailBlastsInFlight?: Set<string> };
+const g = globalThis as unknown as { __edgexEmailBlastsInFlight?: Set<string>; __edgexEmailBuildWaits?: Map<string, number> };
 const inFlightBlastIds = (g.__edgexEmailBlastsInFlight ??= new Set<string>());
+// When the timer may next build a list that failed. Memory only: a restart clears it.
+const buildWaits = (g.__edgexEmailBuildWaits ??= new Map<string, number>());
 
 // The plain-async replacement for email-blast-send.ts's Inngest handler body.
 // Drives one blast from wherever it currently is to its next pause point
@@ -591,15 +590,28 @@ async function processOneBlastLocked(tenantId: string, blastId: string, senderId
     const gaveUp =
       !blast.scheduled_for && !senderId && saved.length === 0 && (age(blast.started_at) >= LIST_DEADLINE_MS || (!sender && age(blast.started_at) >= MATERIALIZE_STUCK_GRACE_MS));
     if (gaveUp) {
-      await failBeforeSending(tenantId, blast, REASONS.stopped);
+      await failBeforeSending(tenantId, blast, sender ? REASONS.notSaved : REASONS.stopped);
       logger.error({ tenantId, blastId }, "[blast-runner] blast never materialized within the grace period — marked failed");
       return { blastId, failed: true, reason: "materialize never completed" };
     }
     if (!sender && saved.length === 0) return { blastId, skipped: true, reason: "awaiting materialize from the immediate post-send call" };
 
-    // With rows already saved, a failed read must be retried, never turn the campaign into 'not sent'.
-    const strict = !!blast.scheduled_for || saved.length > 0;
-    const outcome = sender ? await materializeBlastAudience(tenantId, blastId, sender, { strict }) : null;
+    // The timer comes back every 30 seconds; a list that just failed to build is left alone for a while, so a
+    // struggling database is not asked for every lead again at once.
+    if (sender && !senderId && (buildWaits.get(blastId) ?? 0) > Date.now()) {
+      return { blastId, skipped: true, reason: "waiting before building the list again" };
+    }
+    let outcome: MaterializeAudienceOutcome | null = null;
+    if (sender) {
+      try {
+        outcome = await materializeBlastAudience(tenantId, blastId, sender);
+      } catch (err) {
+        buildWaits.set(blastId, Date.now() + BUILD_RETRY_MS);
+        throw err;
+      }
+      if (!outcome.ok && outcome.interrupted) buildWaits.set(blastId, Date.now() + BUILD_RETRY_MS);
+      else buildWaits.delete(blastId);
+    }
 
     // Race guard: a /cancel call can land while materialize was in flight.
     // /cancel only flips rows already 'queued' at the moment it runs, so rows
@@ -693,7 +705,7 @@ async function processOneBlastLocked(tenantId: string, blastId: string, senderId
 
   // Rows still waiting or in flight: stay 'sending' and let a later pass finish (the 15-minute reclaim ends it).
   const counts = await computeBlastCounts(tenantId, blastId);
-  if (counts.total > counts.sent + counts.failed + counts.cancelled + counts.suppressed) {
+  if (counts.unfinished > 0) {
     const { data: current } = await db.from("email_blasts").select("status").eq("id", blastId).maybeSingle();
     if ((current as unknown as BlastStatusRow | null)?.status !== "cancelled") {
       await db

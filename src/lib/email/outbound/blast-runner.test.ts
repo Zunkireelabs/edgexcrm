@@ -15,7 +15,7 @@ const sendQueuedEmailBatchMock = vi.fn();
 
 vi.mock("@/lib/supabase/scoped", () => ({ scopedClientForTenant: scopedClientForTenantMock }));
 vi.mock("@/lib/supabase/server", () => ({ createServiceClient: vi.fn().mockResolvedValue({}) }));
-vi.mock("@/lib/api/auth", () => ({ buildUserAuthContext: buildUserAuthContextMock }));
+vi.mock("@/lib/api/auth", () => ({ buildUserAuthContextStrict: buildUserAuthContextMock }));
 vi.mock("@/lib/email/outbound/audience", () => ({ resolveAudience: resolveAudienceMock }));
 vi.mock("@/lib/email/outbound/send", () => ({ sendQueuedEmailBatch: sendQueuedEmailBatchMock }));
 

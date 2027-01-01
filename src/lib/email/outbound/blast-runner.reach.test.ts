@@ -94,6 +94,7 @@ const inThirdGroup = (rows: Row[]) => rows.some((r) => Number(String(r.lead_id).
 
 beforeEach(() => {
   vi.useFakeTimers();
+  (globalThis as { __edgexEmailBuildWaits?: Map<string, number> }).__edgexEmailBuildWaits?.clear();
   down = false;
   failWrite = () => null;
   providerMock.mockReset().mockImplementation(() => new Promise((done) => setTimeout(() => done({ data: { id: "p" }, error: null }), 50)));
@@ -155,6 +156,7 @@ describe("saving the list", () => {
     expect(blast().status).toBe("queued");
 
     failWrite = () => null;
+    await vi.advanceTimersByTimeAsync(2 * MIN);
     await timer();
     expect(new Set(messages().map((m) => m.to_email)).size).toBe(3050);
     expect(messages()).toHaveLength(3050);
@@ -246,5 +248,51 @@ describe("an unsubscribe link that cannot be made", () => {
     expect(providerMock).toHaveBeenCalledTimes(12);
     expect(new Set(providerMock.mock.calls.map((c) => c[0].to[0])).size).toBe(12);
     expect(blast()).toMatchObject({ status: "sent", recipients_sent: 12, recipients_failed: 0 });
+  });
+});
+
+describe("reading the list", () => {
+  it("a failed permission read on Send now ends nothing: the timer finishes the list 2 minutes later", async () => {
+    resolveAudienceMock.mockResolvedValue(people(3));
+    authMock.mockRejectedValueOnce(new Error("fetch failed"));
+    await expect(processOneBlast("t", "b1", "owner-1")).rejects.toThrow("fetch failed");
+    expect(blast()).toMatchObject({ status: "queued", failure_reason: null });
+
+    await vi.advanceTimersByTimeAsync(MIN);
+    await timer();
+    expect(authMock).toHaveBeenCalledTimes(1); // still waiting: nothing read again
+
+    await vi.advanceTimersByTimeAsync(MIN);
+    await timer();
+    expect(blast()).toMatchObject({ status: "sent", recipients_sent: 3 });
+  });
+
+  it("cancel works at once while a list is waiting", async () => {
+    resolveAudienceMock.mockRejectedValueOnce(new Error("fetch failed"));
+    await expect(processOneBlast("t", "b1", "owner-1")).rejects.toThrow("fetch failed");
+    blast().status = "cancelled";
+    expect(await pass(processOneBlast("t", "b1"))).toMatchObject({ finalStatus: "cancelled" });
+    expect(sendMock).not.toHaveBeenCalled();
+  });
+
+  it("nothing saved after 10 minutes ends as not sent, in its own words", async () => {
+    resolveAudienceMock.mockRejectedValue(new Error("fetch failed"));
+    await expect(processOneBlast("t", "b1", "owner-1")).rejects.toThrow();
+    await vi.advanceTimersByTimeAsync(10 * MIN);
+    await timer();
+    expect(blast()).toMatchObject({ status: "failed", failure_reason: "The list could not be saved, so nothing was sent. Please try again." });
+  });
+});
+
+describe("a spam complaint", () => {
+  it("one complained row: the campaign still closes as sent", async () => {
+    resolveAudienceMock.mockResolvedValue(people(2));
+    sendMock.mockImplementationOnce(async () => {
+      messages()[0].status = "sent";
+      messages()[1].status = "complained";
+      return { sent: 2, failed: 0, suppressed: 0, throttled: 0 };
+    });
+    await sendNow();
+    expect(blast()).toMatchObject({ status: "sent", recipients_sent: 2 });
   });
 });

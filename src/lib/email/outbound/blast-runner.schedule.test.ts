@@ -1,5 +1,5 @@
 // EDGEX-312: a scheduled campaign goes out once, on time, or says why it did not.
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 const { buildUserAuthContextMock, resolveAudienceMock, sendMock, bulkEnabledMock, notifyMock } = vi.hoisted(() => ({
   buildUserAuthContextMock: vi.fn(),
@@ -74,6 +74,7 @@ const blast = (id = "b1") => tables.email_blasts.find((b) => b.id === id)!;
 const messages = () => tables.email_messages;
 
 beforeEach(() => {
+  (globalThis as { __edgexEmailBuildWaits?: Map<string, number> }).__edgexEmailBuildWaits?.clear();
   broken.clear();
   tables = { email_blasts: [campaign("b1")], email_messages: [], tenant_email_settings: [], tenants: [{ id: "t", name: "Co" }] };
   buildUserAuthContextMock.mockReset().mockResolvedValue(OWNER);
@@ -182,6 +183,8 @@ describe("scheduled campaigns", () => {
 
   const DESIGN = { design: "clean", eyebrow: "", heading: "Hi", body_html: "<p>{{company}} news</p>", cta_label: "", cta_url: "", signoff: "Best," };
 
+  afterEach(() => vi.useRealTimers());
+
   it.each([["a ready-made design", DESIGN], ["own HTML", null]])("waits when the company cannot be read (%s), then sends under its name", async (_n, design) => {
     Object.assign(blast(), { design, body_template: "<p>From {{tenant_name}}</p>" });
     broken.add("tenants");
@@ -190,6 +193,7 @@ describe("scheduled campaigns", () => {
     expect(messages()).toHaveLength(0);
     expect(notifyMock).not.toHaveBeenCalled();
     broken.clear();
+    vi.setSystemTime(Date.now() + 2 * MIN);
     await runEmailBlastQueue();
     expect(blast().status).toBe("sent");
     // No tenant_email_settings row at all: not an error.
@@ -197,18 +201,18 @@ describe("scheduled campaigns", () => {
     expect(messages()[0].body_html).not.toContain("EdgeX");
   });
 
-  it("a send-now campaign ends as not sent at once when the company cannot be read", async () => {
+  it("a send-now campaign waits too when the company cannot be read", async () => {
     Object.assign(blast(), { status: "queued", scheduled_for: null, started_at: ago(0), design: DESIGN });
     broken.add("tenants");
-    await processOneBlast("t", "b1", "owner-1");
-    expect(blast()).toMatchObject({ status: "failed", failure_reason: "Something went wrong while building the list." });
+    await expect(processOneBlast("t", "b1", "owner-1")).rejects.toThrow("could not read the company");
+    expect(blast()).toMatchObject({ status: "queued", failure_reason: null });
     expect(messages()).toHaveLength(0);
     expect(sendMock).not.toHaveBeenCalled();
   });
 
   it("one campaign failing does not stop the next", async () => {
     tables.email_blasts.push(campaign("b2"));
-    resolveAudienceMock.mockRejectedValueOnce(new Error("boom")).mockRejectedValueOnce(new Error("boom")).mockResolvedValue(audience(["l1"]));
+    resolveAudienceMock.mockRejectedValueOnce(new Error("boom")).mockResolvedValue(audience(["l1"]));
     await runEmailBlastQueue();
     expect(blast("b2").status).toBe("sent");
   });
@@ -216,7 +220,7 @@ describe("scheduled campaigns", () => {
   it("a send-now campaign that fails records why but notifies nobody", async () => {
     Object.assign(blast(), { status: "queued", scheduled_for: null, started_at: ago(10 * MIN) });
     await runEmailBlastQueue();
-    expect(blast()).toMatchObject({ status: "failed", failure_reason: "The server stopped before the list was built." });
+    expect(blast()).toMatchObject({ status: "failed", failure_reason: "The list could not be saved, so nothing was sent. Please try again." });
     expect(notifyMock).not.toHaveBeenCalled();
   });
 });
