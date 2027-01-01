@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { HIDDEN_CUSTOM_KEYS, shownCustomFields } from "@/lib/leads/hidden-custom-fields";
 import { PageTitle } from "@/components/ui/page-title";
 import { stageDotColor } from "@/components/dashboard/leads/table/stage-color";
@@ -72,6 +73,7 @@ import {
 } from "@/components/ui/popover";
 import {
   DownloadIcon,
+  UploadIcon,
   MagnifyingGlassIcon,
   TrashIcon,
   UsersIcon,
@@ -964,6 +966,8 @@ export function LeadsTable({
   // Position is the source of truth: gate on resolved canEditLeads, not the legacy role string
   // (a Branch Manager has role="viewer" but canEditLeads=true). Fall back to role if not passed.
   const canCreateLead = !disableAddLead && (isAdmin || isTeamScoped);
+  // EDGEX-332: owners and admins, education only.
+  const canImportLeads = !disableAddLead && isAdmin && getFeatureAccess(industryId ?? null, FEATURES.LEAD_IMPORT);
   // Same position-first gate for inline row edits (stage change, list move).
   const canEditRows = canEditLeads ?? role !== "viewer";
   const showItAgencyFields = industryId === "it_agency";
@@ -3197,6 +3201,12 @@ export function LeadsTable({
                   Export
                 </button>
               )}
+              {canImportLeads && (
+                <Link href="/leads/import" className={CTRL_BORDERED}>
+                  <UploadIcon className="size-4" />
+                  Import leads
+                </Link>
+              )}
               {canCreateLead && tenantId && (
                 <Button variant="create" size="create" onClick={() => setAddLeadOpen(true)}>
                   <PlusIcon />
@@ -3393,6 +3403,13 @@ export function LeadsTable({
               <DownloadIcon className="h-3 w-3 shrink-0" />
               Export
             </button>
+          )}
+
+          {canImportLeads && (
+            <Link href="/leads/import" className={TOOLBAR_BTN}>
+              <UploadIcon className="h-3 w-3 shrink-0" />
+              Import leads
+            </Link>
           )}
 
           {/* Add lead Button */}

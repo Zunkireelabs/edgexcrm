@@ -124,7 +124,7 @@ export function PulsePage() {
             <p className="meta" style={{ margin: "8px auto 20px", maxWidth: 460 }}>Once your team moves leads, writes notes and makes calls, Pulse shows who did what, what changed and what needs you.</p>
             <div className="row" style={{ gap: 8, justifyContent: "center" }}>
               <Button look="v2" variant="secondary" asChild><Link href="/team">Invite your team</Link></Button>
-              <Button look="v2" variant="secondary" asChild><Link href="/leads">Import leads</Link></Button>
+              <Button look="v2" variant="secondary" asChild><Link href="/leads/import">Import leads</Link></Button>
             </div>
           </div>
         )}
