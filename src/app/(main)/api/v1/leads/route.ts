@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { contactsScope } from "@/lib/leads/contacts-scope";
 import { cookies } from "next/headers";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { normalizePhoneForStorage } from "@/lib/phone-utils";
@@ -161,11 +162,17 @@ export async function GET(request: NextRequest) {
 
   const auth = await authenticateRequest();
   if (!auth) return apiUnauthorized();
-  if (!canSeeNav(auth.permissions, "/leads")) return apiForbidden();
+  const searchParams = request.nextUrl.searchParams;
+  // EDGEX-332: ?contacts=1 is the Contacts page: only "other" people, by its own branch rule, never the lead scope.
+  const wantsContacts = searchParams.get("contacts") === "1";
+  if (!canSeeNav(auth.permissions, wantsContacts ? "/contacts" : "/leads")) return apiForbidden();
+  const contacts = wantsContacts && getFeatureAccess(auth.industryId, FEATURES.CONTACTS)
+    ? contactsScope(auth.permissions.baseTier, auth.branchId)
+    : null;
+  if (wantsContacts && !contacts) return apiForbidden();
 
   log.info({ tenantId: auth.tenantId }, "Fetching leads");
 
-  const searchParams = request.nextUrl.searchParams;
   const page = Math.max(1, parseInt(searchParams.get("page") || "1", 10));
   const pageSize = Math.min(
     100,
@@ -180,7 +187,7 @@ export async function GET(request: NextRequest) {
   // value is dropped (no scope filter applied) rather than sent to Postgres.
   const assignedToRaw = searchParams.get("assigned_to");
   let assignedTo = assignedToRaw && UUID_RE.test(assignedToRaw) ? assignedToRaw : null;
-  const includeConverted = searchParams.get("include_converted") === "1";
+  const includeConverted = wantsContacts || searchParams.get("include_converted") === "1";
   const listSlug = searchParams.get("list");
   const funnelKey = searchParams.get("funnel");
   // Count is exact but costly (measured 432ms on prod's 16,898-row Admizz tenant — a
@@ -334,7 +341,7 @@ export async function GET(request: NextRequest) {
   let funnelListIds: string[] = [];
   let excludeListIds: string[] = [];
   let onlyDeleted = false;
-  if (getFeatureAccess(auth.industryId, FEATURES.LEAD_LISTS)) {
+  if (!contacts && getFeatureAccess(auth.industryId, FEATURES.LEAD_LISTS)) {
     const { data: lists } = await supabase
       .from("lead_lists")
       .select("id, slug, is_archive, is_staging, funnel_key, access")
@@ -399,7 +406,7 @@ export async function GET(request: NextRequest) {
     ? (POSITION_ROUTE_MAP[auth.positionSlug] ?? null)
     : null;
   const scope = leadQueryScope(auth.permissions, auth.userId, auth.branchId, poolSlug);
-  const useSharedPool = !!(auth.branchId && isSharedPoolList(auth.permissions, resolvedListId));
+  const useSharedPool = !contacts && !!(auth.branchId && isSharedPoolList(auth.permissions, resolvedListId));
 
   // Own-scope AND branch-scope both route through the uncapped visibility RPC (needs
   // the RLS-context client for auth.uid() — leads_visible_to_user() gates on it for
@@ -411,7 +418,7 @@ export async function GET(request: NextRequest) {
   // (also matches unassigned leads whose branch_id matches) and is what dashboard/
   // insights/pipeline counts already use — collapsing onto it is the fix, not a
   // side effect (see docs/BRANCH-SCOPE-TRUNCATION-503-BRIEF.md).
-  const useVisibilityRpc = !useSharedPool && ((scope.restrictToSelf && scope.userId) || !!scope.branchId);
+  const useVisibilityRpc = !contacts && !useSharedPool && ((scope.restrictToSelf && scope.userId) || !!scope.branchId);
   // Collaborator filter needs an inner-join embed to filter on lead_collaborators.user_id
   // rather than resolving matching lead ids client-side first — a popular collaborator can
   // hold 1000+ historical leads (four Admizz interns hold 1,272-1,319), and bridging that
@@ -476,7 +483,7 @@ export async function GET(request: NextRequest) {
     // auth.branchMemberIds is empty for own-scope, so resolve explicitly.
     sharedPoolMemberIds = await branchMemberIds(supabase, auth.tenantId, auth.branchId!);
     assignedTo = null;
-  } else if (scope.restrictToSelf) {
+  } else if (scope.restrictToSelf && !contacts) {
     assignedTo = null; // self-scoped users: ignore any client assignedTo param — visibility already applied above
   }
   // scope.branchId (non-shared-pool): no further filter needed here — the base query
@@ -566,8 +573,9 @@ export async function GET(request: NextRequest) {
       q = q.is("converted_at", null);
     }
 
-    // Exclude "other" tagged contacts — they live on the /contacts page, not in lead lists
-    q = q.not("tags", "cs", '{"other"}');
+    // "other" tagged people are contacts: only the Contacts page lists them, lead lists never do.
+    q = contacts ? q.contains("tags", ["other"]) : q.not("tags", "cs", '{"other"}');
+    if (contacts?.branchId) q = q.eq("branch_id", contacts.branchId);
 
     // Apply list/funnel filters — skipped entirely for the recycle bin (onlyDeleted spans
     // every list; a deleted lead's old list_id is not a filter axis there), mirroring
@@ -591,7 +599,7 @@ export async function GET(request: NextRequest) {
     }
 
     // Pipeline-access enforcement (dormant until Phase 3 when restrictive positions exist)
-    if (auth.permissions.pipelineAccess !== "all") {
+    if (!contacts && auth.permissions.pipelineAccess !== "all") {
       q = q.in("pipeline_id", [...auth.permissions.pipelineAccess.ids]);
     }
 
@@ -702,7 +710,8 @@ export async function GET(request: NextRequest) {
     // tree that can be faceted at all. When an aggregate-backed facet can't be answered
     // faithfully it comes back as `null` (= "no number", never a wrong or page-scoped one).
     let aggParams: LeadAggregateFilterParams | null = null;
-    let aggregateFacetsAvailable = true;
+    // lead_aggregates() counts leads, never contacts: on Contacts its facets say "no number".
+    let aggregateFacetsAvailable = !contacts;
     if (rawFilterParam !== null) {
       const translated = treeToAggregateParams(filterTree, filterRegistry, compileCtx.now);
       if (!translated.ok) {
@@ -711,7 +720,7 @@ export async function GET(request: NextRequest) {
           "source/destination facet counts skipped: ?f= tree not expressible in lead_aggregates()"
         );
         aggregateFacetsAvailable = false;
-      } else {
+      } else if (!contacts) {
         aggParams = translated.params;
         // EDGEX-288: the tree's own status and the ?status= param both apply; two different ones = no faithful number.
         if (fModeStatus && aggParams.status && aggParams.status !== fModeStatus) aggregateFacetsAvailable = false;
@@ -728,7 +737,7 @@ export async function GET(request: NextRequest) {
     // means the page returns zero leads, so every requested facet must be empty too.
     // aggregates.ts omits an empty p_pipeline_ids (→ NULL → no restriction), which
     // would otherwise count the whole tenant for a user whose list is empty.
-    if (auth.permissions.pipelineAccess !== "all" && auth.permissions.pipelineAccess.ids.size === 0) {
+    if (!contacts && auth.permissions.pipelineAccess !== "all" && auth.permissions.pipelineAccess.ids.size === 0) {
       return legacySingleSourceFacet
         ? apiSuccess({ facet: "source", options: [] })
         : apiSuccess({

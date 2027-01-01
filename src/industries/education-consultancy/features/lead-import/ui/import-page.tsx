@@ -10,6 +10,8 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { PageTitle } from "@/components/ui/page-title";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { canUndo, rowsAreGone } from "../lib/history";
+import { HistoryList } from "./history-list";
 import { guessColumns, hasNeededColumns } from "../lib/columns";
 import { FIELD_LABELS, IMPORT_FIELDS, IMPORT_SOURCE, MAX_IMPORT_ROWS, type ImportField, type ImportValues } from "../lib/fields";
 import type { FileTable } from "../lib/sheet";
@@ -64,6 +66,13 @@ export function ImportPage({ kind, options, ownBranchId }: { kind: "lead" | "con
   const [error, setError] = useState<string | null>(null);
   const [askUndo, setAskUndo] = useState(false);
   const checkedColumns = useRef("");
+  // The message sits at the top; the person is often at a later step further down.
+  const errorBox = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!error) return;
+    errorBox.current?.scrollIntoView({ block: "nearest" });
+    errorBox.current?.focus();
+  }, [error]);
 
   const run = async (label: string, work: () => Promise<void>) => {
     setBusy(label);
@@ -119,6 +128,15 @@ export function ImportPage({ kind, options, ownBranchId }: { kind: "lead" | "con
       setColumns(guessColumns(table.headers));
       checkedColumns.current = "";
       setStep(2);
+    });
+
+  // An earlier import: its last step, as after a reload. The file of this visit is put away.
+  const open = (id: string) =>
+    run("Opening…", async () => {
+      await load(id);
+      setFile(null);
+      window.history.replaceState(null, "", `?id=${id}`);
+      setStep(5);
     });
 
   const valuesOf = (cells: string[]) => {
@@ -202,7 +220,7 @@ export function ImportPage({ kind, options, ownBranchId }: { kind: "lead" | "con
       </div>
 
       {error && (
-        <div role="alert" className="flex items-start gap-2 rounded-xl bg-[#fdf6f5] px-3.5 py-2.5 text-[13px]">
+        <div ref={errorBox} tabIndex={-1} role="alert" className="scroll-mt-4 flex items-start gap-2 rounded-xl bg-[#fdf6f5] px-3.5 py-2.5 text-[13px]">
           <WarningIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-red-700" />
           <span className="min-w-0">{error}</span>
         </div>
@@ -231,9 +249,10 @@ export function ImportPage({ kind, options, ownBranchId }: { kind: "lead" | "con
           <span className="text-[12px] text-ds-faint">.csv or .xlsx</span>
           <input type="file" accept=".csv,.xlsx" className="sr-only" disabled={!!busy} onChange={(e) => { void choose(e.target.files?.[0]); e.target.value = ""; }} />
         </label>
+        {step === 1 && <HistoryList kind={kind} onOpen={(id) => void open(id)} />}
       </Step>
 
-      <Step n={2} title={TITLES[1]} state={state(2)} action={change(2)} summary={`${saved} columns saved, ${columns.length - saved} left out`}>
+      <Step n={2} title={TITLES[1]} state={state(2)} action={change(2)} summary={file && `${saved} columns saved, ${columns.length - saved} left out`}>
         {file && (
           <>
             <p className="m-0 mb-2 text-[13px] text-ds-muted">
@@ -267,7 +286,7 @@ export function ImportPage({ kind, options, ownBranchId }: { kind: "lead" | "con
         )}
       </Step>
 
-      <Step n={3} title={TITLES[2]} state={state(3)} action={change(3)} summary={where}>
+      <Step n={3} title={TITLES[2]} state={state(3)} action={change(3)} summary={file && where}>
         <p className="m-0 mb-2 text-[13px] text-ds-muted">This is used for every new person in the file.</p>
         <div className="grid gap-3 sm:grid-cols-2">
           {kind === "lead" && pick("Stage", stage, setStage, options.stages.map((s) => [s.id, s.name]))}
@@ -351,14 +370,15 @@ export function ImportPage({ kind, options, ownBranchId }: { kind: "lead" | "con
                     {/* The stage they went into; after a reload the choice is no longer known, so all leads. */}
                     <Link href={kind === "lead" && file ? `/leads?list=${options.stages.find((s) => s.id === stage)?.slug}` : back}>View the new {word}</Link>
                   </Button>
-                  {imp.skipped_count + imp.failed_count > 0 && (
+                  {!rowsAreGone(imp) && imp.skipped_count + imp.failed_count > 0 && (
                     <Button look="v2" variant="secondary" asChild>
                       <a href={`/api/v1/lead-imports/${imp.id}/not-added`}><DownloadIcon aria-hidden />Download the rows not added</a>
                     </Button>
                   )}
-                  {imp.added_count > 0 && <Button look="v2" variant="secondary" onClick={() => setAskUndo(true)}>Undo import</Button>}
+                  {canUndo(imp) && <Button look="v2" variant="secondary" onClick={() => setAskUndo(true)}>Undo import</Button>}
                 </div>
-                {imp.added_count > 0 && <p className="mb-0 mt-2 text-[13px] text-ds-muted">Undo removes the new {word}. The ones someone already worked on stay.</p>}
+                {canUndo(imp) && <p className="mb-0 mt-2 text-[13px] text-ds-muted">Undo removes the new {word}. The ones someone already worked on stay.</p>}
+                {rowsAreGone(imp) && <p className="mb-0 mt-2 text-[13px] text-ds-muted">Undo is possible for 30 days.</p>}
               </>
             )}
             {imp.status === "undone" && (

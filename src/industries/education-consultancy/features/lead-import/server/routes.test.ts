@@ -6,11 +6,12 @@ const h = vi.hoisted(() => ({
   upsert: vi.fn(),
   status: "draft" as string,
   saved: 0,
+  filters: [] as [string, unknown[]][],
 }));
 
 function chain(result: unknown) {
   const q: Record<string, unknown> = { then: (ok: (v: unknown) => unknown) => Promise.resolve(result).then(ok) };
-  for (const m of ["eq", "not", "in", "order", "range", "select"]) q[m] = () => q;
+  for (const m of ["eq", "not", "in", "order", "range", "select", "limit"]) q[m] = (...args: unknown[]) => (h.filters.push([m, args]), q);
   q.maybeSingle = async () => ({ data: { id: "x", status: h.status } });
   q.single = async () => ({ data: { id: "new-import" }, error: null });
   return q;
@@ -28,7 +29,7 @@ vi.mock("@/lib/supabase/scoped", () => ({
   }),
 }));
 
-import { POST as create } from "@/app/(main)/api/v1/lead-imports/route";
+import { GET as history, POST as create } from "@/app/(main)/api/v1/lead-imports/route";
 import { POST as addRows, GET as listRows } from "@/app/(main)/api/v1/lead-imports/[id]/rows/route";
 import { POST as check } from "@/app/(main)/api/v1/lead-imports/[id]/check/route";
 
@@ -44,12 +45,14 @@ const calls = () => [
   addRows(req({ rows: [{ row_number: 2, values: {} }] }), params),
   listRows(req(), params),
   check(req(), params),
+  history(Object.assign(new Request("http://test.local/x"), { nextUrl: new URL("http://test.local/x?kind=lead") }) as never),
 ];
 
 beforeEach(() => {
   h.auth = admin;
   h.status = "draft";
   h.saved = 0;
+  h.filters = [];
   h.upsert.mockReset().mockResolvedValue({ error: null });
   h.rpc.mockReset().mockResolvedValue({ data: { new_count: 1 }, error: null });
 });
@@ -63,14 +66,28 @@ describe("who can use the import routes", () => {
   ])("refuses %s on every route", async (_who, auth, status) => {
     h.auth = auth;
     const responses = await Promise.all(calls());
-    expect(responses.map((r) => r.status)).toEqual([status, status, status, status]);
+    expect(responses.map((r) => r.status)).toEqual([status, status, status, status, status]);
     expect(h.rpc).not.toHaveBeenCalled();
     expect(h.upsert).not.toHaveBeenCalled();
   });
 
   it("lets an admin in", async () => {
-    expect((await Promise.all(calls())).map((r) => r.status)).toEqual([201, 200, 200, 200]);
+    expect((await Promise.all(calls())).map((r) => r.status)).toEqual([201, 200, 200, 200, 200]);
     expect(h.rpc).toHaveBeenCalledWith("check_lead_import", { p_tenant: "tenant-1", p_import: ID });
+  });
+});
+
+describe("last imports", () => {
+  it("lists only started imports of the asked kind, newest 5", async () => {
+    const res = await calls()[4];
+    expect(res.status).toBe(200);
+    expect(h.filters).toContainEqual(["eq", ["kind", "lead"]]);
+    expect(h.filters).toContainEqual(["in", ["status", ["queued", "running", "completed", "failed", "undoing", "undone"]]]);
+    expect(h.filters).toContainEqual(["limit", [5]]);
+  });
+
+  it("asks for a kind", async () => {
+    expect((await history(req())).status).toBe(422);
   });
 });
 

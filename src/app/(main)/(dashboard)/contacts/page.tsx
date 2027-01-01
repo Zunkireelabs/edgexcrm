@@ -8,6 +8,8 @@ import {
 } from "@/lib/supabase/queries";
 import { getLeadCollaboratorsMapForLeads } from "@/lib/leads/collaborators";
 import { createServiceClient } from "@/lib/supabase/server";
+import { contactsScope } from "@/lib/leads/contacts-scope";
+import { LEADS_V2_DEFAULT_SORT } from "@/lib/leads/default-sort";
 import { LeadsTable } from "@/components/dashboard/leads-table";
 import { getFeatureAccess } from "@/industries/_loader";
 import { FEATURES, INDUSTRIES } from "@/industries/_registry";
@@ -15,6 +17,8 @@ import { ContactsListPage } from "@/industries/it-agency/features/crm-contacts/p
 import { canSeeNav } from "@/lib/api/permissions";
 import { filterAssignableMembersByChain } from "@/lib/leads/assignable";
 import type { Lead, TenantEntity, Industry } from "@/types/database";
+
+const CONTACTS_PAGE_SIZE = 50;
 
 export default async function ContactsRoutePage() {
   const tenantData = await getCurrentUserTenant();
@@ -37,25 +41,23 @@ export default async function ContactsRoutePage() {
   // LeadsTable used by the leads stage views (search/filters/sort/export/columns).
   // Admin/owner (all-scope) see every branch; a branch user sees only their branch's contacts.
   if (industry === INDUSTRIES.EDUCATION_CONSULTANCY && getFeatureAccess(industry, FEATURES.CONTACTS)) {
-    const { baseTier } = tenantData.permissions;
-    const isAllScope = baseTier === "owner" || baseTier === "admin";
     // A non-admin with no branch can't be branch-scoped — nothing to show.
-    if (!isAllScope && !tenantData.branchId) redirect("/dashboard");
+    const scope = contactsScope(tenantData.permissions.baseTier, tenantData.branchId);
+    if (!scope) redirect("/dashboard");
 
     const serviceClient = await createServiceClient();
 
     let contactsQuery = serviceClient
       .from("leads")
-      .select("*")
+      .select("*", { count: "exact" })
       .eq("tenant_id", tenantData.tenant.id)
       .is("deleted_at", null)
       .contains("tags", ["other"]);
 
-    // Branch users are limited to their own branch; admin/owner see all branches.
-    if (!isAllScope) contactsQuery = contactsQuery.eq("branch_id", tenantData.branchId);
+    if (scope.branchId) contactsQuery = contactsQuery.eq("branch_id", scope.branchId);
 
     const [
-      { data: otherLeads },
+      { data: otherLeads, count: contactsCount },
       teamMembers,
       stages,
       formConfigs,
@@ -63,7 +65,11 @@ export default async function ContactsRoutePage() {
       industryResult,
       entitiesResult,
     ] = await Promise.all([
-      contactsQuery.order("created_at", { ascending: false }).limit(500),
+      // The first page only, in the table's own default order; the rest comes from GET /api/v1/leads?contacts=1.
+      contactsQuery
+        .order(LEADS_V2_DEFAULT_SORT.key, { ascending: false })
+        .order("id", { ascending: false })
+        .range(0, CONTACTS_PAGE_SIZE - 1),
       getTeamMembers(tenantData.tenant.id),
       getPipelineStages(tenantData.tenant.id),
       getFormConfigsForTenant(tenantData.tenant.id),
@@ -113,8 +119,12 @@ export default async function ContactsRoutePage() {
         <LeadsTable
           pageHeading="Contacts"
           pageHeadingClassName="shrink-0 mb-1 pr-6"
-          pageSubheading="Walk-in visitors tagged as Other"
+          pageSubheading="People who are not leads, like visitors and imported contacts."
           leads={leads}
+          contactsView
+          serverPaginated
+          initialTotal={contactsCount ?? leads.length}
+          initialPageSize={CONTACTS_PAGE_SIZE}
           leadCollaborators={leadCollaboratorsMap}
           memberMap={memberMap}
           memberNames={memberNames}

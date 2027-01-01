@@ -65,6 +65,7 @@ export interface LeadsGridProps {
   onFilterRequest: (fieldKey: string) => void;
   /** Total matching leads (server total) and the counsellor count, for the footer. */
   total: number;
+  noun?: "leads" | "contacts";
   counsellors: number | null;
   /** EDGEX-126: stages with >=1 lead and leads needing follow-up, over ALL filtered leads. null = no number. */
   stages?: number | null;
@@ -162,6 +163,7 @@ export function LeadsGrid(props: LeadsGridProps) {
     filterFieldKeys,
     onFilterRequest,
     total,
+    noun = "leads",
     counsellors,
     stages = null,
     needFollowUp = null,
@@ -415,7 +417,7 @@ export function LeadsGrid(props: LeadsGridProps) {
               if (col.key === "name") {
                 summary = (
                   <>
-                    <span className="font-medium text-ds-ink tabular-nums">{total.toLocaleString()}</span> {total === 1 ? "lead" : "leads"}
+                    <span className="font-medium text-ds-ink tabular-nums">{total.toLocaleString()}</span> {total === 1 ? noun.slice(0, -1) : noun}
                   </>
                 );
               } else if (col.key === "lead_type" && stages !== null) {

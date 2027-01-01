@@ -16,7 +16,10 @@ export interface ImportSummary {
   undone_count: number;
   kept_count: number;
   error: string | null;
+  rows_deleted_at: string | null;
 }
+
+export type ImportListItem = Pick<ImportSummary, "id" | "file_name" | "status" | "added_count" | "rows_deleted_at"> & { created_at: string };
 
 export interface CheckedImportRow {
   id: string;

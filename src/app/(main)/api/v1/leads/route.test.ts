@@ -2199,3 +2199,35 @@ describe("GET /api/v1/leads — ?status= next to ?f= (EDGEX-288: every Board col
     });
   });
 });
+
+describe("GET /api/v1/leads?contacts=1 — the Contacts page (EDGEX-332)", () => {
+  const run = async (auth: Partial<AuthContext>) => {
+    const calls: Call[] = [];
+    authenticateRequestMock.mockResolvedValue(authFixture({ industryId: "education_consultancy", ...auth }));
+    getFeatureAccessMock.mockImplementation((_industry: string, feature: string) => feature === "contacts");
+    createServiceClientMock.mockResolvedValue(fakeDb({ leadsCalls: calls }));
+    createClientMock.mockResolvedValue(fakeUserClient([]));
+    const { GET } = await import("./route");
+    const res = await GET(fakeReq({ contacts: "1" }));
+    return { status: res.status, calls };
+  };
+
+  it("lists only contacts, and a non-admin only their own branch, whatever their lead scope", async () => {
+    const { status, calls } = await run({ branchId: "branch-1" });
+    expect(status).toBe(200);
+    expect(calls).toContainEqual(["contains", ["tags", ["other"]]]);
+    expect(calls).toContainEqual(["eq", ["branch_id", "branch-1"]]);
+    expect(calls).not.toContainEqual(["not", ["tags", "cs", '{"other"}']]);
+    expect(calls.filter(([m, a]) => m === "eq" && a[0] === "assigned_to")).toEqual([]);
+  });
+
+  it("shows an admin every branch", async () => {
+    const { calls } = await run({ role: "admin", branchId: "branch-1", permissions: permissions({ baseTier: "admin", leadScope: "all" }) });
+    expect(calls).toContainEqual(["contains", ["tags", ["other"]]]);
+    expect(calls.filter(([m, a]) => m === "eq" && a[0] === "branch_id")).toEqual([]);
+  });
+
+  it("refuses a non-admin with no branch", async () => {
+    expect((await run({})).status).toBe(403);
+  });
+});

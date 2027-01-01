@@ -46,7 +46,7 @@ export interface LeadsToolbarProps {
   /** EDGEX-216: Board | List toggle — desktop at the right end of the search row, icon-only in the tabs row on
    * phones (same placement as /applications). Omit where there is no board. */
   viewToggle?: { value: ViewMode; onChange: (v: ViewMode) => void };
-  search: { value: string; onChange: (value: string) => void; loading: boolean };
+  search: { value: string; onChange: (value: string) => void; loading: boolean; label?: string };
   /** The sort control (chip + popover). */
   sortControl: ReactNode;
   filter: {
@@ -68,7 +68,7 @@ export interface LeadsToolbarProps {
   views: {
     currentUserId: string;
     /** The tenant's Applications lead list id (tab hidden when null). */
-    applicationsListId: string | null;
+    applicationsListId: string | null; noun?: string;
     archiveSlug: string | null;
     trashSlug: string | null;
     onOpenList: (slug: string) => void;
@@ -115,8 +115,11 @@ export function LeadsToolbar({
   const [activeSaved, setActiveSaved] = useState<{ id: string; name: string } | null>(null);
   const fieldKeys = useMemo(() => new Set(filter.fields.map((f) => f.key)), [filter.fields]);
   const builtin = useMemo(
-    () => buildBuiltinViews({ scopeTree, currentUserId: views.currentUserId, fieldKeys, applicationsListId: views.applicationsListId }),
-    [scopeTree, views.currentUserId, fieldKeys, views.applicationsListId],
+    () =>
+      buildBuiltinViews({ scopeTree, currentUserId: views.currentUserId, fieldKeys, applicationsListId: views.applicationsListId }).map((v) =>
+        views.noun ? { ...v, label: v.label.replace("leads", views.noun) } : v,
+      ),
+    [scopeTree, views.currentUserId, fieldKeys, views.applicationsListId, views.noun],
   );
   const current = useMemo(() => ({ tree: filter.tree, sort }), [filter.tree, sort]);
 
@@ -258,7 +261,7 @@ export function LeadsToolbar({
 
       {/* Row 3 — search · sort · filters */}
       <div className={LIST_PAGE_FRAME.toolbarRow}>
-        <SearchField ref={searchRef} value={search.value} onChange={search.onChange} loading={search.loading} />
+        <SearchField ref={searchRef} value={search.value} onChange={search.onChange} loading={search.loading} placeholder={search.label} ariaLabel={search.label} />
         {sortControl}
         <FilterChips fields={filter.fields} tree={filter.tree} onChange={filter.onChange} ctx={filter.ctx} maxConditions={filter.maxConditions} />
         <FilterMenu
