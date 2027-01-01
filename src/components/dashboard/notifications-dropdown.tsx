@@ -22,7 +22,7 @@ const PANEL_LIMIT = 30;
 const POLL_MS = 15_000;
 
 /**
- * Education tenants (EDGEX-285): new notifications also show as cards in `slot` (a page-flow element under the header), with a sound.
+ * Education tenants (EDGEX-285): new notifications also show as cards in `slot` (floating over the page, under the header), with a sound.
  * Everyone else passes nothing and keeps the bell exactly as it was (a dot, and the mention toast + ding).
  */
 export interface NotificationStackConfig {
