@@ -93,6 +93,9 @@ CREATE POLICY "Tenant admins can view lead import rows" ON public.lead_import_ro
 CREATE OR REPLACE FUNCTION public.check_lead_import(p_tenant UUID, p_import UUID)
 RETURNS public.lead_imports
 LANGUAGE plpgsql SET search_path = public, pg_temp
+-- The rows were inserted seconds ago and are not in the planner's statistics yet: it expects one row, picks nested
+-- loops, and 15,000 rows against themselves then run past the statement timeout (40 s+ against 0.8 s with this).
+SET enable_nestloop = off
 AS $$
 DECLARE
   result public.lead_imports;
@@ -187,6 +190,8 @@ $$;
 CREATE OR REPLACE FUNCTION public.lead_import_matches(p_tenant UUID, p_import UUID, p_rows UUID[])
 RETURNS TABLE (row_id UUID, lead_id UUID)
 LANGUAGE sql STABLE SET search_path = public, pg_temp
+-- Same reason: 2.7 s per group of 100 against 15,000 people with nested loops, 0.3 s without.
+SET enable_nestloop = off
 AS $$
   WITH grp AS (
     SELECT id, email_key, phone_key, name_key FROM lead_import_rows
