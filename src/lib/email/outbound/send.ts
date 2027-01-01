@@ -25,6 +25,7 @@ import { logger } from "@/lib/logger";
 const RECLAIM_THRESHOLD_MS = 15 * 60 * 1000; // §5.2
 const MAX_RECLAIM_ATTEMPTS = 3;
 const SEND_CONCURRENCY = 5;
+const SENT_WRITE_ATTEMPTS = 3;
 // A rate_limit_exceeded response is transient by definition (Resend saying
 // "not now", not "this address is bad") — retry it a few times with backoff
 // before giving up, instead of marking a perfectly good recipient permanently
@@ -47,6 +48,8 @@ interface QueuedEmailRow {
 }
 
 export interface SendQueuedEmailBatchResult {
+  /** Campaign rows left queued for the next pass. */
+  deferred?: number;
   sent: number;
   failed: number;
   suppressed: number;
@@ -232,6 +235,29 @@ export async function sendQueuedEmailBatch(
   }
 
   let sent = 0;
+  let deferred = 0;
+  // A row that throws stops new rows from starting, and is re-thrown only once every worker has stopped.
+  let abort: { error: unknown } | null = null;
+
+  // The provider already has the email, so this write is retried and its failure never turns the row into 'failed'.
+  // A row left 'sending' is reclaimed later, and the idempotency key stops a second delivery.
+  const markSent = async (id: string, providerMessageId: string | null) => {
+    let lastError: unknown;
+    for (let attempt = 0; attempt < SENT_WRITE_ATTEMPTS; attempt++) {
+      if (attempt) await new Promise((resolve) => setTimeout(resolve, RATE_LIMIT_RETRY_BASE_MS * attempt));
+      try {
+        const { error: writeError } = await db
+          .from("email_messages")
+          .update({ status: "sent", provider_message_id: providerMessageId, sent_at: new Date().toISOString() })
+          .eq("id", id);
+        if (!writeError) return;
+        lastError = writeError;
+      } catch (err) {
+        lastError = err;
+      }
+    }
+    logger.error({ tenantId, messageId: id, providerMessageId, err: lastError }, "sendQueuedEmailBatch: sent, but could not record it");
+  };
 
   // TEMPORARY REVERT (2026-09-24) — the bulk-mint path (ensureUnsubscribeTokens,
   // called once per batch up front) was shipped in PR #567 to fix real
@@ -256,13 +282,22 @@ export async function sendQueuedEmailBatch(
   // recipient in `to`. Never cc/bcc, never Resend's batch endpoint. This
   // makes the NEW-1 attribution-by-array-index bug structurally unreachable —
   // each call's response id belongs unambiguously to the row that made it.
-  await mapWithConcurrency(withinCap, SEND_CONCURRENCY, async (msg) => {
+  const sendOne = async (msg: QueuedEmailRow) => {
     // Env guard runs BEFORE any row mutation and is never caught here — a
     // misconfigured sandbox (EMAIL_TEST_RECIPIENTS empty) must abort the
     // whole batch, not be silently swallowed into a per-row 'failed'.
     const guarded = applyEmailEnvGuard(normalizeEmail(msg.to_email), msg.subject);
 
-    const token = await getOrCreateUnsubscribeToken(db, tenantId, msg.to_email, msg.lead_id);
+    let token: string;
+    try {
+      token = await getOrCreateUnsubscribeToken(db, tenantId, msg.to_email, msg.lead_id);
+    } catch (err) {
+      // Campaigns: the row stays 'queued' for the next pass and the other rows carry on.
+      if (!isCampaign) throw err;
+      deferred += 1;
+      logger.error({ tenantId, messageId: msg.id, err }, "sendQueuedEmailBatch: no unsubscribe link, left queued");
+      return;
+    }
     const unsubUrl = unsubscribeUrl(token);
     const bodyWithFooter = injectUnsubscribe(msg.body_html, unsubUrl, {
       orgName,
@@ -288,10 +323,7 @@ export async function sendQueuedEmailBatch(
         const { data } = sendStubEmail({ to: guarded.to, from: sender.from, subject: guarded.subject, html: bodyWithFooter });
         sent += 1;
         noteSent(msg, data.id);
-        await db
-          .from("email_messages")
-          .update({ status: "sent", provider_message_id: data.id, sent_at: new Date().toISOString() })
-          .eq("id", msg.id);
+        await markSent(msg.id, data.id);
         return;
       }
 
@@ -300,14 +332,27 @@ export async function sendQueuedEmailBatch(
       let rateLimitRetries = 0;
       for (;;) {
         await acquireResendRateLimitSlot();
-        const { data, error: sendError } = await resend!.emails.send({
-          from: sender.from,
-          ...(replyTo ? { replyTo } : {}),
-          to: guarded.to,
-          subject: guarded.subject,
-          html: bodyWithFooter,
-          headers,
-        });
+        const { data, error: sendError } = await resend!.emails.send(
+          {
+            from: sender.from,
+            ...(replyTo ? { replyTo } : {}),
+            to: guarded.to,
+            subject: guarded.subject,
+            html: bodyWithFooter,
+            headers,
+          },
+          // Campaigns only: a retried row is delivered once.
+          ...(isCampaign ? [{ idempotencyKey: msg.id }] : [])
+        );
+
+        // The key was already accepted with other content (a new reply address on a retry): the email went out.
+        if (isCampaign && sendError?.name === "invalid_idempotent_request") {
+          sent += 1;
+          await markSent(msg.id, null);
+          return;
+        }
+        // The first request with this key is still running: leave the row 'sending' for a later pass.
+        if (isCampaign && sendError?.name === "concurrent_idempotent_requests") return;
 
         if (sendError) {
           // A 429 is Resend saying "not now", not "this address is bad" — a
@@ -329,10 +374,7 @@ export async function sendQueuedEmailBatch(
 
         sent += 1;
         noteSent(msg, data?.id ?? null);
-        await db
-          .from("email_messages")
-          .update({ status: "sent", provider_message_id: data?.id ?? null, sent_at: new Date().toISOString() })
-          .eq("id", msg.id);
+        await markSent(msg.id, data?.id ?? null);
         return;
       }
     } catch (err) {
@@ -342,6 +384,15 @@ export async function sendQueuedEmailBatch(
         .update({ status: "failed", error_code: "exception", error_message: message })
         .eq("id", msg.id);
     }
+  };
+
+  await mapWithConcurrency(withinCap, SEND_CONCURRENCY, async (msg) => {
+    if (abort) return;
+    try {
+      await sendOne(msg);
+    } catch (error) {
+      abort ??= { error };
+    }
   }).finally(() =>
     // Messages that went out: record them on their thread. Messages that did not (including when
     // the env guard aborts the whole batch above): remove the provisional thread + token so nothing
@@ -349,7 +400,10 @@ export async function sendQueuedEmailBatch(
     finalizeBulkReplyCapture(db, replyCapture, sentReplyRecords)
   );
 
-  const failed = failedSoFar + (withinCap.length - sent);
+  const aborted = abort as { error: unknown } | null;
+  if (aborted) throw aborted.error;
 
-  return { sent, failed, suppressed: suppressedRows.length, throttled: throttledRows.length };
+  const failed = failedSoFar + (withinCap.length - sent - deferred);
+
+  return { sent, failed, suppressed: suppressedRows.length, throttled: throttledRows.length, ...(deferred ? { deferred } : {}) };
 }

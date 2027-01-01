@@ -210,6 +210,10 @@ export function BlastDetail({ blast, canSendEmail, onRefresh, designs, timeZone 
         </div>
       )}
 
+      {!notSent && !scheduled && blast.failure_reason && (
+        <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800">{blast.failure_reason}</div>
+      )}
+
       {scheduled && blast.scheduled_for && (
         <div className="flex flex-col gap-3 rounded-md border p-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
