@@ -1,4 +1,5 @@
 import type { AuthContext } from "@/lib/api/auth";
+import { shownCustomFields } from "@/lib/leads/hidden-custom-fields";
 import { scopedClient } from "@/lib/supabase/scoped";
 import { relativeAge } from "../lib/draft";
 import { kbQuery, type KnownInput } from "../lib/call-prep";
@@ -71,7 +72,7 @@ export function openingFacts(l: CallPrepLead, now: Date, tz: string): string[] {
   if (l.intakeTerm) f.push(`Intake: ${l.intakeTerm}`);
   if (l.source) f.push(`How the lead came to us: ${l.source}`);
   if (l.createdAt) f.push(`The enquiry arrived ${relativeAge(l.createdAt, now, tz)}`);
-  for (const [k, v] of Object.entries(l.customFields ?? {})) {
+  for (const [k, v] of Object.entries(shownCustomFields(l.customFields))) {
     if (typeof v === "string" && v.trim() && v.length <= 120 && !/phone|mobile|email|passport|document|file|url|link|token/i.test(k)) f.push(`Form answer, ${k.replace(/[_-]+/g, " ")}: ${v.trim()}`);
     if (f.length >= 14) break;
   }

@@ -10,6 +10,7 @@
  * This is Phase 1 (rule-based). Future phases will add ML-based scoring.
  */
 
+import { shownCustomFields } from "@/lib/leads/hidden-custom-fields";
 import type {
   Lead,
   LeadNote,
@@ -156,7 +157,7 @@ export function calculateLeadScore(input: ScoringInput): ScoringResult {
   // COMPLETENESS SCORING (max +15)
   // =========================================================================
 
-  const customFieldCount = Object.keys(lead.custom_fields || {}).filter(
+  const customFieldCount = Object.keys(shownCustomFields(lead.custom_fields)).filter(
     (key) => lead.custom_fields[key] != null && lead.custom_fields[key] !== ""
   ).length;
 

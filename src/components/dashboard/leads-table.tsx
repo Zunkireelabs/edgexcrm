@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import { HIDDEN_CUSTOM_KEYS, shownCustomFields } from "@/lib/leads/hidden-custom-fields";
 import { PageTitle } from "@/components/ui/page-title";
 import { stageDotColor } from "@/components/dashboard/leads/table/stage-color";
 import { matchesCollaboratorFilter } from "@/lib/leads/collaborator-filter";
@@ -71,6 +73,7 @@ import {
 } from "@/components/ui/popover";
 import {
   DownloadIcon,
+  UploadIcon,
   MagnifyingGlassIcon,
   TrashIcon,
   UsersIcon,
@@ -116,7 +119,7 @@ import { AddLeadSheet } from "@/components/dashboard/add-lead-sheet";
 import { LeadPreviewSlot } from "@/components/dashboard/leads/preview-slot";
 import { RecordPreview } from "@/industries/education-consultancy/features/record-preview/record-preview";
 import { ARCHIVE_REASONS } from "@/lib/leads/archive-reasons";
-import { contactsNavContext, writeLeadNav } from "@/industries/education-consultancy/features/lead-detail/lib/lead-nav";
+import { writeLeadNav } from "@/industries/education-consultancy/features/lead-detail/lib/lead-nav";
 import type { StageChoice } from "@/industries/education-consultancy/features/record-preview/stage-picker";
 import { navState } from "@/industries/education-consultancy/features/record-preview/lib/nav";
 import { MergeDialog } from "@/components/dashboard/lead/merge-dialog";
@@ -180,6 +183,9 @@ interface LeadsTableProps {
    *  brief, has its own separate one) keep their exact pre-existing "load everything,
    *  filter/sort/paginate client-side" behavior unchanged. */
   serverPaginated?: boolean;
+  /** The Contacts page: lists "other" people through the same API (`contacts=1`). */
+  contactsView?: boolean;
+  initialPageSize?: number;
   /** Required when serverPaginated. Exact count of leads matching the initial (unfiltered-
    *  by-toolbar) view, from the same server query that produced `leads`. Seeds pagination
    *  before the first client fetch. */
@@ -452,6 +458,8 @@ const EmbeddedFunnelBoard = dynamic(() => import("@/components/dashboard/leads/f
 export function LeadsTable({
   leads,
   serverPaginated = false,
+  contactsView = false,
+  initialPageSize = 25,
   initialTotal,
   memberMap = {},
   memberNames = {},
@@ -755,7 +763,7 @@ export function LeadsTable({
 
   // Pagination state
   const [currentPage, setCurrentPage] = useState(1);
-  const [itemsPerPage, setItemsPerPage] = useState(25);
+  const [itemsPerPage, setItemsPerPage] = useState(initialPageSize);
 
   // ── Server-paginated data fetch (LEADS-SERVER-PAGINATION-BRIEF) ──────────────
   // Replaces "load all 16,898 rows, filter/sort/paginate client-side". Fires on any
@@ -786,6 +794,7 @@ export function LeadsTable({
       params.set("page", String(page));
       params.set("pageSize", String(pageSize));
       params.set("count", wantCount ? "1" : "0");
+      if (contactsView) params.set("contacts", "1");
       const apiSort = SORT_FIELD_TO_API[sortField];
       if (apiSort !== "created_at") params.set("sort", apiSort);
       if (sortDirection === "asc") params.set("order", "asc");
@@ -814,7 +823,7 @@ export function LeadsTable({
       sortField, sortDirection, statusFilter, debouncedSearch, activeListSlug, activeFunnelKey,
       advancedFiltersEnabled, advancedFilters.tree,
       formFilter, counselorFilter, collaboratorFilter, sourceFilter, tagFilter, createdFilter,
-      prospectIndustryFilter,
+      prospectIndustryFilter, contactsView,
     ],
   );
 
@@ -941,7 +950,7 @@ export function LeadsTable({
       sortField === ((Object.keys(SORT_FIELD_TO_API) as SortField[]).find((f) => SORT_FIELD_TO_API[f] === LEADS_V2_DEFAULT_SORT.key) ?? "activity") &&
       sortDirection === LEADS_V2_DEFAULT_SORT.direction &&
       currentPage === 1 &&
-      itemsPerPage === 25 &&
+      itemsPerPage === initialPageSize &&
       formFilter === "all" && counselorFilter.length === 0 && collaboratorFilter.length === 0 &&
       sourceFilter.length === 0 && tagFilter === "all" && createdFilter === "all" && prospectIndustryFilter === "all",
   };
@@ -963,6 +972,10 @@ export function LeadsTable({
   // Position is the source of truth: gate on resolved canEditLeads, not the legacy role string
   // (a Branch Manager has role="viewer" but canEditLeads=true). Fall back to role if not passed.
   const canCreateLead = !disableAddLead && (isAdmin || isTeamScoped);
+  // EDGEX-332: owners and admins, education only.
+  const canImport = (contactsView || !disableAddLead) && isAdmin && getFeatureAccess(industryId ?? null, FEATURES.LEAD_IMPORT);
+  const importHref = contactsView ? "/contacts/import" : "/leads/import";
+  const importLabel = contactsView ? "Import contacts" : "Import leads";
   // Same position-first gate for inline row edits (stage change, list move).
   const canEditRows = canEditLeads ?? role !== "viewer";
   const showItAgencyFields = industryId === "it_agency";
@@ -2299,7 +2312,7 @@ export function LeadsTable({
       if (k !== "page" && k !== "pageSize" && k !== "count") query[k] = v;
     });
     writeLeadNav({
-      viewLabel: activeViewLabel,
+      viewLabel: contactsView ? "Contacts" : activeViewLabel,
       href: `${window.location.pathname}${window.location.search}`,
       query,
       page: currentPage,
@@ -2307,15 +2320,7 @@ export function LeadsTable({
       ids: displayLeads.map((l) => l.id),
       total: effectiveTotal,
     });
-  }, [eduPreview, serverPaginated, tableLoading, displayLeads, buildFetchParams, currentPage, itemsPerPage, activeViewLabel, effectiveTotal]);
-  // EDGEX-211: the Contacts list (client-side, no server pages) gives the lead page the same prev/next + back link: its whole
-  // filtered list is the context.
-  const contactsIdsKey = pageHeading === "Contacts" && eduPreview && !serverPaginated ? filtered.map((l) => l.id).join(",") : null;
-  useEffect(() => {
-    if (!contactsIdsKey) return;
-    const ctx = contactsNavContext(contactsIdsKey.split(","), `${window.location.pathname}${window.location.search}`);
-    if (ctx) writeLeadNav(ctx);
-  }, [contactsIdsKey]);
+  }, [eduPreview, serverPaginated, tableLoading, displayLeads, buildFetchParams, currentPage, itemsPerPage, activeViewLabel, effectiveTotal, contactsView]);
   // Keep showing the last record while J/K waits for the neighbouring page to arrive (no unmount flicker).
   const shownPreviewLead = previewLead ?? (pendingPreviewEdge.current ? stickyPreviewLead : null);
   useEffect(() => {
@@ -2398,7 +2403,7 @@ export function LeadsTable({
     localLeads.forEach((lead) => {
       if (lead.custom_fields) {
         Object.keys(lead.custom_fields)
-          .filter((k) => !LEGACY_DESTINATION_KEYS.has(k))
+          .filter((k) => !LEGACY_DESTINATION_KEYS.has(k) && !HIDDEN_CUSTOM_KEYS.has(k))
           .forEach((k) => keySet.add(k));
       }
     });
@@ -2433,7 +2438,7 @@ export function LeadsTable({
   useEffect(() => {
     if (!tenantId || !currentUserId) return;
     const cfKeys = Array.from(
-      new Set(leads.flatMap((l) => (l.custom_fields ? Object.keys(l.custom_fields) : []))),
+      new Set(leads.flatMap((l) => Object.keys(shownCustomFields(l.custom_fields)))),
     ).sort().map((k) => `cf:${k}`);
     const staticKeys = getLeadColumns(industryId, [])
       .filter((c) => !c.required)
@@ -2469,7 +2474,7 @@ export function LeadsTable({
   useEffect(() => {
     if (!useToolbarV2 || !tenantId || !currentUserId) return;
     const cfKeys = Array.from(
-      new Set(leads.flatMap((l) => (l.custom_fields ? Object.keys(l.custom_fields) : []))),
+      new Set(leads.flatMap((l) => Object.keys(shownCustomFields(l.custom_fields)))),
     ).sort().map((k) => `cf:${k}`);
     const staticKeys = getLeadColumns(industryId, []).filter((c) => !c.required).map((c) => c.key);
     setGridPrefs(
@@ -3196,6 +3201,12 @@ export function LeadsTable({
                   Export
                 </button>
               )}
+              {canImport && (
+                <Link href={importHref} className={CTRL_BORDERED}>
+                  <UploadIcon className="size-4" />
+                  {importLabel}
+                </Link>
+              )}
               {canCreateLead && tenantId && (
                 <Button variant="create" size="create" onClick={() => setAddLeadOpen(true)}>
                   <PlusIcon />
@@ -3254,7 +3265,7 @@ export function LeadsTable({
             </>
           }
           viewToggle={boardAvailable ? { value: view, onChange: changeView } : undefined}
-          search={{ value: search, onChange: setSearch, loading: tableLoading }}
+          search={{ value: search, onChange: setSearch, loading: tableLoading, label: contactsView ? "Search contacts" : undefined }}
           sortControl={
             <SortControl
               sort={{ field: sortField, direction: sortDirection }}
@@ -3281,6 +3292,7 @@ export function LeadsTable({
           savedViewsEnabled={hasSavedLeadFilters}
           views={{
             currentUserId,
+            noun: contactsView ? "contacts" : undefined,
             applicationsListId: leadLists.find((l) => l.slug === "applications")?.id ?? null,
             archiveSlug: leadLists.find((l) => l.is_archive && l.slug !== "delete")?.slug ?? null,
             trashSlug: leadLists.find((l) => l.slug === "delete")?.slug ?? null,
@@ -3298,7 +3310,7 @@ export function LeadsTable({
           {/* Lead count — server total for every active filter, including the seven
               secondary toolbar filters (all server-side; see buildFetchParams). */}
           <div className="text-sm font-medium text-muted-foreground shrink-0">
-            {effectiveTotal} Lead{effectiveTotal !== 1 ? "s" : ""}
+            {effectiveTotal} {contactsView ? "Contact" : "Lead"}{effectiveTotal !== 1 ? "s" : ""}
           </div>
 
           {/* Search — debounced 300ms, hits GET /api/v1/leads server-side (not a client
@@ -3307,7 +3319,7 @@ export function LeadsTable({
             <MagnifyingGlassIcon className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3 w-3 text-gray-400" />
             <input
               type="text"
-              placeholder="Search leads..."
+              placeholder={contactsView ? "Search contacts..." : "Search leads..."}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="w-full h-7 pl-7 pr-3 rounded-[8px] border border-gray-300 bg-white text-xs text-gray-600 placeholder:text-gray-400 outline-none focus:ring-1 focus:ring-ring"
@@ -3392,6 +3404,13 @@ export function LeadsTable({
               <DownloadIcon className="h-3 w-3 shrink-0" />
               Export
             </button>
+          )}
+
+          {canImport && (
+            <Link href={importHref} className={TOOLBAR_BTN}>
+              <UploadIcon className="h-3 w-3 shrink-0" />
+              {importLabel}
+            </Link>
           )}
 
           {/* Add lead Button */}
@@ -3665,6 +3684,7 @@ export function LeadsTable({
       {useToolbarV2 && v2NameColumn && view !== "board" && (
         <div className={LIST_PAGE_FRAME.body} data-testid="leads-list-body">
           <LeadsGrid
+            noun={contactsView ? "contacts" : "leads"}
             leads={displayLeads}
             nameColumn={v2NameColumn}
             columns={visibleColumns.filter((c) => c.key !== "name")}

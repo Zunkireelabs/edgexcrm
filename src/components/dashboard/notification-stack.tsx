@@ -10,6 +10,18 @@ import { DEFAULT_META, NOTIFICATION_META, formatRelativeTime, type Notification 
 const CARD_H = 64;
 const PEEK = 8;
 
+/**
+ * Where the cards are drawn: under the header, over the page. No height in the flow, so the page never moves
+ * (EDGEX-331), and clicks pass through everywhere but the card. Above the lead preview (z-40), below dialogs and menus (z-50).
+ */
+export function NotificationStackSlot({ slotRef }: { slotRef: (el: HTMLDivElement | null) => void }) {
+  return (
+    <div className="relative h-0 shrink-0 print:hidden">
+      <div ref={slotRef} data-testid="notification-stack-slot" className="pointer-events-none absolute inset-x-0 top-0 z-[45]" />
+    </div>
+  );
+}
+
 export function NotificationStack({
   cards,
   bellRef,
@@ -42,7 +54,7 @@ export function NotificationStack({
         <div
           ref={stackRef}
           data-testid="notification-stack"
-          className="relative w-[420px] max-w-full transition-[height] duration-200 motion-reduce:transition-none"
+          className="pointer-events-auto relative w-[420px] max-w-full transition-[height] duration-200 motion-reduce:transition-none"
           style={{ height: CARD_H + PEEK * (cards.length - 1) }}
         >
           <span

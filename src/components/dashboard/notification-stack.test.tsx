@@ -12,6 +12,7 @@ vi.mock("sonner", () => ({ toast: h.toast }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: h.push, refresh: vi.fn() }), usePathname: () => h.path }));
 
 import { NotificationsDropdown } from "./notifications-dropdown";
+import { NotificationStack, NotificationStackSlot } from "./notification-stack";
 import { playDing } from "@/lib/ui/ding";
 import { STACK_MAX, useNotificationStack } from "./use-notification-stack";
 
@@ -351,6 +352,20 @@ describe("review fixes (EDGEX-285 round 2)", () => {
   });
 
   it("STACK_MAX is 3", () => expect(STACK_MAX).toBe(3));
+});
+
+describe("floating over the page (EDGEX-331)", () => {
+  // jsdom has no layout, so this checks the classes; the browser check is the real proof.
+  it("the slot takes no space and lets clicks through, the card catches them", () => {
+    render(<NotificationStackSlot slotRef={() => {}} />);
+    const slot = screen.getByTestId("notification-stack-slot");
+    expect(slot.parentElement).toHaveClass("relative", "h-0");
+    expect(slot).toHaveClass("absolute", "pointer-events-none", "z-[45]");
+
+    const card = { id: "n1", type: "lead.created", title: "New lead", message: "Sample Student", link: "/leads/1", created_at: new Date().toISOString(), read_at: null };
+    render(<NotificationStack cards={[card as never]} bellRef={{ current: null }} onOpen={() => {}} onClose={() => {}} />);
+    expect(screen.getByTestId("notification-stack")).toHaveClass("pointer-events-auto");
+  });
 });
 
 describe("other industries", () => {

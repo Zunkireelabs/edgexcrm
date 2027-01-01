@@ -60,6 +60,13 @@ export async function register() {
       const { runBulkEnrollQueue } = await import("@/industries/_shared/features/outreach/lib/bulk-enroll-runner");
       await runBulkEnrollQueue();
     });
+
+    // Lead and contact imports, and their Undo (the routes kick a first pass with after()) —
+    // lead-import/server/runner.ts
+    startRunnerTimer("lead-import", async () => {
+      const { runLeadImportQueue } = await import("@/industries/education-consultancy/features/lead-import/server/runner");
+      await runLeadImportQueue();
+    });
   }
 
   if (process.env.NEXT_RUNTIME === "edge") {

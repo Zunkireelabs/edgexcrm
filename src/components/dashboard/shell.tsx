@@ -18,6 +18,7 @@ import { useAIAssistant } from "@/contexts/ai-assistant-context";
 import { useSettingsModal } from "@/contexts/settings-modal-context";
 import { useGlobalSearch } from "@/contexts/global-search-context";
 import { AIAssistantPanel } from "./ai-assistant-panel";
+import { NotificationStackSlot } from "./notification-stack";
 import { NotificationsDropdown } from "./notifications-dropdown";
 import { IncomingChatPopup } from "./inbox/incoming-chat-popup";
 import { BranchSwitcher } from "./branch-switcher";
@@ -284,21 +285,8 @@ export function DashboardShell({
 
   const navAllowed = (href: string) => !(href === "/inbox" && inboxBlocked) && (href === "/home" || allowedNavKeys === null || allowedNavKeys.includes(href));
   const isEducation = tenant.industry_id === "education_consultancy";
-  // EDGEX-285: the notification cards' slot. Its height (0 when no card) goes into --notification-stack-h so pages with a fixed
-  // viewport height (/inbox, /classes, Ask Orca) subtract it and keep their bottom edge on screen.
+  // EDGEX-285: the notification cards' slot.
   const [stackSlot, setStackSlot] = useState<HTMLElement | null>(null);
-  useEffect(() => {
-    if (!stackSlot || typeof ResizeObserver === "undefined") return;
-    const root = document.documentElement;
-    const apply = () => root.style.setProperty("--notification-stack-h", `${stackSlot.offsetHeight}px`);
-    apply();
-    const ro = new ResizeObserver(apply);
-    ro.observe(stackSlot);
-    return () => {
-      ro.disconnect();
-      root.style.removeProperty("--notification-stack-h");
-    };
-  }, [stackSlot]);
   const isItAgency = tenant.industry_id === "it_agency";
   const isAdminUser = role === "owner" || role === "admin";
   // Offerings-industry tenants (real_estate, home_moving — see FEATURES.OFFERINGS
@@ -1096,8 +1084,8 @@ export function DashboardShell({
             />
           </header>
 
-          {/* EDGEX-285 (education): new-notification cards sit HERE, in the page flow, so nothing is covered. */}
-          {isEducation && <div ref={setStackSlot} data-testid="notification-stack-slot" className="shrink-0 print:hidden" />}
+          {/* EDGEX-285/331 (education): new-notification cards are drawn HERE, floating over the page. */}
+          {isEducation && <NotificationStackSlot slotRef={setStackSlot} />}
 
           {/* Content container - flex layout */}
           <div className="flex-1 min-w-0 overflow-hidden flex">

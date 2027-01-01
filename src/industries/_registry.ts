@@ -42,6 +42,7 @@ export const FEATURES = {
   EMAIL_TEMPLATES: "email-templates",
   LEAD_LISTS: "lead-lists",
   CLASSES: "classes",
+  LEAD_IMPORT: "lead-import",
   TEAM_PERFORMANCE: "team-performance",
   PULSE: "pulse",
   PROCESSES: "processes",

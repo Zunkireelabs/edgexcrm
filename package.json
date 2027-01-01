@@ -48,6 +48,7 @@
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "react-markdown": "^10.1.0",
+    "read-excel-file": "9.3.29",
     "recharts": "^3.8.0",
     "remark-gfm": "^4.0.1",
     "resend": "^6.10.0",
@@ -75,5 +76,8 @@
     "typescript": "5.9.3",
     "vitest": "^3.2.7",
     "xlsx": "^0.18.5"
+  },
+  "overrides": {
+    "saxen": "12.1.0"
   }
 }
