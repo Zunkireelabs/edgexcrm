@@ -9,6 +9,7 @@ import { campaignsMeta } from "./features/campaigns/meta";
 import { applicationTrackingMeta } from "./features/application-tracking/meta";
 import { leadListsMeta } from "../_shared/features/lead-lists/meta";
 import { classesMeta } from "./features/classes/meta";
+import { leadImportMeta } from "./features/lead-import/meta";
 import { affiliatesMeta } from "./features/affiliates/meta";
 import { applicantDocumentsMeta } from "./features/applicant-documents/meta";
 import { archivedLookupMeta } from "./features/archived-lookup/meta";
@@ -37,6 +38,7 @@ export const manifest: IndustryManifest = {
     { meta: applicationTrackingMeta },
     { meta: leadListsMeta },
     { meta: classesMeta },
+    { meta: leadImportMeta },
     { meta: teamPerformanceMeta },
     { meta: pulseMeta },
     { meta: processesMeta },
